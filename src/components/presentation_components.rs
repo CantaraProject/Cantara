@@ -167,6 +167,11 @@ pub fn PresentationPage() -> Element {
     let mut running_presentation: Signal<RunningPresentation> =
         use_signal(move || initial_rp);
 
+    // A viewer of a shared presentation may make it fill the screen, and
+    // nothing else: no black screen, no quitting, no video controls. See
+    // [`WatchOnly`].
+    let watch_only = use_hook(watches_only);
+
     // When this window/component is destroyed (e.g. user closes the window),
     // clear the shared running presentations so the presenter console also closes.
     // Use try_write() instead of write() to avoid a panic when the owning scope
@@ -181,8 +186,17 @@ pub fn PresentationPage() -> Element {
     // presentation into this signal, and clearing it here took that one down
     // with the old window. The desktop clears it in the window's `onclose`
     // instead, which only a real close reaches.
+    //
+    // Nor for a viewer of a shared presentation. The presentation is the
+    // presenting computer's to end, and the session page draws this one anew
+    // whenever a picture arrives late — dropping the old one cleared the
+    // presentation, and the viewer was left waiting for it to begin until the
+    // next slide change brought it back.
     #[cfg(not(feature = "desktop"))]
     use_drop(move || {
+        if watch_only {
+            return;
+        }
         if let Ok(mut guard) = running_presentations.try_write() {
             guard.clear();
         }
@@ -471,6 +485,9 @@ pub fn PresentationPage() -> Element {
             },
             oncontextmenu: move |event: Event<MouseData>| {
                 event.prevent_default();
+                if watch_only {
+                    return;
+                }
                 let coords = event.page_coordinates();
                 context_menu_x.set(coords.x);
                 context_menu_y.set(coords.y);
@@ -503,10 +520,10 @@ pub fn PresentationPage() -> Element {
                             });
                         }
                     }
-                    Key::Named(NamedKey::Escape) => {
+                    Key::Named(NamedKey::Escape) if !watch_only => {
                         quit_presentation();
                     }
-                    Key::Character(ref c) if c == "b" || c == "B" || c == "." => {
+                    Key::Character(ref c) if !watch_only && (c == "b" || c == "B" || c == ".") => {
                         running_presentation.write().toggle_black_screen();
                     }
                     _ => {}
@@ -545,7 +562,7 @@ pub fn PresentationPage() -> Element {
             //
             // The bar floats over the projection and fades out of the way; see
             // `.presentation-video-controls` in `assets/presentation.css`.
-            if !crate::logic::video::owns_audio(crate::logic::video::AudioOwner::Console) {
+            if !watch_only && !crate::logic::video::owns_audio(crate::logic::video::AudioOwner::Console) {
                 div { class: "presentation-video-controls",
                     crate::components::presenter_console_components::VideoControls {
                         running_presentation,
@@ -618,6 +635,21 @@ impl PresentationRole {
     }
 }
 
+/// Provided above a presentation page that only watches: a viewer of a
+/// presentation shared through a server, on a link that does not control it.
+///
+/// Such a page follows what the presenting computer says, and nothing else
+/// moves it. A click, a key or a slide timer of its own used to advance the
+/// viewer's copy — the server was never told, so the viewer was simply on
+/// another slide than the room until the next change came in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct WatchOnly;
+
+/// Whether the presentation drawn here only watches. See [`WatchOnly`].
+fn watches_only() -> bool {
+    try_consume_context::<WatchOnly>().is_some()
+}
+
 /// The actual presentation rendering component which can be used to render presentations accordingly
 /// It takes a signal and rewrites to it when the presentation position changes
 #[component]
@@ -687,12 +719,18 @@ pub fn PresentationRendererComponent(
         }
     });
 
+    let watch_only = use_hook(watches_only);
+
     let mut go_to_next_slide = move || {
-        running_presentation.write().next_slide();
+        if !watch_only {
+            running_presentation.write().next_slide();
+        }
     };
 
     let mut go_to_previous_slide = move || {
-        running_presentation.write().previous_slide();
+        if !watch_only {
+            running_presentation.write().previous_slide();
+        }
     };
 
     // The slide on the stage, and what identifies the element it lives in.
@@ -773,7 +811,8 @@ pub fn PresentationRendererComponent(
         // Track slide changes by reading current_slide_number (subscribes to it)
         let _ = current_slide_number();
 
-        if !role.fires_timer() {
+        // A viewer is moved on by the presenting computer's timer, not its own.
+        if !role.fires_timer() || watch_only {
             return;
         }
 

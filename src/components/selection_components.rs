@@ -746,32 +746,20 @@ fn start_presentation(
                 ]);
             }
 
-            // Collect VFS files (e.g. PDFs) needed by the presentation and store
-            // them in localStorage so the new tab can populate its own VFS.
+            // Collect the VFS files the presentation needs — PDFs and the
+            // designs' background pictures — and store them in localStorage so
+            // the new tab can populate its own VFS.
             {
-                use crate::logic::presentation::get_picture_path;
                 use crate::logic::settings::RepositoryType;
-                use cantara_songlib::slides::SlideContent;
                 use std::collections::HashMap;
 
                 let mut files: HashMap<String, String> = HashMap::new();
-                for chapter in &rp.presentation {
-                    for slide in &chapter.slides {
-                        if let SlideContent::SimplePicture(ref pic) = slide.slide_content {
-                            let path = get_picture_path(pic);
-                            let base_path = path.split('#').next().unwrap_or(&path).to_string();
-                            if base_path.to_lowercase().ends_with(".pdf")
-                                && !files.contains_key(&base_path)
-                                && let Some(bytes) = RepositoryType::web_read_file(&base_path) {
-                                    files.insert(
-                                        base_path,
-                                        base64::Engine::encode(
-                                            &base64::engine::general_purpose::STANDARD,
-                                            &bytes,
-                                        ),
-                                    );
-                                }
-                        }
+                for path in crate::logic::presentation::paths_for_presentation_tab(&rp.presentation) {
+                    if let Some(bytes) = RepositoryType::web_read_file(&path) {
+                        files.insert(
+                            path,
+                            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
+                        );
                     }
                 }
                 if !files.is_empty() {

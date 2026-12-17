@@ -26,6 +26,54 @@ use uuid::Uuid;
 /// in the `main_text` field of a `SingleLanguageMainContentSlide`.
 pub const MARKDOWN_HTML_PREFIX: &str = "<!--md-->";
 
+/// The files a presentation opened in a tab of its own needs carried over.
+///
+/// In the browser build that tab is a fresh page with an empty VFS: whatever
+/// it is to show from a file has to come across in local storage, and this is
+/// the list of what. The PDFs of picture slides, and the background picture of
+/// every design the presentation is shown in — the chapters' own and those a
+/// view was given. Without the background a design that showed its picture in
+/// the editor's preview put nothing behind the text on the wall.
+///
+/// Every path once, in the order first met.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    let mut add = |path: String| {
+        if !path.is_empty() && !paths.contains(&path) {
+            paths.push(path);
+        }
+    };
+
+    for chapter in presentation {
+        for slide in &chapter.slides {
+            if let SlideContent::SimplePicture(ref picture) = slide.slide_content {
+                let path = get_picture_path(picture);
+                let base_path = path.split('#').next().unwrap_or(&path).to_string();
+                if base_path.to_lowercase().ends_with(".pdf") {
+                    add(base_path);
+                }
+            }
+        }
+
+        let designs = chapter
+            .presentation_design_option
+            .iter()
+            .chain(chapter.view_slides.values().filter_map(|view| view.design.as_ref()));
+        for design in designs {
+            if let Some(picture) = design
+                .presentation_design_settings
+                .template()
+                .and_then(|template| template.background_image.as_ref())
+            {
+                add(picture.as_source().path.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    paths
+}
+
 /// Extracts the picture path from a [SimplePictureSlide] using serde,
 /// since the `picture_path` field is private in the external crate.
 pub fn get_picture_path(picture_slide: &SimplePictureSlide) -> String {
@@ -2206,5 +2254,62 @@ mod tests {
 
         assert_eq!(updated.position, None);
         assert_eq!(updated.chapter_entered_at, None);
+    }
+
+    // ── What a presentation tab is handed ──────────────────────────────
+
+    fn design_with_background(path: &str) -> PresentationDesign {
+        let mut design = PresentationDesign::default();
+        design
+            .presentation_design_settings
+            .template_mut()
+            .expect("the default design is a template")
+            .background_image = crate::logic::sourcefiles::ImageSourceFile::new(SourceFile {
+            name: "Background".to_string(),
+            path: PathBuf::from(path),
+            file_type: SourceFileType::Image,
+            md5_hash: None,
+            relative_path: None,
+        });
+        design
+    }
+
+    /// The browser's presentation tab starts with an empty VFS. A design's
+    /// background picture that was not handed over was not shown there, while
+    /// the editor's preview — in the tab that had the picture — showed it.
+    #[test]
+    fn a_presentation_tab_is_handed_every_designs_background_once() {
+        let slide_settings = SlideSettings::default();
+        let mut first = create_amazing_grace_presentation(
+            &design_with_background("web-server://library/Wall.png"),
+            &slide_settings,
+        )
+        .presentation
+        .remove(0);
+        first.view_slides.insert(
+            phones(),
+            ViewDivision {
+                design: Some(design_with_background("web-server://library/Phones.jpg")),
+                ..ViewDivision::default()
+            },
+        );
+        // The same design again, and one without a picture.
+        let second = create_amazing_grace_presentation(
+            &design_with_background("web-server://library/Wall.png"),
+            &slide_settings,
+        )
+        .presentation
+        .remove(0);
+        let third = create_amazing_grace_presentation(&PresentationDesign::default(), &slide_settings)
+            .presentation
+            .remove(0);
+
+        assert_eq!(
+            paths_for_presentation_tab(&[first, second, third]),
+            vec![
+                "web-server://library/Wall.png".to_string(),
+                "web-server://library/Phones.jpg".to_string(),
+            ]
+        );
     }
 }
