@@ -788,9 +788,20 @@ pub fn media_paths(state: &serde_json::Value) -> Vec<String> {
                     if matches!(key.as_str(), "picture_path" | "pdf_path" | "video_path")
                         && let Some(path) = value.as_str().map(|path| path.split('#').next().unwrap_or(path))
                         && !path.is_empty()
-                        && !found.iter().any(|known| known == path)
                     {
-                        found.push(path.to_string());
+                        if !found.iter().any(|known| known == path) {
+                            found.push(path.to_string());
+                        }
+                    // A design's background picture is a source file, named
+                    // by the `path` inside it. Left out, a viewer saw the
+                    // slides on the design's plain colour.
+                    } else if key == "background_image"
+                        && let Some(path) = value.get("path").and_then(serde_json::Value::as_str)
+                        && !path.is_empty()
+                    {
+                        if !found.iter().any(|known| known == path) {
+                            found.push(path.to_string());
+                        }
                     } else {
                         walk(value, found);
                     }
@@ -942,6 +953,30 @@ mod tests {
         );
         assert!(is_video("/d.mp4"));
         assert!(!is_video("/c.pdf"));
+    }
+
+    /// A shared presentation that left its designs' pictures behind showed
+    /// viewers the slides on the design's plain colour, while the room saw the
+    /// picture — the chapter's own design and a view's alike.
+    #[test]
+    fn a_designs_background_picture_travels_with_the_presentation() {
+        let picture = |path: &str| json!({ "name": "Wall", "path": path, "file_type": "Image", "md5_hash": null, "relative_path": null });
+        let design = |background: serde_json::Value| json!({ "presentation_design_settings": { "Template": { "background_image": background } } });
+        let state = json!({
+            "presentation": [
+                { "slides": [ { "content": { "SimplePicture": { "picture_path": "/a/b.png" } } } ],
+                  "presentation_design_option": design(picture("/home/me/Wall.jpg")),
+                  "view_slides": { "0000": { "design": design(picture("/home/me/Phones.png")) } } },
+                { "slides": [],
+                  "presentation_design_option": design(picture("/home/me/Wall.jpg")) },
+                { "slides": [],
+                  "presentation_design_option": design(serde_json::Value::Null) }
+            ]
+        });
+        // Each once; the order is that of the keys, which is not the point.
+        let mut found = media_paths(&state);
+        found.sort();
+        assert_eq!(found, vec!["/a/b.png", "/home/me/Phones.png", "/home/me/Wall.jpg"]);
     }
 
     #[test]

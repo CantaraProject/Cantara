@@ -405,11 +405,27 @@ fn App() -> Element {
     // this computer is fetched the moment it is put into the running order,
     // so that the service has it before it starts. See
     // [`logic::server::ensure_local`].
+    //
+    // The designs' background pictures as well: a presentation opened in a
+    // browser tab of its own is handed the picture from this one, and can only
+    // be handed what is here. Which files come from a server is only known
+    // once the libraries have been scanned, so the scan's result is read too,
+    // for this to look again when it lands.
     use_effect(move || {
+        let _ = source_files.read();
+        let backgrounds: Vec<String> = settings
+            .read()
+            .presentation_designs
+            .iter()
+            .filter_map(|design| design.presentation_design_settings.template())
+            .filter_map(|template| template.background_image.as_ref())
+            .map(|picture| picture.as_source().path.to_string_lossy().to_string())
+            .collect();
         let wanted: Vec<String> = selected_items
             .read()
             .iter()
             .map(|item| item.source_file.path.to_string_lossy().to_string())
+            .chain(backgrounds)
             .filter(|path| logic::server::needs_fetch(path))
             .collect();
         if !wanted.is_empty() {

@@ -689,9 +689,20 @@ fn shared_session_web(token: String) -> Element {
     match (control, fresh) {
         (true, false) => rsx! { div { PresenterConsolePage {} } },
         (true, true) => rsx! { section { PresenterConsolePage {} } },
-        (false, false) => rsx! { div { PresentationPage {} } },
-        (false, true) => rsx! { section { PresentationPage {} } },
+        (false, false) => rsx! { div { WatchingOnly { PresentationPage {} } } },
+        (false, true) => rsx! { section { WatchingOnly { PresentationPage {} } } },
     }
+}
+
+/// Marks what is inside it as only watching the presentation — see
+/// [`crate::components::presentation_components::WatchOnly`]. A component of
+/// its own because a context is provided by a component, and the session
+/// page's own scope also draws the controlling console.
+#[cfg(target_arch = "wasm32")]
+#[component]
+fn WatchingOnly(children: Element) -> Element {
+    use_context_provider(|| crate::components::presentation_components::WatchOnly);
+    children
 }
 
 // ── Running orders kept on a server ──────────────────────────────────────────
