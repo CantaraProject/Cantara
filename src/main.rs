@@ -165,6 +165,29 @@ mod route {
 
 pub use route::Route;
 
+#[cfg(test)]
+mod route_tests {
+    use super::Route;
+
+    #[test]
+    fn routes_parse_after_module_move() {
+        assert!(matches!("/".parse::<Route>(), Ok(Route::Selection {})));
+        assert!(matches!(
+            "/detail/a3f9c2b1".parse::<Route>(),
+            Ok(Route::Detail { element }) if element == ["a3f9c2b1"]
+        ));
+        assert!(matches!(
+            "/s/token".parse::<Route>(),
+            Ok(Route::SharedSession { token }) if token == "token"
+        ));
+        assert!(matches!(
+            "/settings/design/42".parse::<Route>(),
+            Ok(Route::PresentationDesignSettingsPage { index: 42 })
+        ));
+        assert!("/settings/design/not-a-number".parse::<Route>().is_err());
+    }
+}
+
 fn main() {
     // Started as the console helper rather than as Cantara itself? Then this
     // process serves the presenter console to a browser and never opens a
