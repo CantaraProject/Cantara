@@ -9,7 +9,7 @@ release is published on GitHub, and attached to that release:
 | `Cantara-<version>-windows-x64-setup.exe` | Windows 10/11. Installs the WebView2 runtime through Microsoft's bootstrapper if it is missing (needs internet then). |
 | `Cantara-<version>-windows-x64-setup-with-webview2.exe` | Windows without internet access: the complete WebView2 runtime is inside. |
 | `cantara_<version>_amd64.deb` | Debian 12+, Ubuntu 22.04+ and derivatives. A pre-release carries Debian's version spelling (`3.0.0~beta.1`), so that apt updates from it to the release. |
-| `Cantara-<version>-x86_64.AppImage` | Any other x86_64 Linux with glibc 2.35 or newer. Brings its own WebKitGTK and the GStreamer plugins video slides need. |
+| `Cantara-<version>-x86_64.AppImage` | Any other x86_64 Linux with glibc 2.35 or newer and system EGL, OpenGL and OpenGL ES libraries. Brings its own WebKitGTK and the GStreamer plugins video slides need. |
 | `Cantara-<version>-x86_64.flatpak` | Any Linux with Flatpak: `flatpak install Cantara-<version>-x86_64.flatpak` (the GNOME runtime comes from Flathub). |
 | `Cantara-<version>-macos-arm64.dmg` | Macs with Apple silicon, macOS 11+. |
 | `Cantara-<version>-macos-x86_64.dmg` | Macs with an Intel processor, macOS 11+. |
