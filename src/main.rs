@@ -84,78 +84,86 @@ pub const LOGO_SVG: Asset = asset!("/assets/cantara-logo.svg");
 /// The favicon / window icon
 const FAVICON: Asset = asset!("/assets/favicon.png");
 
-/// The routes of the application.
-///
-/// All of them live inside [`RouteFadeLayout`], which renders the outlet and
-/// lets the page arriving in it fade in, so that a page change is a short fade
-/// rather than a jump. Every page fades the same way — see
-/// [`route_transitions`](components::route_transitions) for why there is no
-/// route-specific effect, and why the fade is not an animated outlet.
-#[derive(Routable, PartialEq, Clone)]
-#[rustfmt::skip]
-pub enum Route {
-    #[layout(RouteFadeLayout)]
-    /// The selection route allows the user to select songs or other elements for the presentation
-    #[route("/")]
-    Selection {},
+// Dioxus generates unreachable error mapping for infallible route segments.
+#[allow(unreachable_code)]
+mod route {
+    use super::*;
 
-
-    /// The detail view shows and edits one element at a time.
+    /// The routes of the application.
     ///
-    /// The trailing segment names the element that is open, so a link leads
-    /// straight to it: `/detail/a3f9c2b1`. It is a catch-all rather than a
-    /// second route, so that opening an element only changes this field
-    /// instead of swapping the route — the view keeps its state, and the fade
-    /// stays where it belongs, between the views.
-    /// Everything about that identifier is in [`logic::element_id`].
-    #[route("/detail/:..element")]
-    Detail { element: Vec<String> },
+    /// All of them live inside [`RouteFadeLayout`], which renders the outlet and
+    /// lets the page arriving in it fade in, so that a page change is a short fade
+    /// rather than a jump. Every page fades the same way — see
+    /// [`route_transitions`](components::route_transitions) for why there is no
+    /// route-specific effect, and why the fade is not an animated outlet.
+    #[derive(Routable, PartialEq, Clone)]
+    #[rustfmt::skip]
+    pub enum Route {
+        #[layout(RouteFadeLayout)]
+        /// The selection route allows the user to select songs or other elements for the presentation
+        #[route("/")]
+        Selection {},
 
-    /// The wizard is shown when the program is run for the first time (no configuration file exists)
-    #[route("/wizard")]
-    Wizard {},
 
-    /// The settings page is shown when explicitly called
-    #[route("/settings")]
-    SettingsPage {},
+        /// The detail view shows and edits one element at a time.
+        ///
+        /// The trailing segment names the element that is open, so a link leads
+        /// straight to it: `/detail/a3f9c2b1`. It is a catch-all rather than a
+        /// second route, so that opening an element only changes this field
+        /// instead of swapping the route — the view keeps its state, and the fade
+        /// stays where it belongs, between the views.
+        /// Everything about that identifier is in [`logic::element_id`].
+        #[route("/detail/:..element")]
+        Detail { element: Vec<String> },
 
-    /// The presentation design settings page with a dynamic index
-    #[route("/settings/design/:index")]
-    PresentationDesignSettingsPage { index: u16 },
+        /// The wizard is shown when the program is run for the first time (no configuration file exists)
+        #[route("/wizard")]
+        Wizard {},
 
-    /// The song slide settings page with a dynamic index
-    #[route("/settings/slide/:index")]
-    SongSlideSettingsPage { index: u16 },
+        /// The settings page is shown when explicitly called
+        #[route("/settings")]
+        SettingsPage {},
 
-    /// The presenter console shown in the main window during a presentation
-    #[route("/presenter")]
-    PresenterConsolePage {},
+        /// The presentation design settings page with a dynamic index
+        #[route("/settings/design/:index")]
+        PresentationDesignSettingsPage { index: u16 },
 
-    /// The presentation view shown in the same tab (when presenter console is disabled)
-    /// or opened in a new tab (when presenter console is enabled, on web).
-    #[route("/presentation")]
-    PresentationPage {},
+        /// The song slide settings page with a dynamic index
+        #[route("/settings/slide/:index")]
+        SongSlideSettingsPage { index: u16 },
 
-    /// What the program is, who wrote it, and under what licence.
-    ///
-    /// An address of its own rather than a panel inside the settings: the web
-    /// build serves Cantara over a network, and the licence it is under is
-    /// about what a network user is owed — so this is a page people can link
-    /// to. See `docs/specs/0005-add-info-page.md`.
-    #[route("/about")]
-    AboutPage {},
+        /// The presenter console shown in the main window during a presentation
+        #[route("/presenter")]
+        PresenterConsolePage {},
 
-    /// A presentation shared through a Cantara server, reached by the link
-    /// to watch or to control it. Only meaningful in the web build the server
-    /// serves. See `docs/specs/0008-server-version.md`.
-    #[route("/s/:token")]
-    SharedSession { token: String },
+        /// The presentation view shown in the same tab (when presenter console is disabled)
+        /// or opened in a new tab (when presenter console is enabled, on web).
+        #[route("/presentation")]
+        PresentationPage {},
 
-    /// Administering an organisation on a Cantara server: members, groups,
-    /// invitations, libraries.
-    #[route("/admin")]
-    AdminPage {},
+        /// What the program is, who wrote it, and under what licence.
+        ///
+        /// An address of its own rather than a panel inside the settings: the web
+        /// build serves Cantara over a network, and the licence it is under is
+        /// about what a network user is owed — so this is a page people can link
+        /// to. See `docs/specs/0005-add-info-page.md`.
+        #[route("/about")]
+        AboutPage {},
+
+        /// A presentation shared through a Cantara server, reached by the link
+        /// to watch or to control it. Only meaningful in the web build the server
+        /// serves. See `docs/specs/0008-server-version.md`.
+        #[route("/s/:token")]
+        SharedSession { token: String },
+
+        /// Administering an organisation on a Cantara server: members, groups,
+        /// invitations, libraries.
+        #[route("/admin")]
+        AdminPage {},
+    }
 }
+
+pub use route::Route;
 
 fn main() {
     // Started as the console helper rather than as Cantara itself? Then this
