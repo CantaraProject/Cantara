@@ -536,6 +536,18 @@ fn shared_session_web(token: String) -> Element {
     let mut ended = use_signal(|| false);
     let mut media_generation = use_signal(|| 0u32);
 
+    // The presentation drawn here is the presenting computer's, and it goes
+    // when this page does. The page below is drawn anew whenever a picture
+    // arrives late and must not clear it then (see `WatchOnly`), so it is
+    // cleared here, where leaving means leaving: the presentation otherwise
+    // stayed behind as if running, and the next Start updated it instead of
+    // opening one.
+    use_drop(move || {
+        if let Ok(mut presentations) = running_presentations.try_write() {
+            presentations.clear();
+        }
+    });
+
     use_future(move || {
         let token = token.clone();
         async move {
@@ -653,6 +665,7 @@ fn shared_session_web(token: String) -> Element {
                     }
                 }
                 if finished {
+                    running_presentations.set(Vec::new());
                     ended.set(true);
                     if let Some(error) = error {
                         problem.set(Some(error));

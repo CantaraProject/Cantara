@@ -191,7 +191,8 @@ pub fn PresentationPage() -> Element {
     // presenting computer's to end, and the session page draws this one anew
     // whenever a picture arrives late — dropping the old one cleared the
     // presentation, and the viewer was left waiting for it to begin until the
-    // next slide change brought it back.
+    // next slide change brought it back. The session page clears it when it
+    // is itself left, or the session ends.
     #[cfg(not(feature = "desktop"))]
     use_drop(move || {
         if watch_only {

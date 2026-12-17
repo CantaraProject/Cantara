@@ -750,18 +750,7 @@ fn start_presentation(
             // designs' background pictures — and store them in localStorage so
             // the new tab can populate its own VFS.
             {
-                use crate::logic::settings::RepositoryType;
-                use std::collections::HashMap;
-
-                let mut files: HashMap<String, String> = HashMap::new();
-                for path in crate::logic::presentation::paths_for_presentation_tab(&rp.presentation) {
-                    if let Some(bytes) = RepositoryType::web_read_file(&path) {
-                        files.insert(
-                            path,
-                            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
-                        );
-                    }
-                }
+                let files = crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
                 if !files.is_empty() {
                     web_storage::write(SYNC_KEY_FILES, &files);
                 }

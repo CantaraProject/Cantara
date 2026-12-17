@@ -411,23 +411,34 @@ fn App() -> Element {
     // be handed what is here. Which files come from a server is only known
     // once the libraries have been scanned, so the scan's result is read too,
     // for this to look again when it lands.
+    //
+    // An element of the running order may carry a design of its own — for the
+    // projection or for the stream, perhaps one imported and never added to
+    // the settings — and its picture is fetched as well.
     use_effect(move || {
         let _ = source_files.read();
-        let backgrounds: Vec<String> = settings
-            .read()
+        let items = selected_items.read();
+        let settings = settings.read();
+        let item_designs = items.iter().flat_map(|item| {
+            item.presentation_design_option
+                .iter()
+                .chain(item.stream_design_option.iter())
+        });
+        let backgrounds = settings
             .presentation_designs
             .iter()
+            .chain(item_designs)
             .filter_map(|design| design.presentation_design_settings.template())
             .filter_map(|template| template.background_image.as_ref())
-            .map(|picture| picture.as_source().path.to_string_lossy().to_string())
-            .collect();
-        let wanted: Vec<String> = selected_items
-            .read()
+            .map(|picture| picture.as_source().path.to_string_lossy().to_string());
+        let wanted: Vec<String> = items
             .iter()
             .map(|item| item.source_file.path.to_string_lossy().to_string())
             .chain(backgrounds)
             .filter(|path| logic::server::needs_fetch(path))
             .collect();
+        drop(settings);
+        drop(items);
         if !wanted.is_empty() {
             spawn(async move {
                 logic::server::ensure_local(&wanted).await;
