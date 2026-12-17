@@ -21,3 +21,6 @@
 /.playwright
 /.flatpak
 /.flatpak-builder
+
+# Local settings with passwords. deploy/.env.example shows what goes in one.
+.env

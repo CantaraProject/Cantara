@@ -74,6 +74,32 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
     paths
 }
 
+/// The files of [`paths_for_presentation_tab`] that this tab's VFS holds,
+/// base64-encoded, as the presentation tab reads them back from local storage
+/// (see `restore_synced_files`).
+///
+/// One function for the two moments they are handed over — when the
+/// presentation is opened and whenever it is updated — so that a design's
+/// background reaches the tab both times. The update used to hand over PDFs
+/// only, and a chapter added in another design showed its plain colour.
+#[cfg(target_arch = "wasm32")]
+pub fn files_for_presentation_tab(
+    presentation: &[SlideChapter],
+) -> std::collections::HashMap<String, String> {
+    use super::settings::RepositoryType;
+
+    paths_for_presentation_tab(presentation)
+        .into_iter()
+        .filter_map(|path| {
+            let bytes = RepositoryType::web_read_file(&path)?;
+            Some((
+                path,
+                base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
+            ))
+        })
+        .collect()
+}
+
 /// Extracts the picture path from a [SimplePictureSlide] using serde,
 /// since the `picture_path` field is private in the external crate.
 pub fn get_picture_path(picture_slide: &SimplePictureSlide) -> String {
@@ -1060,41 +1086,20 @@ pub fn update_presentation(
     // presenter console and reverting the update.
     #[cfg(target_arch = "wasm32")]
     {
-        use super::settings::RepositoryType;
         use super::sync::{SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE};
         use super::web_storage;
-        use std::collections::HashMap;
 
         if let Some(rp) = running_presentations.peek().first()
             && let Ok(json) = serde_json::to_string(rp) {
-                // Collect VFS files (e.g. PDFs) so the synced tab can render them
-                let mut files: HashMap<String, String> = HashMap::new();
-                for chapter in &rp.presentation {
-                    for slide in &chapter.slides {
-                        if let SlideContent::SimplePicture(ref pic) = slide.slide_content {
-                            let path = get_picture_path(pic);
-                            let base_path = path.split('#').next().unwrap_or(&path).to_string();
-                            if base_path.to_lowercase().ends_with(".pdf")
-                                && !files.contains_key(&base_path)
-                                && let Some(bytes) = RepositoryType::web_read_file(&base_path) {
-                                    files.insert(
-                                        base_path,
-                                        base64::Engine::encode(
-                                            &base64::engine::general_purpose::STANDARD,
-                                            &bytes,
-                                        ),
-                                    );
-                                }
-                        }
-                    }
-                }
-
-                web_storage::write_text(SYNC_KEY_POSITION_FROM_CONSOLE, &json);
-                web_storage::remove(SYNC_KEY_POSITION);
-                // Sync VFS files if there are any PDFs
+                // The files go first: the synced tab unpacks them when it
+                // sees the new state, and a state that arrived before its
+                // files was drawn without them.
+                let files = files_for_presentation_tab(&rp.presentation);
                 if !files.is_empty() {
                     web_storage::write(SYNC_KEY_FILES, &files);
                 }
+                web_storage::write_text(SYNC_KEY_POSITION_FROM_CONSOLE, &json);
+                web_storage::remove(SYNC_KEY_POSITION);
             }
     }
 }
