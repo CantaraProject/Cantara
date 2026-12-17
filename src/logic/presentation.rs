@@ -284,7 +284,9 @@ pub fn html_to_plain_text(html: &str) -> String {
 ///
 /// The format dispatch itself lives in [`crate::logic::export::song_from_content`]
 /// so that the presentation and the export can never disagree about what a
-/// `.ccli` file is.
+/// `.ccli` or `.sng` file is. `content` is already text: a SongBeamer file's
+/// encoding is worked out when it is read, by
+/// [`crate::logic::sourcefiles::decode_source_text`].
 ///
 /// Classic `.song` files keep their dedicated converter: that format encodes
 /// the presentation order in the file itself, including the `---` spoiler
@@ -334,7 +336,8 @@ fn create_presentation_slides(
             // disk for the library to look at.
             let path_str = selected_item.source_file.path.to_str().unwrap_or("");
             if let Some(content_bytes) = crate::logic::settings::RepositoryType::web_read_file(path_str) {
-                let content = String::from_utf8_lossy(&content_bytes);
+                let content =
+                    crate::logic::sourcefiles::decode_source_text(path_str, content_bytes)?;
                 let slides = slides_from_song_content(
                     &content,
                     path_str,
@@ -359,7 +362,7 @@ fn create_presentation_slides(
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or_default();
-            let content = std::fs::read_to_string(path)?;
+            let content = crate::logic::sourcefiles::read_source_file(&selected_item.source_file)?;
             presentation.extend(slides_from_song_content(
                 &content,
                 file_name,
@@ -1293,7 +1296,29 @@ mod tests {
         );
     }
 
-    /// Prints one complex slide, so the exact ABC handed to abcjs can be seen
+    /// A SongBeamer file becomes slides, umlauts and all.
+    ///
+    /// The fixture is Windows-1252 without a byte order mark, the way older
+    /// SongBeamer versions wrote it — the case a plain UTF-8 read refuses.
+    #[test]
+    fn a_songbeamer_song_is_presented() {
+        let sng = SelectedItemRepresentation::new_with_sourcefile(SourceFile {
+            name: "Grosser Gott wir loben dich".to_string(),
+            path: PathBuf::from("testfiles/Grosser Gott wir loben dich.sng"),
+            file_type: SourceFileType::Song,
+            md5_hash: None,
+            relative_path: None,
+        });
+
+        let slides = create_presentation_slides(&sng, &SlideSettings::default(), &[])
+            .expect("a .sng file reads");
+
+        let text = format!("{slides:?}");
+        assert!(text.contains("Herr, wir preisen deine Stärke."), "{text}");
+        assert!(text.contains("Cherubim und Serafim"), "{text}");
+    }
+
+
     /// with `cargo test dump_complex_slide -- --nocapture --ignored`.
     #[test]
     #[ignore = "diagnostic output, not an assertion"]

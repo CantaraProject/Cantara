@@ -10,12 +10,12 @@
 //! given one, written into the file, so that the identity it has on the server
 //! travels with it into an export and back (Q6 of
 //! `docs/specs/0008-server-version.md`). Where the format cannot carry a tag
-//! (CCLI) the file stays as it is and the identity lives on the server only.
+//! (CCLI, SongBeamer) the file stays as it is and the identity lives on the server only.
 
 use std::collections::BTreeMap;
 
 use cantara_api::ItemKind;
-use cantara_songlib::importer::{ccli, classic_song, song_yml};
+use cantara_songlib::importer::{ccli, classic_song, song_yml, songbeamer};
 use cantara_songlib::song::Song;
 use uuid::Uuid;
 
@@ -34,6 +34,8 @@ fn parse_song(file_name: &str, content: &str) -> Option<Song> {
         song_yml::import_from_yml_string(content)
     } else if lower.ends_with(".ccli") {
         ccli::import_from_ccli_string(content)
+    } else if lower.ends_with(".sng") {
+        songbeamer::import_from_sng_string(content)
     } else if lower.ends_with(".song") {
         classic_song::import_song(content)
     } else {
@@ -46,7 +48,7 @@ fn parse_song(file_name: &str, content: &str) -> Option<Song> {
 /// the file name without what makes it a Cantara file.
 pub fn display_name(file_name: &str) -> String {
     let lower = file_name.to_lowercase();
-    for suffix in [".song.yml", ".song.yaml", ".song", ".ccli", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".m4v", ".webm", ".ogv", ".mov"] {
+    for suffix in [".song.yml", ".song.yaml", ".song", ".ccli", ".sng", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".m4v", ".webm", ".ogv", ".mov"] {
         if lower.ends_with(suffix) {
             return file_name[..file_name.len() - suffix.len()].to_string();
         }
@@ -60,8 +62,17 @@ pub fn metadata(file_name: &str, kind: ItemKind, content: &[u8]) -> Metadata {
         title: display_name(file_name),
         ..Metadata::default()
     };
-    let Ok(text) = std::str::from_utf8(content) else {
-        return fallback;
+    // A SongBeamer file need not be UTF-8: SongBeamer has written UTF-16 and,
+    // in older versions, Windows-1252. The song library knows which.
+    let decoded;
+    let text = if file_name.to_lowercase().ends_with(".sng") {
+        decoded = songbeamer::decode_bytes(content);
+        decoded.as_str()
+    } else {
+        let Ok(text) = std::str::from_utf8(content) else {
+            return fallback;
+        };
+        text
     };
 
     match kind {
@@ -171,6 +182,18 @@ mod tests {
 
     fn lineage() -> Uuid {
         Uuid::parse_str("0192f1e2-7c1a-7b3e-9d2a-3f4e5a6b7c8d").unwrap()
+    }
+
+    /// A SongBeamer file is listed under its title even when it is not
+    /// UTF-8, and is stored as it came: the format has no place for the tag.
+    #[test]
+    fn a_songbeamer_song_in_cp1252_is_read() {
+        let song = b"#Title=Gro\xdfer Gott\n#Author=Ignaz Franz\n---\nStrophe 1\nSt\xe4rke\n";
+        let meta = metadata("Grosser Gott.sng", ItemKind::Song, song);
+        assert_eq!(meta.title, "Großer Gott");
+        assert_eq!(meta.tags.get("author").map(String::as_str), Some("Ignaz Franz"));
+        assert_eq!(display_name("Grosser Gott.sng"), "Grosser Gott");
+        assert_eq!(with_uuid_tag("Grosser Gott.sng", "#Title=X\n---\nA\n", lineage()), None);
     }
 
     #[test]

@@ -101,6 +101,9 @@ pub fn WindowHost() -> Element {
                 config: WindowConfig::new()
                     .with_menu(None)
                     .with_disable_drag_drop_handler(true)
+                    // Nothing in these windows takes a dropped file; it must
+                    // not replace the page either.
+                    .with_navigation_handler(crate::logic::file_drop::allow_navigation_without_adding)
                     .with_window(request.builder.clone()),
                 onclose: {
                     let id = request.id;

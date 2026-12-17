@@ -50,6 +50,7 @@ use dioxus::desktop::tao;
 use dioxus::prelude::*;
 use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
 use dioxus_free_icons::Icon;
+use dioxus::html::HasFileData;
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -93,6 +94,8 @@ pub fn Selection() -> Element {
     let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
 
     let mut drag_over_source: Signal<bool> = use_signal(|| false);
+    // The same for the running order, which takes dropped files as well.
+    let mut drag_over_selected: Signal<bool> = use_signal(|| false);
 
     let input_element_signal: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
 
@@ -211,6 +214,22 @@ pub fn Selection() -> Element {
         div {
             class: "wrapper",
             style: "position: relative;",
+            // A file dropped anywhere in the view is added, the search bar
+            // included: it is all one window to the person dropping it. The
+            // two columns below take theirs first and show that they do.
+            // See [`crate::logic::file_drop`] for why the default must always
+            // be prevented; that the drag is accepted at all is done there,
+            // for file drags only, so that text can still be dropped into the
+            // search field.
+            ondrop: move |event: DragEvent| async move {
+                if event.data().files().is_empty() {
+                    return;
+                }
+                event.prevent_default();
+                drag_over_source.set(false);
+                drag_over_selected.set(false);
+                process_dropped_files(event, source_files, selected_items).await;
+            },
             // Alt and a digit take the result of that number. The digit alone
             // used to do it, which meant the search could not be used to look
             // for anything with a number in it — the library has "1000 Gründe"
@@ -295,14 +314,6 @@ pub fn Selection() -> Element {
                         search_visible.set(false);
                     }
                 },
-                ondragover: move |event: DragEvent| {
-                    event.prevent_default();
-                },
-                ondrop: move |event: DragEvent| async move {
-                    event.prevent_default();
-                    drag_over_source.set(false);
-                    process_dropped_files(event, source_files, selected_items).await;
-                },
                 // Typing anywhere in the library goes to the search field, so
                 // that looking a song up needs no click first.
                 //
@@ -348,7 +359,9 @@ pub fn Selection() -> Element {
                         },
                         ondragover: move |event: DragEvent| {
                             event.prevent_default();
-                            drag_over_source.set(true);
+                            if !drag_over_source() {
+                                drag_over_source.set(true);
+                            }
                         },
                         ondragleave: move |_| {
                             drag_over_source.set(false);
@@ -357,6 +370,7 @@ pub fn Selection() -> Element {
                             event.prevent_default();
                             event.stop_propagation();
                             drag_over_source.set(false);
+                            drag_over_selected.set(false);
                             process_dropped_files(event, source_files, selected_items).await;
                         },
                         SelectionFilterSideBar { active_selection: active_selection_filter }
@@ -397,16 +411,41 @@ pub fn Selection() -> Element {
                         }
                     }
 
+                    // The running order takes dropped files too, and adds them at
+                    // its end — the same as a drop on the library, but where the
+                    // file will be seen to arrive.
                     div {
-                        class: "height-100 scrollable-container swipe-panel",
+                        id: "selected-drop-zone",
+                        class: if drag_over_selected() { "height-100 scrollable-container swipe-panel drop-zone drag-active" } else { "height-100 scrollable-container swipe-panel drop-zone" },
                         onmounted: move |event: Event<MountedData>| {
                             panel_handles.write()[1] = Some(event.data());
+                        },
+                        ondragover: move |event: DragEvent| {
+                            event.prevent_default();
+                            if !drag_over_selected() {
+                                drag_over_selected.set(true);
+                            }
+                        },
+                        ondragleave: move |_| {
+                            drag_over_selected.set(false);
+                        },
+                        ondrop: move |event: DragEvent| async move {
+                            event.prevent_default();
+                            event.stop_propagation();
+                            drag_over_selected.set(false);
+                            drag_over_source.set(false);
+                            process_dropped_files(event, source_files, selected_items).await;
                         },
                         if !selected_items.read().is_empty() {
                             SelectedItems {
                                 selected_items,
                                 active_selected_item_id,
                             }
+                        }
+                        if drag_over_selected() {
+                            p { class: "drop-zone-hint", {t!("selection.drag_drop_active").to_string()} }
+                        } else if selected_items.read().is_empty() {
+                            p { class: "drop-zone-hint", {t!("selection.drag_drop_hint").to_string()} }
                         }
                     }
 

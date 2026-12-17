@@ -413,7 +413,12 @@ fn write_songtex(
     let mut out = String::from(SONGTEX_HEADER);
     for item in songs {
         let content = read_item(item, read_asset)?;
-        let text = String::from_utf8_lossy(&content);
+        // A SongBeamer file may be cp1252 or UTF-16; the document is UTF-8.
+        let text = crate::logic::sourcefiles::decode_source_text(
+            item.source_file.file_name(),
+            content.clone(),
+        )
+        .unwrap_or_else(|_| String::from_utf8_lossy(&content).into_owned());
         out.push_str(&format!(
             "\\beginfile{{{}}}\n",
             item.source_file.file_name()

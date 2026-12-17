@@ -150,6 +150,9 @@ pub mod android_share;
 // Where a dragged item lands, and what moving it does to a list.
 pub mod reorder;
 
+// A file dropped on the window must never take the page away.
+pub mod file_drop;
+
 // Unpacking a ZIP somebody else made, without letting it decide how much of
 // this machine it gets.
 pub mod archive;

@@ -901,7 +901,7 @@ mod tests {
         // list of suffixes. This is what keeps the two lists one.
         use crate::logic::sourcefiles::SourceFileType;
         for name in [
-            "a.song", "a.song.yml", "a.song.yaml", "a.ccli", "a.png", "a.jpg", "a.jpeg", "a.pdf", "a.md",
+            "a.song", "a.song.yml", "a.song.yaml", "a.ccli", "a.sng", "a.png", "a.jpg", "a.jpeg", "a.pdf", "a.md",
             "a.mp4", "a.m4v", "a.webm", "a.ogv", "a.mov", "a.txt", "a.mkv",
         ] {
             let program = SourceFileType::of(name);

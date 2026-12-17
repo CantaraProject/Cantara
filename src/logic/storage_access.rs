@@ -3,7 +3,7 @@
 //!
 //! Since Android 11, an app may list the folders of shared storage
 //! (`/storage/emulated/0`) but read only the pictures, videos and music in
-//! them — every other file is simply not there. Songs (`.song`, `.ccli`),
+//! them — every other file is simply not there. Songs (`.song`, `.ccli`, `.sng`),
 //! PDFs and Markdown files are exactly such other files, which is what users
 //! saw: the directory browser showed the folders, and the library stayed
 //! empty.

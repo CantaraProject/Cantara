@@ -565,8 +565,8 @@ pub(crate) fn SourceDetailView(
 
 pub(crate) async fn process_dropped_files(
     event: DragEvent,
-    mut source_files: Signal<Vec<SourceFile>>,
-    mut selected_items: Signal<Vec<SelectedItemRepresentation>>,
+    source_files: Signal<Vec<SourceFile>>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) {
     let files = event.data().files();
     for file_data in files {
@@ -574,19 +574,20 @@ pub(crate) async fn process_dropped_files(
         // Only the desktop keeps dropped files where they lie; the web build
         // copies the bytes into its VFS below.
         #[cfg(not(target_arch = "wasm32"))]
-        let file_path = file_data.path();
-        // The same classifier the directory scan uses, so a file that can be
-        // opened from a repository can also be dropped onto the window.
-        let Some(file_type) = SourceFileType::of(&file_name) else {
-            log::info!("Skipping dropped file with unsupported extension: {file_name}");
-            continue;
-        };
-
-        let stem = SourceFileType::display_name(&file_name);
+        add_file_at_path(file_data.path(), &file_name, source_files, selected_items);
 
         #[cfg(target_arch = "wasm32")]
         {
             use crate::logic::settings::RepositoryType;
+            let (mut source_files, mut selected_items) = (source_files, selected_items);
+
+            // The same classifier the directory scan uses, so a file that can be
+            // opened from a repository can also be dropped onto the window.
+            let Some(file_type) = SourceFileType::of(&file_name) else {
+                log::info!("Skipping dropped file with unsupported extension: {file_name}");
+                continue;
+            };
+            let stem = SourceFileType::display_name(&file_name);
 
             // The browser build has no file system to leave the file in, so
             // its bytes have to be carried into the VFS whatever they weigh.
@@ -613,30 +614,48 @@ pub(crate) async fn process_dropped_files(
                 .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
             source_files.write().push(sf);
         }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            // Where the file already lies is where it stays, so nothing about
-            // it has to be read to add it — and a dropped video is not read at
-            // all. Dropping one used to pull the whole file through memory for
-            // a hash that was thrown away with the bytes, which is why adding
-            // a video took as long as it did. See
-            // [`crate::logic::sourcefiles::fingerprint`].
-            let md5_hash = crate::logic::sourcefiles::fingerprint(&file_path);
-
-            let sf = SourceFile {
-                name: stem,
-                path: file_path,
-                file_type,
-                md5_hash,
-                relative_path: None,
-            };
-            selected_items
-                .write()
-                .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
-            source_files.write().push(sf);
-        }
     }
+}
+
+/// Adds a file that lies on this computer to the selection (and to the
+/// library list, so that it can be found again), as a drop onto the window
+/// does. A file of a kind Cantara cannot show is skipped; whether it was added
+/// is returned.
+///
+/// Also where a dropped file ends up that the web view had already set out to
+/// open instead — see [`crate::logic::file_drop`].
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn add_file_at_path(
+    file_path: std::path::PathBuf,
+    file_name: &str,
+    mut source_files: Signal<Vec<SourceFile>>,
+    mut selected_items: Signal<Vec<SelectedItemRepresentation>>,
+) -> bool {
+    let Some(file_type) = SourceFileType::of(file_name) else {
+        log::info!("Skipping dropped file with unsupported extension: {file_name}");
+        return false;
+    };
+    let stem = SourceFileType::display_name(file_name);
+    // Where the file already lies is where it stays, so nothing about
+    // it has to be read to add it — and a dropped video is not read at
+    // all. Dropping one used to pull the whole file through memory for
+    // a hash that was thrown away with the bytes, which is why adding
+    // a video took as long as it did. See
+    // [`crate::logic::sourcefiles::fingerprint`].
+    let md5_hash = crate::logic::sourcefiles::fingerprint(&file_path);
+
+    let sf = SourceFile {
+        name: stem,
+        path: file_path,
+        file_type,
+        md5_hash,
+        relative_path: None,
+    };
+    selected_items
+        .write()
+        .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
+    source_files.write().push(sf);
+    true
 }
 
 #[cfg(test)]
