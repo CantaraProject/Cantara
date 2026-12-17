@@ -62,6 +62,8 @@ modules:
     build-commands:
       - mkdir -p "$CARGO_HOME"
       - cp .flatpak/cargo-config.toml "$CARGO_HOME/config.toml"
+      # cbindgen runs cargo metadata in vendored crates; keep them outside the workspace.
+      - mv .flatpak/cargo-vendor /tmp/cantara-cargo-vendor
       - .flatpak/dx build --release --platform linux --offline --locked
       # The layout Dioxus looks for its assets in: `<prefix>/bin/<exe>` next
       # to `<prefix>/lib/<product name>/assets`.

@@ -47,7 +47,7 @@ cat > "$out/cargo-config.toml" <<'EOF'
 replace-with = "vendored-sources"
 
 [source.vendored-sources]
-directory = "/run/build/cantara/.flatpak/cargo-vendor"
+directory = "/tmp/cantara-cargo-vendor"
 EOF
 
 # The Dioxus CLI. It runs inside the SDK, whose glibc is newer than that of
