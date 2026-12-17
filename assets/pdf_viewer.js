@@ -86,23 +86,59 @@
     /** PDF.js itself, once it has been imported. */
     var lib = null;
     var libLoading = null;
-    /** Pages already drawn: `key#page@width` to a canvas holding the page. */
+    /** Pages already drawn: `key#page@widthxdensity` to a canvas holding the
+     *  page. */
     var pages = new Map();
 
     /** How many drawn pages are kept. A page at presentation size is several
      *  megabytes, so this is the balance between never drawing a page twice
      *  and holding a whole document in pictures. */
     var PAGE_LIMIT = 16;
+    /** And how many pixels they may have between them. Pages drawn for a
+     *  phone's or a high-resolution monitor's screen have several times the
+     *  pixels of one drawn for an ordinary monitor, so sixteen of them can be
+     *  more memory than a phone gives a page. About 256 MB. */
+    var PIXEL_BUDGET = 64 * 1024 * 1024;
 
-    function pageKey(key, page, width) {
-        return key + '#' + page + '@' + Math.round(width);
+    function pixelsOf(drawn) {
+        return drawn.canvas.width * drawn.canvas.height;
+    }
+
+    function pageKey(key, page, width, density) {
+        return key + '#' + page + '@' + Math.round(width) + 'x' + (density || 1);
+    }
+
+    /** The most pixels one drawn page may have. A phone's browser refuses a
+     *  canvas much past this (iOS stops at about sixteen million), and a page
+     *  this large is already sharper than any screen it is shown on. */
+    var MAX_PAGE_PIXELS = 16 * 1024 * 1024;
+    var MAX_PAGE_SIDE = 8192;
+
+    /** How many device pixels a CSS pixel is on this screen.
+     *
+     *  A page drawn at one canvas pixel per CSS pixel is sharp on a desktop
+     *  monitor, where the two are the same, and blurred on a phone, where a
+     *  CSS pixel is two or three of the screen's: the browser stretches the
+     *  small picture to fill the space, and the text on a page goes soft. So
+     *  the page is drawn at the screen's own resolution and shown at its CSS
+     *  size. Rounded to a quarter so a zoom level does not make a new cache
+     *  entry for every fraction. */
+    function screenDensity() {
+        var ratio = window.devicePixelRatio || 1;
+        if (!isFinite(ratio) || ratio <= 0) ratio = 1;
+        return Math.min(4, Math.max(1, Math.round(ratio * 4) / 4));
     }
 
     function remember(cacheKey, drawn) {
         pages.delete(cacheKey);
         pages.set(cacheKey, drawn);
-        while (pages.size > PAGE_LIMIT) {
-            pages.delete(pages.keys().next().value);
+        var total = 0;
+        pages.forEach(function (kept) { total += pixelsOf(kept); });
+        // The page just drawn is the newest and stays, whatever its size.
+        while (pages.size > 1 && (pages.size > PAGE_LIMIT || total > PIXEL_BUDGET)) {
+            var oldest = pages.keys().next().value;
+            total -= pixelsOf(pages.get(oldest));
+            pages.delete(oldest);
         }
     }
 
@@ -129,12 +165,18 @@
 
     // ── Drawing ──────────────────────────────────────────────────────────────
 
-    /** Draws a page into a canvas of its own, at `width`×`height` at most. */
-    async function drawPage(key, page, width, height) {
+    /** Draws a page into a canvas of its own, at `width`×`height` CSS pixels
+     *  at most, with `density` canvas pixels to each of them (1 if not given:
+     *  a picture for export is exactly as wide as asked).
+     *
+     *  `width` and `height` of the result are the size in CSS pixels; the
+     *  canvas in it holds `density` times as many. */
+    async function drawPage(key, page, width, height, density) {
         var doc = docs[key];
         if (!doc) return null;
+        density = density || 1;
 
-        var target = pageKey(key, page, width);
+        var target = pageKey(key, page, width, density);
         var cached = pages.get(target);
         if (cached) {
             remember(target, cached);
@@ -146,7 +188,17 @@
         var scale = height
             ? Math.min(width / unscaled.width, height / unscaled.height)
             : width / unscaled.width;
-        var viewport = pdfPage.getViewport({ scale: scale });
+        var shown = pdfPage.getViewport({ scale: scale });
+
+        // As sharp as the screen, but never larger than a browser will draw.
+        var sharpness = density;
+        var side = Math.max(shown.width, shown.height) * sharpness;
+        if (side > MAX_PAGE_SIDE) sharpness *= MAX_PAGE_SIDE / side;
+        var area = shown.width * shown.height * sharpness * sharpness;
+        if (area > MAX_PAGE_PIXELS) sharpness *= Math.sqrt(MAX_PAGE_PIXELS / area);
+        // Never coarser than one canvas pixel per CSS pixel, as it always was.
+        sharpness = Math.max(sharpness, 1);
+        var viewport = pdfPage.getViewport({ scale: scale * sharpness });
 
         var buffer = document.createElement('canvas');
         buffer.width = Math.max(1, Math.round(viewport.width));
@@ -156,7 +208,7 @@
             viewport: viewport,
         }).promise;
 
-        var drawn = { canvas: buffer, width: viewport.width, height: viewport.height };
+        var drawn = { canvas: buffer, width: shown.width, height: shown.height };
         remember(target, drawn);
         return drawn;
     }
@@ -171,6 +223,10 @@
     function present(canvas, drawn) {
         canvas.style.width = Math.round(drawn.width) + 'px';
         canvas.style.height = Math.round(drawn.height) + 'px';
+        // Should the room turn out smaller than what the page was drawn for —
+        // the canvas's own `max-width`/`max-height` stepping in — the page is
+        // scaled down whole rather than squashed in one direction.
+        canvas.style.objectFit = 'contain';
         canvas.width = drawn.canvas.width;
         canvas.height = drawn.canvas.height;
         canvas.getContext('2d').drawImage(drawn.canvas, 0, 0);
@@ -311,7 +367,8 @@
                 if (!canvas) return { drawn: false };
 
                 var space = spaceFor(canvas);
-                var drawn = await drawPage(key, page, space.width, space.height);
+                var density = screenDensity();
+                var drawn = await drawPage(key, page, space.width, space.height, density);
                 if (!drawn) return { missing: true };
 
                 // The canvas may have gone while the page was being drawn.
@@ -347,7 +404,7 @@
 
                 // The pages either side, drawn while this one is being looked
                 // at, so moving to the next slide costs one `drawImage`.
-                window.cantaraPdf.prefetch(key, [page + 1, page - 1], space.width, space.height);
+                window.cantaraPdf.prefetch(key, [page + 1, page - 1], space.width, space.height, density);
                 return { drawn: true };
             } catch (e) {
                 if (e && e.name === 'RenderingCancelledException') return { drawn: false };
@@ -379,13 +436,13 @@
         /** Draws pages ahead of time. Deliberately not awaited by its caller:
          *  the page on screen is finished, and this is what the time until the
          *  next slide change is for. */
-        prefetch: function (key, wanted, width, height) {
+        prefetch: function (key, wanted, width, height, density) {
             var doc = docs[key];
             if (!doc || window.__cantaraPdfPrefetching) return;
 
             var todo = wanted.filter(function (page) {
                 return page >= 1 && page <= doc.numPages
-                    && !pages.has(pageKey(key, page, width));
+                    && !pages.has(pageKey(key, page, width, density));
             });
             if (todo.length === 0) return;
 
@@ -393,7 +450,7 @@
             (async function () {
                 try {
                     for (var i = 0; i < todo.length; i++) {
-                        await drawPage(key, todo[i], width, height);
+                        await drawPage(key, todo[i], width, height, density);
                     }
                 } catch (e) {
                     // Nothing depends on this having worked.
@@ -474,7 +531,7 @@
                     if (view.drawing.has(page)) return;
                     view.drawing.add(page);
                     try {
-                        var drawn = await drawPage(key, page, width, 0);
+                        var drawn = await drawPage(key, page, width, 0, screenDensity());
                         if (!drawn || !canvas.isConnected) return;
                         canvas.width = drawn.canvas.width;
                         canvas.height = drawn.canvas.height;
