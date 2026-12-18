@@ -259,7 +259,10 @@ fn main() {
             .with_cfg(
                 dioxus::desktop::Config::new()
                     .with_window(window)
-                    .with_menu(None),
+                    .with_menu(None)
+                    // A file dropped on the window that the page did not take
+                    // must not be opened in its place. See [`logic::file_drop`].
+                    .with_navigation_handler(logic::file_drop::allow_navigation),
             )
             .launch(App);
     }
@@ -400,6 +403,34 @@ fn App() -> Element {
     // The source files and selected items should live here because they should stay persistent in the different routes.
     let mut source_files: Signal<Vec<SourceFile>> = use_context_provider(|| Signal::new(vec![]));
     let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context_provider(|| Signal::new(vec![]));
+
+    // A file dragged onto the window is always taken by the page, wherever it
+    // is let go, so that the web view never opens it in Cantara's place. And
+    // should the web view set out to open one all the same, the main window
+    // refuses and hands the file over here, to be added like any other drop.
+    // See [`logic::file_drop`].
+    use_effect(|| {
+        let _ = document::eval(logic::file_drop::GUARD_SCRIPT);
+    });
+    #[cfg(feature = "desktop")]
+    use_future(move || async move {
+        use futures_util::StreamExt;
+        let Some(mut refused) = logic::file_drop::take_receiver() else {
+            return;
+        };
+        while let Some(path) = refused.next().await {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            components::selection_components::source_items::add_file_at_path(
+                path,
+                &name,
+                source_files,
+                selected_items,
+            );
+        }
+    });
 
     // A picture, PDF or video from a server library that is not kept whole on
     // this computer is fetched the moment it is put into the running order,

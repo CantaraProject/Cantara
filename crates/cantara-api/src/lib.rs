@@ -459,6 +459,7 @@ impl ItemKind {
             (".song.yaml", ItemKind::Song),
             (".song", ItemKind::Song),
             (".ccli", ItemKind::Song),
+            (".sng", ItemKind::Song),
             (".png", ItemKind::Image),
             (".jpg", ItemKind::Image),
             (".jpeg", ItemKind::Image),
@@ -930,6 +931,7 @@ mod tests {
     fn kinds_follow_the_suffix_ignoring_case() {
         assert_eq!(ItemKind::of("Amazing Grace.song.yml"), ItemKind::Song);
         assert_eq!(ItemKind::of("LIED.CCLI"), ItemKind::Song);
+        assert_eq!(ItemKind::of("Grosser Gott.SNG"), ItemKind::Song);
         assert_eq!(ItemKind::of("Banner.PNG"), ItemKind::Image);
         assert_eq!(ItemKind::of("notes.txt"), ItemKind::Other);
         assert_eq!(ItemKind::parse(ItemKind::Video.as_str()), ItemKind::Video);

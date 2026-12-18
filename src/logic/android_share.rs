@@ -292,7 +292,7 @@ fn mime_type(paths: &[String]) -> &'static str {
         Some("zip") => "application/zip",
         Some("json") => "application/json",
         Some("pdf") => "application/pdf",
-        Some("txt" | "song" | "songtex" | "md" | "ccli") => "text/plain",
+        Some("txt" | "song" | "songtex" | "md" | "ccli" | "sng") => "text/plain",
         _ => "application/octet-stream",
     };
     let first = paths.first().map(of).unwrap_or("application/octet-stream");

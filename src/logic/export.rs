@@ -20,7 +20,7 @@
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::lilypond::{LilypondSettings, lilypond_from_song};
 use cantara_songlib::exporter::text::{TextFormat, TextSettings, text_from_song, text_from_songs};
-use cantara_songlib::importer::{ccli, classic_song, cssf, song_yml};
+use cantara_songlib::importer::{ccli, classic_song, cssf, song_yml, songbeamer};
 use cantara_songlib::song::Song;
 
 /// What the user is exporting, before they say in which format.
@@ -380,6 +380,10 @@ pub fn song_from_content(file_name: &str, content: &str) -> Result<Song, ExportE
         song_yml::import_from_yml_string(content)
     } else if lower.ends_with(".ccli") {
         ccli::import_from_ccli_string(content)
+    } else if lower.ends_with(".sng") {
+        // The text has been decoded already (see
+        // `crate::logic::sourcefiles::decode_source_text`).
+        songbeamer::import_from_sng_string(content)
     } else if lower.ends_with(".cssf") {
         cssf::import_input_string(content.to_string(), file_name.to_string())
     } else if lower.ends_with(".song") {
@@ -628,6 +632,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(yaml.title, "Yaml Song");
+
+        let sng = song_from_content(
+            "Some.SNG",
+            "#Title=Sng Song\n#Author=Someone\n---\nVerse 1\nline one\n",
+        )
+        .unwrap();
+        assert_eq!(sng.title, "Sng Song");
+        assert_eq!(sng.tag("author").unwrap(), "Someone");
 
         assert!(matches!(
             song_from_content("notes.txt", "whatever"),

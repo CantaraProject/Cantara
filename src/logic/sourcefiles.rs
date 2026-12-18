@@ -173,6 +173,9 @@ impl SourceFileType {
         (".song.yaml", SourceFileType::Song),
         (".song", SourceFileType::Song),
         (".ccli", SourceFileType::Song),
+        // SongBeamer. Read by the song library, which also works out the
+        // encoding — see [`decode_source_text`].
+        (".sng", SourceFileType::Song),
         (".png", SourceFileType::Image),
         (".jpg", SourceFileType::Image),
         (".jpeg", SourceFileType::Image),
@@ -473,10 +476,6 @@ impl SourceFile {
     }
 }
 
-/// Reads a source file as text, wherever the build keeps it.
-///
-/// The desktop reads from the file system; the web build has none and reads
-/// from the in-memory VFS its repositories were unpacked into.
 /// The bytes of a source file, wherever the build keeps them.
 ///
 /// What [`read_source_file`] is for text, this is for everything: a picture or
@@ -497,21 +496,28 @@ pub fn read_source_file_bytes(file: &SourceFile) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Reads a source file as text, wherever the build keeps it.
+///
+/// The desktop reads from the file system; the web build has none and reads
+/// from the in-memory VFS its repositories were unpacked into. How the bytes
+/// become text is [`decode_source_text`]'s business.
 pub fn read_source_file(file: &SourceFile) -> Result<String, String> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use crate::logic::settings::RepositoryType;
+    let bytes = read_source_file_bytes(file)?;
+    decode_source_text(file.file_name(), bytes)
+}
 
-        let path = file.path.to_string_lossy().to_string();
-        let bytes = RepositoryType::web_read_file(&path)
-            .ok_or_else(|| "not found in the web storage".to_string())?;
-        String::from_utf8(bytes).map_err(|error| error.to_string())
+/// Turns the bytes of a text file into text, by what its name says it is.
+///
+/// Cantara's own formats are UTF-8. A SongBeamer file is not necessarily:
+/// SongBeamer has written UTF-8 and UTF-16 with a byte order mark, and older
+/// versions Windows-1252 without one. Reading such a file as UTF-8 would
+/// either fail or mangle every umlaut, so it goes through the song library's
+/// own detection instead.
+pub fn decode_source_text(file_name: &str, bytes: Vec<u8>) -> Result<String, String> {
+    if file_name.to_lowercase().ends_with(".sng") {
+        return Ok(cantara_songlib::importer::songbeamer::decode_bytes(&bytes));
     }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        fs::read_to_string(&file.path).map_err(|error| error.to_string())
-    }
+    String::from_utf8(bytes).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -527,6 +533,8 @@ pub mod tests {
             ("Amazing Grace.song.yml", Some(SourceFileType::Song)),
             ("Amazing Grace.song.yaml", Some(SourceFileType::Song)),
             ("Weiß ich den Weg auch nicht.ccli", Some(SourceFileType::Song)),
+            ("Grosser Gott wir loben dich.sng", Some(SourceFileType::Song)),
+            ("GROSSER GOTT.SNG", Some(SourceFileType::Song)),
             ("cover.png", Some(SourceFileType::Image)),
             ("cover.JPG", Some(SourceFileType::Image)),
             ("handout.pdf", Some(SourceFileType::Pdf)),
@@ -544,6 +552,43 @@ pub mod tests {
         for (name, expected) in cases {
             assert_eq!(SourceFileType::of(name), expected, "for {name}");
         }
+    }
+
+    /// A SongBeamer file is decoded by its encoding, every other text file
+    /// as UTF-8.
+    #[test]
+    fn test_decode_source_text() {
+        // cp1252: 0xDF is 'ß', 0xE4 is 'ä'.
+        let cp1252 = b"#Title=Gro\xdfer Gott\n---\nSt\xe4rke\n".to_vec();
+        assert_eq!(
+            decode_source_text("Lied.sng", cp1252.clone()).unwrap(),
+            "#Title=Großer Gott\n---\nStärke\n"
+        );
+        // The same bytes are no UTF-8, and a Cantara file has no other excuse.
+        assert!(decode_source_text("Lied.song", cp1252).is_err());
+
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend("für".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(decode_source_text("LIED.SNG", utf16).unwrap(), "für");
+
+        assert_eq!(
+            decode_source_text("Lied.song", "für".as_bytes().to_vec()).unwrap(),
+            "für"
+        );
+    }
+
+    /// The fixture is cp1252, as older SongBeamer versions wrote it.
+    #[test]
+    fn test_read_source_file_decodes_songbeamer() {
+        let file = SourceFile {
+            name: "Grosser Gott wir loben dich".to_string(),
+            path: PathBuf::from("testfiles/Grosser Gott wir loben dich.sng"),
+            file_type: SourceFileType::Song,
+            md5_hash: None,
+            relative_path: None,
+        };
+        let text = read_source_file(&file).expect("readable");
+        assert!(text.contains("#Title=Großer Gott, wir loben dich"), "{text}");
     }
 
     /// The name in the song list must not keep half of a double extension.
