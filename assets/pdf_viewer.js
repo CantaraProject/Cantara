@@ -114,6 +114,30 @@
     var MAX_PAGE_PIXELS = 16 * 1024 * 1024;
     var MAX_PAGE_SIDE = 8192;
 
+    /** Bitmap size for a viewport, never rounded past a limit it already met.
+     *
+     *  The cap above is applied before this, in fractional pixels. Rounding
+     *  each side afterwards can step over it: a 4:3 page shown at 1920×1440
+     *  with density 3 lands on 16,777,310 pixels, and a browser that enforces
+     *  the limit then refuses the canvas and the page stays blank. When the
+     *  rounded size no longer fits but the size before rounding did, round
+     *  down. A page that was never capped — an export at the width asked for —
+     *  keeps ordinary rounding, even if that is larger than the cap. */
+    function fitsBudget(width, height) {
+        return width <= MAX_PAGE_SIDE && height <= MAX_PAGE_SIDE
+            && width * height <= MAX_PAGE_PIXELS;
+    }
+
+    function bitmapSize(width, height) {
+        var roundedW = Math.max(1, Math.round(width));
+        var roundedH = Math.max(1, Math.round(height));
+        if (fitsBudget(roundedW, roundedH)) return { width: roundedW, height: roundedH };
+        var flooredW = Math.max(1, Math.floor(width));
+        var flooredH = Math.max(1, Math.floor(height));
+        if (fitsBudget(flooredW, flooredH)) return { width: flooredW, height: flooredH };
+        return { width: roundedW, height: roundedH };
+    }
+
     /** How many device pixels a CSS pixel is on this screen.
      *
      *  A page drawn at one canvas pixel per CSS pixel is sharp on a desktop
@@ -201,8 +225,9 @@
         var viewport = pdfPage.getViewport({ scale: scale * sharpness });
 
         var buffer = document.createElement('canvas');
-        buffer.width = Math.max(1, Math.round(viewport.width));
-        buffer.height = Math.max(1, Math.round(viewport.height));
+        var bitmap = bitmapSize(viewport.width, viewport.height);
+        buffer.width = bitmap.width;
+        buffer.height = bitmap.height;
         await pdfPage.render({
             canvasContext: buffer.getContext('2d'),
             viewport: viewport,

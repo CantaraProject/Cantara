@@ -76,10 +76,8 @@ pub fn path_of_file_url(url: &str) -> Option<PathBuf> {
     let rest = &url[scheme_end + 1..];
     let rest = rest.strip_prefix("//").unwrap_or(rest);
     // The host, if any: only an empty one or `localhost` names this computer.
-    let (host, path) = match rest.find('/') {
-        Some(slash) => (&rest[..slash], &rest[slash..]),
-        None => return None,
-    };
+    let slash = rest.find('/')?;
+    let (host, path) = (&rest[..slash], &rest[slash..]);
     if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
         return None;
     }
