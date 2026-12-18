@@ -29,6 +29,8 @@
 //                                  need
 //   prefetch(key, pages, width)  — draw pages ahead, in the background
 //   setupScroll(containerId, key)— the detail view's scrolling document
+//   bitmapSize(width, height)    — canvas pixels for a viewport; rounded down
+//                                  when rounding would pass the pixel cap
 
 (function () {
     if (window.cantaraPdf) return;
@@ -340,6 +342,8 @@
             return !!docs[key];
         },
 
+        bitmapSize: bitmapSize,
+
         pageCount: function (key) {
             return docs[key] ? docs[key].numPages : 0;
         },
@@ -549,38 +553,92 @@
                     }
                 });
 
-                async function drawInto(canvas) {
+                /** Frees a page that has scrolled away.
+                 *
+                 *  Drawing at the screen's density multiplies every bitmap by
+                 *  that density squared, and a canvas that stays in the document
+                 *  keeps its bitmap forever — the page cache above cannot evict
+                 *  it. A single pixel in its place releases the backing store.
+                 *  `drawnAt` goes too, so the page is drawn again when it comes
+                 *  back, from the cache when that still has it. The CSS size is
+                 *  left as it is, so the column does not jump. */
+                function releaseCanvas(canvas) {
+                    delete canvas.dataset.drawnAt;
+                    if (canvas.width <= 1 && canvas.height <= 1) return;
+                    canvas.width = 1;
+                    canvas.height = 1;
+                }
+
+                function nearViewport(canvas, box) {
+                    var page = canvas.getBoundingClientRect();
+                    var margin = box.height;
+                    return page.bottom >= box.top - margin && page.top <= box.bottom + margin;
+                }
+
+                function paintScroll(canvas, drawn, width) {
+                    canvas.width = drawn.canvas.width;
+                    canvas.height = drawn.canvas.height;
+                    canvas.style.width = '100%';
+                    canvas.style.height = 'auto';
+                    canvas.style.aspectRatio = drawn.width + ' / ' + drawn.height;
+                    canvas.getContext('2d').drawImage(drawn.canvas, 0, 0);
+                    canvas.dataset.drawnAt = String(width);
+                }
+
+                function drawInto(canvas) {
                     var page = parseInt(canvas.dataset.page, 10);
                     var width = columnWidth();
                     if (canvas.dataset.drawnAt === String(width)) return;
                     if (view.drawing.has(page)) return;
+
+                    var density = screenDensity();
+                    var target = pageKey(key, page, width, density);
+                    // A page already drawn is copied across now, rather than
+                    // after a turn of the event loop, so scrolling back onto it
+                    // does not flash an empty canvas.
+                    var cached = pages.get(target);
+                    if (cached) {
+                        remember(target, cached);
+                        paintScroll(canvas, cached, width);
+                        return;
+                    }
+
                     view.drawing.add(page);
-                    try {
-                        var drawn = await drawPage(key, page, width, 0, screenDensity());
+                    var skipped = false;
+                    drawPage(key, page, width, 0, density).then(function (drawn) {
                         if (!drawn || !canvas.isConnected) return;
-                        canvas.width = drawn.canvas.width;
-                        canvas.height = drawn.canvas.height;
-                        canvas.style.width = '100%';
-                        canvas.style.height = 'auto';
-                        canvas.style.aspectRatio = drawn.width + ' / ' + drawn.height;
-                        canvas.getContext('2d').drawImage(drawn.canvas, 0, 0);
-                        canvas.dataset.drawnAt = String(width);
-                    } catch (e) {
+                        // Left the viewport, or the column changed width, while
+                        // this page was being drawn. Don't keep a bitmap nobody
+                        // is looking at, and don't mark a stale width as done.
+                        if (columnWidth() !== width || !nearViewport(canvas, container.getBoundingClientRect())) {
+                            releaseCanvas(canvas);
+                            skipped = true;
+                            return;
+                        }
+                        paintScroll(canvas, drawn, width);
+                    }).catch(function (e) {
                         if (!e || e.name !== 'RenderingCancelledException') {
                             console.error('cantaraPdf.setupScroll: page ' + page + ': ' + e);
                         }
-                    } finally {
+                    }).finally(function () {
                         view.drawing.delete(page);
-                    }
+                        // Only try again if the page is back in view. Retrying
+                        // an offscreen page would draw it just to throw the
+                        // bitmap away.
+                        if (skipped && canvas.isConnected
+                            && nearViewport(canvas, container.getBoundingClientRect())) {
+                            drawInto(canvas);
+                        }
+                    });
                 }
 
                 function drawVisible() {
                     var box = container.getBoundingClientRect();
-                    var margin = box.height;
                     canvases.forEach(function (canvas) {
-                        var page = canvas.getBoundingClientRect();
-                        if (page.bottom >= box.top - margin && page.top <= box.bottom + margin) {
+                        if (nearViewport(canvas, box)) {
                             drawInto(canvas);
+                        } else if (!view.drawing.has(parseInt(canvas.dataset.page, 10))) {
+                            releaseCanvas(canvas);
                         }
                     });
                 }

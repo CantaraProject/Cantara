@@ -23,7 +23,10 @@ const FILES = {
   '/pdf.min.mjs': ['node_modules/pdfjs-dist/build/pdf.min.mjs', 'text/javascript'],
   '/pdf.worker.min.mjs': ['node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'text/javascript'],
   '/Example.pdf': ['testfiles/Example.pdf', 'application/pdf'],
+  '/MultiPage.pdf': ['testfiles/MultiPage.pdf', 'application/pdf'],
 };
+
+const MAX_PAGE_PIXELS = 16 * 1024 * 1024;
 
 // The same nesting a picture slide puts a PDF page in, with the canvas's own
 // inline style from `PdfPageCanvas`.
@@ -110,5 +113,103 @@ test.describe('a PDF page on an ordinary monitor', () => {
       return { width: picture.width };
     });
     expect(size.width).toBe(1920);
+  });
+
+  test('rounds a capped bitmap down instead of past the pixel limit', async ({ page }) => {
+    await serve(page);
+    const size = await page.evaluate((max) => {
+      // The review case: a 4:3 page at 1920×1440 CSS pixels and density 3,
+      // after the area cap has brought the fractional bitmap onto the limit.
+      const shownW = 1920;
+      const shownH = 1440;
+      let sharpness = 3;
+      const area = shownW * shownH * sharpness * sharpness;
+      sharpness *= Math.sqrt(max / area);
+      const viewportW = shownW * sharpness;
+      const viewportH = shownH * sharpness;
+      return {
+        rounded: Math.round(viewportW) * Math.round(viewportH),
+        fitted: window.cantaraPdf.bitmapSize(viewportW, viewportH),
+        // Uncapped sizes keep ordinary rounding, including an export that is
+        // itself larger than the cap.
+        plain: window.cantaraPdf.bitmapSize(1920.4, 1080.6),
+        // Both the rounded and the floored size are over the cap, so this stays
+        // on ordinary rounding — the export path, which is allowed to be larger.
+        huge: window.cantaraPdf.bitmapSize(8192.6, 3000.6),
+      };
+    }, MAX_PAGE_PIXELS);
+
+    expect(size.rounded).toBeGreaterThan(MAX_PAGE_PIXELS);
+    expect(size.fitted.width * size.fitted.height).toBeLessThanOrEqual(MAX_PAGE_PIXELS);
+    expect(size.fitted.width).toBeLessThanOrEqual(8192);
+    expect(size.fitted.height).toBeLessThanOrEqual(8192);
+    expect(size.plain).toEqual({ width: 1920, height: 1081 });
+    expect(size.huge).toEqual({ width: 8193, height: 3001 });
+  });
+});
+
+test.describe('a scrolling PDF on a high-density screen', () => {
+  test.use({ viewport: { width: 412, height: 700 }, deviceScaleFactor: 3 });
+
+  test('releases a scrolled-away page and draws it again on the way back', async ({ page }) => {
+    await serve(page);
+    const opened = await page.evaluate(async () => {
+      document.body.innerHTML = `
+        <div id="doc" style="width: 360px; height: 220px; overflow: auto;">
+          <canvas data-page="1"></canvas>
+          <canvas data-page="2"></canvas>
+          <canvas data-page="3"></canvas>
+        </div>`;
+      const bytes = new Uint8Array(await (await fetch('/MultiPage.pdf')).arrayBuffer());
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      await window.cantaraPdf.open('multi', btoa(binary), '/pdf.min.mjs', '/pdf.worker.min.mjs');
+      return await window.cantaraPdf.setupScroll('doc', 'multi');
+    });
+    expect(opened.ok).toBe(true);
+
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('[data-page="1"]');
+      return canvas && canvas.width > 1 && canvas.dataset.drawnAt;
+    });
+
+    await page.evaluate(() => {
+      const doc = document.getElementById('doc');
+      doc.scrollTop = doc.scrollHeight;
+      doc.dispatchEvent(new Event('scroll'));
+    });
+
+    await page.waitForFunction(() => {
+      const away = document.querySelector('[data-page="1"]');
+      const here = document.querySelector('[data-page="3"]');
+      return away && away.width === 1 && !away.dataset.drawnAt
+        && here && here.width > 1 && here.dataset.drawnAt;
+    });
+
+    const retained = await page.evaluate(() => {
+      const canvases = [...document.querySelectorAll('canvas[data-page]')];
+      const away = document.querySelector('[data-page="1"]').getBoundingClientRect();
+      return {
+        // The CSS box stays, so the scrollbar does not jump when the bitmap goes.
+        awayHeight: away.height,
+        // Only the pages near the viewport keep a backing store.
+        large: canvases.filter((canvas) => canvas.width > 1).length,
+      };
+    });
+    expect(retained.awayHeight).toBeGreaterThan(100);
+    expect(retained.large).toBeLessThan(3);
+
+    await page.evaluate(() => {
+      const doc = document.getElementById('doc');
+      doc.scrollTop = 0;
+      doc.dispatchEvent(new Event('scroll'));
+    });
+
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('[data-page="1"]');
+      const box = canvas.getBoundingClientRect();
+      // Drawn again at the screen's density, not as a 1×1 stand-in.
+      return canvas.width > 1 && canvas.dataset.drawnAt && canvas.width / box.width > 2.5;
+    });
   });
 });
