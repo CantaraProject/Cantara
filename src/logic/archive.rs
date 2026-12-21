@@ -75,6 +75,9 @@ pub struct Limits {
     ///
     /// Smaller than [`total_bytes`](Self::total_bytes), because this is a
     /// compressed archive and the other is what it becomes.
+    ///
+    /// Not in the browser build: it downloads no archives of its own.
+    #[cfg(not(target_arch = "wasm32"))]
     pub download_bytes: u64,
 }
 
@@ -93,6 +96,7 @@ impl Default for Limits {
             entries: 50_000,
             // 256 MiB on the wire. A zipball of the largest song repository
             // anybody publishes is single-digit megabytes.
+            #[cfg(not(target_arch = "wasm32"))]
             download_bytes: 256 * 1024 * 1024,
         }
     }
