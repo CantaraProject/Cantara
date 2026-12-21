@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 use regex::Regex;
 use rust_i18n::t;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 use uuid::Uuid;
 
 use crate::logic::css::{CssHandler, PlaceItems};
@@ -2212,40 +2213,57 @@ fn markdown_font_css(font: FontRepresentation) -> String {
     css.to_string()
 }
 
+/// The opening tags of an HTML fragment: the tag name, then everything up to
+/// the closing `>`.
+static OPENING_TAG: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"(?i)<([a-z][a-z0-9]*)([^>]*)>").ok());
+
+/// A `style` attribute among the attributes of a tag, with its value.
+static STYLE_ATTRIBUTE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r#"(?i)\bstyle\s*=\s*"([^"]*)""#).ok());
+
 /// This helper function injects a CSS style into all HTML tags of a string. That is needed
 /// to override default CSS definitions coming from PicoCSS.
+///
+/// A tag that already has a `style` attribute keeps it, with the injected style
+/// added to it. Writing a second attribute instead does nothing: a browser
+/// keeps the first of two attributes with the same name and drops the other.
 fn inject_css_into_html_elements(html: &str, css_style: &CssHandler) -> String {
-    // Regex breakdown:
-    // <([a-z1-6]+)  -> Matches the opening '<' and captures the tag name
-    // (?![^>]*style=) -> A negative lookahead to ensure we don't double-up if a style already exists
-    // [^>]* -> Matches any other attributes until the closing '>'
-    // >             -> Matches the closing bracket
-    let re = match Regex::new(r"(?i)<([a-z1-6]+)([^>]*)>") {
-        Ok(re) => re,
-        Err(_) => return html.to_string(),
+    let (Some(opening_tag), Some(style_attribute)) =
+        (OPENING_TAG.as_ref(), STYLE_ATTRIBUTE.as_ref())
+    else {
+        return html.to_string();
     };
 
-    // We use a replacement closure to handle the logic
-    re.replace_all(html, |caps: &regex::Captures| {
-        let tag = &caps[1];
-        let attributes = &caps[2];
-        let css_style_string = css_style.to_string();
+    // Elements that are not drawn, or have nothing in them to style.
+    const IGNORED_TAGS: [&str; 8] = ["html", "head", "meta", "link", "script", "style", "br", "hr"];
 
-        // List of common elements that don't support/need styling (void tags or metadata)
-        let ignored_tags = ["html", "head", "meta", "link", "script", "style", "br", "hr"];
+    // Into an attribute value: a quote in a font name must not end it.
+    let injected = css_style.to_string().replace('"', "&quot;");
 
-        if ignored_tags.contains(&tag.to_lowercase().as_str()) {
-            format!("<{tag}{attributes}>")
-        } else {
-            // Check if style already exists to append, or just insert new
-            if attributes.contains("style=") {
-                // This is a simple version; real attribute parsing is complex!
-                format!("<{tag}{attributes} style=\"{css_style_string}\">")
-            } else {
-                format!("<{tag} style=\"{css_style_string}\"{attributes}>")
+    opening_tag
+        .replace_all(html, |caps: &regex::Captures| {
+            let tag = &caps[1];
+            let attributes = &caps[2];
+
+            if IGNORED_TAGS.contains(&tag.to_lowercase().as_str()) {
+                return caps[0].to_string();
             }
-        }
-    }).to_string()
+
+            if let Some(existing) = style_attribute.captures(attributes) {
+                let mut existing_style = existing[1].trim_end().to_string();
+                if !existing_style.is_empty() && !existing_style.ends_with(';') {
+                    existing_style.push(';');
+                }
+                let merged = style_attribute.replace(attributes, |_: &regex::Captures| {
+                    format!("style=\"{existing_style}{injected}\"")
+                });
+                format!("<{tag}{merged}>")
+            } else {
+                format!("<{tag} style=\"{injected}\"{attributes}>")
+            }
+        })
+        .to_string()
 }
 
 /// A component for rendering a Markdown slide with scrollable content.
@@ -3273,5 +3291,61 @@ mod design_follows_tests {
 
         assert!(white.contains("255, 255, 255"), "got {white}");
         assert!(red.contains("255, 0, 0"), "got {red}");
+    }
+}
+
+#[cfg(test)]
+mod inject_css_tests {
+    use super::*;
+
+    fn red() -> CssHandler {
+        let mut css = CssHandler::new();
+        css.color(rgb::RGBA8::new(255, 0, 0, 255));
+        css
+    }
+
+    #[test]
+    fn a_tag_without_a_style_gets_one() {
+        let css = red();
+        let html = inject_css_into_html_elements("<p>Text</p>", &css);
+        assert_eq!(html, format!("<p style=\"{css}\">Text</p>"));
+    }
+
+    /// A browser keeps only the first of two `style` attributes, so a second
+    /// one would leave the injected colour without effect.
+    #[test]
+    fn an_existing_style_is_extended_and_not_doubled() {
+        let css = red();
+        let html = inject_css_into_html_elements(
+            r#"<td style="text-align: left" class="cell">x</td>"#,
+            &css,
+        );
+        assert_eq!(html.matches("style=").count(), 1, "{html}");
+        assert!(html.contains(&format!("style=\"text-align: left;{css}\"")), "{html}");
+        assert!(html.contains("class=\"cell\""), "{html}");
+    }
+
+    #[test]
+    fn tags_that_are_not_drawn_are_left_alone() {
+        let html = inject_css_into_html_elements("<br><hr/><script src=\"a.js\">", &red());
+        assert_eq!(html, "<br><hr/><script src=\"a.js\">");
+    }
+
+    #[test]
+    fn closing_tags_are_left_alone() {
+        let html = inject_css_into_html_elements("<em>a</em>", &red());
+        assert!(html.ends_with("a</em>"), "{html}");
+    }
+
+    #[test]
+    fn a_quote_in_the_style_cannot_end_the_attribute() {
+        let mut css = CssHandler::new();
+        css.font_family(crate::logic::css::CssFontFamily {
+            family: Some("\"Odd\" Font".to_string()),
+            ..Default::default()
+        });
+        let html = inject_css_into_html_elements("<p>x</p>", &css);
+        assert!(!html.contains("\"Odd\""), "{html}");
+        assert!(html.contains("&quot;Odd&quot;"), "{html}");
     }
 }
