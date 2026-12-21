@@ -317,6 +317,27 @@ pub fn font_format(file_name: &str) -> Option<&'static str> {
         .map(|(_, format)| *format)
 }
 
+/// Why a font that came with a design could not be kept.
+#[derive(Debug, thiserror::Error)]
+pub enum InstallError {
+    /// The platform gave no folder for data of this program.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("there is no folder to keep fonts in")]
+    NoFolder,
+    /// The name does not end in one of the font formats Cantara reads.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("{0} is not a font file")]
+    NotAFont(String),
+    /// The folder or the file could not be written.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    /// The browser build keeps no files of its own.
+    #[cfg(target_arch = "wasm32")]
+    #[error("this build keeps no files")]
+    NoFiles,
+}
+
 /// Keeps a font file that came with a design.
 ///
 /// A file that is already there is left alone: the same design imported twice
@@ -324,18 +345,16 @@ pub fn font_format(file_name: &str) -> Option<&'static str> {
 /// else is not overwritten either — it is the same family, and one copy of it
 /// is what is wanted.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn install(file_name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
-    let Some(folder) = imported_folder() else {
-        return Err("there is no folder to keep fonts in".to_string());
-    };
+pub fn install(file_name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, InstallError> {
+    let folder = imported_folder().ok_or(InstallError::NoFolder)?;
     if font_format(file_name).is_none() {
-        return Err(format!("{file_name} is not a font file"));
+        return Err(InstallError::NotAFont(file_name.to_string()));
     }
 
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&folder)?;
     let path = folder.join(file_name);
     if !path.exists() {
-        std::fs::write(&path, bytes).map_err(|error| error.to_string())?;
+        std::fs::write(&path, bytes)?;
         // A family that has just appeared has to reach the selectors, which
         // hand out a kept copy of the catalogue until this says otherwise.
         IMPORTED_GENERATION.fetch_add(1, Ordering::Relaxed);
@@ -345,8 +364,8 @@ pub fn install(file_name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, Stri
 
 /// The web build cannot keep a font file.
 #[cfg(target_arch = "wasm32")]
-pub fn install(_file_name: &str, _bytes: &[u8]) -> Result<std::path::PathBuf, String> {
-    Err("this build keeps no files".to_string())
+pub fn install(_file_name: &str, _bytes: &[u8]) -> Result<std::path::PathBuf, InstallError> {
+    Err(InstallError::NoFiles)
 }
 
 /// The file an installed family is in, and its bytes — what a design archive

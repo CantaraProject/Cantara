@@ -49,6 +49,30 @@ pub use presenter::*;
 pub use repository::*;
 pub use stream::*;
 
+/// Why the settings could not be saved.
+///
+/// The messages name what could not be written, for the dialog that says so.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("the settings could not be encoded: {0}")]
+    Encode(serde_json::Error),
+    #[cfg(target_arch = "wasm32")]
+    #[error("this browser offers no local storage")]
+    NoBrowserStorage,
+    #[cfg(target_arch = "wasm32")]
+    #[error("the browser refused to store the settings")]
+    BrowserRefused,
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("no settings file location could be determined")]
+    NoLocation,
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("{} could not be created: {source}", folder.display())]
+    CreateFolder { folder: PathBuf, source: io::Error },
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("{} could not be written: {source}", file.display())]
+    Write { file: PathBuf, source: io::Error },
+}
+
 /// The settings as a context: the program's signal, under a type of its own so
 /// that no other `Signal<Settings>` can be taken for it. See
 /// [`crate::logic::contexts`] for why.
@@ -489,41 +513,37 @@ impl Settings {
 
     /// Save the current settings to storage, and say why if that did not work.
     ///
-    /// The message is meant to be shown: it names the file or the storage that
+    /// The error is meant to be shown: it names the file or the storage that
     /// could not be written, so that a settings directory that is read-only or
     /// full is something the user can act on rather than guess at.
-    pub fn try_save(&self) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|error| format!("the settings could not be encoded: {error}"))?;
+    pub fn try_save(&self) -> Result<(), SaveError> {
+        let json = serde_json::to_string_pretty(self).map_err(SaveError::Encode)?;
 
         #[cfg(target_arch = "wasm32")]
         {
-            let storage = crate::logic::web_storage::storage()
-                .ok_or_else(|| "this browser offers no local storage".to_string())?;
+            let storage =
+                crate::logic::web_storage::storage().ok_or(SaveError::NoBrowserStorage)?;
             storage
                 .set_item(SETTINGS_KEY, &json)
-                .map_err(|_| "the browser refused to store the settings".to_string())?;
+                .map_err(|_| SaveError::BrowserRefused)?;
             Ok(())
         }
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let file = get_settings_file()
-                .ok_or_else(|| "no settings file location could be determined".to_string())?;
+            let file = get_settings_file().ok_or(SaveError::NoLocation)?;
 
-            if let Some(folder) = get_settings_folder()
-                && let Err(error) = fs::create_dir_all(&folder)
-            {
-                return Err(format!(
-                    "{} could not be created: {error}",
-                    folder.display()
-                ));
+            if let Some(folder) = get_settings_folder() {
+                fs::create_dir_all(&folder).map_err(|source| SaveError::CreateFolder {
+                    folder: folder.clone(),
+                    source,
+                })?;
             }
 
             // Not `std::fs::write`: that empties the file before it writes,
             // and a save cut short would lose every setting there is.
             crate::logic::atomic_file::write(&file, json)
-                .map_err(|error| format!("{} could not be written: {error}", file.display()))
+                .map_err(|source| SaveError::Write { file, source })
         }
     }
 

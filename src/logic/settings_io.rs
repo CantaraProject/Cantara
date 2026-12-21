@@ -38,7 +38,7 @@
 use crate::logic::fonts;
 use crate::logic::selection_io::{SelectionDocument, SelectionIoError, read_selection};
 use crate::logic::settings::{PresentationDesign, Settings, SongSlideSettings};
-use crate::logic::sourcefiles::SourceFile;
+use crate::logic::sourcefiles::{SourceFile, SourceReadError};
 // Used by `import_design`, which writes pictures to a folder, and by the tests.
 #[cfg(any(not(target_arch = "wasm32"), test))]
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFileType};
@@ -157,7 +157,7 @@ impl DesignPackage {
 /// [`fonts::file_of_family`].
 pub fn write_design(
     design: &PresentationDesign,
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<(String, Vec<u8>), SelectionIoError> {
     let mut assets: Vec<(String, Vec<u8>)> = Vec::new();
 
@@ -170,9 +170,9 @@ pub fn write_design(
     let background_image = match template.and_then(|template| template.background_image.clone()) {
         Some(picture) => {
             let source = picture.as_source().clone();
-            let bytes = read_asset(&source).map_err(|reason| SelectionIoError::Unreadable {
+            let bytes = read_asset(&source).map_err(|error| SelectionIoError::Unreadable {
                 name: source.name.clone(),
-                reason,
+                reason: error.to_string(),
             })?;
             let file_name = source.file_name().to_string();
             assets.push((file_name.clone(), bytes));
@@ -588,8 +588,10 @@ mod tests {
         }
     }
 
-    fn unreadable(_: &SourceFile) -> Result<Vec<u8>, String> {
-        Err("nothing to read".to_string())
+    fn unreadable(_: &SourceFile) -> Result<Vec<u8>, SourceReadError> {
+        Err(SourceReadError::Io(std::io::Error::other(
+            "nothing to read",
+        )))
     }
 
     /// A design has to come back out of its archive exactly as it went in —

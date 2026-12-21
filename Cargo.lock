@@ -905,6 +905,7 @@ dependencies = [
  "sha2 0.10.9",
  "sys-locale",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",

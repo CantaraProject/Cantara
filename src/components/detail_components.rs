@@ -955,7 +955,11 @@ fn VideoViewer(file: SourceFile) -> Element {
 
 #[component]
 fn MarkdownViewer(file: SourceFile) -> Element {
-    let content = use_memo(use_reactive!(|file| read_source_file(&file)));
+    // As a message: a memo compares what it holds, and the error is shown and
+    // nothing else.
+    let content = use_memo(use_reactive!(
+        |file| read_source_file(&file).map_err(|error| error.to_string())
+    ));
 
     rsx! {
         match &*content.read() {
@@ -976,10 +980,12 @@ fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
 
     // Re-read whenever a different song is opened.
     use_effect(use_reactive!(|file| {
-        let parsed = read_source_file(&file).and_then(|content| {
-            crate::logic::export::song_from_content(file.file_name(), &content)
-                .map_err(|error| format!("{error:?}"))
-        });
+        let parsed = read_source_file(&file)
+            .map_err(|error| error.to_string())
+            .and_then(|content| {
+                crate::logic::export::song_from_content(file.file_name(), &content)
+                    .map_err(|error| format!("{error:?}"))
+            });
         song.set(parsed);
         status.set(None);
     }));

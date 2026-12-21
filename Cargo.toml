@@ -78,6 +78,9 @@ fuzzy-matcher = "0.3"
 # Dioxus builds on it — and it is what lets an in-app dialog be awaited the way
 # the browser's blocking `confirm()` used to be. MIT OR Apache-2.0.
 futures-channel = "0.3"
+# Error types that say what went wrong, with `Display` for the log and the
+# dialogs. Already in the tree, and what the server uses. MIT OR Apache-2.0.
+thiserror = "2"
 # Encodes and decodes files carried inside the page (PDFs of a synced tab,
 # exports, pictures). Every target needs it, so it is declared once, here.
 base64 = "0.23"

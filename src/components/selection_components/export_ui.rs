@@ -60,10 +60,10 @@ fn songs_of_selection(
 }
 
 fn read_source_file_content(source_file: &SourceFile) -> Result<String, ExportError> {
-    crate::logic::sourcefiles::read_source_file(source_file).map_err(|reason| {
+    crate::logic::sourcefiles::read_source_file(source_file).map_err(|error| {
         ExportError::Unreadable {
             name: source_file.name.clone(),
-            reason,
+            reason: error.to_string(),
         }
     })
 }

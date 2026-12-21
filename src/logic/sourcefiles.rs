@@ -475,24 +475,42 @@ impl SourceFile {
     }
 }
 
+/// Why a source file could not be read.
+///
+/// The messages are those the reader gave before it had a type of its own,
+/// so what a dialog shows has not changed.
+#[derive(Debug, thiserror::Error)]
+pub enum SourceReadError {
+    /// The file system refused.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    /// The browser build keeps its files in memory, and this one is not there.
+    #[cfg(target_arch = "wasm32")]
+    #[error("not found in the web storage")]
+    NotInWebStorage,
+    /// A file in one of Cantara's own formats that is not UTF-8.
+    #[error("{0}")]
+    NotUtf8(#[from] std::string::FromUtf8Error),
+}
+
 /// The bytes of a source file, wherever the build keeps them.
 ///
 /// What [`read_source_file`] is for text, this is for everything: a picture or
 /// a PDF put into a selection file is not text and must not be read as if it
 /// were.
-pub fn read_source_file_bytes(file: &SourceFile) -> Result<Vec<u8>, String> {
+pub fn read_source_file_bytes(file: &SourceFile) -> Result<Vec<u8>, SourceReadError> {
     #[cfg(target_arch = "wasm32")]
     {
         use crate::logic::settings::RepositoryType;
 
         let path = file.path.to_string_lossy().to_string();
-        RepositoryType::web_read_file(&path)
-            .ok_or_else(|| "not found in the web storage".to_string())
+        RepositoryType::web_read_file(&path).ok_or(SourceReadError::NotInWebStorage)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        fs::read(&file.path).map_err(|error| error.to_string())
+        Ok(fs::read(&file.path)?)
     }
 }
 
@@ -501,7 +519,7 @@ pub fn read_source_file_bytes(file: &SourceFile) -> Result<Vec<u8>, String> {
 /// The desktop reads from the file system; the web build has none and reads
 /// from the in-memory VFS its repositories were unpacked into. How the bytes
 /// become text is [`decode_source_text`]'s business.
-pub fn read_source_file(file: &SourceFile) -> Result<String, String> {
+pub fn read_source_file(file: &SourceFile) -> Result<String, SourceReadError> {
     let bytes = read_source_file_bytes(file)?;
     decode_source_text(file.file_name(), bytes)
 }
@@ -513,11 +531,11 @@ pub fn read_source_file(file: &SourceFile) -> Result<String, String> {
 /// versions Windows-1252 without one. Reading such a file as UTF-8 would
 /// either fail or mangle every umlaut, so it goes through the song library's
 /// own detection instead.
-pub fn decode_source_text(file_name: &str, bytes: Vec<u8>) -> Result<String, String> {
+pub fn decode_source_text(file_name: &str, bytes: Vec<u8>) -> Result<String, SourceReadError> {
     if file_name.to_lowercase().ends_with(".sng") {
         return Ok(cantara_songlib::importer::songbeamer::decode_bytes(&bytes));
     }
-    String::from_utf8(bytes).map_err(|error| error.to_string())
+    Ok(String::from_utf8(bytes)?)
 }
 
 #[cfg(test)]
