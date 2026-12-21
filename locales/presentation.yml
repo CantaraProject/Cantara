@@ -17,6 +17,10 @@ presentation:
   monitor_end:
     en: "End of the presentation"
     de: "Ende der Präsentation"
+  # Shown on a presentation surface that was opened with nothing to present.
+  no_data:
+    en: "No presentation data found."
+    de: "Keine Präsentationsdaten gefunden."
 
 presenter:
   title:

@@ -137,21 +137,8 @@ pub fn PresentationPage() -> Element {
     #[cfg(all(not(target_arch = "wasm32"), not(feature = "desktop")))]
     let is_synced_tab = false;
 
-    // If there's still no presentation data (and no synced data from localStorage),
-    // close the window (desktop) or show an error.
-    if running_presentations.peek().is_empty() && synced_rp.is_none() {
-        #[cfg(feature = "desktop")]
-        dioxus::desktop::window().close();
-
-        return rsx! {
-            document::Link { rel: "stylesheet", href: MAIN_CSS }
-            BundledFontFaces {}
-            div { style: "all: initial; margin:0; width:100%; height:100%; background-color: black; color: white; display: flex; align-items: center; justify-content: center;",
-                p { "No presentation data found." }
-            }
-        };
-    }
-
+    // If there is no presentation data (neither shared nor synced from
+    // localStorage), close the window (desktop) or show an error.
     let Some(initial_rp) = synced_rp.or_else(|| running_presentations.peek().first().cloned()) else {
         #[cfg(feature = "desktop")]
         dioxus::desktop::window().close();
@@ -159,9 +146,7 @@ pub fn PresentationPage() -> Element {
         return rsx! {
             document::Link { rel: "stylesheet", href: MAIN_CSS }
             BundledFontFaces {}
-            div { style: "all: initial; margin:0; width:100%; height:100%; background-color: black; color: white; display: flex; align-items: center; justify-content: center;",
-                p { "No presentation data found." }
-            }
+            NoPresentationData {}
         };
     };
     let mut running_presentation: Signal<RunningPresentation> =
@@ -653,6 +638,19 @@ fn watches_only() -> bool {
 
 /// The actual presentation rendering component which can be used to render presentations accordingly
 /// It takes a signal and rewrites to it when the presentation position changes
+/// What a presentation surface shows when there is nothing to present.
+///
+/// One component for the page and the renderer alike, so that the message is
+/// written and translated once.
+#[component]
+fn NoPresentationData() -> Element {
+    rsx! {
+        div { style: "all: initial; margin:0; width:100%; height:100%; background-color: black; color: white; display: flex; align-items: center; justify-content: center;",
+            p { {t!("presentation.no_data").to_string()} }
+        }
+    }
+}
+
 #[component]
 pub fn PresentationRendererComponent(
     /// The running presentation as a signal: This will be changed by the component if the user moves the current slide
@@ -866,17 +864,7 @@ pub fn PresentationRendererComponent(
 
     // Stop rendering if no slide can be rendered.
     if current_slide.read().clone().is_none() {
-        return rsx! {
-            div { style: "
-                    all: initial;
-                    margin:0;
-                    width:100%;
-                    height:100%;
-                    background-color: black;
-                ",
-                p { {"No presentation data found."} }
-            }
-        };
+        return rsx! { NoPresentationData {} };
     }
 
     // The named design goes through a signal: a memo only reruns when a
