@@ -2387,58 +2387,40 @@ pub(crate) fn mobile_tls_config() -> rustls::ClientConfig {
 fn get_android_files_dir() -> Option<PathBuf> {
     // `::` because `dioxus::prelude::*` also brings a `jni` into scope; without
     // it the name is ambiguous and the Android build stops here.
-    use ::jni::JavaVM;
     use ::jni::errors::Error as JniError;
-    use ::jni::objects::{JObject, JString};
+    use ::jni::objects::JString;
     // jni 0.22 wants method names and signatures pre-encoded rather than as
     // `&str`; both macros do that at compile time.
     use ::jni::{jni_sig, jni_str};
-    use log::{error, info};
 
-    let ctx = ndk_context::android_context();
+    // The VM, the activity and a Java exception left behind are all
+    // [`with_activity`](crate::logic::android_jni::with_activity)'s business,
+    // as they are for every other call into Java.
+    let path = crate::logic::android_jni::with_activity(
+        "ask Android for the app's files directory",
+        |env, activity| {
+            // Context.getFilesDir() -> java.io.File
+            let files_dir = env
+                .call_method(activity, jni_str!("getFilesDir"), jni_sig!("()Ljava/io/File;"), &[])?
+                .l()?;
 
-    // Safety: the VM pointer from ndk-context is valid for the app's lifetime.
-    let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
+            // File.getAbsolutePath() -> java.lang.String
+            let path = env
+                .call_method(
+                    &files_dir,
+                    jni_str!("getAbsolutePath"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
 
-    // jni 0.22 hands out the environment through a callback rather than a
-    // guard, so the whole conversation with Java happens in here and the
-    // local references are released when it returns.
-    let result: Result<PathBuf, JniError> = vm.attach_current_thread(|env| {
-        // Safety: the context pointer is a valid Activity jobject managed by
-        // android-activity.
-        let activity = unsafe { JObject::from_raw(env, ctx.context().cast()) };
+            let path = env.cast_local::<JString>(path)?;
+            Ok::<PathBuf, JniError>(PathBuf::from(path.try_to_string(env)?))
+        },
+    )?;
 
-        // Context.getFilesDir() -> java.io.File
-        let files_dir = env
-            .call_method(&activity, jni_str!("getFilesDir"), jni_sig!("()Ljava/io/File;"), &[])?
-            .l()?;
-
-        // File.getAbsolutePath() -> java.lang.String
-        let path = env
-            .call_method(
-                &files_dir,
-                jni_str!("getAbsolutePath"),
-                jni_sig!("()Ljava/lang/String;"),
-                &[],
-            )?
-            .l()?;
-
-        let path = env.cast_local::<JString>(path)?;
-        let text = path.try_to_string(env)?;
-
-        Ok(PathBuf::from(text))
-    });
-
-    match result {
-        Ok(path) => {
-            info!("Android files directory: {}", path.display());
-            Some(path)
-        }
-        Err(error) => {
-            error!("Could not ask Android for the app's files directory: {error}");
-            None
-        }
-    }
+    log::info!("Android files directory: {}", path.display());
+    Some(path)
 }
 
 /// A configured Presentation Design which is used both for creating the presentation slides as well as for rendering them.

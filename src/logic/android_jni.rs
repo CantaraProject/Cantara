@@ -2,11 +2,11 @@
 //!
 //! What the program needs from Android that Rust cannot ask by itself — the
 //! storage permission ([`super::storage_access`]), the dark mode
-//! ([`super::system_theme`]) — goes through the activity Dioxus' Android
+//! ([`super::system_theme`]), the app's own files directory
+//! (`get_android_files_dir` in [`super::settings`]) — goes through the activity Dioxus' Android
 //! runtime created, which `ndk-context` hands out.
 
-// `::` because `dioxus::prelude::*` also brings a `jni` into scope; see
-// `get_android_files_dir` in `logic::settings`.
+// `::` because `dioxus::prelude::*` also brings a `jni` into scope.
 use ::jni::errors::Error as JniError;
 use ::jni::objects::JObject;
 use ::jni::{Env, JavaVM};
