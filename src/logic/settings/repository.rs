@@ -147,7 +147,7 @@ thread_local! {
 /// Strips a `refs/heads/` or `refs/tags/` prefix from a git ref string,
 /// returning just the branch or tag name.
 #[cfg(any(target_arch = "wasm32", test))]
-pub(super) fn normalize_git_ref(ref_part: &str) -> &str {
+fn normalize_git_ref(ref_part: &str) -> &str {
     ref_part
         .strip_prefix("refs/heads/")
         .or_else(|| ref_part.strip_prefix("refs/tags/"))
