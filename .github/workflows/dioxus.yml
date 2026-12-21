@@ -15,6 +15,33 @@ env:
   DIOXUS_CLI_VERSION: "0.8.0-alpha.3"
 
 jobs:
+  # Formatting, on its own and first: it needs no system libraries and no
+  # build, so a pull request learns of it in seconds rather than after the
+  # whole matrix. Unformatted code is noise in every diff that touches it.
+  # The commit that formatted the tree once is in `.git-blame-ignore-revs`.
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Check the formatting
+        run: cargo fmt --all -- --check
+
+  # Known vulnerabilities, licences and where crates come from, for the whole
+  # workspace and every target — see `deny.toml`. A program whose server
+  # takes logins and uploads should hear of an advisory against one of its
+  # hundreds of dependencies from here, not from a user.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Check advisories, licences, bans and sources
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --workspace --all-features
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -30,9 +57,16 @@ jobs:
       - name: Provide npm (needed for the build)
         uses: actions/setup-node@v4
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
+      # The compiled dependencies, per operating system. A build of this tree
+      # from nothing takes the larger part of the job; the cache is keyed on
+      # `Cargo.lock`, so a changed dependency still builds fresh.
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@v2
+      # A release and not `@main`: the action downloads and runs an installer,
+      # and a branch is whatever was pushed to it last. Raise it on purpose.
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@v1.31.0
       - name: Run npm install
         run: npm install
       - name: Install dioxus-cli on Linux and Windows
@@ -270,7 +304,7 @@ jobs:
       - name: Install Rust wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@v1.31.0
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
       - name: Install dependencies
@@ -348,7 +382,7 @@ jobs:
       - name: Run npm install
         run: npm install
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@v1.31.0
       # Pinned and `--locked`, for the reason given in the `build` job above.
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
@@ -361,6 +395,19 @@ jobs:
         run: cargo test
       - name: Run cargo clippy
         run: cargo clippy -- -D warnings
+      # The step above lints the host build, which compiles none of the
+      # `#[cfg(target_os = "android")]` code — the JNI calls among it. This
+      # one lints the phone build. The C parts of the TLS stack are compiled
+      # for the target, which is what the NDK's clang is named for.
+      #
+      # `continue-on-error` while this settles, as with the projection window
+      # above: remove it once it has run green for a while.
+      - name: Check the lints of the Android build
+        continue-on-error: true
+        env:
+          CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android${{ env.ANDROID_API_LEVEL }}-clang
+          AR_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
+        run: cargo clippy --target aarch64-linux-android --no-default-features --features mobile -- -D warnings
       # Builds for arm64 (phones) and x86_64 (emulators) into one APK, signs
       # it and checks that it verifies; see the script for what dx alone gets
       # wrong. The key comes from the repository secrets when they are set.
@@ -414,10 +461,18 @@ jobs:
       - name: Install Rust wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@main
+        uses: cargo-bins/cargo-binstall@v1.31.0
       # Pinned and `--locked`, for the reason given in the `build` job above.
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
+      # The browser build compiles code the desktop build never sees — every
+      # `#[cfg(target_arch = "wasm32")]` — and the lints in the `build` job
+      # only ever looked at the desktop. Both browser builds are checked: the
+      # demo here and the one a Cantara server serves (see the `Dockerfile`).
+      - name: Check the lints of the browser builds
+        run: |-
+          cargo clippy --target wasm32-unknown-unknown --no-default-features --features web -- -D warnings
+          cargo clippy --target wasm32-unknown-unknown --no-default-features --features web,server-client -- -D warnings
       - name: Build web release
         run: dx build --platform web --release
       # GitHub Pages serves files, and Cantara's routes (/detail/<element-id>,
