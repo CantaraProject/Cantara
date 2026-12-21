@@ -96,16 +96,16 @@ pub fn StorageAccessNotice() -> Element {
 
     // Decided once, at the start: asked in a hook rather than the body, which
     // runs again on every redraw.
-    let needed = use_hook(|| {
-        storage_access::is_restricted_platform() && !storage_access::has_access()
-    });
+    let needed =
+        use_hook(|| storage_access::is_restricted_platform() && !storage_access::has_access());
     let mut open = use_signal(|| true);
 
-    let has_local_repository = settings
-        .read()
-        .repositories
-        .iter()
-        .any(|repository| matches!(repository.repository_type, RepositoryType::LocaleFilePath(_)));
+    let has_local_repository = settings.read().repositories.iter().any(|repository| {
+        matches!(
+            repository.repository_type,
+            RepositoryType::LocaleFilePath(_)
+        )
+    });
 
     if !needed || !open() || !has_local_repository {
         return rsx! {};

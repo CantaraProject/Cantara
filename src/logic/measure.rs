@@ -283,7 +283,10 @@ fn faults(check: &Check, measured: &Measured) -> Vec<String> {
 /// Exits the process: the Dioxus desktop launcher owns the main loop and does
 /// not hand it back.
 pub fn run() -> ! {
-    say(&format!("measuring the projection window in {}×{}", WINDOW.0, WINDOW.1));
+    say(&format!(
+        "measuring the projection window in {}×{}",
+        WINDOW.0, WINDOW.1
+    ));
     // The same preparation `launch_app` does. Without it this window came up
     // empty on Linux and measured nothing — a failure that looked exactly like
     // the defect it exists to find, which is the worst way for scaffolding to
@@ -342,7 +345,10 @@ fn Measuring() -> Element {
                     .as_str()
                     .and_then(|json| serde_json::from_str::<Measured>(json).ok()),
                 Err(error) => {
-                    say(&format!("  {}: could not be measured: {error:?}", check.what));
+                    say(&format!(
+                        "  {}: could not be measured: {error:?}",
+                        check.what
+                    ));
                     None
                 }
             };
@@ -380,7 +386,10 @@ fn Measuring() -> Element {
                 say("\nthe projection window draws every design correctly");
                 std::process::exit(0);
             }
-            say(&format!("\n{} thing(s) wrong with the projection window", wrong.len()));
+            say(&format!(
+                "\n{} thing(s) wrong with the projection window",
+                wrong.len()
+            ));
             std::process::exit(1);
         });
     });

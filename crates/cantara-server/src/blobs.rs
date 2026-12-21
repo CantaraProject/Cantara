@@ -26,7 +26,9 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, IF_NONE_MATCH, RANGE};
+use axum::http::header::{
+    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, IF_NONE_MATCH, RANGE,
+};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::TryStreamExt;
@@ -47,7 +49,10 @@ const SINGLE_PUT_LIMIT: u64 = 8 * 1024 * 1024;
 #[derive(Clone)]
 enum Backend {
     Directory(PathBuf),
-    Object { store: Arc<dyn ObjectStore>, prefix: String },
+    Object {
+        store: Arc<dyn ObjectStore>,
+        prefix: String,
+    },
 }
 
 #[derive(Clone)]
@@ -97,14 +102,22 @@ impl BlobStore {
 
     /// Content kept in an object store, received through `tmp` on this
     /// machine.
-    pub fn object(store: Arc<dyn ObjectStore>, prefix: &str, tmp: &Path) -> std::io::Result<BlobStore> {
+    pub fn object(
+        store: Arc<dyn ObjectStore>,
+        prefix: &str,
+        tmp: &Path,
+    ) -> std::io::Result<BlobStore> {
         std::fs::create_dir_all(tmp)?;
         let prefix = prefix.trim_matches('/');
         Ok(BlobStore {
             tmp: tmp.to_path_buf(),
             backend: Backend::Object {
                 store,
-                prefix: if prefix.is_empty() { String::new() } else { format!("{prefix}/") },
+                prefix: if prefix.is_empty() {
+                    String::new()
+                } else {
+                    format!("{prefix}/")
+                },
             },
         })
     }
@@ -181,7 +194,10 @@ impl BlobStore {
                 }
                 // In parts, as the file is read: a video is never held whole.
                 use tokio::io::AsyncReadExt;
-                let upload = store.put_multipart(&location).await.map_err(AppError::internal)?;
+                let upload = store
+                    .put_multipart(&location)
+                    .await
+                    .map_err(AppError::internal)?;
                 let mut writer = WriteMultipart::new(upload);
                 let mut file = tokio::fs::File::open(blob.file.path()).await?;
                 let mut buffer = vec![0u8; 1024 * 1024];
@@ -190,7 +206,10 @@ impl BlobStore {
                     if read == 0 {
                         break;
                     }
-                    writer.wait_for_capacity(4).await.map_err(AppError::internal)?;
+                    writer
+                        .wait_for_capacity(4)
+                        .await
+                        .map_err(AppError::internal)?;
                     writer.write(&buffer[..read]);
                 }
                 writer.finish().await.map_err(AppError::internal)?;
@@ -203,7 +222,10 @@ impl BlobStore {
         match &self.backend {
             Backend::Directory(root) => Ok(tokio::fs::read(Self::file_of(root, sha256)).await?),
             Backend::Object { store, prefix } => {
-                let result = store.get(&Self::object_of(prefix, sha256)).await.map_err(object_error)?;
+                let result = store
+                    .get(&Self::object_of(prefix, sha256))
+                    .await
+                    .map_err(object_error)?;
                 Ok(result.bytes().await.map_err(AppError::internal)?.to_vec())
             }
         }
@@ -211,19 +233,25 @@ impl BlobStore {
 
     pub async fn exists(&self, sha256: &str) -> bool {
         match &self.backend {
-            Backend::Directory(root) => tokio::fs::try_exists(Self::file_of(root, sha256)).await.unwrap_or(false),
-            Backend::Object { store, prefix } => store.head(&Self::object_of(prefix, sha256)).await.is_ok(),
+            Backend::Directory(root) => tokio::fs::try_exists(Self::file_of(root, sha256))
+                .await
+                .unwrap_or(false),
+            Backend::Object { store, prefix } => {
+                store.head(&Self::object_of(prefix, sha256)).await.is_ok()
+            }
         }
     }
 
     /// Removes content. `false` if it was not there.
     pub async fn remove(&self, sha256: &str) -> AppResult<bool> {
         match &self.backend {
-            Backend::Directory(root) => match tokio::fs::remove_file(Self::file_of(root, sha256)).await {
-                Ok(()) => Ok(true),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-                Err(error) => Err(error.into()),
-            },
+            Backend::Directory(root) => {
+                match tokio::fs::remove_file(Self::file_of(root, sha256)).await {
+                    Ok(()) => Ok(true),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                    Err(error) => Err(error.into()),
+                }
+            }
             Backend::Object { store, prefix } => {
                 let location = Self::object_of(prefix, sha256);
                 if store.head(&location).await.is_err() {
@@ -239,7 +267,9 @@ impl BlobStore {
     pub async fn serve(&self, sha256: &str, mime: &str, request: Request) -> AppResult<Response> {
         match &self.backend {
             Backend::Directory(root) => {
-                let mime = mime.parse().unwrap_or(mime_guess::mime::APPLICATION_OCTET_STREAM);
+                let mime = mime
+                    .parse()
+                    .unwrap_or(mime_guess::mime::APPLICATION_OCTET_STREAM);
                 Ok(ServeFile::new_with_mime(Self::file_of(root, sha256), &mime)
                     .oneshot(request)
                     .await
@@ -254,11 +284,20 @@ impl BlobStore {
                 // Content never changes under its hash, so a client that has
                 // it is told so.
                 let etag = format!("\"{sha256}\"");
-                if request.headers().get(IF_NONE_MATCH).and_then(|value| value.to_str().ok()) == Some(etag.as_str()) {
+                if request
+                    .headers()
+                    .get(IF_NONE_MATCH)
+                    .and_then(|value| value.to_str().ok())
+                    == Some(etag.as_str())
+                {
                     return Ok(StatusCode::NOT_MODIFIED.into_response());
                 }
 
-                let range = match request.headers().get(RANGE).and_then(|value| value.to_str().ok()) {
+                let range = match request
+                    .headers()
+                    .get(RANGE)
+                    .and_then(|value| value.to_str().ok())
+                {
                     None => None,
                     Some(asked) => match parse_range(asked, size) {
                         Some(range) => Some(range),
@@ -276,7 +315,10 @@ impl BlobStore {
                     range: range.clone().map(GetRange::Bounded),
                     ..GetOptions::default()
                 };
-                let result = store.get_opts(&location, options).await.map_err(object_error)?;
+                let result = store
+                    .get_opts(&location, options)
+                    .await
+                    .map_err(object_error)?;
                 let stream = result.into_stream().map_err(std::io::Error::other);
                 let mut response = Response::new(Body::from_stream(stream));
                 let headers = response.headers_mut();
@@ -284,11 +326,18 @@ impl BlobStore {
                 if let Ok(value) = HeaderValue::from_str(mime) {
                     headers.insert(CONTENT_TYPE, value);
                 }
-                let length = range.as_ref().map(|range| range.end - range.start).unwrap_or(size);
+                let length = range
+                    .as_ref()
+                    .map(|range| range.end - range.start)
+                    .unwrap_or(size);
                 headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
                 if let Some(range) = range {
                     *response.status_mut() = StatusCode::PARTIAL_CONTENT;
-                    if let Ok(value) = HeaderValue::from_str(&format!("bytes {}-{}/{size}", range.start, range.end - 1)) {
+                    if let Ok(value) = HeaderValue::from_str(&format!(
+                        "bytes {}-{}/{size}",
+                        range.start,
+                        range.end - 1
+                    )) {
                         response.headers_mut().insert(CONTENT_RANGE, value);
                     }
                 }
@@ -309,7 +358,12 @@ fn object_error(error: object_store::Error) -> AppError {
 /// within `size` bytes. `None` for a range that cannot be satisfied; a
 /// header asking for several ranges is answered with the first.
 pub fn parse_range(header: &str, size: u64) -> Option<std::ops::Range<u64>> {
-    let spec = header.trim().strip_prefix("bytes=")?.split(',').next()?.trim();
+    let spec = header
+        .trim()
+        .strip_prefix("bytes=")?
+        .split(',')
+        .next()?
+        .trim();
     let (start, end) = spec.split_once('-')?;
     let range = match (start.trim(), end.trim()) {
         // The last `n` bytes.
@@ -369,7 +423,12 @@ mod tests {
     fn stores(root: &Path) -> Vec<BlobStore> {
         vec![
             BlobStore::open(&root.join("directory")).unwrap(),
-            BlobStore::object(Arc::new(object_store::memory::InMemory::new()), "cantara", &root.join("tmp")).unwrap(),
+            BlobStore::object(
+                Arc::new(object_store::memory::InMemory::new()),
+                "cantara",
+                &root.join("tmp"),
+            )
+            .unwrap(),
         ]
     }
 
@@ -381,7 +440,10 @@ mod tests {
             let sha = first.sha256.clone();
             assert_eq!(first.md5, format!("{:x}", md5::compute(b"Amazing Grace")));
             store.store(first).await.unwrap();
-            store.store(store.receive_bytes(b"Amazing Grace").unwrap()).await.unwrap();
+            store
+                .store(store.receive_bytes(b"Amazing Grace").unwrap())
+                .await
+                .unwrap();
 
             assert!(store.exists(&sha).await, "{store:?}");
             assert_eq!(store.read(&sha).await.unwrap(), b"Amazing Grace");
@@ -394,8 +456,15 @@ mod tests {
     #[tokio::test]
     async fn large_content_goes_to_an_object_store_in_parts() {
         let root = tempfile::tempdir().unwrap();
-        let store = BlobStore::object(Arc::new(object_store::memory::InMemory::new()), "", &root.path().join("tmp")).unwrap();
-        let content: Vec<u8> = (0..(SINGLE_PUT_LIMIT as usize + 3 * 1024 * 1024)).map(|i| (i % 251) as u8).collect();
+        let store = BlobStore::object(
+            Arc::new(object_store::memory::InMemory::new()),
+            "",
+            &root.path().join("tmp"),
+        )
+        .unwrap();
+        let content: Vec<u8> = (0..(SINGLE_PUT_LIMIT as usize + 3 * 1024 * 1024))
+            .map(|i| (i % 251) as u8)
+            .collect();
         let received = store.receive_bytes(&content).unwrap();
         let sha = received.sha256.clone();
         store.store(received).await.unwrap();

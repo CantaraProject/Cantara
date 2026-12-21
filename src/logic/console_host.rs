@@ -26,7 +26,10 @@ use dioxus::prelude::*;
 /// it replaced.
 #[cfg_attr(
     target_arch = "wasm32",
-    allow(dead_code, reason = "the browser build hosts the console in the main window only")
+    allow(
+        dead_code,
+        reason = "the browser build hosts the console in the main window only"
+    )
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ConsoleHost {

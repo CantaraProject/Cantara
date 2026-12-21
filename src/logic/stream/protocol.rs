@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::components::presentation_components::{
     abcjs_vocal_font, meta_text_of, notation_block_style, staff_separation,
 };
-use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::css::{CssFontFamily, CssString};
+use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{CssSize, PresentationDesign, PresentationDesignSettings};
 use crate::logic::states::RunningPresentation;
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
@@ -591,7 +591,10 @@ impl StreamSlide {
             // the words of a notation slide twice the size of everything and
             // the melody not at all.
             SlideContent::Complex(complex) => StreamSlide::Text {
-                rows: complex.rows_without_repetition().map(StreamRow::of).collect(),
+                rows: complex
+                    .rows_without_repetition()
+                    .map(StreamRow::of)
+                    .collect(),
                 spoiler: complex
                     .spoiler
                     .iter()
@@ -761,36 +764,36 @@ pub fn media_sources(
     for presentation in running {
         for chapter in &presentation.presentation {
             for &division in divisions {
-            // The design's background picture, which is as much a part of what
-            // a viewer sees as any slide. The design this view uses, which is
-            // the projection's unless the service asked for another.
-            if let Some(design) = chapter.design_in(division)
-                && let crate::logic::settings::PresentationDesignSettings::Template(template) =
-                    &design.presentation_design_settings
-                && let Some(picture) = &template.background_image
-            {
-                let path = picture.as_source().path.to_string_lossy().to_string();
-                sources.insert(media_id(&path), path);
-            }
+                // The design's background picture, which is as much a part of what
+                // a viewer sees as any slide. The design this view uses, which is
+                // the projection's unless the service asked for another.
+                if let Some(design) = chapter.design_in(division)
+                    && let crate::logic::settings::PresentationDesignSettings::Template(template) =
+                        &design.presentation_design_settings
+                    && let Some(picture) = &template.background_image
+                {
+                    let path = picture.as_source().path.to_string_lossy().to_string();
+                    sources.insert(media_id(&path), path);
+                }
 
-            // Likewise the slides: where the view has a division of its own,
-            // those are the pictures a viewer will ask for.
-            for slide in chapter.slides_in(division) {
-                let source = match &slide.slide_content {
-                    SlideContent::SimplePicture(picture) => {
-                        crate::logic::presentation::get_picture_path(picture)
-                    }
-                    SlideContent::PdfPage(page) => {
-                        format!("{}#page={}", page.pdf_path, page.page_number)
-                    }
-                    // A video is named here the same way, though what is done
-                    // with the name differs: it is registered with the server
-                    // rather than rendered into bytes.
-                    SlideContent::Video(video) => video.video_path.clone(),
-                    _ => continue,
-                };
-                sources.insert(media_id(&source), source);
-            }
+                // Likewise the slides: where the view has a division of its own,
+                // those are the pictures a viewer will ask for.
+                for slide in chapter.slides_in(division) {
+                    let source = match &slide.slide_content {
+                        SlideContent::SimplePicture(picture) => {
+                            crate::logic::presentation::get_picture_path(picture)
+                        }
+                        SlideContent::PdfPage(page) => {
+                            format!("{}#page={}", page.pdf_path, page.page_number)
+                        }
+                        // A video is named here the same way, though what is done
+                        // with the name differs: it is registered with the server
+                        // rather than rendered into bytes.
+                        SlideContent::Video(video) => video.video_path.clone(),
+                        _ => continue,
+                    };
+                    sources.insert(media_id(&source), source);
+                }
             }
         }
     }
@@ -803,9 +806,9 @@ pub fn media_sources(
     reason = "these design structs keep private fields, so `..Default::default()`               is not available outside the module that defines them"
 )]
 mod tests {
-    use crate::logic::states::Division;
     use super::*;
     use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+    use crate::logic::states::Division;
     use crate::logic::states::SlideChapter;
     use std::path::PathBuf;
 
@@ -863,7 +866,8 @@ mod tests {
             "the presentation itself has nothing to say about this"
         );
 
-        let told = StreamState::of(&presentation, 1, Division::Projection).with_live_video(Some((91.5, 144.0, true)));
+        let told = StreamState::of(&presentation, 1, Division::Projection)
+            .with_live_video(Some((91.5, 144.0, true)));
 
         let video = told.video.expect("the slide that is up is a video");
         assert_eq!(video.position, 91.5);
@@ -881,7 +885,8 @@ mod tests {
             vec![Slide::new_video_slide("clip.mp4".to_string(), true, false)],
         )]);
 
-        let told = StreamState::of(&presentation, 1, Division::Projection).with_live_video(Some((144.0, 144.0, false)));
+        let told = StreamState::of(&presentation, 1, Division::Projection)
+            .with_live_video(Some((144.0, 144.0, false)));
 
         assert_eq!(told.video.map(|video| video.playing), Some(false));
     }
@@ -906,10 +911,15 @@ mod tests {
     fn a_slide_that_is_not_a_video_is_told_nothing_about_one() {
         let presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
 
-        let told = StreamState::of(&presentation, 1, Division::Projection).with_live_video(Some((91.5, 144.0, true)));
+        let told = StreamState::of(&presentation, 1, Division::Projection)
+            .with_live_video(Some((91.5, 144.0, true)));
 
         assert_eq!(told.video, None);
     }
@@ -927,7 +937,10 @@ mod tests {
                     Slide::new_content_slide("Amazing grace\nhow sweet".to_string(), None, None),
                 ],
             ),
-            chapter("Handout", vec![Slide::new_pdf_page_slide("h.pdf".into(), 1)]),
+            chapter(
+                "Handout",
+                vec![Slide::new_pdf_page_slide("h.pdf".into(), 1)],
+            ),
         ]);
 
         let state = StreamState::of(&presentation, 1, Division::Projection);
@@ -1028,7 +1041,11 @@ mod tests {
 
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(plain("#102030"));
         let phones = uuid::Uuid::from_u128(6);
@@ -1090,7 +1107,10 @@ mod tests {
         let StreamSlide::Text { rows, spoiler, .. } = StreamSlide::of(&slide) else {
             panic!("a content slide is text");
         };
-        assert_eq!(rows, vec![lyrics_row(&["Amazing grace", "how sweet the sound"])]);
+        assert_eq!(
+            rows,
+            vec![lyrics_row(&["Amazing grace", "how sweet the sound"])]
+        );
         assert_eq!(spoiler, vec!["that saved a wretch"]);
     }
 
@@ -1151,7 +1171,12 @@ mod tests {
             ..Slide::new_content_slide(String::new(), None, None)
         };
 
-        let StreamSlide::Text { rows, spoiler, meta } = StreamSlide::of(&slide) else {
+        let StreamSlide::Text {
+            rows,
+            spoiler,
+            meta,
+        } = StreamSlide::of(&slide)
+        else {
             panic!("a complex slide is text");
         };
 
@@ -1194,7 +1219,10 @@ mod tests {
         };
 
         assert_eq!(rows.len(), 3);
-        assert!(matches!(rows[1], StreamRow::Notation { .. }), "got: {rows:?}");
+        assert!(
+            matches!(rows[1], StreamRow::Notation { .. }),
+            "got: {rows:?}"
+        );
     }
 
     /// The staff a viewer's browser engraves has to be engraved with the same
@@ -1215,19 +1243,32 @@ mod tests {
         };
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
-        let notation = StreamState::of(&presentation, 1, Division::Projection).design.notation;
+        let notation = StreamState::of(&presentation, 1, Division::Projection)
+            .design
+            .notation;
 
-        assert!(!notation.vocal_font.is_empty(), "the words under the notes have a size");
+        assert!(
+            !notation.vocal_font.is_empty(),
+            "the words under the notes have a size"
+        );
         assert_eq!(
             notation.staff_separation,
             Some(69.0),
             "one and a half times the engraver's own spacing"
         );
-        assert!(notation.block_css.contains("80%"), "got: {}", notation.block_css);
+        assert!(
+            notation.block_css.contains("80%"),
+            "got: {}",
+            notation.block_css
+        );
     }
 
     /// A design that leaves the spacing alone says nothing about it, so the
@@ -1236,11 +1277,18 @@ mod tests {
     fn the_engravers_own_spacing_is_not_overridden() {
         let presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
 
         assert_eq!(
-            StreamState::of(&presentation, 1, Division::Projection).design.notation.staff_separation,
+            StreamState::of(&presentation, 1, Division::Projection)
+                .design
+                .notation
+                .staff_separation,
             None
         );
     }
@@ -1270,13 +1318,21 @@ mod tests {
         };
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
         let sent = StreamState::of(&presentation, 1, Division::Projection).design;
 
-        assert!(sent.text_css.contains("Cormorant"), "got: {}", sent.text_css);
+        assert!(
+            sent.text_css.contains("Cormorant"),
+            "got: {}",
+            sent.text_css
+        );
         assert!(
             sent.spoiler_css.contains("Courier Prime"),
             "got: {}",
@@ -1323,7 +1379,11 @@ mod tests {
 
         let state = StreamState::of(&presentation, 1, Division::Projection);
 
-        assert_eq!(state.media().len(), 2, "two distinct pages, named once each");
+        assert_eq!(
+            state.media().len(),
+            2,
+            "two distinct pages, named once each"
+        );
     }
 
     /// Blanking the projection blanks every phone with it — otherwise the
@@ -1333,7 +1393,11 @@ mod tests {
     fn a_blank_screen_reaches_the_viewers() {
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.toggle_black_screen();
 
@@ -1357,7 +1421,11 @@ mod tests {
     fn the_state_survives_being_sent() {
         let presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         let state = StreamState::of(&presentation, 3, Division::Projection);
 
@@ -1398,7 +1466,11 @@ mod tests {
 
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
@@ -1421,7 +1493,11 @@ mod tests {
     fn a_plain_design_names_no_background_picture() {
         let presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
 
         let state = StreamState::of(&presentation, 1, Division::Projection);
@@ -1456,15 +1532,24 @@ mod tests {
 
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
-        let css = StreamState::of(&presentation, 1, Division::Projection).design.text_css;
+        let css = StreamState::of(&presentation, 1, Division::Projection)
+            .design
+            .text_css;
 
         assert!(css.contains("text-shadow"), "got: {css}");
         assert!(css.contains("font-weight"), "got: {css}");
-        assert!(css.contains("font-style:italic"), "the slant too, got: {css}");
+        assert!(
+            css.contains("font-style:italic"),
+            "the slant too, got: {css}"
+        );
         assert!(css.contains("text-stroke"), "the outline too, got: {css}");
     }
 
@@ -1474,14 +1559,26 @@ mod tests {
     fn the_size_and_the_family_are_the_pages_to_decide() {
         let presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
 
         let design = StreamState::of(&presentation, 1, Division::Projection).design;
 
-        assert!(!design.text_css.contains("font-size"), "got: {}", design.text_css);
+        assert!(
+            !design.text_css.contains("font-size"),
+            "got: {}",
+            design.text_css
+        );
         // The face is sent, with something every device has behind it.
-        assert!(design.text_css.contains("sans-serif"), "got: {}", design.text_css);
+        assert!(
+            design.text_css.contains("sans-serif"),
+            "got: {}",
+            design.text_css
+        );
         assert!(design.font_family.contains("sans-serif"));
     }
 
@@ -1489,7 +1586,8 @@ mod tests {
     /// by a property whose name merely starts the same way.
     #[test]
     fn dropping_a_property_leaves_the_rest_alone() {
-        let css = "font-size: 12pt;font-weight: 700;font-family: Georgia;text-shadow: 1px 1px 2px black;";
+        let css =
+            "font-size: 12pt;font-weight: 700;font-family: Georgia;text-shadow: 1px 1px 2px black;";
 
         let kept = without_properties(css, &["font-family", "font-size"]);
 
@@ -1523,7 +1621,11 @@ mod tests {
         };
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
@@ -1537,8 +1639,14 @@ mod tests {
     /// point and an em would need to know how large the viewer's screen is.
     #[test]
     fn sizes_that_cannot_be_compared_are_left_alone() {
-        assert_eq!(scale_against(&CssSize::Em(2.0), relative_size(&CssSize::Pt(60.0))), 1.0);
-        assert_eq!(scale_against(&CssSize::Null, relative_size(&CssSize::Pt(60.0))), 1.0);
+        assert_eq!(
+            scale_against(&CssSize::Em(2.0), relative_size(&CssSize::Pt(60.0))),
+            1.0
+        );
+        assert_eq!(
+            scale_against(&CssSize::Null, relative_size(&CssSize::Pt(60.0))),
+            1.0
+        );
         assert_eq!(scale_against(&CssSize::Pt(30.0), None), 1.0);
     }
 
@@ -1567,11 +1675,20 @@ mod tests {
         };
         let mut presentation = RunningPresentation::new(vec![chapter(
             "Amazing Grace",
-            vec![Slide::new_content_slide("Amazing grace".to_string(), None, None)],
+            vec![Slide::new_content_slide(
+                "Amazing grace".to_string(),
+                None,
+                None,
+            )],
         )]);
         presentation.presentation[0].presentation_design_option = Some(design);
 
-        assert_eq!(StreamState::of(&presentation, 1, Division::Projection).design.block_gap, "4em");
+        assert_eq!(
+            StreamState::of(&presentation, 1, Division::Projection)
+                .design
+                .block_gap,
+            "4em"
+        );
     }
 
     /// A block the design gave no shadow must not inherit one from the block

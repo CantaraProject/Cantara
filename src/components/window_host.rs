@@ -165,7 +165,10 @@ fn head_for_this_window(with_pico: bool) {
         ]) {
             document.create_head_element(
                 "link",
-                &[("rel", "stylesheet".to_string()), ("href", href.to_string())],
+                &[
+                    ("rel", "stylesheet".to_string()),
+                    ("href", href.to_string()),
+                ],
                 None,
             );
         }

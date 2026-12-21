@@ -43,8 +43,14 @@ pub fn normalise_path(path: &str) -> AppResult<String> {
         .split(['/', '\\'])
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
-    if parts.is_empty() || parts.iter().any(|part| *part == ".." || part.starts_with('.')) {
-        return Err(AppError::BadRequest(format!("`{path}` cannot be a path in a library")));
+    if parts.is_empty()
+        || parts
+            .iter()
+            .any(|part| *part == ".." || part.starts_with('.'))
+    {
+        return Err(AppError::BadRequest(format!(
+            "`{path}` cannot be a path in a library"
+        )));
     }
     Ok(parts.join("/"))
 }
@@ -80,21 +86,33 @@ fn existing_item(row: ItemRow) -> ExistingItem {
     }
 }
 
-async fn by_lineage(state: &AppState, library: Uuid, lineage: Uuid) -> AppResult<Option<ExistingItem>> {
-    let row: Option<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{ITEM_QUERY} AND i.lineage_uuid = $2")))
-        .bind(library)
-        .bind(lineage)
-        .fetch_optional(&state.db)
-        .await?;
+async fn by_lineage(
+    state: &AppState,
+    library: Uuid,
+    lineage: Uuid,
+) -> AppResult<Option<ExistingItem>> {
+    let row: Option<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ITEM_QUERY} AND i.lineage_uuid = $2"
+    )))
+    .bind(library)
+    .bind(lineage)
+    .fetch_optional(&state.db)
+    .await?;
     Ok(row.map(existing_item))
 }
 
-async fn by_live_path(state: &AppState, library: Uuid, path: &str) -> AppResult<Option<ExistingItem>> {
-    let row: Option<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{ITEM_QUERY} AND i.relative_path = $2 AND i.deleted_at IS NULL")))
-        .bind(library)
-        .bind(path)
-        .fetch_optional(&state.db)
-        .await?;
+async fn by_live_path(
+    state: &AppState,
+    library: Uuid,
+    path: &str,
+) -> AppResult<Option<ExistingItem>> {
+    let row: Option<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ITEM_QUERY} AND i.relative_path = $2 AND i.deleted_at IS NULL"
+    )))
+    .bind(library)
+    .bind(path)
+    .fetch_optional(&state.db)
+    .await?;
     Ok(row.map(existing_item))
 }
 
@@ -103,11 +121,17 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
     let file_name = file_name_of(&relative_path);
     let kind = ItemKind::of(&file_name);
     if kind == ItemKind::Other {
-        return Err(AppError::Unsupported(format!("Cantara does not read `{file_name}`")));
+        return Err(AppError::Unsupported(format!(
+            "Cantara does not read `{file_name}`"
+        )));
     }
 
     let mut content = request.content;
-    let mut text = if kind.is_text() { Some(content.read_all()?) } else { None };
+    let mut text = if kind.is_text() {
+        Some(content.read_all()?)
+    } else {
+        None
+    };
     let mut meta = match &text {
         Some(bytes) => songs::metadata(&file_name, kind, bytes),
         None => songs::Metadata {
@@ -118,7 +142,9 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
 
     // Which item is this?
     let existing = if let Some(lineage) = request.lineage {
-        let item = by_lineage(state, request.library, lineage).await?.ok_or(AppError::NotFound)?;
+        let item = by_lineage(state, request.library, lineage)
+            .await?
+            .ok_or(AppError::NotFound)?;
         if meta.uuid.is_some_and(|uuid| uuid != lineage) {
             return Err(AppError::BadRequest(
                 "the song carries the uuid of another item".to_string(),
@@ -133,16 +159,23 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
 
     // The path may not belong to another living item.
     if let Some(holder) = by_live_path(state, request.library, &relative_path).await?
-        && existing.as_ref().is_none_or(|item| item.uuid != holder.uuid) {
-            return Err(AppError::Conflict(format!("`{relative_path}` is another item already")));
-        }
+        && existing
+            .as_ref()
+            .is_none_or(|item| item.uuid != holder.uuid)
+    {
+        return Err(AppError::Conflict(format!(
+            "`{relative_path}` is another item already"
+        )));
+    }
 
     if let (Some(base), Some(item)) = (request.base_version, &existing)
-        && !item.deleted && item.current_version != Some(base) {
-            return Err(AppError::VersionConflict {
-                current: item.current_version,
-            });
-        }
+        && !item.deleted
+        && item.current_version != Some(base)
+    {
+        return Err(AppError::VersionConflict {
+            current: item.current_version,
+        });
+    }
 
     let lineage = existing
         .as_ref()
@@ -151,23 +184,30 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
         .unwrap_or_else(Uuid::now_v7);
 
     // A song that does not carry its identity is given it.
-    if kind == ItemKind::Song && meta.uuid.is_none()
-        && let Some(original) = text.as_deref().and_then(|bytes| std::str::from_utf8(bytes).ok())
-            && let Some(tagged) = songs::with_uuid_tag(&file_name, original, lineage) {
-                content = state.blobs.receive_bytes(tagged.as_bytes())?;
-                meta = songs::metadata(&file_name, kind, tagged.as_bytes());
-                text = Some(tagged.into_bytes());
-            }
+    if kind == ItemKind::Song
+        && meta.uuid.is_none()
+        && let Some(original) = text
+            .as_deref()
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        && let Some(tagged) = songs::with_uuid_tag(&file_name, original, lineage)
+    {
+        content = state.blobs.receive_bytes(tagged.as_bytes())?;
+        meta = songs::metadata(&file_name, kind, tagged.as_bytes());
+        text = Some(tagged.into_bytes());
+    }
     drop(text);
 
     if let Some(item) = &existing
-        && !item.deleted && item.current_sha.as_deref() == Some(content.sha256.as_str()) && item.relative_path == relative_path {
-            return Ok(StoredItem {
-                outcome: StoreOutcome::Unchanged,
-                item: item_info(state, request.tenant, request.library, item.lineage).await?,
-                possible_duplicate_of: None,
-            });
-        }
+        && !item.deleted
+        && item.current_sha.as_deref() == Some(content.sha256.as_str())
+        && item.relative_path == relative_path
+    {
+        return Ok(StoredItem {
+            outcome: StoreOutcome::Unchanged,
+            item: item_info(state, request.tenant, request.library, item.lineage).await?,
+            possible_duplicate_of: None,
+        });
+    }
 
     let duplicate: Option<Uuid> = sqlx::query_scalar(
         "SELECT i.lineage_uuid FROM items i JOIN item_versions v ON v.uuid = i.current_version
@@ -252,7 +292,11 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
     tx.commit().await?;
 
     Ok(StoredItem {
-        outcome: if existing.is_some() { StoreOutcome::NewVersion } else { StoreOutcome::Created },
+        outcome: if existing.is_some() {
+            StoreOutcome::NewVersion
+        } else {
+            StoreOutcome::Created
+        },
         item: item_info(state, request.tenant, request.library, lineage).await?,
         possible_duplicate_of: duplicate,
     })
@@ -301,11 +345,26 @@ type VersionRow = (
     DateTime<Utc>,
 );
 
-const VERSION_COLUMNS: &str = "v.uuid, i.lineage_uuid, v.relative_path, v.file_name, v.kind, v.size, v.sha256, v.md5,
+const VERSION_COLUMNS: &str =
+    "v.uuid, i.lineage_uuid, v.relative_path, v.file_name, v.kind, v.size, v.sha256, v.md5,
      v.title, v.tags, u.uuid, u.display_name, v.created_at";
 
 fn version_info(row: VersionRow) -> VersionInfo {
-    let (uuid, lineage, relative_path, file_name, kind, size, sha256, md5, title, tags, by, by_name, created_at) = row;
+    let (
+        uuid,
+        lineage,
+        relative_path,
+        file_name,
+        kind,
+        size,
+        sha256,
+        md5,
+        title,
+        tags,
+        by,
+        by_name,
+        created_at,
+    ) = row;
     VersionInfo {
         uuid,
         lineage,
@@ -317,12 +376,19 @@ fn version_info(row: VersionRow) -> VersionInfo {
         md5,
         title,
         tags: serde_json::from_value::<BTreeMap<String, String>>(tags).unwrap_or_default(),
-        created_by: by.zip(by_name).map(|(uuid, display_name)| UserRef { uuid, display_name }),
+        created_by: by
+            .zip(by_name)
+            .map(|(uuid, display_name)| UserRef { uuid, display_name }),
         created_at,
     }
 }
 
-pub async fn item_info(state: &AppState, tenant: Uuid, library: Uuid, lineage: Uuid) -> AppResult<ItemInfo> {
+pub async fn item_info(
+    state: &AppState,
+    tenant: Uuid,
+    library: Uuid,
+    lineage: Uuid,
+) -> AppResult<ItemInfo> {
     let row: (VersionRow, bool) = {
         let sql = format!(
             "SELECT {VERSION_COLUMNS}, i.deleted_at IS NOT NULL
@@ -331,7 +397,20 @@ pub async fn item_info(state: &AppState, tenant: Uuid, library: Uuid, lineage: U
               WHERE i.tenant_uuid = $1 AND i.library_uuid = $2 AND i.lineage_uuid = $3"
         );
         let (a, b, c, d, e, f, g, h, i, j, k, l, m, deleted): (
-            Uuid, Uuid, String, String, String, i64, String, String, String, serde_json::Value, Option<Uuid>, Option<String>, DateTime<Utc>, bool,
+            Uuid,
+            Uuid,
+            String,
+            String,
+            String,
+            i64,
+            String,
+            String,
+            String,
+            serde_json::Value,
+            Option<Uuid>,
+            Option<String>,
+            DateTime<Utc>,
+            bool,
         ) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(tenant)
             .bind(library)
@@ -348,7 +427,12 @@ pub async fn item_info(state: &AppState, tenant: Uuid, library: Uuid, lineage: U
     })
 }
 
-pub async fn versions(state: &AppState, tenant: Uuid, library: Uuid, lineage: Uuid) -> AppResult<Vec<VersionInfo>> {
+pub async fn versions(
+    state: &AppState,
+    tenant: Uuid,
+    library: Uuid,
+    lineage: Uuid,
+) -> AppResult<Vec<VersionInfo>> {
     let sql = format!(
         "SELECT {VERSION_COLUMNS}
            FROM items i JOIN item_versions v ON v.item_uuid = i.uuid
@@ -377,16 +461,21 @@ pub struct VersionLocation {
     pub relative_path: String,
 }
 
-pub async fn locate_version(state: &AppState, tenant: Uuid, version: Uuid) -> AppResult<VersionLocation> {
-    let (library, sha256, file_name, relative_path): (Uuid, String, String, String) = sqlx::query_as(
-        "SELECT i.library_uuid, v.sha256, v.file_name, v.relative_path
+pub async fn locate_version(
+    state: &AppState,
+    tenant: Uuid,
+    version: Uuid,
+) -> AppResult<VersionLocation> {
+    let (library, sha256, file_name, relative_path): (Uuid, String, String, String) =
+        sqlx::query_as(
+            "SELECT i.library_uuid, v.sha256, v.file_name, v.relative_path
            FROM item_versions v JOIN items i ON i.uuid = v.item_uuid
           WHERE v.uuid = $1 AND i.tenant_uuid = $2",
-    )
-    .bind(version)
-    .bind(tenant)
-    .fetch_one(&state.db)
-    .await?;
+        )
+        .bind(version)
+        .bind(tenant)
+        .fetch_one(&state.db)
+        .await?;
     Ok(VersionLocation {
         library,
         sha256,
@@ -401,8 +490,14 @@ mod tests {
 
     #[test]
     fn paths_are_normalised_and_cannot_climb_out() {
-        assert_eq!(normalise_path("/Lieder//Amazing Grace.song").unwrap(), "Lieder/Amazing Grace.song");
-        assert_eq!(normalise_path("Lieder\\Neu\\Lied.song").unwrap(), "Lieder/Neu/Lied.song");
+        assert_eq!(
+            normalise_path("/Lieder//Amazing Grace.song").unwrap(),
+            "Lieder/Amazing Grace.song"
+        );
+        assert_eq!(
+            normalise_path("Lieder\\Neu\\Lied.song").unwrap(),
+            "Lieder/Neu/Lied.song"
+        );
         assert!(normalise_path("../etc/passwd").is_err());
         assert!(normalise_path("Lieder/.hidden.song").is_err());
         assert!(normalise_path("").is_err());

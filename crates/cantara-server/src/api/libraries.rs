@@ -1,10 +1,10 @@
 //! Libraries, their index, their items, and the content of every version.
 
+use axum::Json;
 use axum::extract::{Multipart, Path, Query, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, ETAG};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use cantara_api::{
     ImportReport, IndexEntry, ItemInfo, ItemKind, LibraryIndex, LibraryInfo, ResourceKind, Role,
     SaveLibrary, StoreOutcome, StoredItem, VersionInfo,
@@ -14,13 +14,18 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::grants::{require, resource_role};
-use crate::auth::{member, CurrentUser, Member};
+use crate::auth::{CurrentUser, Member, member};
 use crate::blobs::ReceivedBlob;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::store::{self, StoreRequest};
 
-async fn library_info(state: &AppState, member: &Member, library: Uuid, role: Role) -> AppResult<LibraryInfo> {
+async fn library_info(
+    state: &AppState,
+    member: &Member,
+    library: Uuid,
+    role: Role,
+) -> AppResult<LibraryInfo> {
     let (name, description, revision, item_count, size_bytes): (String, String, i64, i64, i64) = sqlx::query_as(
         "SELECT l.name, l.description, l.revision,
                 (SELECT count(*) FROM items i WHERE i.library_uuid = l.uuid AND i.deleted_at IS NULL),
@@ -52,10 +57,11 @@ pub async fn list(
     Path(tenant): Path<Uuid>,
 ) -> AppResult<Json<Vec<LibraryInfo>>> {
     let member = member(&state, &user, tenant).await?;
-    let all: Vec<Uuid> = sqlx::query_scalar("SELECT uuid FROM libraries WHERE tenant_uuid = $1 ORDER BY name")
-        .bind(tenant)
-        .fetch_all(&state.db)
-        .await?;
+    let all: Vec<Uuid> =
+        sqlx::query_scalar("SELECT uuid FROM libraries WHERE tenant_uuid = $1 ORDER BY name")
+            .bind(tenant)
+            .fetch_all(&state.db)
+            .await?;
     let mut libraries = Vec::new();
     for library in all {
         if let Some(role) = resource_role(&state, &member, ResourceKind::Library, library).await? {
@@ -81,14 +87,18 @@ pub async fn create(
         return Err(AppError::BadRequest("a library needs a name".to_string()));
     }
     let library = Uuid::now_v7();
-    sqlx::query("INSERT INTO libraries (uuid, tenant_uuid, name, description) VALUES ($1, $2, $3, $4)")
-        .bind(library)
-        .bind(tenant)
-        .bind(request.name.trim())
-        .bind(request.description.trim())
-        .execute(&state.db)
-        .await?;
-    Ok(Json(library_info(&state, &member, library, Role::Manage).await?))
+    sqlx::query(
+        "INSERT INTO libraries (uuid, tenant_uuid, name, description) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(library)
+    .bind(tenant)
+    .bind(request.name.trim())
+    .bind(request.description.trim())
+    .execute(&state.db)
+    .await?;
+    Ok(Json(
+        library_info(&state, &member, library, Role::Manage).await?,
+    ))
 }
 
 /// One library.
@@ -114,17 +124,26 @@ pub async fn update(
     Json(request): Json<SaveLibrary>,
 ) -> AppResult<Json<LibraryInfo>> {
     let member = member(&state, &user, tenant).await?;
-    let role = require(&state, &member, ResourceKind::Library, library, Role::Manage).await?;
+    let role = require(
+        &state,
+        &member,
+        ResourceKind::Library,
+        library,
+        Role::Manage,
+    )
+    .await?;
     if request.name.trim().is_empty() {
         return Err(AppError::BadRequest("a library needs a name".to_string()));
     }
-    sqlx::query("UPDATE libraries SET name = $3, description = $4 WHERE uuid = $1 AND tenant_uuid = $2")
-        .bind(library)
-        .bind(tenant)
-        .bind(request.name.trim())
-        .bind(request.description.trim())
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE libraries SET name = $3, description = $4 WHERE uuid = $1 AND tenant_uuid = $2",
+    )
+    .bind(library)
+    .bind(tenant)
+    .bind(request.name.trim())
+    .bind(request.description.trim())
+    .execute(&state.db)
+    .await?;
     Ok(Json(library_info(&state, &member, library, role).await?))
 }
 
@@ -162,7 +181,19 @@ pub struct IndexQuery {
     pub since: Option<i64>,
 }
 
-type IndexRow = (Uuid, Uuid, String, String, String, String, i64, String, String, i64, DateTime<Utc>);
+type IndexRow = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    String,
+    i64,
+    DateTime<Utc>,
+);
 
 /// What is in a library — all of it, or what changed since a revision. This
 /// is the whole of a client's sync.
@@ -221,7 +252,19 @@ pub async fn index(
         entries: rows
             .into_iter()
             .map(
-                |(lineage, version, relative_path, file_name, title, kind, size, sha256, md5, revision, updated_at)| IndexEntry {
+                |(
+                    lineage,
+                    version,
+                    relative_path,
+                    file_name,
+                    title,
+                    kind,
+                    size,
+                    sha256,
+                    md5,
+                    revision,
+                    updated_at,
+                )| IndexEntry {
                     lineage,
                     version,
                     relative_path,
@@ -272,14 +315,22 @@ async fn read_upload(state: &AppState, mut multipart: Multipart) -> AppResult<Up
                 upload.file = Some((name, incoming.finish()?));
             }
             Some("relative_path") => {
-                upload.relative_path = Some(field.text().await.map_err(|error| AppError::BadRequest(error.to_string()))?);
+                upload.relative_path = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|error| AppError::BadRequest(error.to_string()))?,
+                );
             }
             Some("base_version") => {
-                let text = field.text().await.map_err(|error| AppError::BadRequest(error.to_string()))?;
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|error| AppError::BadRequest(error.to_string()))?;
                 if !text.trim().is_empty() {
-                    upload.base_version = Some(
-                        Uuid::parse_str(text.trim()).map_err(|_| AppError::BadRequest("base_version is no uuid".to_string()))?,
-                    );
+                    upload.base_version = Some(Uuid::parse_str(text.trim()).map_err(|_| {
+                        AppError::BadRequest("base_version is no uuid".to_string())
+                    })?);
                 }
             }
             _ => {}
@@ -304,7 +355,9 @@ pub async fn upload(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
     let upload = read_upload(&state, multipart).await?;
-    let (name, content) = upload.file.ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
+    let (name, content) = upload
+        .file
+        .ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
     Ok(Json(
         store::store(
             &state,
@@ -338,14 +391,18 @@ pub async fn replace(
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
     let current = store::item_info(&state, tenant, library, lineage).await?;
     let upload = read_upload(&state, multipart).await?;
-    let (_, content) = upload.file.ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
+    let (_, content) = upload
+        .file
+        .ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
     Ok(Json(
         store::store(
             &state,
             StoreRequest {
                 tenant,
                 library,
-                relative_path: upload.relative_path.unwrap_or(current.current.relative_path),
+                relative_path: upload
+                    .relative_path
+                    .unwrap_or(current.current.relative_path),
                 content,
                 base_version: upload.base_version,
                 lineage: Some(lineage),
@@ -367,7 +424,9 @@ pub async fn item(
 ) -> AppResult<Json<ItemInfo>> {
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Read).await?;
-    Ok(Json(store::item_info(&state, tenant, library, lineage).await?))
+    Ok(Json(
+        store::item_info(&state, tenant, library, lineage).await?,
+    ))
 }
 
 /// Every version of an item, newest first.
@@ -381,7 +440,9 @@ pub async fn versions(
 ) -> AppResult<Json<Vec<VersionInfo>>> {
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Read).await?;
-    Ok(Json(store::versions(&state, tenant, library, lineage).await?))
+    Ok(Json(
+        store::versions(&state, tenant, library, lineage).await?,
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -456,15 +517,30 @@ pub async fn content(
 ) -> AppResult<Response> {
     let member = member(&state, &user, tenant).await?;
     let location = store::locate_version(&state, tenant, version).await?;
-    require(&state, &member, ResourceKind::Library, location.library, Role::Read).await?;
+    require(
+        &state,
+        &member,
+        ResourceKind::Library,
+        location.library,
+        Role::Read,
+    )
+    .await?;
     serve_blob(&state, &location.sha256, &location.file_name, request).await
 }
 
-pub async fn serve_blob(state: &AppState, sha256: &str, file_name: &str, request: Request) -> AppResult<Response> {
+pub async fn serve_blob(
+    state: &AppState,
+    sha256: &str,
+    file_name: &str,
+    request: Request,
+) -> AppResult<Response> {
     let mime = mime_guess::from_path(file_name).first_or_octet_stream();
     let mut response = state.blobs.serve(sha256, mime.as_ref(), request).await?;
     let headers = response.headers_mut();
-    headers.insert(CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=31536000, immutable"),
+    );
     if let Ok(etag) = HeaderValue::from_str(&format!("\"{sha256}\"")) {
         headers.insert(ETAG, etag);
     }
@@ -492,7 +568,9 @@ pub async fn import(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
     let upload = read_upload(&state, multipart).await?;
-    let (_, archive) = upload.file.ok_or_else(|| AppError::BadRequest("no archive was sent".to_string()))?;
+    let (_, archive) = upload
+        .file
+        .ok_or_else(|| AppError::BadRequest("no archive was sent".to_string()))?;
 
     let blobs = state.blobs.clone();
     let limit = state.config.max_upload_bytes;
@@ -526,10 +604,16 @@ pub async fn import(
                     StoreOutcome::Unchanged => report.unchanged += 1,
                 }
                 if stored.possible_duplicate_of.is_some() {
-                    report.possible_duplicates.push((path, stored.item.current.relative_path));
+                    report
+                        .possible_duplicates
+                        .push((path, stored.item.current.relative_path));
                 }
             }
-            Err(AppError::Conflict(reason) | AppError::BadRequest(reason) | AppError::Unsupported(reason)) => {
+            Err(
+                AppError::Conflict(reason)
+                | AppError::BadRequest(reason)
+                | AppError::Unsupported(reason),
+            ) => {
                 report.skipped.push(format!("{path}: {reason}"));
             }
             Err(other) => return Err(other),
@@ -546,30 +630,41 @@ fn unpack(
     limit: u64,
 ) -> AppResult<(Vec<(String, ReceivedBlob)>, Vec<String>)> {
     let file = std::fs::File::open(archive.file.path())?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|error| AppError::BadRequest(format!("not a ZIP archive: {error}")))?;
+    let mut zip = zip::ZipArchive::new(file)
+        .map_err(|error| AppError::BadRequest(format!("not a ZIP archive: {error}")))?;
 
     let mut names: Vec<String> = Vec::new();
     for index in 0..zip.len() {
-        let Ok(entry) = zip.by_index(index) else { continue };
+        let Ok(entry) = zip.by_index(index) else {
+            continue;
+        };
         if entry.is_file()
-            && let Some(path) = entry.enclosed_name() {
-                names.push(path.to_string_lossy().replace('\\', "/"));
-            }
+            && let Some(path) = entry.enclosed_name()
+        {
+            names.push(path.to_string_lossy().replace('\\', "/"));
+        }
     }
     let root = common_root(&names);
 
     let mut files = Vec::new();
     let mut skipped = Vec::new();
     for index in 0..zip.len() {
-        let mut entry = zip.by_index(index).map_err(|error| AppError::BadRequest(error.to_string()))?;
+        let mut entry = zip
+            .by_index(index)
+            .map_err(|error| AppError::BadRequest(error.to_string()))?;
         if !entry.is_file() {
             continue;
         }
-        let Some(name) = entry.enclosed_name().map(|path| path.to_string_lossy().replace('\\', "/")) else {
+        let Some(name) = entry
+            .enclosed_name()
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+        else {
             continue;
         };
         let relative = name.strip_prefix(&root).unwrap_or(&name).to_string();
-        let hidden = relative.split('/').any(|part| part.starts_with('.') || part == "__MACOSX");
+        let hidden = relative
+            .split('/')
+            .any(|part| part.starts_with('.') || part == "__MACOSX");
         if hidden {
             continue;
         }
@@ -613,7 +708,10 @@ mod tests {
 
     #[test]
     fn a_single_top_folder_is_the_root() {
-        let names = vec!["Songs-main/a.song".to_string(), "Songs-main/sub/b.song".to_string()];
+        let names = vec![
+            "Songs-main/a.song".to_string(),
+            "Songs-main/sub/b.song".to_string(),
+        ];
         assert_eq!(common_root(&names), "Songs-main/");
         let names = vec!["a.song".to_string(), "sub/b.song".to_string()];
         assert_eq!(common_root(&names), "");

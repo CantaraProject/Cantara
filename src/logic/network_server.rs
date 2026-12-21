@@ -45,7 +45,7 @@ use std::net::TcpStream;
 use std::sync::{Arc, RwLock};
 
 use axum::extract::{Path, State, WebSocketUpgrade};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 #[cfg(feature = "desktop")]
 use axum::routing::{get, post};
@@ -56,8 +56,8 @@ use super::remote_console;
 #[cfg(feature = "desktop")]
 use super::remote_console::ConsoleCommand;
 use super::states::RunningPresentation;
-use super::stream::protocol::StreamState;
 use super::stream::StreamServer;
+use super::stream::protocol::StreamState;
 
 /// The argument that turns this binary into the console helper.
 pub const FLAG: &str = "--remote-console";
@@ -337,7 +337,7 @@ fn read_line(socket: &TcpStream) -> Result<String, String> {
             Err(error) => {
                 return Err(format!(
                     "the console helper could not be told what to do: {error}"
-                ))
+                ));
             }
         }
     }
@@ -703,8 +703,10 @@ impl Shown {
             .into_iter()
             .map(|(_, division)| division)
             .collect();
-        let sources =
-            crate::logic::stream::protocol::media_sources(std::slice::from_ref(running), &divisions);
+        let sources = crate::logic::stream::protocol::media_sources(
+            std::slice::from_ref(running),
+            &divisions,
+        );
 
         // Every division's videos, since a view may show one the wall does not.
         let wanted: std::collections::HashSet<String> = divisions
@@ -817,10 +819,12 @@ fn video_paths(presentation: Option<&RunningPresentation>) -> std::collections::
         // Every division's slides, not only the projection's: a view may be
         // shown a video the wall is not, and the server has to be able to find
         // the file either way.
-        let every_division = chapter
-            .slides
-            .iter()
-            .chain(chapter.view_slides.values().flat_map(|view| view.slides.iter()));
+        let every_division = chapter.slides.iter().chain(
+            chapter
+                .view_slides
+                .values()
+                .flat_map(|view| view.slides.iter()),
+        );
         for slide in every_division {
             if let SlideContent::Video(video) = &slide.slide_content {
                 paths.insert(video.video_path.clone());
@@ -858,7 +862,10 @@ fn router(shared: Arc<Shared>) -> Router {
     // to type — and then this function panics, at the moment a service starts.
     Router::new()
         .route(crate::logic::settings::CONSOLE_PATH, get(page))
-        .route(&format!("{}/login", crate::logic::settings::CONSOLE_PATH), post(login))
+        .route(
+            &format!("{}/login", crate::logic::settings::CONSOLE_PATH),
+            post(login),
+        )
         .route(
             &format!("{}/ws", crate::logic::settings::CONSOLE_PATH),
             get(

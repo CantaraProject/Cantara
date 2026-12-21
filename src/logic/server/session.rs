@@ -16,15 +16,20 @@
 //! build.
 
 // The browser build shares only where a server serves it.
-#![cfg_attr(all(target_arch = "wasm32", not(feature = "server-client")), allow(dead_code))]
+#![cfg_attr(
+    all(target_arch = "wasm32", not(feature = "server-client")),
+    allow(dead_code)
+)]
 
 use std::sync::Mutex;
 
-use cantara_api::{diff_top_level, apply_patch, SessionClientMessage, SessionInfo, SessionServerMessage};
+use cantara_api::{
+    SessionClientMessage, SessionInfo, SessionServerMessage, apply_patch, diff_top_level,
+};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{client_for, Client};
+use super::{Client, client_for};
 use crate::logic::states::RunningPresentation;
 
 /// What the settings and the presentation options show about a share.
@@ -60,7 +65,11 @@ static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 
 /// The current share, if there is one.
 pub fn status() -> Option<Sharing> {
-    SHARED.lock().ok()?.as_ref().map(|shared| shared.status.clone())
+    SHARED
+        .lock()
+        .ok()?
+        .as_ref()
+        .map(|shared| shared.status.clone())
 }
 
 fn handle(message: SessionServerMessage) {
@@ -158,7 +167,9 @@ pub fn publish(now: Option<&RunningPresentation>) {
     let Ok(mut guard) = SHARED.lock() else { return };
     let Some(shared) = guard.as_mut() else { return };
     let Some(now) = now else { return };
-    let Ok(value) = serde_json::to_value(now) else { return };
+    let Ok(value) = serde_json::to_value(now) else {
+        return;
+    };
     if shared.published.as_ref() == Some(&value) {
         return;
     }
@@ -166,7 +177,9 @@ pub fn publish(now: Option<&RunningPresentation>) {
         Some(before) => SessionClientMessage::Patch {
             changes: diff_top_level(before, &value),
         },
-        None => SessionClientMessage::Replace { state: value.clone() },
+        None => SessionClientMessage::Replace {
+            state: value.clone(),
+        },
     };
     if shared.outgoing.send(&message) {
         shared.in_flight += 1;
@@ -188,7 +201,9 @@ pub async fn upload_media() {
     let (client, session, wanted) = {
         let Ok(mut guard) = SHARED.lock() else { return };
         let Some(shared) = guard.as_mut() else { return };
-        let Some(published) = &shared.published else { return };
+        let Some(published) = &shared.published else {
+            return;
+        };
         let wanted: Vec<String> = cantara_api::media_paths(published)
             .into_iter()
             .filter(|path| !shared.uploaded.contains(path) && !shared.uploading.contains(path))
@@ -196,7 +211,9 @@ pub async fn upload_media() {
         if wanted.is_empty() {
             return;
         }
-        let Some(client) = client_for(shared.status.instance) else { return };
+        let Some(client) = client_for(shared.status.instance) else {
+            return;
+        };
         shared.uploading.extend(wanted.iter().cloned());
         (client, shared.status.session.uuid, wanted)
     };
@@ -238,13 +255,19 @@ pub async fn upload_media() {
 /// presentation was changed.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn drain(presentations: &mut [RunningPresentation]) -> bool {
-    let Ok(mut guard) = SHARED.lock() else { return false };
-    let Some(shared) = guard.as_mut() else { return false };
+    let Ok(mut guard) = SHARED.lock() else {
+        return false;
+    };
+    let Some(shared) = guard.as_mut() else {
+        return false;
+    };
     if !shared.remote_changed {
         return false;
     }
     shared.remote_changed = false;
-    let Some(remote) = shared.remote.clone() else { return false };
+    let Some(remote) = shared.remote.clone() else {
+        return false;
+    };
     let Ok(presentation) = serde_json::from_value::<RunningPresentation>(remote.clone()) else {
         return false;
     };
@@ -280,15 +303,17 @@ impl Outgoing {
 #[cfg(not(target_arch = "wasm32"))]
 fn connect(client: &Client, session: Uuid) -> Result<Outgoing, String> {
     use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     let mut request = client
         .socket_url(session, None)
         .into_client_request()
         .map_err(|error| error.to_string())?;
     if let Some(token) = client.token() {
-        let value = format!("Bearer {token}").parse().map_err(|_| "the token cannot be sent".to_string())?;
+        let value = format!("Bearer {token}")
+            .parse()
+            .map_err(|_| "the token cannot be sent".to_string())?;
         request.headers_mut().insert("Authorization", value);
     }
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Option<String>>();
@@ -384,22 +409,25 @@ pub fn open_socket(
     on_message: fn(SessionServerMessage),
     on_close: fn(Option<String>),
 ) -> Result<web_sys::WebSocket, String> {
-    use wasm_bindgen::closure::Closure;
     use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
 
-    let socket = web_sys::WebSocket::new(url).map_err(|_| "the socket cannot be opened".to_string())?;
-    let message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
-        if let Some(text) = event.data().as_string()
-            && let Ok(message) = serde_json::from_str::<SessionServerMessage>(&text)
-        {
-            on_message(message);
-        }
-    });
+    let socket =
+        web_sys::WebSocket::new(url).map_err(|_| "the socket cannot be opened".to_string())?;
+    let message =
+        Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
+            if let Some(text) = event.data().as_string()
+                && let Ok(message) = serde_json::from_str::<SessionServerMessage>(&text)
+            {
+                on_message(message);
+            }
+        });
     socket.set_onmessage(Some(message.as_ref().unchecked_ref()));
     message.forget();
-    let close = Closure::<dyn FnMut(web_sys::CloseEvent)>::new(move |_event: web_sys::CloseEvent| {
-        on_close(None);
-    });
+    let close =
+        Closure::<dyn FnMut(web_sys::CloseEvent)>::new(move |_event: web_sys::CloseEvent| {
+            on_close(None);
+        });
     socket.set_onclose(Some(close.as_ref().unchecked_ref()));
     close.forget();
     Ok(socket)
@@ -419,7 +447,10 @@ mod tests {
                 session: SessionInfo {
                     uuid: Uuid::nil(),
                     name: String::new(),
-                    owner: cantara_api::UserRef { uuid: Uuid::nil(), display_name: String::new() },
+                    owner: cantara_api::UserRef {
+                        uuid: Uuid::nil(),
+                        display_name: String::new(),
+                    },
                     created_at: chrono::DateTime::UNIX_EPOCH,
                     revision: 0,
                     running: false,

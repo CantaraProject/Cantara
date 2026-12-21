@@ -16,19 +16,19 @@ use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
 use axum::extract::{Form, State};
-use axum::http::{header, HeaderMap, Request, StatusCode};
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use cantara_api::*;
 use http_body_util::BodyExt;
+use rsa::RsaPrivateKey;
 use rsa::pkcs1v15::SigningKey;
 use rsa::signature::{SignatureEncoding, Signer};
 use rsa::traits::PublicKeyParts;
-use rsa::RsaPrivateKey;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -107,12 +107,23 @@ struct TokenForm {
     code_verifier: String,
 }
 
-async fn token(State(idp): State<Arc<Idp>>, headers: HeaderMap, Form(form): Form<TokenForm>) -> (StatusCode, Json<Value>) {
+async fn token(
+    State(idp): State<Arc<Idp>>,
+    headers: HeaderMap,
+    Form(form): Form<TokenForm>,
+) -> (StatusCode, Json<Value>) {
     let refuse = |error: &str| (StatusCode::BAD_REQUEST, Json(json!({ "error": error })));
 
     // The client has to say who it is.
-    let expected = format!("Basic {}", STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}")));
-    if headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()) != Some(expected.as_str()) {
+    let expected = format!(
+        "Basic {}",
+        STANDARD.encode(format!("{CLIENT_ID}:{CLIENT_SECRET}"))
+    );
+    if headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        != Some(expected.as_str())
+    {
         return refuse("invalid_client");
     }
     if form.grant_type != "authorization_code" {
@@ -146,7 +157,9 @@ async fn token(State(idp): State<Arc<Idp>>, headers: HeaderMap, Form(form): Form
         URL_SAFE_NO_PAD.encode(header.to_string()),
         URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    let signature = SigningKey::<Sha256>::new(idp.key.clone()).sign(signed.as_bytes()).to_bytes();
+    let signature = SigningKey::<Sha256>::new(idp.key.clone())
+        .sign(signed.as_bytes())
+        .to_bytes();
     let id_token = format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature));
 
     (
@@ -261,24 +274,41 @@ impl TestServer {
         }
     }
 
-    async fn json(&self, method: &str, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+    async fn json(
+        &self,
+        method: &str,
+        path: &str,
+        cookie: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let request = Request::builder()
             .method(method)
             .uri(format!("{API_PREFIX}{path}"))
             .header(header::COOKIE, format!("{SESSION_COOKIE}={cookie}"))
             .header(header::CONTENT_TYPE, "application/json")
-            .body(body.map(|body| Body::from(body.to_string())).unwrap_or_else(Body::empty))
+            .body(
+                body.map(|body| Body::from(body.to_string()))
+                    .unwrap_or_else(Body::empty),
+            )
             .unwrap();
         let answer = self.send(request).await;
-        (answer.status, serde_json::from_str(&answer.body).unwrap_or(Value::Null))
+        (
+            answer.status,
+            serde_json::from_str(&answer.body).unwrap_or(Value::Null),
+        )
     }
 
     async fn admin(&self) -> String {
         let request = Request::post(format!("{API_PREFIX}/auth/login"))
             .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json!({ "email": "admin@example.org", "password": "admin-password" }).to_string()))
+            .body(Body::from(
+                json!({ "email": "admin@example.org", "password": "admin-password" }).to_string(),
+            ))
             .unwrap();
-        self.send(request).await.cookie.expect("the administrator logs in")
+        self.send(request)
+            .await
+            .cookie
+            .expect("the administrator logs in")
     }
 
     /// Starts a login at `start`, lets `person` log in at the provider, and
@@ -288,7 +318,14 @@ impl TestServer {
         let sent = self.get(start, None).await;
         assert_eq!(sent.status, StatusCode::SEE_OTHER, "{}", sent.body);
         let location = url::Url::parse(&sent.location.unwrap()).unwrap();
-        assert_eq!(format!("{}{}", location.origin().ascii_serialization(), location.path()), format!("{}/authorize", idp.base));
+        assert_eq!(
+            format!(
+                "{}{}",
+                location.origin().ascii_serialization(),
+                location.path()
+            ),
+            format!("{}/authorize", idp.base)
+        );
         let query: HashMap<String, String> = location.query_pairs().into_owned().collect();
         assert_eq!(query["client_id"], CLIENT_ID);
         assert_eq!(query["code_challenge_method"], "S256");
@@ -299,13 +336,19 @@ impl TestServer {
             code.clone(),
             Grant {
                 person: person.clone(),
-                nonce: nonce.map(str::to_string).unwrap_or_else(|| query["nonce"].clone()),
+                nonce: nonce
+                    .map(str::to_string)
+                    .unwrap_or_else(|| query["nonce"].clone()),
                 challenge: query["code_challenge"].clone(),
                 redirect_uri: query["redirect_uri"].clone(),
             },
         );
         let back = url::Url::parse(&query["redirect_uri"]).unwrap();
-        self.get(&format!("{}?code={code}&state={}", back.path(), query["state"]), None).await
+        self.get(
+            &format!("{}?code={code}&state={}", back.path(), query["state"]),
+            None,
+        )
+        .await
     }
 
     async fn me(&self, cookie: &str) -> Me {
@@ -324,7 +367,13 @@ fn person(email: &str) -> Person {
     }
 }
 
-async fn add_provider(server: &TestServer, admin: &str, tenant: Uuid, issuer: &str, auto_join: bool) {
+async fn add_provider(
+    server: &TestServer,
+    admin: &str,
+    tenant: Uuid,
+    issuer: &str,
+    auto_join: bool,
+) {
     let (status, created) = server
         .json(
             "POST",
@@ -348,27 +397,46 @@ async fn add_provider(server: &TestServer, admin: &str, tenant: Uuid, issuer: &s
 #[tokio::test]
 async fn an_organisations_own_provider_lets_its_people_join() {
     let idp = start_idp().await;
-    let Some(server) = server(&idp).await else { return };
+    let Some(server) = server(&idp).await else {
+        return;
+    };
     let admin = server.admin().await;
     let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
     add_provider(&server, &admin, tenant, &idp.base, true).await;
 
     // Somebody nobody invited, on a server whose registration is closed.
     let hildegard = person("hildegard@bistum.example");
-    let answer = server.log_in(&idp, "/auth/oidc/t/default/bistum?next=/admin", &hildegard, None).await;
+    let answer = server
+        .log_in(
+            &idp,
+            "/auth/oidc/t/default/bistum?next=/admin",
+            &hildegard,
+            None,
+        )
+        .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
-    assert_eq!(answer.location.as_deref(), Some("/admin"), "back where the login started");
+    assert_eq!(
+        answer.location.as_deref(),
+        Some("/admin"),
+        "back where the login started"
+    );
     let cookie = answer.cookie.expect("a session");
 
     let me = server.me(&cookie).await;
     assert_eq!(me.user.email, "hildegard@bistum.example");
     assert_eq!(me.user.display_name, "Hildegard Beispiel");
-    assert_eq!(me.tenants.len(), 1, "a member of the organisation whose provider vouched for her");
+    assert_eq!(
+        me.tenants.len(),
+        1,
+        "a member of the organisation whose provider vouched for her"
+    );
     assert_eq!(me.tenants[0].tenant.uuid, tenant);
     assert!(!me.tenants[0].is_admin);
 
     // The same person again is the same account.
-    let again = server.log_in(&idp, "/auth/oidc/t/default/bistum", &hildegard, None).await;
+    let again = server
+        .log_in(&idp, "/auth/oidc/t/default/bistum", &hildegard, None)
+        .await;
     let me_again = server.me(&again.cookie.unwrap()).await;
     assert_eq!(me_again.user.uuid, me.user.uuid);
 }
@@ -376,68 +444,108 @@ async fn an_organisations_own_provider_lets_its_people_join() {
 #[tokio::test]
 async fn without_joining_only_the_invited_get_in() {
     let idp = start_idp().await;
-    let Some(server) = server(&idp).await else { return };
+    let Some(server) = server(&idp).await else {
+        return;
+    };
     let admin = server.admin().await;
     let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
     add_provider(&server, &admin, tenant, &idp.base, false).await;
 
     let otto = person("otto@bistum.example");
-    let refused = server.log_in(&idp, "/auth/oidc/t/default/bistum", &otto, None).await;
+    let refused = server
+        .log_in(&idp, "/auth/oidc/t/default/bistum", &otto, None)
+        .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-    assert!(refused.body.contains("no access to this server"), "{}", refused.body);
+    assert!(
+        refused.body.contains("no access to this server"),
+        "{}",
+        refused.body
+    );
     assert!(refused.cookie.is_none());
 
     // Invited, the same login lets him in — into the organisation that
     // invited him.
     let (status, _) = server
-        .json("POST", &format!("/tenants/{tenant}/invitations"), &admin, Some(json!({ "email": "otto@bistum.example" })))
+        .json(
+            "POST",
+            &format!("/tenants/{tenant}/invitations"),
+            &admin,
+            Some(json!({ "email": "otto@bistum.example" })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK);
-    let answer = server.log_in(&idp, "/auth/oidc/t/default/bistum", &otto, None).await;
+    let answer = server
+        .log_in(&idp, "/auth/oidc/t/default/bistum", &otto, None)
+        .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let me = server.me(&answer.cookie.unwrap()).await;
     assert_eq!(me.tenants.len(), 1);
 
     // The invitation is used up.
-    let (_, invitations) = server.json("GET", &format!("/tenants/{tenant}/invitations"), &admin, None).await;
+    let (_, invitations) = server
+        .json(
+            "GET",
+            &format!("/tenants/{tenant}/invitations"),
+            &admin,
+            None,
+        )
+        .await;
     assert_eq!(invitations.as_array().unwrap().len(), 0);
 }
 
 #[tokio::test]
 async fn an_existing_account_is_joined_by_a_verified_address_only() {
     let idp = start_idp().await;
-    let Some(server) = server(&idp).await else { return };
+    let Some(server) = server(&idp).await else {
+        return;
+    };
 
     // The administrator's address, but the provider does not vouch for it.
     let mut unverified = person("admin@example.org");
     unverified.verified = false;
-    let refused = server.log_in(&idp, "/auth/oidc/zentral", &unverified, None).await;
+    let refused = server
+        .log_in(&idp, "/auth/oidc/zentral", &unverified, None)
+        .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
 
     // Vouched for: the provider's account and the existing one are one from
     // now on.
     let verified = person("admin@example.org");
-    let answer = server.log_in(&idp, "/auth/oidc/zentral", &verified, None).await;
+    let answer = server
+        .log_in(&idp, "/auth/oidc/zentral", &verified, None)
+        .await;
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
     let me = server.me(&answer.cookie.unwrap()).await;
     assert!(me.user.is_server_admin);
-    assert_eq!(me.user.display_name, "Administrator", "the account kept its own name");
+    assert_eq!(
+        me.user.display_name, "Administrator",
+        "the account kept its own name"
+    );
 }
 
 #[tokio::test]
 async fn a_token_that_does_not_answer_this_login_is_refused() {
     let idp = start_idp().await;
-    let Some(server) = server(&idp).await else { return };
+    let Some(server) = server(&idp).await else {
+        return;
+    };
 
     // An ID token made for some other login — its nonce is not this one's.
     let answer = server
-        .log_in(&idp, "/auth/oidc/zentral", &person("admin@example.org"), Some("a-different-nonce"))
+        .log_in(
+            &idp,
+            "/auth/oidc/zentral",
+            &person("admin@example.org"),
+            Some("a-different-nonce"),
+        )
         .await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert!(answer.cookie.is_none());
 
     // A state the server never handed out leads nowhere either.
-    let forged = server.get("/auth/oidc/callback?code=anything&state=made-up", None).await;
+    let forged = server
+        .get("/auth/oidc/callback?code=anything&state=made-up", None)
+        .await;
     assert_eq!(forged.status, StatusCode::BAD_REQUEST);
     assert!(forged.cookie.is_none());
 }

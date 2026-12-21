@@ -22,12 +22,13 @@ use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
 use self::sidebar::SelectionFilterSideBar;
 use self::source_items::{
-    process_dropped_files, ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
-    VideoSourceItems,
-    SourceDetailView,
+    ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
+    SourceDetailView, VideoSourceItems, process_dropped_files,
 };
+use crate::Route;
+use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 use crate::logic::presentation;
-use crate::logic::search::{search_source_files, SearchResult};
+use crate::logic::search::{SearchResult, search_source_files};
 use crate::logic::settings::PresentationDesign;
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::Settings;
@@ -40,17 +41,15 @@ use crate::logic::sync::{
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
-use crate::Route;
-use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 
-use cantara_songlib::song::Song;
 use cantara_songlib::slides::SlideSettings;
+use cantara_songlib::song::Song;
 #[cfg(feature = "desktop")]
 use dioxus::desktop::tao;
-use dioxus::prelude::*;
-use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
-use dioxus_free_icons::Icon;
 use dioxus::html::HasFileData;
+use dioxus::prelude::*;
+use dioxus_free_icons::Icon;
+use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -149,9 +148,8 @@ pub fn Selection() -> Element {
 
     // What the phones are shown, generally: the service's choice, resolved
     // from the design and slide-settings lists the user maintains.
-    let view_defaults_memo = use_memo(move || {
-        crate::logic::stream_view::ViewDefaults::all(&settings.read())
-    });
+    let view_defaults_memo =
+        use_memo(move || crate::logic::stream_view::ViewDefaults::all(&settings.read()));
 
     // The installation's tag reading rules, which the slides are built with.
     let tag_mappings_memo = use_memo(move || settings.read().tag_mappings.clone());
@@ -620,12 +618,14 @@ fn open_view_window(
     // one place that knows which screen it was *put* on, as against which one
     // it happens to be over now.
     let on = placement.monitor.as_ref().map(screen_key);
-    consume_context::<super::window_host::OpenWindows>().open(super::window_host::WindowRequest::new(
-        WindowTarget::View(view_id),
-        super::window_host::WindowPage::View(view_id),
-        builder,
-        on,
-    ));
+    consume_context::<super::window_host::OpenWindows>().open(
+        super::window_host::WindowRequest::new(
+            WindowTarget::View(view_id),
+            super::window_host::WindowPage::View(view_id),
+            builder,
+            on,
+        ),
+    );
 }
 
 /// Which of [`crate::logic::settings::Settings::views`] a window is drawing.
@@ -679,9 +679,12 @@ fn start_presentation(
         // The presentation is laid out for the reference view's screen: that
         // is the sequence of slides everything else is described against, and
         // what the console's preview has to break its lines the same way as.
-        let reference_index = settings_read
-            .reference_view()
-            .and_then(|reference| settings_read.views.iter().position(|view| view == reference));
+        let reference_index = settings_read.reference_view().and_then(|reference| {
+            settings_read
+                .views
+                .iter()
+                .position(|view| view == reference)
+        });
         if let Some(monitor) = placements
             .iter()
             .find(|placement| Some(placement.index) == reference_index)
@@ -789,7 +792,8 @@ fn start_presentation(
             // designs' background pictures — and store them in localStorage so
             // the new tab can populate its own VFS.
             {
-                let files = crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
+                let files =
+                    crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
                 if !files.is_empty() {
                     web_storage::write(SYNC_KEY_FILES, &files);
                 }

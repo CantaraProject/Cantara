@@ -11,7 +11,7 @@ use rust_i18n::t;
 use uuid::Uuid;
 
 use super::dialogs::{confirm_box, message_box, prompt_box};
-use crate::logic::server::{client_for, ServerInstance};
+use crate::logic::server::{ServerInstance, client_for};
 use crate::logic::settings::use_settings;
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -32,7 +32,10 @@ async fn offered(instance: ServerInstance) -> Offered {
     };
     let tenants = client.me().await.map(|me| me.tenants).unwrap_or_default();
     let libraries = match instance.tenant {
-        Some(tenant) => client.libraries(tenant).await.map_err(|error| error.to_string()),
+        Some(tenant) => client
+            .libraries(tenant)
+            .await
+            .map_err(|error| error.to_string()),
         None => Ok(Vec::new()),
     };
     Offered { tenants, libraries }
@@ -51,7 +54,12 @@ pub fn ServerSettings() -> Element {
     let instances = use_memo(move || settings.read().server_instances.clone());
 
     let login_with_code = move |_| async move {
-        let Some(address) = prompt_box(t!("settings.server_login_prompt_code").to_string(), String::new()).await else {
+        let Some(address) = prompt_box(
+            t!("settings.server_login_prompt_code").to_string(),
+            String::new(),
+        )
+        .await
+        else {
             return;
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -66,7 +74,8 @@ pub fn ServerSettings() -> Element {
             match result {
                 Ok(logged_in) => settings.write().add_server_instance(logged_in.instance),
                 Err(error) => {
-                    message_box(t!("settings.server_login_failed", reason = error).to_string()).await;
+                    message_box(t!("settings.server_login_failed", reason = error).to_string())
+                        .await;
                 }
             }
         }
@@ -78,7 +87,12 @@ pub fn ServerSettings() -> Element {
     };
 
     let login = move |_| async move {
-        let Some(address) = prompt_box(t!("settings.server_login_prompt").to_string(), String::new()).await else {
+        let Some(address) = prompt_box(
+            t!("settings.server_login_prompt").to_string(),
+            String::new(),
+        )
+        .await
+        else {
             return;
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -91,7 +105,8 @@ pub fn ServerSettings() -> Element {
                     settings.write().add_server_instance(logged_in.instance);
                 }
                 Err(error) => {
-                    message_box(t!("settings.server_login_failed", reason = error).to_string()).await;
+                    message_box(t!("settings.server_login_failed", reason = error).to_string())
+                        .await;
                 }
             }
         }
@@ -328,20 +343,40 @@ pub fn ServerShareSwitch() -> Element {
         return rsx! {};
     }
     let instance = chosen()
-        .and_then(|uuid| instances.iter().find(|instance| instance.uuid == uuid).cloned())
+        .and_then(|uuid| {
+            instances
+                .iter()
+                .find(|instance| instance.uuid == uuid)
+                .cloned()
+        })
         .or_else(|| instances.first().cloned());
 
     let share = move |_| {
-        let Some(instance) = instance.clone() else { return };
-        let Some(tenant) = instance.tenant else { return };
+        let Some(instance) = instance.clone() else {
+            return;
+        };
+        let Some(tenant) = instance.tenant else {
+            return;
+        };
         failure.set(None);
         starting.set(true);
         spawn(async move {
             let result = async {
-                let client = client_for(instance.uuid).ok_or_else(|| t!("settings.server_unknown").to_string())?;
-                let name = format!("{} {}", t!("selection.server_share_session_name"), chrono::Local::now().format("%d.%m.%Y %H:%M"));
+                let client = client_for(instance.uuid)
+                    .ok_or_else(|| t!("settings.server_unknown").to_string())?;
+                let name = format!(
+                    "{} {}",
+                    t!("selection.server_share_session_name"),
+                    chrono::Local::now().format("%d.%m.%Y %H:%M")
+                );
                 let created = client
-                    .create_session(tenant, &cantara_api::CreateSession { name, anonymous_control: anonymous_control() })
+                    .create_session(
+                        tenant,
+                        &cantara_api::CreateSession {
+                            name,
+                            anonymous_control: anonymous_control(),
+                        },
+                    )
                     .await
                     .map_err(|error| error.to_string())?;
                 session::start(instance.uuid, tenant, created)
@@ -454,7 +489,7 @@ fn ShareLink(label: String, link: String) -> Element {
 mod viewer {
     use std::cell::RefCell;
 
-    use cantara_api::{apply_patch, SessionAccess, SessionServerMessage};
+    use cantara_api::{SessionAccess, SessionServerMessage, apply_patch};
     use serde_json::Value;
 
     #[derive(Default)]
@@ -527,7 +562,7 @@ fn shared_session_web(token: String) -> Element {
     use crate::components::presenter_console_components::PresenterConsolePage;
     use crate::logic::server::SAME_ORIGIN;
     use crate::logic::states::RunningPresentation;
-    use cantara_api::{diff_top_level, SessionAccess, SessionClientMessage};
+    use cantara_api::{SessionAccess, SessionClientMessage, diff_top_level};
     use viewer::VIEWER;
 
     let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
@@ -551,7 +586,9 @@ fn shared_session_web(token: String) -> Element {
     use_future(move || {
         let token = token.clone();
         async move {
-            let Some(client) = client_for(SAME_ORIGIN) else { return };
+            let Some(client) = client_for(SAME_ORIGIN) else {
+                return;
+            };
             let link = match client.link(&token).await {
                 Ok(link) => link,
                 Err(_) => {
@@ -561,12 +598,18 @@ fn shared_session_web(token: String) -> Element {
             };
             if link.login_required && client.me().await.is_err() {
                 if let Some(window) = web_sys::window() {
-                    let _ = window.location().set_href(&format!("/login?next=/s/{token}"));
+                    let _ = window
+                        .location()
+                        .set_href(&format!("/login?next=/s/{token}"));
                 }
                 return;
             }
             let url = client.socket_url(link.session, Some(&token));
-            match crate::logic::server::session::open_socket(&url, viewer::on_message, viewer::on_close) {
+            match crate::logic::server::session::open_socket(
+                &url,
+                viewer::on_message,
+                viewer::on_close,
+            ) {
                 Ok(socket) => VIEWER.with(|viewer| viewer.borrow_mut().socket = Some(socket)),
                 Err(reason) => {
                     problem.set(Some(reason));
@@ -592,7 +635,10 @@ fn shared_session_web(token: String) -> Element {
                     asked_at = ticks;
                     let mut arrived = false;
                     for path in missing.iter().cloned().collect::<Vec<_>>() {
-                        if let Ok(bytes) = client.session_media(link.session, &path, Some(&token)).await {
+                        if let Ok(bytes) = client
+                            .session_media(link.session, &path, Some(&token))
+                            .await
+                        {
                             crate::logic::settings::RepositoryType::store_web_file(&path, bytes);
                             missing.remove(&path);
                             arrived = true;
@@ -614,7 +660,12 @@ fn shared_session_web(token: String) -> Element {
                     } else {
                         None
                     };
-                    (incoming, viewer.access, viewer.ended || viewer.closed, viewer.error.clone())
+                    (
+                        incoming,
+                        viewer.access,
+                        viewer.ended || viewer.closed,
+                        viewer.error.clone(),
+                    )
                 });
                 if *access.peek() != now_access {
                     access.set(now_access);
@@ -635,25 +686,37 @@ fn shared_session_web(token: String) -> Element {
                         if crate::logic::settings::RepositoryType::web_read_file(&path).is_some() {
                             continue;
                         }
-                        match client.session_media(link.session, &path, Some(&token)).await {
-                            Ok(bytes) => crate::logic::settings::RepositoryType::store_web_file(&path, bytes),
+                        match client
+                            .session_media(link.session, &path, Some(&token))
+                            .await
+                        {
+                            Ok(bytes) => {
+                                crate::logic::settings::RepositoryType::store_web_file(&path, bytes)
+                            }
                             Err(_) => {
                                 missing.insert(path);
                             }
                         }
                     }
-                    if let Ok(presentation) = serde_json::from_value::<RunningPresentation>(state.clone()) {
+                    if let Ok(presentation) =
+                        serde_json::from_value::<RunningPresentation>(state.clone())
+                    {
                         running_presentations.set(vec![presentation]);
                     }
                     known = Some(state);
                 } else if now_access == Some(SessionAccess::Control) {
                     // The console here changed the presentation: tell the
                     // server, which tells the room.
-                    let here = running_presentations.peek().first().and_then(|presentation| serde_json::to_value(presentation).ok());
+                    let here = running_presentations
+                        .peek()
+                        .first()
+                        .and_then(|presentation| serde_json::to_value(presentation).ok());
                     if let (Some(here), Some(before)) = (here, known.clone())
                         && here != before
                     {
-                        let message = SessionClientMessage::Patch { changes: diff_top_level(&before, &here) };
+                        let message = SessionClientMessage::Patch {
+                            changes: diff_top_level(&before, &here),
+                        };
                         if let Ok(text) = serde_json::to_string(&message) {
                             VIEWER.with(|viewer| {
                                 if let Some(socket) = &viewer.borrow().socket {
@@ -736,11 +799,13 @@ async fn list_selections(instances: Vec<ServerInstance>) -> (Vec<ListedSelection
             continue;
         };
         match client.selections(tenant).await {
-            Ok(selections) => listed.extend(selections.into_iter().map(|summary| ListedSelection {
-                instance: instance.clone(),
-                tenant,
-                summary,
-            })),
+            Ok(selections) => {
+                listed.extend(selections.into_iter().map(|summary| ListedSelection {
+                    instance: instance.clone(),
+                    tenant,
+                    summary,
+                }))
+            }
             Err(error) => problems.push(format!("{}: {error}", instance.name)),
         }
     }
@@ -748,12 +813,15 @@ async fn list_selections(instances: Vec<ServerInstance>) -> (Vec<ListedSelection
 }
 
 /// The running order on screen, as a manifest a server keeps.
-fn manifest_of(items: &[crate::logic::states::SelectedItemRepresentation]) -> Result<serde_json::Value, String> {
+fn manifest_of(
+    items: &[crate::logic::states::SelectedItemRepresentation],
+) -> Result<serde_json::Value, String> {
     crate::logic::selection_io::write_server_manifest(
         items,
         &crate::logic::sourcefiles::read_source_file_bytes,
         &|file| {
-            crate::logic::server::item_of(&file.path.to_string_lossy()).map(|item| (item.lineage, item.version))
+            crate::logic::server::item_of(&file.path.to_string_lossy())
+                .map(|item| (item.lineage, item.version))
         },
     )
     .map_err(|error| format!("{error:?}"))
@@ -767,7 +835,11 @@ pub fn ServerSelectionsButton(
 ) -> Element {
     let settings = use_settings();
     let mut open = use_signal(|| false);
-    let usable = settings.read().server_instances.iter().any(|instance| instance.tenant.is_some());
+    let usable = settings
+        .read()
+        .server_instances
+        .iter()
+        .any(|instance| instance.tenant.is_some());
     if !usable {
         return rsx! {};
     }
@@ -791,7 +863,9 @@ fn ServerSelectionsDialog(
     open: Signal<bool>,
     selected_items: Signal<Vec<crate::logic::states::SelectedItemRepresentation>>,
 ) -> Element {
-    use crate::logic::selection_io::{import_designs, read_server_manifest, resolve_selection, selected_item_of, AssetOrigin};
+    use crate::logic::selection_io::{
+        AssetOrigin, import_designs, read_server_manifest, resolve_selection, selected_item_of,
+    };
     use crate::logic::sourcefiles::SourceFile;
 
     let mut settings = use_settings();
@@ -806,7 +880,9 @@ fn ServerSelectionsDialog(
 
     let open_selection = move |listed: ListedSelection| {
         spawn(async move {
-            let Some(client) = client_for(listed.instance.uuid) else { return };
+            let Some(client) = client_for(listed.instance.uuid) else {
+                return;
+            };
             let detail = match client.selection(listed.tenant, listed.summary.uuid).await {
                 Ok(detail) => detail,
                 Err(error) => {
@@ -849,7 +925,9 @@ fn ServerSelectionsDialog(
             import_designs(&mut settings.write(), &resolved);
             selected_items.set(items);
             if missing > 0 {
-                message.set(Some(t!("selection.server_selection_missing", count = missing).to_string()));
+                message.set(Some(
+                    t!("selection.server_selection_missing", count = missing).to_string(),
+                ));
             } else {
                 open.set(false);
             }
@@ -858,7 +936,9 @@ fn ServerSelectionsDialog(
 
     let save_new = move |instance: ServerInstance| {
         spawn(async move {
-            let (Some(tenant), Some(client)) = (instance.tenant, client_for(instance.uuid)) else { return };
+            let (Some(tenant), Some(client)) = (instance.tenant, client_for(instance.uuid)) else {
+                return;
+            };
             let manifest = match manifest_of(&selected_items.read()) {
                 Ok(manifest) => manifest,
                 Err(error) => {
@@ -866,7 +946,12 @@ fn ServerSelectionsDialog(
                     return;
                 }
             };
-            let Some(name) = prompt_box(t!("selection.server_selection_name").to_string(), String::new()).await else {
+            let Some(name) = prompt_box(
+                t!("selection.server_selection_name").to_string(),
+                String::new(),
+            )
+            .await
+            else {
                 return;
             };
             let request = cantara_api::SaveSelection {
@@ -887,10 +972,20 @@ fn ServerSelectionsDialog(
 
     let overwrite = move |listed: ListedSelection| {
         spawn(async move {
-            if !confirm_box(t!("selection.server_selection_overwrite_confirm", name = listed.summary.name.clone()).to_string()).await {
+            if !confirm_box(
+                t!(
+                    "selection.server_selection_overwrite_confirm",
+                    name = listed.summary.name.clone()
+                )
+                .to_string(),
+            )
+            .await
+            {
                 return;
             }
-            let Some(client) = client_for(listed.instance.uuid) else { return };
+            let Some(client) = client_for(listed.instance.uuid) else {
+                return;
+            };
             let manifest = match manifest_of(&selected_items.read()) {
                 Ok(manifest) => manifest,
                 Err(error) => {
@@ -904,7 +999,10 @@ fn ServerSelectionsDialog(
                 note: listed.summary.note.clone(),
                 manifest,
             };
-            match client.save_selection(listed.tenant, listed.summary.uuid, &request).await {
+            match client
+                .save_selection(listed.tenant, listed.summary.uuid, &request)
+                .await
+            {
                 Ok(_) => {
                     message.set(Some(t!("selection.server_selection_saved").to_string()));
                     generation += 1;
@@ -1035,7 +1133,10 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
     let entries = use_resource(move || async move {
         let _ = generation();
         match client_for(instance) {
-            Some(client) => client.settings(tenant).await.map_err(|error| error.to_string()),
+            Some(client) => client
+                .settings(tenant)
+                .await
+                .map_err(|error| error.to_string()),
             None => Err(t!("settings.server_unknown").to_string()),
         }
     });
@@ -1047,32 +1148,55 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
             // `.cantara-design.zip` takes it in.
             if entry.kind == SettingsKind::Design && entry.has_package {
                 let package = match client_for(instance) {
-                    Some(client) => client.settings_package(tenant, "design", entry.lineage).await,
+                    Some(client) => {
+                        client
+                            .settings_package(tenant, "design", entry.lineage)
+                            .await
+                    }
                     None => return,
                 };
                 let imported = package
                     .map_err(|error| error.to_string())
-                    .and_then(|bytes| crate::logic::settings_io::read_design(&bytes).map_err(|error| format!("{error:?}")))
+                    .and_then(|bytes| {
+                        crate::logic::settings_io::read_design(&bytes)
+                            .map_err(|error| format!("{error:?}"))
+                    })
                     .and_then(|package| {
                         let folder = picture_folder();
-                        crate::logic::settings_io::import_design(&mut settings.write(), &package, &folder)
-                            .map_err(|error| format!("{error:?}"))
+                        crate::logic::settings_io::import_design(
+                            &mut settings.write(),
+                            &package,
+                            &folder,
+                        )
+                        .map_err(|error| format!("{error:?}"))
                     });
                 message.set(Some(match imported {
-                    Ok(_) => t!("settings.server_design_taken", name = entry.name.clone()).to_string(),
-                    Err(error) => t!("settings.server_design_unreadable", reason = error).to_string(),
+                    Ok(_) => {
+                        t!("settings.server_design_taken", name = entry.name.clone()).to_string()
+                    }
+                    Err(error) => {
+                        t!("settings.server_design_unreadable", reason = error).to_string()
+                    }
                 }));
                 return;
             }
             let taken = match entry.kind {
-                SettingsKind::Design => serde_json::from_value::<PresentationDesign>(entry.body.clone())
-                    .map(|design| settings.write().presentation_designs.push(design)),
-                SettingsKind::SlideSettings => serde_json::from_value::<SongSlideSettings>(entry.body.clone())
-                    .map(|division| settings.write().song_slide_settings.push(division)),
+                SettingsKind::Design => {
+                    serde_json::from_value::<PresentationDesign>(entry.body.clone())
+                        .map(|design| settings.write().presentation_designs.push(design))
+                }
+                SettingsKind::SlideSettings => {
+                    serde_json::from_value::<SongSlideSettings>(entry.body.clone())
+                        .map(|division| settings.write().song_slide_settings.push(division))
+                }
             };
             message.set(Some(match taken {
                 Ok(()) => t!("settings.server_design_taken", name = entry.name.clone()).to_string(),
-                Err(error) => t!("settings.server_design_unreadable", reason = error.to_string()).to_string(),
+                Err(error) => t!(
+                    "settings.server_design_unreadable",
+                    reason = error.to_string()
+                )
+                .to_string(),
             }));
         });
     };
@@ -1080,11 +1204,15 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
     let publish = move |kind: SettingsKind, index: usize| {
         let (name, body) = match kind {
             SettingsKind::Design => {
-                let Some(design) = settings.read().presentation_designs.get(index).cloned() else { return };
+                let Some(design) = settings.read().presentation_designs.get(index).cloned() else {
+                    return;
+                };
                 (design.name.clone(), serde_json::to_value(&design))
             }
             SettingsKind::SlideSettings => {
-                let Some(division) = settings.read().song_slide_settings.get(index).cloned() else { return };
+                let Some(division) = settings.read().song_slide_settings.get(index).cloned() else {
+                    return;
+                };
                 (division.name.clone(), serde_json::to_value(&division))
             }
         };
@@ -1097,25 +1225,41 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
                 .presentation_designs
                 .get(index)
                 .and_then(|design| {
-                    crate::logic::settings_io::write_design(design, &crate::logic::sourcefiles::read_source_file_bytes).ok()
+                    crate::logic::settings_io::write_design(
+                        design,
+                        &crate::logic::sourcefiles::read_source_file_bytes,
+                    )
+                    .ok()
                 })
                 .map(|(_, bytes)| bytes),
             SettingsKind::SlideSettings => None,
         };
         spawn(async move {
-            let Some(client) = client_for(instance) else { return };
-            let request = SaveSettings { name: name.clone(), body, base_version: None };
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            let request = SaveSettings {
+                name: name.clone(),
+                body,
+                base_version: None,
+            };
             let path = kind.as_str();
             let published = match client.publish_settings(tenant, path, &request).await {
                 Ok(entry) => match package {
-                    Some(bytes) => client.put_settings_package(tenant, path, entry.lineage, bytes).await,
+                    Some(bytes) => {
+                        client
+                            .put_settings_package(tenant, path, entry.lineage, bytes)
+                            .await
+                    }
                     None => Ok(entry),
                 },
                 Err(error) => Err(error),
             };
             match published {
                 Ok(_) => {
-                    message.set(Some(t!("settings.server_design_published", name = name).to_string()));
+                    message.set(Some(
+                        t!("settings.server_design_published", name = name).to_string(),
+                    ));
                     generation += 1;
                 }
                 Err(error) => message.set(Some(error.to_string())),
@@ -1123,13 +1267,24 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
         });
     };
 
-    let local_designs: Vec<String> = settings.read().presentation_designs.iter().map(|design| design.name.clone()).collect();
+    let local_designs: Vec<String> = settings
+        .read()
+        .presentation_designs
+        .iter()
+        .map(|design| design.name.clone())
+        .collect();
     let local_divisions: Vec<String> = settings
         .read()
         .song_slide_settings
         .iter()
         .enumerate()
-        .map(|(index, division)| if division.name.is_empty() { format!("#{}", index + 1) } else { division.name.clone() })
+        .map(|(index, division)| {
+            if division.name.is_empty() {
+                format!("#{}", index + 1)
+            } else {
+                division.name.clone()
+            }
+        })
         .collect();
 
     rsx! {
@@ -1207,8 +1362,13 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
 #[component]
 pub fn ServerAccount() -> Element {
     let settings = use_settings();
-    let instance = settings.read().server_instance(crate::logic::server::SAME_ORIGIN).cloned();
-    let Some(instance) = instance else { return rsx! {} };
+    let instance = settings
+        .read()
+        .server_instance(crate::logic::server::SAME_ORIGIN)
+        .cloned();
+    let Some(instance) = instance else {
+        return rsx! {};
+    };
     let logout = move |_| async move {
         if let Some(client) = client_for(crate::logic::server::SAME_ORIGIN) {
             let _ = client.logout().await;

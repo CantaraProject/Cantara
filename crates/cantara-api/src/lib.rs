@@ -787,7 +787,9 @@ pub fn media_paths(state: &serde_json::Value) -> Vec<String> {
                     // fragment — `handout.pdf#page=2` — and the document is
                     // what travels.
                     if matches!(key.as_str(), "picture_path" | "pdf_path" | "video_path")
-                        && let Some(path) = value.as_str().map(|path| path.split('#').next().unwrap_or(path))
+                        && let Some(path) = value
+                            .as_str()
+                            .map(|path| path.split('#').next().unwrap_or(path))
                         && !path.is_empty()
                     {
                         if !found.iter().any(|known| known == path) {
@@ -897,7 +899,10 @@ pub fn diff_top_level(
 }
 
 /// Applies a patch made by [`diff_top_level`].
-pub fn apply_patch(state: &mut serde_json::Value, changes: &serde_json::Map<String, serde_json::Value>) {
+pub fn apply_patch(
+    state: &mut serde_json::Value,
+    changes: &serde_json::Map<String, serde_json::Value>,
+) {
     if !state.is_object() {
         *state = serde_json::Value::Object(serde_json::Map::new());
     }
@@ -951,7 +956,11 @@ mod tests {
         });
         assert_eq!(
             media_paths(&state),
-            vec!["/a/b.png".to_string(), "/c.pdf".to_string(), "/d.mp4".to_string()]
+            vec![
+                "/a/b.png".to_string(),
+                "/c.pdf".to_string(),
+                "/d.mp4".to_string()
+            ]
         );
         assert!(is_video("/d.mp4"));
         assert!(!is_video("/c.pdf"));
@@ -978,7 +987,10 @@ mod tests {
         // Each once; the order is that of the keys, which is not the point.
         let mut found = media_paths(&state);
         found.sort();
-        assert_eq!(found, vec!["/a/b.png", "/home/me/Phones.png", "/home/me/Wall.jpg"]);
+        assert_eq!(
+            found,
+            vec!["/a/b.png", "/home/me/Phones.png", "/home/me/Wall.jpg"]
+        );
     }
 
     #[test]

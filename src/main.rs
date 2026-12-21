@@ -25,7 +25,6 @@
 //! thousands of lines long.
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
-
 // Make sure that no terminal window is shown on windows
 #![windows_subsystem = "windows"]
 
@@ -33,22 +32,22 @@ mod components;
 mod logic;
 
 use crate::components::about_components::AboutPage;
-use crate::components::presentation_components::PresentationPage;
-use crate::components::presentation_design_settings_components::PresentationDesignSettingsPage;
-use crate::components::presenter_console_components::PresenterConsolePage;
-use crate::components::selection_components::Selection;
-use crate::components::settings_components::SettingsPage;
+use crate::components::admin_components::AdminPage;
 use crate::components::detail_components::Detail;
 use crate::components::dialogs::DialogHost;
+use crate::components::presentation_components::PresentationPage;
 use crate::components::presentation_components::{
     BundledFontFaces, MORPH_JS, PRESENTATION_CSS, PRESENTATION_JS,
 };
+use crate::components::presentation_design_settings_components::PresentationDesignSettingsPage;
 use crate::components::presenter_console_components::PRESENTER_CONSOLE_CSS;
+use crate::components::presenter_console_components::PresenterConsolePage;
 use crate::components::route_transitions::RouteFadeLayout;
+use crate::components::selection_components::Selection;
+use crate::components::server_components::SharedSession;
+use crate::components::settings_components::SettingsPage;
 use crate::components::song_slide_settings_components::SongSlideSettingsPage;
 use crate::components::wizard_components::Wizard;
-use crate::components::server_components::SharedSession;
-use crate::components::admin_components::AdminPage;
 use dioxus::prelude::*;
 use logic::settings::*;
 use logic::sourcefiles::SourceFile;
@@ -226,7 +225,9 @@ fn main() {
                     match tao::window::Icon::from_rgba(icon_rgba.into_raw(), width, height) {
                         Ok(icon) => Some(icon),
                         Err(error) => {
-                            dioxus::logger::tracing::warn!("the window icon could not be built: {error}");
+                            dioxus::logger::tracing::warn!(
+                                "the window icon could not be built: {error}"
+                            );
                             None
                         }
                     }
@@ -294,21 +295,21 @@ fn App() -> Element {
     // On Linux (especially GNOME), system theme detection might fail in the WebView.
     // We explicitly detect it and set the data-theme attribute for PicoCSS.
     #[cfg(all(feature = "desktop", target_os = "linux"))]
-    use_effect(move || {
-        match dark_light::detect() {
-            Ok(mode) => match mode {
-                dark_light::Mode::Dark => {
-                    let _ = document::eval("document.documentElement.setAttribute('data-theme', 'dark')");
-                },
-                dark_light::Mode::Light => {
-                    let _ = document::eval("document.documentElement.setAttribute('data-theme', 'light')");
-                },
-                _ => {}
-            },
-            Err(e) => {
-                log::error!("Failed to detect system theme: {}", e);
-                let _ = document::eval("document.documentElement.setAttribute('data-theme', 'light')");
+    use_effect(move || match dark_light::detect() {
+        Ok(mode) => match mode {
+            dark_light::Mode::Dark => {
+                let _ =
+                    document::eval("document.documentElement.setAttribute('data-theme', 'dark')");
             }
+            dark_light::Mode::Light => {
+                let _ =
+                    document::eval("document.documentElement.setAttribute('data-theme', 'light')");
+            }
+            _ => {}
+        },
+        Err(e) => {
+            log::error!("Failed to detect system theme: {}", e);
+            let _ = document::eval("document.documentElement.setAttribute('data-theme', 'light')");
         }
     });
 
@@ -361,9 +362,7 @@ fn App() -> Element {
                     let window = dioxus::desktop::window();
                     let maximized = window.is_maximized();
                     let size = (!maximized).then(|| {
-                        let logical = window
-                            .inner_size()
-                            .to_logical::<f64>(window.scale_factor());
+                        let logical = window.inner_size().to_logical::<f64>(window.scale_factor());
                         (logical.width, logical.height)
                     });
                     logic::window_state::record(size, maximized);
@@ -402,7 +401,8 @@ fn App() -> Element {
 
     // The source files and selected items should live here because they should stay persistent in the different routes.
     let mut source_files: Signal<Vec<SourceFile>> = use_context_provider(|| Signal::new(vec![]));
-    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context_provider(|| Signal::new(vec![]));
+    let selected_items: Signal<Vec<SelectedItemRepresentation>> =
+        use_context_provider(|| Signal::new(vec![]));
 
     // A file dragged onto the window is always taken by the page, wherever it
     // is let go, so that the web view never opens it in Cantara's place. And
@@ -500,22 +500,23 @@ fn App() -> Element {
         });
     }
 
-
     use_context_provider(|| states::LibraryFilterState {
-        active: Signal::new(states::first_sidebar_type(
-            &settings.peek().sidebar_order,
-        )),
+        active: Signal::new(states::first_sidebar_type(&settings.peek().sidebar_order)),
     });
 
     // The running presentations given as a global signal
-    let shared_presentations: Signal<Vec<RunningPresentation>> = use_context_provider(|| Signal::new(vec![]));
+    let shared_presentations: Signal<Vec<RunningPresentation>> =
+        use_context_provider(|| Signal::new(vec![]));
 
     // A presentation shared through a Cantara server: told what changed here,
     // and given what a controller changed there, with the pictures and
     // documents its slides show. The same polling loop as the remote
     // console's, for the same reasons — on the desktop, and in the web build a
     // server serves. See [`logic::server::session`].
-    #[cfg(any(feature = "desktop", all(target_arch = "wasm32", feature = "server-client")))]
+    #[cfg(any(
+        feature = "desktop",
+        all(target_arch = "wasm32", feature = "server-client")
+    ))]
     use_future(move || async move {
         let mut running_presentations = shared_presentations;
         loop {
@@ -531,7 +532,10 @@ fn App() -> Element {
             logic::server::session::upload_media().await;
         }
     });
-    #[cfg(not(any(feature = "desktop", all(target_arch = "wasm32", feature = "server-client"))))]
+    #[cfg(not(any(
+        feature = "desktop",
+        all(target_arch = "wasm32", feature = "server-client")
+    )))]
     let _ = shared_presentations;
 
     // The windows a running service has open. They are rendered by
@@ -721,8 +725,6 @@ fn App() -> Element {
             }
         });
 
-
-
         // A video moves by itself, and nothing about the presentation changes
         // while it does — so the effect above does not run again, and every
         // viewer is left with the position the slide came up with. That is
@@ -832,9 +834,7 @@ fn App() -> Element {
             crate::logic::images::prepare_thumbnails(
                 files
                     .iter()
-                    .filter(|file| {
-                        file.file_type == logic::sourcefiles::SourceFileType::Image
-                    })
+                    .filter(|file| file.file_type == logic::sourcefiles::SourceFileType::Image)
                     .map(|file| file.path.clone())
                     .collect(),
             );
@@ -911,7 +911,6 @@ fn App() -> Element {
         crate::components::storage_access::StorageAccessNotice {}
     }
 }
-
 
 /// A picture, as bytes a browser can be handed.
 ///

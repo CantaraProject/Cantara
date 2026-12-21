@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{client_for, item_of, ClientError};
+use super::{ClientError, client_for, item_of};
 
 /// One change waiting for the server.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -74,7 +74,9 @@ fn load() -> Vec<PendingChange> {
 fn persist(queue: &[PendingChange]) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let Some(root) = super::cache::cache_root() else { return };
+        let Some(root) = super::cache::cache_root() else {
+            return;
+        };
         let written = std::fs::create_dir_all(&root).and_then(|()| {
             let text = serde_json::to_string(queue).map_err(std::io::Error::other)?;
             crate::logic::atomic_file::write(&root.join("pending.json"), text)
@@ -105,43 +107,50 @@ fn read_queue<T>(work: impl FnOnce(&[PendingChange]) -> T) -> Option<T> {
 /// Puts the text just saved at `path` on its way to the server, if the file
 /// came from one. `true` if it did.
 pub fn record(path: &str, content: &str) -> bool {
-    let Some(item) = item_of(path) else { return false };
+    let Some(item) = item_of(path) else {
+        return false;
+    };
     let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path).to_string();
-    with_queue(|queue| match queue.iter_mut().find(|change| change.path == path) {
-        // A second save before the first went up: the newer text, still
-        // measured against the version the editing started from.
-        Some(change) => {
-            change.content = content.to_string();
-            change.refused = None;
-        }
-        None => queue.push(PendingChange {
-            path: path.to_string(),
-            instance: item.instance,
-            tenant: item.tenant,
-            library: item.library,
-            lineage: item.lineage,
-            base_version: item.version,
-            file_name,
-            content: content.to_string(),
-            conflict: None,
-            refused: None,
-        }),
-    })
+    with_queue(
+        |queue| match queue.iter_mut().find(|change| change.path == path) {
+            // A second save before the first went up: the newer text, still
+            // measured against the version the editing started from.
+            Some(change) => {
+                change.content = content.to_string();
+                change.refused = None;
+            }
+            None => queue.push(PendingChange {
+                path: path.to_string(),
+                instance: item.instance,
+                tenant: item.tenant,
+                library: item.library,
+                lineage: item.lineage,
+                base_version: item.version,
+                file_name,
+                content: content.to_string(),
+                conflict: None,
+                refused: None,
+            }),
+        },
+    )
     .is_some()
 }
 
 /// Where the file at `path` stands, if a change to it is waiting.
 pub fn state_of(path: &str) -> Option<SyncState> {
     read_queue(|queue| {
-        queue.iter().find(|change| change.path == path).map(|change| {
-            if change.conflict.is_some() {
-                SyncState::Conflict
-            } else if change.refused.is_some() {
-                SyncState::Refused
-            } else {
-                SyncState::Waiting
-            }
-        })
+        queue
+            .iter()
+            .find(|change| change.path == path)
+            .map(|change| {
+                if change.conflict.is_some() {
+                    SyncState::Conflict
+                } else if change.refused.is_some() {
+                    SyncState::Refused
+                } else {
+                    SyncState::Waiting
+                }
+            })
     })
     .flatten()
 }
@@ -182,7 +191,9 @@ pub async fn flush() -> bool {
         .collect();
     let mut delivered = false;
     for change in waiting {
-        let Some(client) = client_for(change.instance) else { continue };
+        let Some(client) = client_for(change.instance) else {
+            continue;
+        };
         let result = client
             .replace_item(
                 change.tenant,
@@ -198,27 +209,39 @@ pub async fn flush() -> bool {
                 delivered = true;
                 with_queue(|queue| {
                     // Only if nothing newer was saved while this was on its way.
-                    queue.retain(|waiting| !(waiting.path == change.path && waiting.content == change.content));
+                    queue.retain(|waiting| {
+                        !(waiting.path == change.path && waiting.content == change.content)
+                    });
                 });
             }
             Err(ClientError::Refused { status: 409, error }) => {
                 let current = error.and_then(|error| error.current_version);
                 with_queue(|queue| {
-                    if let Some(waiting) = queue.iter_mut().find(|waiting| waiting.path == change.path) {
+                    if let Some(waiting) =
+                        queue.iter_mut().find(|waiting| waiting.path == change.path)
+                    {
                         waiting.conflict = Some(current.unwrap_or(change.base_version));
                     }
                 });
             }
             Err(ClientError::Refused { error, status }) => {
-                let reason = error.map(|error| error.message).unwrap_or_else(|| format!("{status}"));
+                let reason = error
+                    .map(|error| error.message)
+                    .unwrap_or_else(|| format!("{status}"));
                 with_queue(|queue| {
-                    if let Some(waiting) = queue.iter_mut().find(|waiting| waiting.path == change.path) {
+                    if let Some(waiting) =
+                        queue.iter_mut().find(|waiting| waiting.path == change.path)
+                    {
                         waiting.refused = Some(reason.clone());
                     }
                 });
             }
             // Offline, or logged out: everything waits for the next round.
-            Err(ClientError::Unreachable(_) | ClientError::Unauthorized | ClientError::Unreadable(_)) => break,
+            Err(
+                ClientError::Unreachable(_)
+                | ClientError::Unauthorized
+                | ClientError::Unreadable(_),
+            ) => break,
         }
     }
     delivered

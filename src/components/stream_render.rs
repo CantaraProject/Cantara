@@ -236,10 +236,7 @@ fn pdf_pages_as_pictures(html: &str) -> String {
 /// reason this component exists rather than [`render_presentation`] calling
 /// [`DesignedPresentation`] directly.
 #[component]
-fn StreamRoot(
-    presentation: RunningPresentation,
-    design: Option<PresentationDesign>,
-) -> Element {
+fn StreamRoot(presentation: RunningPresentation, design: Option<PresentationDesign>) -> Element {
     // A document, so that the components which ask for one find it.
     //
     // `document::Link` and `document::Script` — which every slide renderer
@@ -254,7 +251,8 @@ fn StreamRoot(
     // a stylesheet to: the markup is a fragment, and whoever serves it says
     // how it is dressed — see [`crate::logic::stream::server`].
     use_context_provider(|| {
-        std::rc::Rc::new(dioxus::document::NoOpDocument) as std::rc::Rc<dyn dioxus::document::Document>
+        std::rc::Rc::new(dioxus::document::NoOpDocument)
+            as std::rc::Rc<dyn dioxus::document::Document>
     });
 
     let running_presentation = use_signal(|| presentation.clone());
@@ -279,8 +277,8 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::logic::fixtures;
-    use crate::logic::settings::{MonitorLayout, SpeakerNextPosition, WidgetKind, WidgetPlacement};
     use crate::logic::settings::MonitorWidget;
+    use crate::logic::settings::{MonitorLayout, SpeakerNextPosition, WidgetKind, WidgetPlacement};
 
     // The services and designs these tests render come from
     // [`crate::logic::fixtures`]. They used to be built here, and the same two
@@ -405,8 +403,14 @@ mod tests {
             )),
         );
 
-        assert!(html.contains("monitor-clock"), "the clock is missing: {html}");
-        assert!(html.contains("monitor-timer"), "the timer is missing: {html}");
+        assert!(
+            html.contains("monitor-clock"),
+            "the clock is missing: {html}"
+        );
+        assert!(
+            html.contains("monitor-timer"),
+            "the timer is missing: {html}"
+        );
         assert!(
             html.contains("monitor-widget-top-right"),
             "a widget was not put in the corner it was given: {html}"
@@ -544,8 +548,10 @@ mod tests {
         let html = format!(r#"<video src="/{handler}/%2FOrdner%2FDer%20Film%20%232.mp4"></video>"#);
 
         assert!(
-            for_network(&html)
-                .contains(&format!("video/{}", crate::logic::stream::protocol::media_id(path))),
+            for_network(&html).contains(&format!(
+                "video/{}",
+                crate::logic::stream::protocol::media_id(path)
+            )),
             "the address is not the id the server registered"
         );
     }
@@ -653,8 +659,9 @@ mod tests {
             .join("favicon.png")
             .to_string_lossy()
             .into_owned();
-        let first_inline = crate::logic::images::image_data_url(PathBuf::from(&first_picture).as_path())
-            .expect("the first picture is inlined");
+        let first_inline =
+            crate::logic::images::image_data_url(PathBuf::from(&first_picture).as_path())
+                .expect("the first picture is inlined");
         let second_inline =
             crate::logic::images::image_data_url(PathBuf::from(&second_picture).as_path())
                 .expect("the second picture is inlined");
@@ -694,7 +701,9 @@ mod tests {
             },
         );
         dom.rebuild_in_place();
-        let mut edited = EDITED.with(|held| held.get()).expect("the harness handed its design out");
+        let mut edited = EDITED
+            .with(|held| held.get())
+            .expect("the harness handed its design out");
         let before = dioxus_ssr::render(&dom);
         assert!(before.contains("rgb(18, 52, 86)"));
         assert!(before.contains(&first_inline));
@@ -851,9 +860,7 @@ mod tests {
     /// for each.
     #[test]
     fn each_network_view_is_rendered_in_its_own_design() {
-        use crate::logic::settings::{
-            Settings, View, ViewFocus, ViewOutput,
-        };
+        use crate::logic::settings::{Settings, View, ViewFocus, ViewOutput};
         use crate::logic::stream_view::ViewDefaults;
 
         let mut settings = Settings {
@@ -907,7 +914,10 @@ mod tests {
 
         // The running order, built exactly as the program builds it.
         let item = crate::logic::states::SelectedItemRepresentation::new_with_sourcefile(
-            fixtures::source_file("Amazing Grace.song", crate::logic::sourcefiles::SourceFileType::Song),
+            fixtures::source_file(
+                "Amazing Grace.song",
+                crate::logic::sourcefiles::SourceFileType::Song,
+            ),
         );
         let mut running = crate::logic::presentation::build_presentation(
             &vec![item],
@@ -972,8 +982,7 @@ mod tests {
         let now = Timestamp::now();
         running.chapter_entered_at = Some(now);
         let before = render_presentation(&running, Some(design.clone()));
-        running.chapter_entered_at =
-            Some(Timestamp::from_milliseconds(now.milliseconds() - 1000));
+        running.chapter_entered_at = Some(Timestamp::from_milliseconds(now.milliseconds() - 1000));
         let after = render_presentation(&running, Some(design));
 
         assert_ne!(before, after, "the timer did not move at all");
@@ -1059,7 +1068,8 @@ mod tests {
     /// in a rendering travels.
     #[test]
     fn an_inlined_picture_survives_the_rewrite() {
-        let html = r#"<div style="background-image:url(data:image/png;base64,iVBORw0KGgo=)"></div>"#;
+        let html =
+            r#"<div style="background-image:url(data:image/png;base64,iVBORw0KGgo=)"></div>"#;
 
         assert_eq!(for_network(html), html);
     }
@@ -1075,7 +1085,10 @@ mod tests {
 
         let media = |content: SlideContent| {
             let running = fixtures::service_of(
-                vec![Slide { slide_content: content, linked_file: None }],
+                vec![Slide {
+                    slide_content: content,
+                    linked_file: None,
+                }],
                 "Clip.mp4",
                 crate::logic::sourcefiles::SourceFileType::Video,
             );

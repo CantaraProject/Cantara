@@ -240,9 +240,14 @@ fn ensure_npm_packages() -> BuildResult {
         missing.join(", ")
     );
 
-    let output = Command::new("npm").arg("install").output().map_err(|error| {
-        format!("npm install could not be run ({error}). Make sure that you have npm installed.")
-    })?;
+    let output = Command::new("npm")
+        .arg("install")
+        .output()
+        .map_err(|error| {
+            format!(
+                "npm install could not be run ({error}). Make sure that you have npm installed."
+            )
+        })?;
 
     if !output.status.success() {
         return Err(format!(
@@ -285,7 +290,10 @@ fn generate_bundled_repos_data() -> BuildResult {
         .map_err(|error| format!("{} could not be created: {error}", dest_path.display()))?;
 
     // Write BUNDLED_REPOS constant: list of (owner, repo) tuples
-    writeln!(f, "/// List of bundled repositories as (owner, repo) tuples.")?;
+    writeln!(
+        f,
+        "/// List of bundled repositories as (owner, repo) tuples."
+    )?;
     writeln!(f, "pub const BUNDLED_REPOS: &[(&str, &str)] = &[")?;
     for repo_id in &repos {
         let parts: Vec<&str> = repo_id.splitn(2, '/').collect();
@@ -362,7 +370,11 @@ fn visit_dir(
                 // failure means the tree changed under the build — reported
                 // rather than embedded as something wrong.
                 let rel_path = path.strip_prefix(base_path).map_err(|error| {
-                    format!("{} is not inside {}: {error}", path.display(), base_path.display())
+                    format!(
+                        "{} is not inside {}: {error}",
+                        path.display(),
+                        base_path.display()
+                    )
                 })?;
                 // Use web-github:// prefix so existing WASM VFS code finds the files
                 let vfs_path = format!(
@@ -370,8 +382,9 @@ fn visit_dir(
                     repo_id,
                     rel_path.display().to_string().replace('\\', "/")
                 );
-                let abs_path = fs::canonicalize(&path)
-                    .map_err(|error| format!("{} could not be resolved: {error}", path.display()))?;
+                let abs_path = fs::canonicalize(&path).map_err(|error| {
+                    format!("{} could not be resolved: {error}", path.display())
+                })?;
                 writeln!(
                     f,
                     "    (\"{}\", include_bytes!(\"{}\")),",

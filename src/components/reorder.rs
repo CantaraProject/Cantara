@@ -19,9 +19,7 @@
 //! keyboard.
 
 use crate::components::drag::{Aim, PointerDrag, use_pointer_drag};
-use crate::logic::reorder::{
-    DropTarget, Layout, drop_target, gap_for_step, landing_position,
-};
+use crate::logic::reorder::{DropTarget, Layout, drop_target, gap_for_step, landing_position};
 use dioxus::prelude::*;
 
 pub use crate::components::drag::{GRIP_STYLE, refuse_native_drag};
@@ -202,7 +200,11 @@ impl ReorderDrag {
         if handled
             || matches!(
                 event.key(),
-                Key::Named(NamedKey::Alt) | Key::Named(NamedKey::Control) | Key::Named(NamedKey::Shift) | Key::Named(NamedKey::Meta) | Key::Named(NamedKey::AltGraph)
+                Key::Named(NamedKey::Alt)
+                    | Key::Named(NamedKey::Control)
+                    | Key::Named(NamedKey::Shift)
+                    | Key::Named(NamedKey::Meta)
+                    | Key::Named(NamedKey::AltGraph)
             )
         {
             event.stop_propagation();
@@ -256,7 +258,11 @@ impl ReorderDrag {
 
     /// The class of the list itself while a drag is under way.
     pub fn container_class(&self) -> &'static str {
-        if self.is_dragging() { "reorder-container reorder-active" } else { "reorder-container" }
+        if self.is_dragging() {
+            "reorder-container reorder-active"
+        } else {
+            "reorder-container"
+        }
     }
 }
 

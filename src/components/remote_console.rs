@@ -103,7 +103,6 @@ pub fn RemoteConsoleRoot() -> Element {
         remote_console::send(ConsoleCommand::Update(Box::new(here)));
     });
 
-
     rsx! {
         PresenterConsolePage {}
     }

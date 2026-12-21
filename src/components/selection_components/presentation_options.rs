@@ -560,7 +560,6 @@ fn SpecificOptions(
     }
 }
 
-
 /// Says what a chosen line wrap will actually come to, where that is not what
 /// was asked for.
 ///
@@ -1015,14 +1014,9 @@ fn ViewOutputSelect(index: usize, view: View, is_reference: bool) -> Element {
 /// second is never reached.
 fn free_network_path(settings: &Settings, index: usize) -> String {
     let taken = |wanted: &str| {
-        settings
-            .views
-            .iter()
-            .enumerate()
-            .any(|(other, view)| {
-                other != index
-                    && matches!(&view.output, ViewOutput::Network { path } if path == wanted)
-            })
+        settings.views.iter().enumerate().any(|(other, view)| {
+            other != index && matches!(&view.output, ViewOutput::Network { path } if path == wanted)
+        })
     };
 
     if !taken("/") {
@@ -1502,7 +1496,6 @@ fn RemoteConsoleSwitch() -> Element {
 fn RemoteConsoleSwitch() -> Element {
     rsx! {}
 }
-
 
 /// There is no server inside a browser, so the web build has no switch.
 #[cfg(target_arch = "wasm32")]

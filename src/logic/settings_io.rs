@@ -37,9 +37,7 @@
 
 use crate::logic::fonts;
 use crate::logic::selection_io::{SelectionDocument, SelectionIoError, read_selection};
-use crate::logic::settings::{
-    PresentationDesign, Settings, SongSlideSettings,
-};
+use crate::logic::settings::{PresentationDesign, Settings, SongSlideSettings};
 use crate::logic::sourcefiles::SourceFile;
 // Used by `import_design`, which writes pictures to a folder, and by the tests.
 #[cfg(any(not(target_arch = "wasm32"), test))]
@@ -243,10 +241,14 @@ fn families_to_carry(design: &PresentationDesign) -> Vec<String> {
         };
         // A family Cantara brings itself, or one every computer has, is
         // already there wherever the design is opened.
-        let standard = known
-            .iter()
-            .any(|font| font.name.eq_ignore_ascii_case(&family) && font.source.travels_with_cantara());
-        if standard || families.iter().any(|kept| kept.eq_ignore_ascii_case(&family)) {
+        let standard = known.iter().any(|font| {
+            font.name.eq_ignore_ascii_case(&family) && font.source.travels_with_cantara()
+        });
+        if standard
+            || families
+                .iter()
+                .any(|kept| kept.eq_ignore_ascii_case(&family))
+        {
             continue;
         }
         families.push(family);
@@ -615,7 +617,12 @@ mod tests {
         let mut archive =
             zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("an archive");
         let names: Vec<String> = (0..archive.len())
-            .filter_map(|index| archive.by_index(index).ok().map(|f| f.name().map(|n| n.into_owned()).unwrap_or_default()))
+            .filter_map(|index| {
+                archive
+                    .by_index(index)
+                    .ok()
+                    .map(|f| f.name().map(|n| n.into_owned()).unwrap_or_default())
+            })
             .collect();
         assert!(names.contains(&DESIGN_MANIFEST.to_string()), "{names:?}");
 
@@ -665,8 +672,8 @@ mod tests {
             presentation_design_settings: PresentationDesignSettings::Template(template),
         };
 
-        let (_, bytes) = write_design(&design, &|_: &SourceFile| Ok(b"a picture".to_vec()))
-            .expect("written");
+        let (_, bytes) =
+            write_design(&design, &|_: &SourceFile| Ok(b"a picture".to_vec())).expect("written");
         let package = read_design(&bytes).expect("read");
 
         assert_eq!(
@@ -734,8 +741,8 @@ mod tests {
     /// apart on its own.
     #[test]
     fn each_kind_of_file_is_recognised() {
-        let (design_name, design) = write_design(&design_with_font("Arial"), &unreadable)
-            .expect("a design archive");
+        let (design_name, design) =
+            write_design(&design_with_font("Arial"), &unreadable).expect("a design archive");
         let (division_name, division) =
             write_slide_settings(&SongSlideSettings::default(), 0).expect("a division");
 

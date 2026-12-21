@@ -1,19 +1,19 @@
 //! This module contains components for displaying and manipulating the program and presentation settings
 
-use super::directory_browser::DirectoryBrowserModal;
 use super::dialogs::{confirm_box, message_box, prompt_box};
-use super::shared_components::{DeleteIcon, EditIcon, PresentationDesignSelector, translate};
-use crate::logic::sourcefiles::SourceFile;
-use crate::logic::reorder::index_after_move;
-use crate::logic::tag_mapping::TagMapping;
+use super::directory_browser::DirectoryBrowserModal;
 use super::jump_sidebar::{JumpSidebar, JumpTarget, scroll_to_section, use_section_spy};
+#[cfg(feature = "screens")]
+use super::screen_map::{ChipKind, ScreenMap, map_chips};
+use super::shared_components::{DeleteIcon, EditIcon, PresentationDesignSelector, translate};
 use super::song_slide_settings_components::SongSlideSettingsSection;
 #[cfg(feature = "screens")]
 use crate::logic::live_windows::{self, WindowScreen};
+use crate::logic::reorder::index_after_move;
 #[cfg(feature = "screens")]
 use crate::logic::screens::{MonitorInfo, screen_key, upgrade_screen_key};
-#[cfg(feature = "screens")]
-use super::screen_map::{ChipKind, ScreenMap, map_chips};
+use crate::logic::sourcefiles::SourceFile;
+use crate::logic::tag_mapping::TagMapping;
 use crate::{Route, logic::settings::*};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
@@ -87,7 +87,10 @@ fn SettingsContent() -> Element {
     // The section elements below carry these ids, and nothing else on the page
     // does; `use_section_spy` watches exactly them.
     let sections: Vec<JumpTarget> = vec![
-        JumpTarget::section("settings-repositories", t!("settings.repositories_headline")),
+        JumpTarget::section(
+            "settings-repositories",
+            t!("settings.repositories_headline"),
+        ),
         // Logging in to a server needs the system browser and a port to come
         // back to, neither of which the browser build has — and the server's
         // own web build is logged in by being loaded.
@@ -96,7 +99,10 @@ fn SettingsContent() -> Element {
         #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-screens", t!("settings.screen_headline")),
-        JumpTarget::section("settings-presentation", t!("settings.presentation_headline")),
+        JumpTarget::section(
+            "settings-presentation",
+            t!("settings.presentation_headline"),
+        ),
         JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
         // The stream section is not in the web build, and neither is its entry.
@@ -443,10 +449,12 @@ fn RepositorySettings() -> Element {
     let mut select_directory = move || {
         #[cfg(feature = "desktop")]
         if let Some(path) = FileDialog::new().pick_folder()
-            && path.is_dir() && path.exists() {
-                let chosen_directory = path.to_str().unwrap_or_default().to_string();
-                settings.write().add_repository_folder(chosen_directory);
-            }
+            && path.is_dir()
+            && path.exists()
+        {
+            let chosen_directory = path.to_str().unwrap_or_default().to_string();
+            settings.write().add_repository_folder(chosen_directory);
+        }
     };
 
     rsx! {
@@ -670,8 +678,7 @@ fn PresentationSettings() -> Element {
     // created did not exist yet for the editor the "edit" button opens: it
     // looks the design up by its position in the settings and found nothing
     // there.
-    let presentation_designs =
-        use_memo(move || settings.read().presentation_designs.clone());
+    let presentation_designs = use_memo(move || settings.read().presentation_designs.clone());
 
     let selected_presentation_design = use_memo(move || {
         selected_presentation_design_index()

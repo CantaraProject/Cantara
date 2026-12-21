@@ -9,7 +9,10 @@
 //! function: the desktop opens a file dialog, every other build hands the file
 //! to the platform as a download.
 
-use super::{ExportError, ExportFormat, ExportedFile, SelectedItemRepresentation, Song, SourceFile, SourceFileType, song_from_content};
+use super::{
+    ExportError, ExportFormat, ExportedFile, SelectedItemRepresentation, Song, SourceFile,
+    SourceFileType, song_from_content,
+};
 use crate::logic::export::ExportCategory;
 use crate::logic::pptx::{PptxConversion, PptxDeck, deck_from_slides};
 use crate::logic::selection_io::{
@@ -83,18 +86,27 @@ fn selection_error_message(error: &SelectionIoError) -> String {
 fn export_error_message(error: &ExportError) -> String {
     match error {
         ExportError::NoSongs => t!("selection.export_error_no_songs").to_string(),
-        ExportError::Unreadable { name, reason } => {
-            t!("selection.export_error_unreadable", name = name, reason = reason).to_string()
-        }
+        ExportError::Unreadable { name, reason } => t!(
+            "selection.export_error_unreadable",
+            name = name,
+            reason = reason
+        )
+        .to_string(),
         ExportError::UnsupportedFormat { name } => {
             t!("selection.export_error_unsupported", name = name).to_string()
         }
-        ExportError::Unparsable { name, reason } => {
-            t!("selection.export_error_unparsable", name = name, reason = reason).to_string()
-        }
-        ExportError::SongFailed { title, reason } => {
-            t!("selection.export_error_song_failed", title = title, reason = reason).to_string()
-        }
+        ExportError::Unparsable { name, reason } => t!(
+            "selection.export_error_unparsable",
+            name = name,
+            reason = reason
+        )
+        .to_string(),
+        ExportError::SongFailed { title, reason } => t!(
+            "selection.export_error_song_failed",
+            title = title,
+            reason = reason
+        )
+        .to_string(),
         ExportError::Render(reason) => {
             t!("selection.export_error_render", reason = reason).to_string()
         }
@@ -186,12 +198,12 @@ fn save_exported_files(
             bytes: file.content.clone().into_bytes(),
         })
         .collect();
-    crate::logic::android_share::share(shared, &t!("selection.export")).map_err(
-        |reason| ExportError::Write {
+    crate::logic::android_share::share(shared, &t!("selection.export")).map_err(|reason| {
+        ExportError::Write {
             path: String::new(),
             reason,
-        },
-    )?;
+        }
+    })?;
     Ok(SaveOutcome::Written(files.len()))
 }
 
@@ -252,17 +264,16 @@ fn export_pptx(
     // deck nobody asked to keep.
     #[cfg(feature = "desktop")]
     let target_path = {
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(file_name)
-            .save_file()
-        else {
+        let Some(path) = rfd::FileDialog::new().set_file_name(file_name).save_file() else {
             return;
         };
         path
     };
 
     let Ok(deck_json) = serde_json::to_string(deck) else {
-        message.set(Some(t!("selection.export_error_render", reason = "deck").to_string()));
+        message.set(Some(
+            t!("selection.export_error_render", reason = "deck").to_string(),
+        ));
         return;
     };
     let Ok(name_json) = serde_json::to_string(file_name) else {
@@ -436,8 +447,7 @@ pub(crate) fn ExportMenu(
     // opened again afterwards.
     let mut category: Signal<ExportCategory> = use_signal(|| ExportCategory::Selection);
     let mut export_format: Signal<ExportFormat> = use_signal(|| ExportFormat::PlainText);
-    let mut template: Signal<String> =
-        use_signal(|| ExportFormat::default_template().to_string());
+    let mut template: Signal<String> = use_signal(|| ExportFormat::default_template().to_string());
     let mut copied = use_signal(|| false);
 
     let song_count = use_memo(move || {
@@ -562,9 +572,11 @@ pub(crate) fn ExportMenu(
         if format == ExportFormat::Pptx {
             return match &*conversion.read() {
                 Some(conversion) if !conversion.deck.is_empty() => {
-                    let mut note =
-                        t!("selection.export_pptx_note", count = conversion.deck.slides.len())
-                            .to_string();
+                    let mut note = t!(
+                        "selection.export_pptx_note",
+                        count = conversion.deck.slides.len()
+                    )
+                    .to_string();
                     // PowerPoint has no way to draw a staff, so a notation
                     // layout silently loses it. Say so rather than let the user
                     // discover it in the finished file.
@@ -627,8 +639,7 @@ pub(crate) fn ExportMenu(
 
     // The running order as a file, which is a different thing from the songs
     // as a document — see [`crate::logic::selection_io`].
-    let mut selection_format: Signal<SelectionFormat> =
-        use_signal(|| SelectionFormat::CantaraZip);
+    let mut selection_format: Signal<SelectionFormat> = use_signal(|| SelectionFormat::CantaraZip);
 
     // One button exports, whatever the dialog is showing — see the mockup:
     // the user says *what* on the left and confirms at the bottom right. What
@@ -963,7 +974,8 @@ async fn video_for_deck(path: &str) -> Option<String> {
         .map(|data| data.len() <= crate::logic::pptx::MAX_EMBEDDED_VIDEO_BYTES)
         .unwrap_or(false);
 
-    if small_enough && crate::logic::pptx::powerpoint_can_play(path)
+    if small_enough
+        && crate::logic::pptx::powerpoint_can_play(path)
         && let Ok(bytes) = std::fs::read(path)
     {
         let mime = crate::logic::sourcefiles::mime_type_of_video(path);

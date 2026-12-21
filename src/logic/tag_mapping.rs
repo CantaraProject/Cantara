@@ -180,7 +180,10 @@ mod tests {
             &[TagMapping::new("author", "composer")],
         );
 
-        assert_eq!(mapped.get("composer").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            mapped.get("composer").map(String::as_str),
+            Some("John Newton")
+        );
     }
 
     /// The song's own words are never replaced by a rule.
@@ -204,7 +207,10 @@ mod tests {
             &[TagMapping::new("author", "composer")],
         );
 
-        assert_eq!(mapped.get("author").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            mapped.get("author").map(String::as_str),
+            Some("John Newton")
+        );
         assert_eq!(mapped.len(), 2);
     }
 
@@ -220,7 +226,10 @@ mod tests {
             ],
         );
 
-        assert_eq!(mapped.get("composer").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            mapped.get("composer").map(String::as_str),
+            Some("John Newton")
+        );
         assert_eq!(mapped.get("arranger"), None);
     }
 
@@ -236,8 +245,14 @@ mod tests {
             ],
         );
 
-        assert_eq!(mapped.get("author").map(String::as_str), Some("John Newton"));
-        assert_eq!(mapped.get("composer").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            mapped.get("author").map(String::as_str),
+            Some("John Newton")
+        );
+        assert_eq!(
+            mapped.get("composer").map(String::as_str),
+            Some("John Newton")
+        );
         assert_eq!(mapped.len(), 2);
     }
 
@@ -250,7 +265,10 @@ mod tests {
         ];
 
         let from_second = mapped_tags(&tags(&[("writer", "Anna")]), &mappings);
-        assert_eq!(from_second.get("composer").map(String::as_str), Some("Anna"));
+        assert_eq!(
+            from_second.get("composer").map(String::as_str),
+            Some("Anna")
+        );
 
         let both = mapped_tags(&tags(&[("author", "Bea"), ("writer", "Anna")]), &mappings);
         assert_eq!(both.get("composer").map(String::as_str), Some("Bea"));
@@ -263,7 +281,10 @@ mod tests {
             &[TagMapping::new("  author ", " composer")],
         );
 
-        assert_eq!(mapped.get("composer").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            mapped.get("composer").map(String::as_str),
+            Some("John Newton")
+        );
     }
 
     #[test]

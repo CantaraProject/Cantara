@@ -797,7 +797,9 @@ mod tests {
         };
 
         if is_older_than_this_test(helper) {
-            eprintln!("skipped: target/debug/cantara is older than this test — `cargo build` first");
+            eprintln!(
+                "skipped: target/debug/cantara is older than this test — `cargo build` first"
+            );
             return None;
         }
 
@@ -976,7 +978,10 @@ mod tests {
             named.status()
         );
         assert!(
-            named.text().unwrap_or_default().contains(&stage.to_string()),
+            named
+                .text()
+                .unwrap_or_default()
+                .contains(&stage.to_string()),
             "the page at /test was not told which view it shows"
         );
 
@@ -1146,7 +1151,11 @@ mod tests {
         let (test_id, test_state) = shown("/test");
 
         assert_eq!(root_id, plain.to_string(), "/ was told the wrong view");
-        assert_eq!(test_id, monitor.to_string(), "/test was told the wrong view");
+        assert_eq!(
+            test_id,
+            monitor.to_string(),
+            "/test was told the wrong view"
+        );
         assert!(
             test_state.contains("monitor-view"),
             "/test is not the monitor view"

@@ -139,10 +139,7 @@ impl CssHandler {
     }
 
     pub fn hyphens(&mut self, value: &str) {
-        self.push(
-            "hyphens".to_string(),
-            CssValue::String(value.to_string()),
-        )
+        self.push("hyphens".to_string(), CssValue::String(value.to_string()))
     }
 
     /// How heavy the type is drawn, as a CSS font weight.
@@ -285,7 +282,9 @@ impl CssHandler {
     pub fn from_font(font: FontRepresentation, include_color: bool) -> CssHandler {
         let mut css_handler = CssHandler::from(font.clone());
         if !include_color {
-            css_handler.declarations.retain(|entry| entry.key != "color");
+            css_handler
+                .declarations
+                .retain(|entry| entry.key != "color");
         }
         css_handler
     }
@@ -382,7 +381,6 @@ impl CssFontFamily {
             genereric_family: GenericFontFamily::SansSerif,
         }
     }
-
 }
 
 impl CssString for CssFontFamily {
@@ -501,14 +499,18 @@ mod font_color_tests {
         };
 
         assert!(
-            CssHandler::from(slanted).to_string().contains("font-style:italic"),
+            CssHandler::from(slanted)
+                .to_string()
+                .contains("font-style:italic"),
             "a design asking for italic did not get it"
         );
         // And "upright" is said out loud rather than left unsaid: these
         // declarations are merged into a page that may already be slanting
         // something, and silence there means "leave it as it is".
         assert!(
-            CssHandler::from(upright).to_string().contains("font-style:normal"),
+            CssHandler::from(upright)
+                .to_string()
+                .contains("font-style:normal"),
             "upright type was left to whatever the page had"
         );
     }

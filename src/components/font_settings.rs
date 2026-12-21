@@ -886,7 +886,10 @@ mod family_search_tests {
     fn test_the_families_that_travel_are_offered_first() {
         let offered = matching_families(&catalogue(), "");
 
-        assert_eq!(offered.first().map(|family| family.source), Some(FontSource::Bundled));
+        assert_eq!(
+            offered.first().map(|family| family.source),
+            Some(FontSource::Bundled)
+        );
     }
 
     /// The search is what reaches the families the window leaves out, so it has
@@ -896,7 +899,10 @@ mod family_search_tests {
         let offered = matching_families(&catalogue(), "serif");
 
         assert_eq!(
-            offered.iter().map(|family| family.name.as_str()).collect::<Vec<_>>(),
+            offered
+                .iter()
+                .map(|family| family.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["Beta Serif"]
         );
     }
@@ -927,10 +933,7 @@ mod family_search_tests {
 
 /// An input field to change the line height
 #[component]
-fn LineHeightInput(
-    line_height: f64,
-    onchange: EventHandler<f64>,
-) -> Element {
+fn LineHeightInput(line_height: f64, onchange: EventHandler<f64>) -> Element {
     rsx!(
         fieldset {
             label {

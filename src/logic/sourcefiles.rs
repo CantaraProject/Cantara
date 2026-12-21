@@ -1,6 +1,5 @@
 //! This module provides functionality for handling available source files (for creating output) in Cantara.
 
-
 // Reading files from disk, and the paths to do it with, are a desktop matter:
 // the web build keeps its repositories in an in-memory VFS.
 #[cfg(not(target_arch = "wasm32"))]
@@ -487,7 +486,8 @@ pub fn read_source_file_bytes(file: &SourceFile) -> Result<Vec<u8>, String> {
         use crate::logic::settings::RepositoryType;
 
         let path = file.path.to_string_lossy().to_string();
-        RepositoryType::web_read_file(&path).ok_or_else(|| "not found in the web storage".to_string())
+        RepositoryType::web_read_file(&path)
+            .ok_or_else(|| "not found in the web storage".to_string())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -532,8 +532,14 @@ pub mod tests {
             ("Amazing Grace.song", Some(SourceFileType::Song)),
             ("Amazing Grace.song.yml", Some(SourceFileType::Song)),
             ("Amazing Grace.song.yaml", Some(SourceFileType::Song)),
-            ("Weiß ich den Weg auch nicht.ccli", Some(SourceFileType::Song)),
-            ("Grosser Gott wir loben dich.sng", Some(SourceFileType::Song)),
+            (
+                "Weiß ich den Weg auch nicht.ccli",
+                Some(SourceFileType::Song),
+            ),
+            (
+                "Grosser Gott wir loben dich.sng",
+                Some(SourceFileType::Song),
+            ),
             ("GROSSER GOTT.SNG", Some(SourceFileType::Song)),
             ("cover.png", Some(SourceFileType::Image)),
             ("cover.JPG", Some(SourceFileType::Image)),
@@ -588,7 +594,10 @@ pub mod tests {
             relative_path: None,
         };
         let text = read_source_file(&file).expect("readable");
-        assert!(text.contains("#Title=Großer Gott, wir loben dich"), "{text}");
+        assert!(
+            text.contains("#Title=Großer Gott, wir loben dich"),
+            "{text}"
+        );
     }
 
     /// The name in the song list must not keep half of a double extension.
@@ -750,7 +759,12 @@ pub mod tests {
             );
             // MD5 hash should be a valid 32-character hex string
             let hash = sf.md5_hash.as_ref().unwrap();
-            assert_eq!(hash.len(), MD5_HEX_LENGTH, "MD5 hash should be 32 hex chars for: {}", sf.name);
+            assert_eq!(
+                hash.len(),
+                MD5_HEX_LENGTH,
+                "MD5 hash should be 32 hex chars for: {}",
+                sf.name
+            );
             assert!(
                 hash.chars().all(|c| c.is_ascii_hexdigit()),
                 "MD5 hash should be valid hex for: {}",
@@ -809,7 +823,7 @@ pub mod tests {
             );
         }
     }
-  
+
     #[test]
     fn traverse_test_dir_markdown() {
         let dir = Path::new("testfiles");

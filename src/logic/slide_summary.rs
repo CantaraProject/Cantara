@@ -110,9 +110,10 @@ fn meta_line(settings: &SlideSettings) -> Option<SummaryLine> {
     // "Every slide" covers the three positions, so listing them beside it would
     // only say the same thing three times over.
     if show.all_slides {
-        return Some(("display.summary.meta", vec![
-            ("positions", "display.summary.meta_all".to_string()),
-        ]));
+        return Some((
+            "display.summary.meta",
+            vec![("positions", "display.summary.meta_all".to_string())],
+        ));
     }
 
     let mut positions: Vec<&'static str> = Vec::new();
@@ -312,7 +313,9 @@ mod tests {
         assert_eq!(parameters[0], ("count", "4".to_string()));
 
         assert_eq!(
-            summary_lines(&SlideSettings::default()).pop().map(|(key, _)| key),
+            summary_lines(&SlideSettings::default())
+                .pop()
+                .map(|(key, _)| key),
             Some("display.summary.whole_block")
         );
     }
@@ -347,11 +350,7 @@ mod tests {
 
         for division in divisions {
             for (key, parameters) in summary_lines(&division) {
-                assert_ne!(
-                    rust_i18n::t!(key),
-                    key,
-                    "{key} has no translation"
-                );
+                assert_ne!(rust_i18n::t!(key), key, "{key} has no translation");
                 for (name, value) in parameters {
                     if name != "positions" {
                         continue;

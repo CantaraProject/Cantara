@@ -10,8 +10,8 @@
 //! module only draws what that model describes.
 
 use crate::components::presentation_components::AbcNotationRenderer;
-use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
+use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::source_items::{
     ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
     VideoSourceItems,
@@ -19,7 +19,7 @@ use crate::components::selection_components::source_items::{
 use crate::logic::detail::{DetailMode, DetailSubject, DetailTab};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::settings::SelectionSidebarType;
-use crate::logic::sourcefiles::{read_source_file, SourceFile};
+use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use crate::logic::states::SelectedItemRepresentation;
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
@@ -77,10 +77,7 @@ fn rename_element(file: &SourceFile, new_display_name: &str) -> Result<(), Strin
     }
 
     let current = file.file_name().to_string();
-    let suffix = current
-        .strip_prefix(&file.name)
-        .unwrap_or("")
-        .to_string();
+    let suffix = current.strip_prefix(&file.name).unwrap_or("").to_string();
 
     let target = file.path.with_file_name(format!("{trimmed}{suffix}"));
     if target == file.path {
@@ -384,8 +381,8 @@ pub fn Detail(element: Vec<String>) -> Element {
     // been removed should do.
     use_effect(move || {
         let library = source_files.read();
-        let resolved = requested_id()
-            .and_then(|id| crate::logic::element_id::resolve(&library, &id));
+        let resolved =
+            requested_id().and_then(|id| crate::logic::element_id::resolve(&library, &id));
 
         if resolved.is_some() && resolved != *active_detailed_item_id.peek() {
             active_detailed_item_id.set(resolved);
@@ -1616,8 +1613,7 @@ mod tests {
             "the display name has no suffix, so it cannot select an importer"
         );
         assert!(
-            crate::logic::export::song_from_content(file.file_name(), "#title: X\n\nHallo")
-                .is_ok(),
+            crate::logic::export::song_from_content(file.file_name(), "#title: X\n\nHallo").is_ok(),
             "the real file name has to reach the importer"
         );
     }
@@ -1742,7 +1738,8 @@ mod tests {
     /// half-typed document has to produce a message rather than panic.
     #[test]
     fn test_incomplete_song_source_reports_instead_of_panicking() {
-        let broken = "version: 0.1\ntitle: Test\nparts:\n  - type: stanza\n    contents:\n      - type: voi";
+        let broken =
+            "version: 0.1\ntitle: Test\nparts:\n  - type: stanza\n    contents:\n      - type: voi";
 
         let result = crate::logic::export::song_from_content("Test.song.yml", broken);
 

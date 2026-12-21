@@ -92,10 +92,10 @@ pub mod repository_files;
 // Where the translations live, and what keeps every one of them findable.
 pub mod localisation;
 // The second reading of the same service: what the network stream shows.
-pub mod stream_view;
 pub mod element_id;
 pub mod images;
 pub mod pdf;
+pub mod stream_view;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
 
@@ -104,10 +104,10 @@ pub mod pdf_pages;
 // Only a build with a network side — the desktop and the phone. There is no
 // server in a browser; [`network_host`] and [`network_server`], which are the
 // only things that put one up, are gated the same way.
-#[cfg(feature = "network")]
-pub mod stream;
 pub mod export;
 pub mod fonts;
+#[cfg(feature = "network")]
+pub mod stream;
 // Writing the running order to a file and reading one back — Cantara 3's own
 // archive and the two formats Cantara 2 wrote.
 pub mod selection_io;
@@ -120,9 +120,9 @@ pub mod settings_io;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod legacy_import;
 // Saying in words what a slide division does.
-pub mod slide_summary;
 pub mod pptx;
 pub mod presentation;
+pub mod slide_summary;
 
 pub mod conversions;
 pub mod css;
@@ -194,7 +194,10 @@ pub mod video;
 // straight off the asset handler — and only a desktop build has a web view
 // of its own to feed. See the module's own documentation for what WebKitGTK
 // refuses and why the answer is a socket.
-#[cfg(all(feature = "desktop", not(any(target_os = "windows", target_os = "macos"))))]
+#[cfg(all(
+    feature = "desktop",
+    not(any(target_os = "windows", target_os = "macos"))
+))]
 pub mod video_server;
 
 // Reading a library is thousands of independent file reads, and only the
@@ -229,6 +232,8 @@ pub mod remote_console;
 // it, tells it what to offer, and feeds it. A process of its own on the
 // desktop, a thread on a phone — see `network_host`.
 #[cfg(feature = "network")]
+pub mod network_host;
+#[cfg(feature = "network")]
 #[cfg_attr(
     not(feature = "desktop"),
     allow(
@@ -237,8 +242,6 @@ pub mod remote_console;
     )
 )]
 pub mod network_server;
-#[cfg(feature = "network")]
-pub mod network_host;
 
 // The browser's local storage. Only the web build has one.
 #[cfg(target_arch = "wasm32")]

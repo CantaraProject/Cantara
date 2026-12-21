@@ -25,7 +25,11 @@ pub fn without_keyring() {
     KEYRING.store(false, Ordering::Relaxed);
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32"))))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "windows",
+    all(target_os = "linux", not(target_arch = "wasm32"))
+))]
 mod keyring_store {
     use uuid::Uuid;
 
@@ -61,7 +65,8 @@ mod keyring_store {
 
     pub fn delete(instance: Uuid) {
         let _ = on_own_thread(move || {
-            let _ = keyring::Entry::new(SERVICE, &instance.to_string()).and_then(|entry| entry.delete_credential());
+            let _ = keyring::Entry::new(SERVICE, &instance.to_string())
+                .and_then(|entry| entry.delete_credential());
         });
     }
 }
@@ -73,11 +78,19 @@ pub fn store(instance: Uuid, token: &str) -> bool {
     if !KEYRING.load(Ordering::Relaxed) {
         return false;
     }
-    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32"))))]
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    ))]
     {
         keyring_store::store(instance, token)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32")))))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    )))]
     {
         let _ = (instance, token);
         false
@@ -86,11 +99,19 @@ pub fn store(instance: Uuid, token: &str) -> bool {
 
 /// The token kept for `instance`, if the keyring has one.
 pub fn load(instance: Uuid) -> Option<String> {
-    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32"))))]
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    ))]
     {
         keyring_store::load(instance)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32")))))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    )))]
     {
         let _ = instance;
         None
@@ -99,8 +120,16 @@ pub fn load(instance: Uuid) -> Option<String> {
 
 /// Forgets the token kept for `instance`.
 pub fn delete(instance: Uuid) {
-    #[cfg(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32"))))]
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    ))]
     keyring_store::delete(instance);
-    #[cfg(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_arch = "wasm32")))))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "windows",
+        all(target_os = "linux", not(target_arch = "wasm32"))
+    )))]
     let _ = instance;
 }

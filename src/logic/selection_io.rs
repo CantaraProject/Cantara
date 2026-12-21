@@ -535,7 +535,9 @@ fn build_manifest(
             }
         };
         let (lineage, item_version) = match reference(&item.source_file) {
-            Some((lineage, version)) if item.inline_markdown.is_none() => (Some(lineage), Some(version)),
+            Some((lineage, version)) if item.inline_markdown.is_none() => {
+                (Some(lineage), Some(version))
+            }
             _ => (None, None),
         };
 
@@ -820,11 +822,15 @@ fn read_cantara_zip(bytes: &[u8]) -> Result<SelectionDocument, SelectionIoError>
 /// A running order kept on a Cantara server, read the way a `.cantara.zip`
 /// is — without files to open, so every element is looked up in the library
 /// by its fingerprint and name. See [`write_server_manifest`].
-pub fn read_server_manifest(manifest: &serde_json::Value) -> Result<SelectionDocument, SelectionIoError> {
+pub fn read_server_manifest(
+    manifest: &serde_json::Value,
+) -> Result<SelectionDocument, SelectionIoError> {
     let manifest: SelectionManifest = serde_json::from_value(manifest.clone())
         .map_err(|error| SelectionIoError::Malformed(error.to_string()))?;
     document_of_manifest(manifest, &mut |path| {
-        Err(SelectionIoError::Malformed(format!("{path} is named but there is no archive")))
+        Err(SelectionIoError::Malformed(format!(
+            "{path} is named but there is no archive"
+        )))
     })
 }
 

@@ -99,7 +99,9 @@ fn views() -> Vec<ServedView> {
 fn design_for(view: uuid::Uuid) -> Option<PresentationDesign> {
     match view {
         id if id == fixtures::view_id(2) => Some(fixtures::slide_list_design()),
-        id if id == fixtures::view_id(3) => Some(fixtures::speaker_design(SpeakerNextPosition::Right)),
+        id if id == fixtures::view_id(3) => {
+            Some(fixtures::speaker_design(SpeakerNextPosition::Right))
+        }
         _ => None,
     }
 }
@@ -283,7 +285,12 @@ fn handle(mut stream: TcpStream) -> Instruction {
             .ok_or_else(|| "a url is needed".to_string())
             .and_then(|url| server::login(url, true)),
         "/server-login-result" => Ok(server::result()),
-        "/server-share" => server::share(parameters.get("service").map(String::as_str).unwrap_or("picture")),
+        "/server-share" => server::share(
+            parameters
+                .get("service")
+                .map(String::as_str)
+                .unwrap_or("picture"),
+        ),
         "/stop" => {
             answer(&mut stream, 200, "stopping");
             return Instruction::Stop;
@@ -390,7 +397,7 @@ mod server {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
-    use crate::logic::server::{self as client, login, session, ServerInstance};
+    use crate::logic::server::{self as client, ServerInstance, login, session};
 
     #[derive(Default)]
     struct Login {
@@ -428,7 +435,10 @@ mod server {
                 Ok(runtime) => runtime.block_on(async {
                     if by_code {
                         login::login_with_code(&url, |authorization| {
-                            shown(format!("{} {}", authorization.user_code, authorization.verification_uri));
+                            shown(format!(
+                                "{} {}",
+                                authorization.user_code, authorization.verification_uri
+                            ));
                         })
                         .await
                     } else {
@@ -470,7 +480,9 @@ mod server {
 
     /// `pending`, `ok <e-mail>`, or `error <why>`.
     pub fn result() -> String {
-        let Ok(login) = LOGIN.lock() else { return "error confused".to_string() };
+        let Ok(login) = LOGIN.lock() else {
+            return "error confused".to_string();
+        };
         match login.as_ref().and_then(|login| login.outcome.as_ref()) {
             None => "pending".to_string(),
             Some(Ok(instance)) => format!("ok {}", instance.user_email),
@@ -487,8 +499,11 @@ mod server {
             .as_ref()
             .and_then(|login| login.outcome.clone())
             .ok_or("not logged in")??;
-        let tenant = instance.tenant.ok_or("the account belongs to no organisation")?;
-        let running = super::shown(service, false).ok_or_else(|| format!("no such service: {service}"))?;
+        let tenant = instance
+            .tenant
+            .ok_or("the account belongs to no organisation")?;
+        let running =
+            super::shown(service, false).ok_or_else(|| format!("no such service: {service}"))?;
 
         let (sender, receiver) = std::sync::mpsc::channel::<Result<String, String>>();
         std::thread::spawn(move || {
@@ -584,7 +599,11 @@ fn advance(by: i32) -> Result<usize, String> {
         running.previous_slide();
     }
 
-    let position = running.position.as_ref().map(|at| at.slide_total()).unwrap_or(0);
+    let position = running
+        .position
+        .as_ref()
+        .map(|at| at.slide_total())
+        .unwrap_or(0);
     let moved = running.clone();
     // Media first, then the slide — the same ordering `show` explains. Moving
     // to another slide is moving to other pictures.

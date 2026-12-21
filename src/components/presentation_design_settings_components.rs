@@ -1,18 +1,18 @@
 //! This module provides components for adjusting the presentation designs
 
-use crate::components::font_settings::FontRepresentationsComponent;
 use crate::components::dialogs::message_box;
+use crate::components::font_settings::FontRepresentationsComponent;
 use crate::components::shared_components::{
     MetadataFieldset, NumberedValidatedLengthInput, RangeInput, SettingsSkeleton,
     use_after_first_paint,
 };
+use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::settings::{
     CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
     PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate,
     SpeakerNextPosition, TopBottomLeftRight, VerticalAlign, WidgetKind, WidgetPlacement,
     use_settings,
 };
-use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFile};
 use dioxus::core_macro::{component, rsx};
 use dioxus::dioxus_core::Element;
@@ -38,7 +38,13 @@ pub fn PresentationDesignSettingsPage(
     // its own would show one thing and preview another — which is why the
     // preview did not follow a change of font or background picture.
     let selected_presentation_design_option: Memo<Option<PresentationDesign>> =
-        use_memo(move || settings.read().presentation_designs.get(index as usize).cloned());
+        use_memo(move || {
+            settings
+                .read()
+                .presentation_designs
+                .get(index as usize)
+                .cloned()
+        });
 
     // Whether the preview is docked. Only consulted on narrow screens: the
     // stylesheet keeps it beside the settings whenever there is room.
@@ -1489,7 +1495,6 @@ mod tests {
         );
     }
 
-
     /// Renders every preview slide with the user's real design, so a panic in
     /// the preview shows up here instead of taking the editor down.
     #[test]
@@ -1543,7 +1548,11 @@ mod tests {
         // Rendered from inside a component, because an event handler belongs
         // to a scope and cannot be built outside of one.
         #[component]
-        fn Harness(source_file: ImageSourceFile, thumbnail: Option<String>, active: bool) -> Element {
+        fn Harness(
+            source_file: ImageSourceFile,
+            thumbnail: Option<String>,
+            active: bool,
+        ) -> Element {
             rsx! {
                 PictureSelectorItem {
                     source_file,
@@ -1599,9 +1608,21 @@ fn NotationAlignmentSelector(
     onchange: EventHandler<HorizontalAlign>,
 ) -> Element {
     let options: [(&str, HorizontalAlign, &str); 3] = [
-        ("left", HorizontalAlign::Left, "settings.horizontal_alignment.left"),
-        ("centered", HorizontalAlign::Centered, "settings.horizontal_alignment.centered"),
-        ("right", HorizontalAlign::Right, "settings.horizontal_alignment.right"),
+        (
+            "left",
+            HorizontalAlign::Left,
+            "settings.horizontal_alignment.left",
+        ),
+        (
+            "centered",
+            HorizontalAlign::Centered,
+            "settings.horizontal_alignment.centered",
+        ),
+        (
+            "right",
+            HorizontalAlign::Right,
+            "settings.horizontal_alignment.right",
+        ),
     ];
 
     rsx! {

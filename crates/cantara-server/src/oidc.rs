@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use axum::extract::{Path, Query, State};
-use axum::http::header::{LOCATION, SET_COOKIE};
 use axum::http::StatusCode;
+use axum::http::header::{LOCATION, SET_COOKIE};
 use axum::response::{IntoResponse, Response};
 use chrono::{Duration, Utc};
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
@@ -24,7 +24,7 @@ use openidconnect::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::auth::{create_token, session_cookie, CurrentUser};
+use crate::auth::{CurrentUser, create_token, session_cookie};
 use crate::config::OidcProvider;
 use crate::error::{AppError, AppResult};
 use crate::pages;
@@ -55,11 +55,18 @@ fn http_client() -> AppResult<openidconnect::reqwest::Client> {
 }
 
 fn redirect_url(state: &AppState) -> AppResult<RedirectUrl> {
-    RedirectUrl::new(format!("{}/auth/oidc/callback", state.config.public_url)).map_err(AppError::internal)
+    RedirectUrl::new(format!("{}/auth/oidc/callback", state.config.public_url))
+        .map_err(AppError::internal)
 }
 
 async fn metadata(state: &AppState, provider: &OidcProvider) -> AppResult<CoreProviderMetadata> {
-    if let Some(found) = state.oidc.metadata.lock().map_err(AppError::internal)?.get(&provider.id) {
+    if let Some(found) = state
+        .oidc
+        .metadata
+        .lock()
+        .map_err(AppError::internal)?
+        .get(&provider.id)
+    {
         return Ok(found.clone());
     }
     let issuer = IssuerUrl::new(provider.issuer.clone()).map_err(AppError::internal)?;
@@ -119,7 +126,10 @@ async fn provider(state: &AppState, key: &str) -> AppResult<Found> {
         .iter()
         .find(|provider| provider.id == key)
         .cloned()
-        .map(|provider| Found { provider, tenant: None })
+        .map(|provider| Found {
+            provider,
+            tenant: None,
+        })
         .ok_or(AppError::NotFound)
 }
 
@@ -144,7 +154,11 @@ pub async fn tenant_providers(state: &AppState) -> AppResult<Vec<(String, String
     Ok(rows
         .into_iter()
         .map(|(tenant, slug, name, tenant_name)| {
-            let label = if state.config.single_tenant { name } else { format!("{name} ({tenant_name})") };
+            let label = if state.config.single_tenant {
+                name
+            } else {
+                format!("{name} ({tenant_name})")
+            };
             (format!("t/{tenant}/{slug}"), label)
         })
         .collect())
@@ -191,7 +205,11 @@ async fn start_with(state: &AppState, key: &str, query: StartQuery) -> AppResult
 
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let (url, csrf, nonce) = client
-        .authorize_url(CoreAuthenticationFlow::AuthorizationCode, CsrfToken::new_random, Nonce::new_random)
+        .authorize_url(
+            CoreAuthenticationFlow::AuthorizationCode,
+            CsrfToken::new_random,
+            Nonce::new_random,
+        )
         .add_scope(Scope::new("email".to_string()))
         .add_scope(Scope::new("profile".to_string()))
         .set_pkce_challenge(challenge)
@@ -223,7 +241,10 @@ pub struct CallbackQuery {
 }
 
 /// Where the provider sends the browser back to.
-pub async fn callback(State(state): State<AppState>, Query(query): Query<CallbackQuery>) -> Response {
+pub async fn callback(
+    State(state): State<AppState>,
+    Query(query): Query<CallbackQuery>,
+) -> Response {
     match finish(&state, query).await {
         Ok((user, next)) => match create_token(&state, user.uuid, "session", "").await {
             Ok(token) => (
@@ -244,7 +265,9 @@ pub async fn callback(State(state): State<AppState>, Query(query): Query<Callbac
 
 async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUser, String)> {
     if let Some(error) = query.error {
-        return Err(AppError::BadRequest(format!("the provider refused: {error}")));
+        return Err(AppError::BadRequest(format!(
+            "the provider refused: {error}"
+        )));
     }
     let (code, csrf) = query
         .code
@@ -275,7 +298,9 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
         .set_pkce_verifier(PkceCodeVerifier::new(verifier))
         .request_async(&http)
         .await
-        .map_err(|error| AppError::BadRequest(format!("the provider did not accept the code: {error}")))?;
+        .map_err(|error| {
+            AppError::BadRequest(format!("the provider did not accept the code: {error}"))
+        })?;
     let id_token = response
         .id_token()
         .ok_or_else(|| AppError::BadRequest("the provider sent no ID token".to_string()))?;
@@ -293,7 +318,15 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
         .or_else(|| email.clone())
         .unwrap_or_else(|| "Unbenannt".to_string());
 
-    let user = find_or_create(state, &provider.id, &subject, email.as_deref(), verified, &name).await;
+    let user = find_or_create(
+        state,
+        &provider.id,
+        &subject,
+        email.as_deref(),
+        verified,
+        &name,
+    )
+    .await;
     // An organisation's own provider vouches for its people: one that joins
     // them lets in an account nobody invited, and makes it a member.
     let user = match (user, found.tenant) {
@@ -302,7 +335,15 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
             user
         }
         (Err(AppError::Forbidden), Some((tenant, true))) => {
-            let user = create_unasked(state, &provider.id, &subject, email.as_deref(), verified, &name).await?;
+            let user = create_unasked(
+                state,
+                &provider.id,
+                &subject,
+                email.as_deref(),
+                verified,
+                &name,
+            )
+            .await?;
             join(state, tenant, &user).await?;
             user
         }
@@ -313,11 +354,13 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
 
 /// Makes `user` a member of `tenant`, if they are not one yet.
 async fn join(state: &AppState, tenant: Uuid, user: &CurrentUser) -> AppResult<()> {
-    sqlx::query("INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(tenant)
-        .bind(user.uuid)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(tenant)
+    .bind(user.uuid)
+    .execute(&state.db)
+    .await?;
     Ok(())
 }
 
@@ -344,13 +387,15 @@ async fn create_unasked(
         .bind(&user.display_name)
         .execute(&state.db)
         .await?;
-    sqlx::query("INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)")
-        .bind(Uuid::now_v7())
-        .bind(user.uuid)
-        .bind(provider)
-        .bind(subject)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user.uuid)
+    .bind(provider)
+    .bind(subject)
+    .execute(&state.db)
+    .await?;
     Ok(user)
 }
 
@@ -424,13 +469,15 @@ async fn find_or_create(
         }
     };
 
-    sqlx::query("INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)")
-        .bind(Uuid::now_v7())
-        .bind(user.uuid)
-        .bind(provider)
-        .bind(subject)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user.uuid)
+    .bind(provider)
+    .bind(subject)
+    .execute(&state.db)
+    .await?;
 
     // Invitations waiting for this address are taken up at once.
     let tokens: Vec<Uuid> = sqlx::query_scalar(
@@ -452,11 +499,13 @@ async fn accept_by_uuid(state: &AppState, invitation: Uuid, user: &CurrentUser) 
             .fetch_one(&state.db)
             .await?;
     let mut tx = state.db.begin().await?;
-    sqlx::query("INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(tenant)
-        .bind(user.uuid)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(tenant)
+    .bind(user.uuid)
+    .execute(&mut *tx)
+    .await?;
     if let Some(group) = group {
         sqlx::query("INSERT INTO group_members (group_uuid, user_uuid, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
             .bind(group)

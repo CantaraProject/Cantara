@@ -27,11 +27,15 @@ pub enum Mailer {
 
 impl Mailer {
     pub fn new(config: &MailConfig) -> Result<Mailer, String> {
-        let mailbox = |from: &str| from.parse::<Mailbox>().map_err(|error| format!("CANTARA_MAIL_FROM: {error}"));
+        let mailbox = |from: &str| {
+            from.parse::<Mailbox>()
+                .map_err(|error| format!("CANTARA_MAIL_FROM: {error}"))
+        };
         Ok(match config {
             MailConfig::Off => Mailer::Off,
             MailConfig::Directory { path, from } => {
-                std::fs::create_dir_all(path).map_err(|error| format!("{}: {error}", path.display()))?;
+                std::fs::create_dir_all(path)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
                 Mailer::Directory {
                     path: path.clone(),
                     from: mailbox(from)?,
@@ -47,7 +51,9 @@ impl Mailer {
             } => {
                 let builder = match security.as_str() {
                     "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(host),
-                    "none" => Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)),
+                    "none" => Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(
+                        host,
+                    )),
                     _ => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host),
                 }
                 .map_err(|error| format!("CANTARA_SMTP_HOST: {error}"))?
@@ -71,7 +77,13 @@ impl Mailer {
     }
 
     /// Sends an invitation. `Ok(false)` where there is nothing to send with.
-    pub async fn invite(&self, to: &str, organisation: &str, inviter: &str, link: &str) -> Result<bool, String> {
+    pub async fn invite(
+        &self,
+        to: &str,
+        organisation: &str,
+        inviter: &str,
+        link: &str,
+    ) -> Result<bool, String> {
         let from = match self {
             Mailer::Off => return Ok(false),
             Mailer::Smtp { from, .. } | Mailer::Directory { from, .. } => from.clone(),
@@ -103,8 +115,16 @@ impl Mailer {
             .subject(subject)
             .multipart(
                 MultiPart::alternative()
-                    .singlepart(SinglePart::builder().header(ContentType::TEXT_PLAIN).body(text))
-                    .singlepart(SinglePart::builder().header(ContentType::TEXT_HTML).body(html)),
+                    .singlepart(
+                        SinglePart::builder()
+                            .header(ContentType::TEXT_PLAIN)
+                            .body(text),
+                    )
+                    .singlepart(
+                        SinglePart::builder()
+                            .header(ContentType::TEXT_HTML)
+                            .body(html),
+                    ),
             )
             .map_err(|error| error.to_string())?;
 

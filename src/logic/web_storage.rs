@@ -14,8 +14,8 @@
 //! know the difference — there is one, [`crate::logic::settings::Settings`]
 //! saving itself — takes [`storage`] and says so in its own words.
 
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use web_sys::Storage;
 
 /// The window's local storage, where the browser offers one.

@@ -1,25 +1,28 @@
 //! Logging in and out, the account itself, and the tokens programs hold.
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use cantara_api::{
-    ApiError, ApiTokenInfo, GroupRef, GroupRole, Me, OidcProviderInfo, RegisterRequest, ServerInfo,
-    TenantInfo, TenantMembership, TokenRequest, TokenResponse, UserInfo, SESSION_COOKIE, LoginRequest,
+    ApiError, ApiTokenInfo, GroupRef, GroupRole, LoginRequest, Me, OidcProviderInfo,
+    RegisterRequest, SESSION_COOKIE, ServerInfo, TenantInfo, TenantMembership, TokenRequest,
+    TokenResponse, UserInfo,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::auth::{
-    clear_cookie, cookie_value, create_token, session_cookie, CurrentUser, MaybeUser,
+    CurrentUser, MaybeUser, clear_cookie, cookie_value, create_token, session_cookie,
 };
 use crate::bootstrap::default_tenant;
 use crate::error::{AppError, AppResult};
 use crate::invitations;
-use crate::secrets::{check_password_rules, hash_password, hash_token, pkce_matches, verify_password};
+use crate::secrets::{
+    check_password_rules, hash_password, hash_token, pkce_matches, verify_password,
+};
 use crate::state::AppState;
 
 pub fn user_info(user: &CurrentUser) -> UserInfo {
@@ -82,7 +85,11 @@ pub async fn load_me(state: &AppState, user: &CurrentUser) -> AppResult<Me> {
 }
 
 pub fn parse_group_role(value: &str) -> GroupRole {
-    if value == "manager" { GroupRole::Manager } else { GroupRole::Member }
+    if value == "manager" {
+        GroupRole::Manager
+    } else {
+        GroupRole::Member
+    }
 }
 
 pub fn group_role_str(role: GroupRole) -> &'static str {
@@ -130,7 +137,9 @@ pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppRe
     .await?;
 
     match row {
-        Some((uuid, email, display_name, is_server_admin, Some(hash))) if verify_password(password, &hash) => {
+        Some((uuid, email, display_name, is_server_admin, Some(hash)))
+            if verify_password(password, &hash) =>
+        {
             state.limiter.succeeded(&key);
             Ok(CurrentUser {
                 uuid,
@@ -148,17 +157,26 @@ pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppRe
 
 fn with_cookie(state: &AppState, token: &str, body: impl IntoResponse) -> Response {
     let mut response = body.into_response();
-    response.headers_mut().insert(SET_COOKIE, session_cookie(state, token));
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, session_cookie(state, token));
     response
 }
 
 /// Logs in with a password; the answer sets the session cookie.
 #[utoipa::path(post, path = "/auth/login", tag = "account", request_body = LoginRequest,
     responses((status = 200, body = Me), (status = 401, body = ApiError)))]
-pub async fn login(State(state): State<AppState>, Json(request): Json<LoginRequest>) -> AppResult<Response> {
+pub async fn login(
+    State(state): State<AppState>,
+    Json(request): Json<LoginRequest>,
+) -> AppResult<Response> {
     let user = check_login(&state, &request.email, &request.password).await?;
     let token = create_token(&state, user.uuid, "session", "").await?;
-    Ok(with_cookie(&state, &token, Json(load_me(&state, &user).await?)))
+    Ok(with_cookie(
+        &state,
+        &token,
+        Json(load_me(&state, &user).await?),
+    ))
 }
 
 /// Creates an account and the user who owns it. Shared by the API and the
@@ -166,7 +184,9 @@ pub async fn login(State(state): State<AppState>, Json(request): Json<LoginReque
 pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppResult<CurrentUser> {
     let email = request.email.trim();
     if !email.contains('@') {
-        return Err(AppError::BadRequest("that is not an e-mail address".to_string()));
+        return Err(AppError::BadRequest(
+            "that is not an e-mail address".to_string(),
+        ));
     }
     if request.display_name.trim().is_empty() {
         return Err(AppError::BadRequest("a name is needed".to_string()));
@@ -193,17 +213,21 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
         display_name: request.display_name.trim().to_string(),
         is_server_admin: false,
     };
-    sqlx::query("INSERT INTO users (uuid, email, display_name, password_hash) VALUES ($1, $2, $3, $4)")
-        .bind(user.uuid)
-        .bind(&user.email)
-        .bind(&user.display_name)
-        .bind(hash_password(&request.password)?)
-        .execute(&state.db)
-        .await
-        .map_err(|error| match AppError::from(error) {
-            AppError::Conflict(_) => AppError::Conflict("an account with that address exists".to_string()),
-            other => other,
-        })?;
+    sqlx::query(
+        "INSERT INTO users (uuid, email, display_name, password_hash) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(user.uuid)
+    .bind(&user.email)
+    .bind(&user.display_name)
+    .bind(hash_password(&request.password)?)
+    .execute(&state.db)
+    .await
+    .map_err(|error| match AppError::from(error) {
+        AppError::Conflict(_) => {
+            AppError::Conflict("an account with that address exists".to_string())
+        }
+        other => other,
+    })?;
 
     admit(state, &user, invitation.as_ref()).await?;
     Ok(user)
@@ -211,7 +235,11 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
 
 /// Lets a new account in wherever it was invited to — or, on a server with
 /// one tenant, into that one.
-pub async fn admit(state: &AppState, user: &CurrentUser, invitation: Option<&invitations::Open>) -> AppResult<()> {
+pub async fn admit(
+    state: &AppState,
+    user: &CurrentUser,
+    invitation: Option<&invitations::Open>,
+) -> AppResult<()> {
     if let Some(invitation) = invitation {
         invitations::accept(state, invitation, user).await
     } else if state.config.single_tenant {
@@ -232,10 +260,17 @@ pub async fn admit(state: &AppState, user: &CurrentUser, invitation: Option<&inv
 /// the holder of an invitation everywhere.
 #[utoipa::path(post, path = "/auth/register", tag = "account", request_body = RegisterRequest,
     responses((status = 200, body = Me), (status = 403, body = ApiError)))]
-pub async fn register(State(state): State<AppState>, Json(request): Json<RegisterRequest>) -> AppResult<Response> {
+pub async fn register(
+    State(state): State<AppState>,
+    Json(request): Json<RegisterRequest>,
+) -> AppResult<Response> {
     let user = create_account(&state, &request).await?;
     let token = create_token(&state, user.uuid, "session", "").await?;
-    Ok(with_cookie(&state, &token, Json(load_me(&state, &user).await?)))
+    Ok(with_cookie(
+        &state,
+        &token,
+        Json(load_me(&state, &user).await?),
+    ))
 }
 
 /// Ends the browser session.
@@ -289,10 +324,11 @@ pub async fn update_me(
     }
     if let Some(password) = update.password {
         check_password_rules(&password)?;
-        let stored: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE uuid = $1")
-            .bind(user.uuid)
-            .fetch_one(&state.db)
-            .await?;
+        let stored: Option<String> =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE uuid = $1")
+                .bind(user.uuid)
+                .fetch_one(&state.db)
+                .await?;
         if let Some(stored) = stored {
             let current = update.current_password.unwrap_or_default();
             if !verify_password(&current, &stored) {
@@ -310,7 +346,10 @@ pub async fn update_me(
 
 /// Everything the server holds about the user, for taking it elsewhere.
 #[utoipa::path(get, path = "/me/export", tag = "account", responses((status = 200, body = Object)))]
-pub async fn export_me(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<serde_json::Value>> {
+pub async fn export_me(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<serde_json::Value>> {
     let me = load_me(&state, &user).await?;
     let tokens = list_tokens(&state, &user).await?;
     let selections: Vec<(Uuid, String, serde_json::Value)> =
@@ -348,7 +387,13 @@ pub async fn delete_me(State(state): State<AppState>, user: CurrentUser) -> AppR
 }
 
 async fn list_tokens(state: &AppState, user: &CurrentUser) -> AppResult<Vec<ApiTokenInfo>> {
-    let rows: Vec<(Uuid, String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> = sqlx::query_as(
+    let rows: Vec<(
+        Uuid,
+        String,
+        DateTime<Utc>,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+    )> = sqlx::query_as(
         "SELECT uuid, name, created_at, last_used_at, expires_at FROM auth_tokens
           WHERE user_uuid = $1 AND kind = 'api' ORDER BY created_at DESC",
     )
@@ -357,19 +402,24 @@ async fn list_tokens(state: &AppState, user: &CurrentUser) -> AppResult<Vec<ApiT
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(uuid, name, created_at, last_used_at, expires_at)| ApiTokenInfo {
-            uuid,
-            name,
-            created_at,
-            last_used_at,
-            expires_at,
-        })
+        .map(
+            |(uuid, name, created_at, last_used_at, expires_at)| ApiTokenInfo {
+                uuid,
+                name,
+                created_at,
+                last_used_at,
+                expires_at,
+            },
+        )
         .collect())
 }
 
 /// The tokens the user has given to programs.
 #[utoipa::path(get, path = "/me/tokens", tag = "account", responses((status = 200, body = [ApiTokenInfo])))]
-pub async fn tokens(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<ApiTokenInfo>>> {
+pub async fn tokens(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Vec<ApiTokenInfo>>> {
     Ok(Json(list_tokens(&state, &user).await?))
 }
 
@@ -381,11 +431,12 @@ pub async fn revoke_token(
     user: CurrentUser,
     Path(token): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    let deleted = sqlx::query("DELETE FROM auth_tokens WHERE uuid = $1 AND user_uuid = $2 AND kind = 'api'")
-        .bind(token)
-        .bind(user.uuid)
-        .execute(&state.db)
-        .await?;
+    let deleted =
+        sqlx::query("DELETE FROM auth_tokens WHERE uuid = $1 AND user_uuid = $2 AND kind = 'api'")
+            .bind(token)
+            .bind(user.uuid)
+            .execute(&state.db)
+            .await?;
     if deleted.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
@@ -396,7 +447,10 @@ pub async fn revoke_token(
 /// was redirected with, and the verifier only it knows, for a token.
 #[utoipa::path(post, path = "/auth/token", tag = "account", request_body = TokenRequest,
     responses((status = 200, body = TokenResponse), (status = 400, body = ApiError)))]
-pub async fn token(State(state): State<AppState>, Json(request): Json<TokenRequest>) -> AppResult<Json<TokenResponse>> {
+pub async fn token(
+    State(state): State<AppState>,
+    Json(request): Json<TokenRequest>,
+) -> AppResult<Json<TokenResponse>> {
     let row: Option<(Uuid, String, String)> = sqlx::query_as(
         "DELETE FROM auth_codes WHERE code_hash = $1 AND expires_at > now()
          RETURNING user_uuid, redirect_uri, code_challenge",
@@ -411,12 +465,13 @@ pub async fn token(State(state): State<AppState>, Json(request): Json<TokenReque
         return Err(invalid());
     }
 
-    let (email, display_name, is_server_admin): (String, String, bool) =
-        sqlx::query_as("SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled")
-            .bind(user_uuid)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(invalid)?;
+    let (email, display_name, is_server_admin): (String, String, bool) = sqlx::query_as(
+        "SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled",
+    )
+    .bind(user_uuid)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(invalid)?;
     let user = CurrentUser {
         uuid: user_uuid,
         email,

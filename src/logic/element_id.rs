@@ -20,7 +20,7 @@
 //! without an element, which is what a link to a song that has since been
 //! removed should do.
 
-use crate::logic::sourcefiles::{read_source_file, SourceFile, SourceFileType};
+use crate::logic::sourcefiles::{SourceFile, SourceFileType, read_source_file};
 
 /// How many hex characters of the fingerprint an identifier normally shows.
 ///
@@ -111,9 +111,9 @@ pub fn resolve(library: &[SourceFile], id: &str) -> Option<usize> {
     // Only now, and only for songs, is it worth reading files: this parses
     // until the tag matches, which for a link that was copied out of the app
     // stops at the song it came from.
-    library.iter().position(|file| {
-        uuid_tag(file).is_some_and(|uuid| uuid.eq_ignore_ascii_case(id))
-    })
+    library
+        .iter()
+        .position(|file| uuid_tag(file).is_some_and(|uuid| uuid.eq_ignore_ascii_case(id)))
 }
 
 #[cfg(test)]
@@ -135,7 +135,10 @@ mod tests {
     /// the same identifier, however it was unpacked.
     #[test]
     fn identifier_survives_a_move_of_the_repository() {
-        let desktop = file(Some("Lieder/Amazing Grace.song"), "/tmp/.tmpXY/Lieder/Amazing Grace.song");
+        let desktop = file(
+            Some("Lieder/Amazing Grace.song"),
+            "/tmp/.tmpXY/Lieder/Amazing Grace.song",
+        );
         let web = file(
             Some("Lieder/Amazing Grace.song"),
             "web-github://reckel-jm/cantara-songrepo/Lieder/Amazing Grace.song",

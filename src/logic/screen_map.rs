@@ -74,10 +74,7 @@ impl Placed {
     /// edge to edge — which is what a desktop that is one continuous surface
     /// reports — never both claim the same point.
     pub fn contains(&self, x: f64, y: f64) -> bool {
-        x >= self.left
-            && x < self.left + self.width
-            && y >= self.top
-            && y < self.top + self.height
+        x >= self.left && x < self.left + self.width && y >= self.top && y < self.top + self.height
     }
 }
 
@@ -310,7 +307,9 @@ mod tests {
         let placed = place_all(&monitors, 400.0, 200.0);
 
         assert!(
-            placed.iter().all(|screen| screen.left >= -0.01 && screen.top >= -0.01),
+            placed
+                .iter()
+                .all(|screen| screen.left >= -0.01 && screen.top >= -0.01),
             "a screen was drawn outside the box: {placed:?}"
         );
         assert!(
@@ -462,7 +461,10 @@ mod tests {
     /// a caller resolving a drop reads `id` back out.
     #[test]
     fn a_placement_carries_the_screens_own_id() {
-        let monitors = vec![monitor(3, (0, 0), (1920, 1080)), monitor(7, (1920, 0), (1920, 1080))];
+        let monitors = vec![
+            monitor(3, (0, 0), (1920, 1080)),
+            monitor(7, (1920, 0), (1920, 1080)),
+        ];
 
         let placed = place_all(&monitors, 400.0, 200.0);
 

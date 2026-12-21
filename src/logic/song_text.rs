@@ -526,7 +526,10 @@ mod tests {
              1 Amazing grace\n",
         );
 
-        assert_eq!(guess.tags.get("author").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            guess.tags.get("author").map(String::as_str),
+            Some("John Newton")
+        );
         assert_eq!(
             guess.tags.get("composer").map(String::as_str),
             Some("Traditional")

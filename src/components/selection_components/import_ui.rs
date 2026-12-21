@@ -17,11 +17,9 @@ use crate::components::shared_components::translate;
 use crate::logic::selection_io::{
     ImportOutcome, ResolvedSelection, SelectionIoError, import_designs, resolve_selection,
 };
-use crate::logic::settings_io::{
-    ImportedFile, import_design, import_slide_settings, read_import,
-};
-use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
 use crate::logic::settings::use_settings;
+use crate::logic::settings_io::{ImportedFile, import_design, import_slide_settings, read_import};
+use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
 use crate::logic::sourcefiles::SourceFile;
 use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
@@ -86,9 +84,7 @@ fn pick_selection_file() -> Result<Option<(String, Vec<u8>)>, String> {
 
 /// The button that opens a selection file, and the dialog that follows it.
 #[component]
-pub(crate) fn ImportButton(
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-) -> Element {
+pub(crate) fn ImportButton(selected_items: Signal<Vec<SelectedItemRepresentation>>) -> Element {
     let mut opened: Signal<Option<(String, Vec<u8>)>> = use_signal(|| None);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 

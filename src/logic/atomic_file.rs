@@ -69,7 +69,11 @@ mod tests {
         let entries: Vec<_> = std::fs::read_dir(folder.path())
             .expect("listable")
             .collect();
-        assert_eq!(entries.len(), 1, "only the file itself is left: {entries:?}");
+        assert_eq!(
+            entries.len(),
+            1,
+            "only the file itself is left: {entries:?}"
+        );
     }
 
     #[test]

@@ -205,16 +205,11 @@ fn draw_chips(chips: &[Chip], monitors: &[MonitorInfo], settings: &Settings) -> 
                     .iter()
                     .find(|placement| placement.index == index)
                     .and_then(|placement| placement.monitor.as_ref())
-                    .and_then(|monitor| {
-                        monitors.iter().position(|other| other.id == monitor.id)
-                    }),
+                    .and_then(|monitor| monitors.iter().position(|other| other.id == monitor.id)),
                 // The console prefers the operator's screen, which is the
                 // opposite of what a projection prefers.
-                ChipKind::PresenterConsole => {
-                    resolve_monitor(monitors, &chip.chosen, true).and_then(|monitor| {
-                        monitors.iter().position(|other| other.id == monitor.id)
-                    })
-                }
+                ChipKind::PresenterConsole => resolve_monitor(monitors, &chip.chosen, true)
+                    .and_then(|monitor| monitors.iter().position(|other| other.id == monitor.id)),
                 ChipKind::MainWindow => monitors.iter().position(|monitor| monitor.is_primary),
             };
 
@@ -236,11 +231,11 @@ fn draw_chips(chips: &[Chip], monitors: &[MonitorInfo], settings: &Settings) -> 
 /// beside it (D10).
 fn any_screen_missing(chips: &[DrawnChip], monitors: &[MonitorInfo]) -> bool {
     chips.iter().any(|drawn| {
-        drawn.chip.chosen.as_ref().is_some_and(|key| {
-            !monitors
-                .iter()
-                .any(|monitor| screen_key(monitor) == *key)
-        })
+        drawn
+            .chip
+            .chosen
+            .as_ref()
+            .is_some_and(|key| !monitors.iter().any(|monitor| screen_key(monitor) == *key))
     })
 }
 
@@ -595,7 +590,10 @@ mod tests {
         let projection = &drawn[0];
 
         assert_eq!(projection.on, Some(1));
-        assert!(!projection.inferred, "a chosen screen was drawn as inferred");
+        assert!(
+            !projection.inferred,
+            "a chosen screen was drawn as inferred"
+        );
     }
 
     /// The decision this component exists to carry (D4): a chip that names no
@@ -819,7 +817,10 @@ mod tests {
             &[WindowTarget::View(settings.views[0].id)],
         );
 
-        assert!(drawn[0].pending, "a window that is elsewhere was drawn as settled");
+        assert!(
+            drawn[0].pending,
+            "a window that is elsewhere was drawn as settled"
+        );
         assert!(
             drawn
                 .iter()

@@ -10,15 +10,15 @@ use crate::logic::tag_mapping::TagMapping;
 use crate::logic::sourcefiles::{count_source_files, get_source_files};
 // `Path` goes with the directory scan above and so is desktop-only; `PathBuf`
 // is not — `repository_folder` hands one back on every target.
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::Path;
-use std::path::PathBuf;
 use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
 use reqwest::Client as AsyncClient;
 use rgb::*;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{
     fs,
@@ -403,7 +403,10 @@ pub const ASSETS_PREFIX: &str = "/assets";
 /// what keeps the two from drifting; this array is where the answer lives.
 #[cfg_attr(
     not(test),
-    allow(dead_code, reason = "read by `check_network_path`, which no editor calls yet")
+    allow(
+        dead_code,
+        reason = "read by `check_network_path`, which no editor calls yet"
+    )
 )]
 const RESERVED_PATHS: &[&str] = &[
     CONSOLE_PATH,
@@ -422,7 +425,10 @@ const RESERVED_PATHS: &[&str] = &[
 /// Kept apart from the message shown for it so that the reason can be
 /// translated where it is displayed, rather than English being baked in here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(not(test), allow(dead_code, reason = "no editor offers a path to type yet"))]
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "no editor offers a path to type yet")
+)]
 pub enum PathProblem {
     /// Empty, or only a slash and nothing else.
     Empty,
@@ -445,7 +451,10 @@ pub enum PathProblem {
 ///
 /// `/` itself is allowed and is the stream's own path: the bare address is
 /// what a congregation is given, and it was the viewer's before views existed.
-#[cfg_attr(not(test), allow(dead_code, reason = "no editor offers a path to type yet"))]
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "no editor offers a path to type yet")
+)]
 pub fn check_network_path(path: &str) -> Result<(), PathProblem> {
     if path == "/" {
         return Ok(());
@@ -685,23 +694,24 @@ fn migrate_settings_json(json: &str) -> String {
                     map.insert("show_chords".to_string(), serde_json::Value::Bool(true));
                 }
                 if let Some(meta) = map.get("show_meta_information")
-                    && let Some(name) = meta.as_str() {
-                        let (title_slide, first_slide, last_slide) = match name {
-                            "FirstSlide" => (false, true, false),
-                            "LastSlide" => (false, false, true),
-                            "FirstSlideAndLastSlide" => (false, true, true),
-                            // "None" and anything unrecognised mean "nowhere".
-                            _ => (false, false, false),
-                        };
-                        map.insert(
-                            "show_meta_information".to_string(),
-                            serde_json::json!({
-                                "title_slide": title_slide,
-                                "first_slide": first_slide,
-                                "last_slide": last_slide,
-                            }),
-                        );
-                    }
+                    && let Some(name) = meta.as_str()
+                {
+                    let (title_slide, first_slide, last_slide) = match name {
+                        "FirstSlide" => (false, true, false),
+                        "LastSlide" => (false, false, true),
+                        "FirstSlideAndLastSlide" => (false, true, true),
+                        // "None" and anything unrecognised mean "nowhere".
+                        _ => (false, false, false),
+                    };
+                    map.insert(
+                        "show_meta_information".to_string(),
+                        serde_json::json!({
+                            "title_slide": title_slide,
+                            "first_slide": first_slide,
+                            "last_slide": last_slide,
+                        }),
+                    );
+                }
                 for nested in map.values_mut() {
                     upgrade(nested);
                 }
@@ -800,7 +810,8 @@ impl Settings {
             // Cantara 2: their library, design and metadata line are on this
             // machine already. See [`crate::logic::legacy_import`].
             if first_start
-                && let Some(report) = crate::logic::legacy_import::import_from_cantara_2(&mut settings)
+                && let Some(report) =
+                    crate::logic::legacy_import::import_from_cantara_2(&mut settings)
             {
                 crate::logic::legacy_import::leave_notice(report);
             }
@@ -889,7 +900,10 @@ impl Settings {
             if let Some(folder) = get_settings_folder()
                 && let Err(error) = fs::create_dir_all(&folder)
             {
-                return Err(format!("{} could not be created: {error}", folder.display()));
+                return Err(format!(
+                    "{} could not be created: {error}",
+                    folder.display()
+                ));
             }
 
             // Not `std::fs::write`: that empties the file before it writes,
@@ -948,12 +962,7 @@ impl Settings {
     /// * `owner` - The GitHub repository owner (user or organization)
     /// * `repo` - The GitHub repository name
     /// * `token` - An optional personal access token for private repositories
-    pub fn add_github_repository(
-        &mut self,
-        owner: String,
-        repo: String,
-        token: Option<String>,
-    ) {
+    pub fn add_github_repository(&mut self, owner: String, repo: String, token: Option<String>) {
         self.repositories
             .push(Repository::new_github(owner, repo, token));
     }
@@ -982,7 +991,8 @@ impl Settings {
     /// If there are no presentation designs, a default one is created.
     pub fn ensure_default_presentation_design(&mut self) {
         if self.presentation_designs.is_empty() {
-            self.presentation_designs.push(PresentationDesign::default());
+            self.presentation_designs
+                .push(PresentationDesign::default());
         }
     }
 
@@ -1019,8 +1029,10 @@ impl Settings {
             .iter()
             .enumerate()
             .filter(|(_, repository)| {
-                matches!(repository.repository_type, RepositoryType::LocaleFilePath(_))
-                    && repository.writing_permissions
+                matches!(
+                    repository.repository_type,
+                    RepositoryType::LocaleFilePath(_)
+                ) && repository.writing_permissions
             })
             .collect()
     }
@@ -1298,9 +1310,7 @@ impl Settings {
             .filter(|(_, path)| match check_network_path(path) {
                 Ok(()) => true,
                 Err(problem) => {
-                    log::error!(
-                        "the view at {path} is not served: {problem:?}"
-                    );
+                    log::error!("the view at {path} is not served: {problem:?}");
                     false
                 }
             })
@@ -1309,9 +1319,7 @@ impl Settings {
                 // that is hardly matters — both readings are arbitrary — but
                 // *saying* one of them is not served does.
                 if taken.iter().any(|other| other.eq_ignore_ascii_case(path)) {
-                    log::error!(
-                        "two views are set to {path}; only the first is served"
-                    );
+                    log::error!("two views are set to {path}; only the first is served");
                     return false;
                 }
                 taken.push((*path).clone());
@@ -1479,15 +1487,14 @@ impl Settings {
     pub fn migrate_github_zip_repos(&mut self) {
         for repo in &mut self.repositories {
             if let RepositoryType::RemoteZip(url) = &repo.repository_type
-                && let Some((owner, repo_name)) =
-                    RepositoryType::parse_github_from_zip_url(url)
-                {
-                    repo.repository_type = RepositoryType::GitHub {
-                        owner,
-                        repo: repo_name,
-                        token: None,
-                    };
-                }
+                && let Some((owner, repo_name)) = RepositoryType::parse_github_from_zip_url(url)
+            {
+                repo.repository_type = RepositoryType::GitHub {
+                    owner,
+                    repo: repo_name,
+                    token: None,
+                };
+            }
         }
     }
 
@@ -1551,10 +1558,11 @@ impl Settings {
                 && bundled
                     .iter()
                     .any(|&(o, n)| o == owner.as_str() && n == rname.as_str())
-                    && r.removable {
-                        r.removable = false;
-                        changed = true;
-                    }
+                && r.removable
+            {
+                r.removable = false;
+                changed = true;
+            }
         }
 
         // Skip the wizard when bundled repos are present
@@ -1736,7 +1744,9 @@ fn cors_friendly_url(url: &str) -> String {
                 let ref_part = archive_path.strip_suffix(".zip").unwrap_or(archive_path);
                 return format!(
                     "https://api.github.com/repos/{}/{}/zipball/{}",
-                    owner, repo, normalize_git_ref(ref_part)
+                    owner,
+                    repo,
+                    normalize_git_ref(ref_part)
                 );
             }
         }
@@ -1755,7 +1765,9 @@ fn cors_friendly_url(url: &str) -> String {
             if let Some(ref_part) = ref_path {
                 return format!(
                     "https://api.github.com/repos/{}/{}/zipball/{}",
-                    owner, repo, normalize_git_ref(ref_part)
+                    owner,
+                    repo,
+                    normalize_git_ref(ref_part)
                 );
             }
         }
@@ -1832,10 +1844,13 @@ impl RepositoryType {
         // https://codeload.github.com/{owner}/{repo}/legacy.zip/... or /zip/...
         if let Some(rest) = url.strip_prefix("https://codeload.github.com/") {
             let parts: Vec<&str> = rest.splitn(3, '/').collect();
-            if parts.len() == 3 && !parts[0].is_empty() && !parts[1].is_empty()
-                && (parts[2].starts_with("legacy.zip/") || parts[2].starts_with("zip/")) {
-                    return Some((parts[0].to_string(), parts[1].to_string()));
-                }
+            if parts.len() == 3
+                && !parts[0].is_empty()
+                && !parts[1].is_empty()
+                && (parts[2].starts_with("legacy.zip/") || parts[2].starts_with("zip/"))
+            {
+                return Some((parts[0].to_string(), parts[1].to_string()));
+            }
         }
         None
     }
@@ -1883,16 +1898,26 @@ impl RepositoryType {
                     TEMP_DIRS.with(|temp_dirs| {
                         let temp_dirs = temp_dirs.borrow_mut();
                         if let Some(temp_dir) = temp_dirs.get(&cache_key) {
-                            log::info!("Using existing temporary directory for GitHub repo: {}/{}", owner, repo);
+                            log::info!(
+                                "Using existing temporary directory for GitHub repo: {}/{}",
+                                owner,
+                                repo
+                            );
                             files = get_source_files(&archive_content_root(temp_dir.path()));
                         }
                     });
                     if files.is_empty() {
                         log::info!("Downloading GitHub repository: {}/{}", owner, repo);
-                        match self.download_and_extract_zip_async(&url, token.as_deref()).await {
+                        match self
+                            .download_and_extract_zip_async(&url, token.as_deref())
+                            .await
+                        {
                             Ok(temp_dir) => {
                                 let path = temp_dir.path().to_path_buf();
-                                log::info!("Extracted GitHub repo to temporary directory: {:?}", path);
+                                log::info!(
+                                    "Extracted GitHub repo to temporary directory: {:?}",
+                                    path
+                                );
                                 files = get_source_files(&archive_content_root(&path));
                                 TEMP_DIRS.with(|temp_dirs| {
                                     let mut temp_dirs = temp_dirs.borrow_mut();
@@ -1906,8 +1931,14 @@ impl RepositoryType {
                     }
                     files
                 }
-                RepositoryType::Server { instance, tenant, library, offline } => {
-                    crate::logic::server::cache::files_of(*instance, *tenant, *library, *offline).await
+                RepositoryType::Server {
+                    instance,
+                    tenant,
+                    library,
+                    offline,
+                } => {
+                    crate::logic::server::cache::files_of(*instance, *tenant, *library, *offline)
+                        .await
                 }
                 _ => vec![],
             }
@@ -1916,8 +1947,14 @@ impl RepositoryType {
         #[cfg(target_arch = "wasm32")]
         {
             match self {
-                RepositoryType::Server { instance, tenant, library, offline } => {
-                    crate::logic::server::web::files_of(*instance, *tenant, *library, *offline).await
+                RepositoryType::Server {
+                    instance,
+                    tenant,
+                    library,
+                    offline,
+                } => {
+                    crate::logic::server::web::files_of(*instance, *tenant, *library, *offline)
+                        .await
                 }
                 RepositoryType::RemoteZip(url) => {
                     let prefix = format!("web-zip://{}", url);
@@ -1927,7 +1964,9 @@ impl RepositoryType {
                             .borrow()
                             .keys()
                             .filter(|k| k.starts_with(&prefix))
-                            .filter_map(|path| Self::source_file_from_web_path_with_md5(path, &prefix))
+                            .filter_map(|path| {
+                                Self::source_file_from_web_path_with_md5(path, &prefix)
+                            })
                             .collect()
                     });
                     if !cached.is_empty() {
@@ -1936,7 +1975,8 @@ impl RepositoryType {
                     // Download and extract in memory
                     let download_url = cors_friendly_url(url);
                     log::info!("Downloading ZIP from URL (web): {}", download_url);
-                    self.download_and_extract_zip_wasm(&download_url, &prefix, None).await
+                    self.download_and_extract_zip_wasm(&download_url, &prefix, None)
+                        .await
                 }
                 RepositoryType::GitHub { owner, repo, token } => {
                     let prefix = format!("web-github://{}/{}", owner, repo);
@@ -1946,7 +1986,9 @@ impl RepositoryType {
                             .borrow()
                             .keys()
                             .filter(|k| k.starts_with(&prefix))
-                            .filter_map(|path| Self::source_file_from_web_path_with_md5(path, &prefix))
+                            .filter_map(|path| {
+                                Self::source_file_from_web_path_with_md5(path, &prefix)
+                            })
                             .collect()
                     });
                     if !cached.is_empty() {
@@ -1955,7 +1997,8 @@ impl RepositoryType {
                     // Download and extract in memory
                     let download_url = Self::github_zipball_url(owner, repo);
                     log::info!("Downloading GitHub repo (web): {}/{}", owner, repo);
-                    self.download_and_extract_zip_wasm(&download_url, &prefix, token.as_deref()).await
+                    self.download_and_extract_zip_wasm(&download_url, &prefix, token.as_deref())
+                        .await
                 }
                 _ => vec![],
             }
@@ -1988,8 +2031,12 @@ impl RepositoryType {
                         return count;
                     }
                 }
-                RepositoryType::Server { instance, library, .. } => {
-                    if let Some(count) = crate::logic::server::cache::cached_count(*instance, *library) {
+                RepositoryType::Server {
+                    instance, library, ..
+                } => {
+                    if let Some(count) =
+                        crate::logic::server::cache::cached_count(*instance, *library)
+                    {
                         return count;
                     }
                 }
@@ -2117,7 +2164,10 @@ impl RepositoryType {
     /// Creates a [SourceFile] from a web VFS path and computes its MD5 hash from the stored content.
     /// This is the preferred way to create SourceFiles on WASM because it includes the MD5 hash.
     #[cfg(target_arch = "wasm32")]
-    fn source_file_from_web_path_with_md5(path: &str, repository_prefix: &str) -> Option<SourceFile> {
+    fn source_file_from_web_path_with_md5(
+        path: &str,
+        repository_prefix: &str,
+    ) -> Option<SourceFile> {
         let mut sf = SourceFile::from_web_path(path, repository_prefix)?;
         sf.md5_hash = WEB_FILES.with(|files| {
             files
@@ -2147,9 +2197,7 @@ impl RepositoryType {
         let client = builder
             .build()
             .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
-        let mut request = client
-            .get(url)
-            .header("User-Agent", "Cantara");
+        let mut request = client.get(url).header("User-Agent", "Cantara");
         if let Some(token) = token {
             request = request.header("Authorization", format!("Bearer {}", token));
         }
@@ -2214,19 +2262,15 @@ impl RepositoryType {
         // differs from the web build's unpacking, which goes through the same
         // function.
         let destination = temp_dir.path().to_path_buf();
-        crate::logic::archive::read_entries(
-            &mut archive,
-            limits,
-            |path, contents| {
-                let outpath = destination.join(path);
-                if let Some(parent) = outpath.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                let mut outfile = fs::File::create(&outpath)?;
-                io::copy(contents, &mut outfile)?;
-                Ok(())
-            },
-        )
+        crate::logic::archive::read_entries(&mut archive, limits, |path, contents| {
+            let outpath = destination.join(path);
+            if let Some(parent) = outpath.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut outfile = fs::File::create(&outpath)?;
+            io::copy(contents, &mut outfile)?;
+            Ok(())
+        })
         .map_err(|refused| refused.to_string())?;
 
         // The download itself must not be left lying among what came out of
@@ -2370,9 +2414,7 @@ pub fn get_settings_folder() -> Option<PathBuf> {
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) fn mobile_tls_config() -> rustls::ClientConfig {
     let mut root_store = rustls::RootCertStore::empty();
-    root_store.add_parsable_certificates(
-        webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned(),
-    );
+    root_store.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
     rustls::ClientConfig::builder()
         .with_root_certificates(root_store)
         .with_no_client_auth()
@@ -2401,7 +2443,12 @@ fn get_android_files_dir() -> Option<PathBuf> {
         |env, activity| {
             // Context.getFilesDir() -> java.io.File
             let files_dir = env
-                .call_method(activity, jni_str!("getFilesDir"), jni_sig!("()Ljava/io/File;"), &[])?
+                .call_method(
+                    activity,
+                    jni_str!("getFilesDir"),
+                    jni_sig!("()Ljava/io/File;"),
+                    &[],
+                )?
                 .l()?;
 
             // File.getAbsolutePath() -> java.lang.String
@@ -2613,7 +2660,10 @@ impl MonitorDesign {
     /// this is true.
     #[cfg_attr(
         not(any(test, feature = "desktop")),
-        allow(dead_code, reason = "only a desktop build serves a stream to re-render")
+        allow(
+            dead_code,
+            reason = "only a desktop build serves a stream to re-render"
+        )
     )]
     pub fn has_live_widget(&self) -> bool {
         self.widgets.iter().any(|widget| {
@@ -3529,7 +3579,9 @@ mod tests {
             let settings: Settings =
                 serde_json::from_str(&json).unwrap_or_else(|error| panic!("{name}: {error}"));
 
-            let show = settings.song_slide_settings[0].settings.show_meta_information;
+            let show = settings.song_slide_settings[0]
+                .settings
+                .show_meta_information;
             assert_eq!(
                 (show.title_slide, show.first_slide, show.last_slide),
                 expected,
@@ -3602,9 +3654,7 @@ mod tests {
     #[test]
     fn test_cors_friendly_url_github_tags() {
         assert_eq!(
-            cors_friendly_url(
-                "https://github.com/owner/repo/archive/refs/tags/v1.0.0.zip"
-            ),
+            cors_friendly_url("https://github.com/owner/repo/archive/refs/tags/v1.0.0.zip"),
             "https://api.github.com/repos/owner/repo/zipball/v1.0.0"
         );
     }
@@ -3636,9 +3686,7 @@ mod tests {
     #[test]
     fn test_cors_friendly_url_codeload_legacy_zip_tags() {
         assert_eq!(
-            cors_friendly_url(
-                "https://codeload.github.com/owner/repo/legacy.zip/refs/tags/v1.0.0"
-            ),
+            cors_friendly_url("https://codeload.github.com/owner/repo/legacy.zip/refs/tags/v1.0.0"),
             "https://api.github.com/repos/owner/repo/zipball/v1.0.0"
         );
     }
@@ -3646,9 +3694,7 @@ mod tests {
     #[test]
     fn test_cors_friendly_url_codeload_zip_heads() {
         assert_eq!(
-            cors_friendly_url(
-                "https://codeload.github.com/owner/repo/zip/refs/heads/main"
-            ),
+            cors_friendly_url("https://codeload.github.com/owner/repo/zip/refs/heads/main"),
             "https://api.github.com/repos/owner/repo/zipball/main"
         );
     }
@@ -3815,39 +3861,39 @@ mod tests {
     fn a_single_bad_address_does_not_silence_the_others() {
         let settings = Settings {
             views: vec![
-            View {
-                id: uuid::Uuid::from_u128(1),
-                name: "Gemeinde".to_string(),
-                design_index: None,
-                slide_settings_index: None,
-                output: ViewOutput::Network {
-                    path: "/".to_string(),
+                View {
+                    id: uuid::Uuid::from_u128(1),
+                    name: "Gemeinde".to_string(),
+                    design_index: None,
+                    slide_settings_index: None,
+                    output: ViewOutput::Network {
+                        path: "/".to_string(),
+                    },
+                    enabled: true,
+                    focus: ViewFocus::Follow,
                 },
-                enabled: true,
-                focus: ViewFocus::Follow,
-            },
-            View {
-                id: uuid::Uuid::from_u128(2),
-                name: "Vertippt".to_string(),
-                design_index: None,
-                slide_settings_index: None,
-                output: ViewOutput::Network {
-                    path: CONSOLE_PATH.to_string(),
+                View {
+                    id: uuid::Uuid::from_u128(2),
+                    name: "Vertippt".to_string(),
+                    design_index: None,
+                    slide_settings_index: None,
+                    output: ViewOutput::Network {
+                        path: CONSOLE_PATH.to_string(),
+                    },
+                    enabled: true,
+                    focus: ViewFocus::Follow,
                 },
-                enabled: true,
-                focus: ViewFocus::Follow,
-            },
-            View {
-                id: uuid::Uuid::from_u128(3),
-                name: "Buehne".to_string(),
-                design_index: None,
-                slide_settings_index: None,
-                output: ViewOutput::Network {
-                    path: "/buehne".to_string(),
+                View {
+                    id: uuid::Uuid::from_u128(3),
+                    name: "Buehne".to_string(),
+                    design_index: None,
+                    slide_settings_index: None,
+                    output: ViewOutput::Network {
+                        path: "/buehne".to_string(),
+                    },
+                    enabled: true,
+                    focus: ViewFocus::Follow,
                 },
-                enabled: true,
-                focus: ViewFocus::Follow,
-            },
             ],
             ..Settings::default()
         };
@@ -3986,8 +4032,12 @@ mod tests {
     #[test]
     fn the_streams_own_design_and_division_are_carried_into_its_view() {
         let mut settings = Settings::default();
-        settings.presentation_designs.push(PresentationDesign::default());
-        settings.song_slide_settings.push(SongSlideSettings::default());
+        settings
+            .presentation_designs
+            .push(PresentationDesign::default());
+        settings
+            .song_slide_settings
+            .push(SongSlideSettings::default());
         settings.stream.design_index = Some(1);
         settings.stream.slide_settings_index = Some(1);
 
@@ -4007,7 +4057,9 @@ mod tests {
             default_design_index: 1,
             ..Settings::default()
         };
-        settings.presentation_designs.push(PresentationDesign::default());
+        settings
+            .presentation_designs
+            .push(PresentationDesign::default());
 
         settings.ensure_views();
 
@@ -4114,8 +4166,12 @@ mod tests {
     fn deleting_a_design_moves_the_views_that_named_one() {
         let mut settings = Settings::default();
         for _ in 0..3 {
-            settings.presentation_designs.push(PresentationDesign::default());
-            settings.song_slide_settings.push(SongSlideSettings::default());
+            settings
+                .presentation_designs
+                .push(PresentationDesign::default());
+            settings
+                .song_slide_settings
+                .push(SongSlideSettings::default());
         }
         settings.views = vec![
             View {
@@ -4132,7 +4188,9 @@ mod tests {
                 name: "Points after it".to_string(),
                 design_index: Some(3),
                 slide_settings_index: None,
-                output: ViewOutput::Network { path: "/".to_string() },
+                output: ViewOutput::Network {
+                    path: "/".to_string(),
+                },
                 enabled: false,
                 focus: ViewFocus::Follow,
             },
@@ -4376,7 +4434,9 @@ mod tests {
         });
         settings.ensure_views();
 
-        let stream = settings.stream_view_index().expect("there is a stream view");
+        let stream = settings
+            .stream_view_index()
+            .expect("there is a stream view");
         settings.views[stream].design_index = Some(1);
 
         let defaults = crate::logic::stream_view::ViewDefaults::all(&settings);
@@ -4385,7 +4445,10 @@ mod tests {
             .find(|defaults| Some(defaults.id) == settings.stream_view().map(|view| view.id))
             .expect("the stream view is among them");
         assert_eq!(
-            stream_defaults.design.as_ref().map(|design| design.name.clone()),
+            stream_defaults
+                .design
+                .as_ref()
+                .map(|design| design.name.clone()),
             Some("For phones".to_string())
         );
     }
@@ -4396,7 +4459,9 @@ mod tests {
     fn a_configuration_with_no_stream_view_streams_the_projection() {
         let mut settings = Settings::default();
         settings.ensure_views();
-        let stream = settings.stream_view_index().expect("there is a stream view");
+        let stream = settings
+            .stream_view_index()
+            .expect("there is a stream view");
         settings.delete_view(stream);
 
         let defaults = crate::logic::stream_view::ViewDefaults::all(&settings);
@@ -4532,7 +4597,10 @@ mod tests {
         for kind in DesignKind::ALL {
             assert_eq!(DesignKind::from_value(kind.value()), kind);
         }
-        assert_eq!(DesignKind::from_value("something else"), DesignKind::Audience);
+        assert_eq!(
+            DesignKind::from_value("something else"),
+            DesignKind::Audience
+        );
     }
 
     /// The share the next slide takes is kept inside the range that makes the
@@ -4607,7 +4675,10 @@ mod tests {
     #[test]
     fn a_path_the_server_already_claims_is_refused() {
         assert_eq!(check_network_path(CONSOLE_PATH), Err(PathProblem::Reserved));
-        assert_eq!(check_network_path(ASSETS_PREFIX), Err(PathProblem::Reserved));
+        assert_eq!(
+            check_network_path(ASSETS_PREFIX),
+            Err(PathProblem::Reserved)
+        );
         assert_eq!(
             check_network_path(&format!("/{}", crate::logic::video::VIDEO_HANDLER)),
             Err(PathProblem::Reserved)
@@ -4766,11 +4837,7 @@ mod tests {
     #[test]
     fn test_add_github_repository() {
         let mut settings = Settings::default();
-        settings.add_github_repository(
-            "owner".to_string(),
-            "repo".to_string(),
-            None,
-        );
+        settings.add_github_repository("owner".to_string(), "repo".to_string(), None);
         assert_eq!(settings.repositories.len(), 1);
         assert_eq!(settings.repositories[0].name, "owner/repo");
     }
@@ -4841,9 +4908,7 @@ mod tests {
     #[test]
     fn test_add_remote_zip_repository_url_non_github_stays_remote_zip() {
         let mut settings = Settings::default();
-        settings.add_remote_zip_repository_url(
-            "https://example.com/songs.zip".to_string(),
-        );
+        settings.add_remote_zip_repository_url("https://example.com/songs.zip".to_string());
         // Should remain as RemoteZip
         assert_eq!(settings.repositories.len(), 1);
         match &settings.repositories[0].repository_type {
@@ -4943,8 +5008,14 @@ mod design_block_tests {
     fn test_language_matching_ignores_case_and_space() {
         let template = template_with_language(" DE ");
 
-        assert_eq!(template.font_for_row(Some("de")).font_size, CssSize::Pt(11.0));
-        assert_eq!(template.font_for_row(Some("De")).font_size, CssSize::Pt(11.0));
+        assert_eq!(
+            template.font_for_row(Some("de")).font_size,
+            CssSize::Pt(11.0)
+        );
+        assert_eq!(
+            template.font_for_row(Some("De")).font_size,
+            CssSize::Pt(11.0)
+        );
     }
 
     /// An empty code claims nothing — otherwise a half-filled block would
@@ -4958,7 +5029,10 @@ mod design_block_tests {
             ..FontRepresentation::default()
         });
 
-        assert_ne!(template.font_for_row(Some("de")).font_size, CssSize::Pt(11.0));
+        assert_ne!(
+            template.font_for_row(Some("de")).font_size,
+            CssSize::Pt(11.0)
+        );
     }
 
     /// Settings written before these fields existed have to keep loading.
@@ -5192,9 +5266,16 @@ mod design_block_tests {
 
                 let landed = settings.move_presentation_design(from, to);
 
-                assert_eq!(chosen_names(&settings), before, "moving design {from} into gap {to}");
+                assert_eq!(
+                    chosen_names(&settings),
+                    before,
+                    "moving design {from} into gap {to}"
+                );
                 if let Some(landed) = landed {
-                    assert_eq!(settings.presentation_designs[landed].name, format!("design {from}"));
+                    assert_eq!(
+                        settings.presentation_designs[landed].name,
+                        format!("design {from}")
+                    );
                 }
             }
         }
@@ -5210,9 +5291,16 @@ mod design_block_tests {
 
                 let landed = settings.move_song_slide_settings(from, to);
 
-                assert_eq!(chosen_names(&settings), before, "moving division {from} into gap {to}");
+                assert_eq!(
+                    chosen_names(&settings),
+                    before,
+                    "moving division {from} into gap {to}"
+                );
                 if let Some(landed) = landed {
-                    assert_eq!(settings.song_slide_settings[landed].name, format!("division {from}"));
+                    assert_eq!(
+                        settings.song_slide_settings[landed].name,
+                        format!("division {from}")
+                    );
                 }
             }
         }
@@ -5291,7 +5379,10 @@ mod design_block_tests {
 
         assert_eq!(settings.song_slide_settings[0].settings, four_lines);
         assert_eq!(settings.song_slide_settings[0].display_name(0), first_name);
-        assert!(settings.song_slide_settings[0].name.is_empty(), "nothing was named");
+        assert!(
+            settings.song_slide_settings[0].name.is_empty(),
+            "nothing was named"
+        );
     }
 
     /// The order is what is stored: it survives being written and read back.
@@ -5358,7 +5449,11 @@ mod design_block_tests {
                 assert_eq!(is, was, "choice {index}");
             }
         }
-        assert_eq!(settings.presentation_designs.len(), 4, "the designs are not touched");
+        assert_eq!(
+            settings.presentation_designs.len(),
+            4,
+            "the designs are not touched"
+        );
     }
 
     /// The last design and the last division are never deleted: a

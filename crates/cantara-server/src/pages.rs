@@ -11,12 +11,12 @@ use axum::extract::{Form, Path, Query, State};
 use axum::http::header::{ACCEPT_LANGUAGE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use cantara_api::{RegisterRequest, DESKTOP_CLIENT_ID};
+use cantara_api::{DESKTOP_CLIENT_ID, RegisterRequest};
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 
 use crate::api::account::{check_login, create_account};
-use crate::auth::{create_token, session_cookie, MaybeUser};
+use crate::auth::{MaybeUser, create_token, session_cookie};
 use crate::error::AppError;
 use crate::invitations;
 use crate::secrets::{hash_token, random_token};
@@ -33,7 +33,11 @@ fn lang(headers: &HeaderMap) -> Lang {
         .get(ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    if accept.trim_start().to_lowercase().starts_with("de") { Lang::De } else { Lang::En }
+    if accept.trim_start().to_lowercase().starts_with("de") {
+        Lang::De
+    } else {
+        Lang::En
+    }
 }
 
 fn t(lang: Lang, de: &'static str, en: &'static str) -> &'static str {
@@ -53,7 +57,9 @@ pub fn escape(text: &str) -> String {
 /// server's name on the link.
 pub fn safe_next(next: Option<&str>) -> String {
     match next {
-        Some(next) if next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') => next.to_string(),
+        Some(next) if next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') => {
+            next.to_string()
+        }
         _ => "/".to_string(),
     }
 }
@@ -92,7 +98,13 @@ pub fn plain_page(title: &str, body: &str) -> Response {
 }
 
 pub fn error_page(message: &str) -> Response {
-    let mut response = page("Fehler", &format!("<h1>Cantara</h1><p class=\"error\">{}</p><a class=\"button\" href=\"/login\">Login</a>", escape(message)));
+    let mut response = page(
+        "Fehler",
+        &format!(
+            "<h1>Cantara</h1><p class=\"error\">{}</p><a class=\"button\" href=\"/login\">Login</a>",
+            escape(message)
+        ),
+    );
     *response.status_mut() = StatusCode::BAD_REQUEST;
     response
 }
@@ -117,7 +129,11 @@ pub async fn all_providers(state: &AppState) -> Vec<(String, String)> {
         .iter()
         .map(|provider| (provider.id.clone(), provider.name.clone()))
         .collect();
-    providers.extend(crate::oidc::tenant_providers(state).await.unwrap_or_default());
+    providers.extend(
+        crate::oidc::tenant_providers(state)
+            .await
+            .unwrap_or_default(),
+    );
     providers
 }
 
@@ -159,7 +175,11 @@ async fn login_form(state: &AppState, lang: Lang, next: &str, error: Option<&str
         let encoded: String = url::form_urlencoded::byte_serialize(next.as_bytes()).collect();
         body += &format!(
             "<p class=\"muted\"><a href=\"/register?next={encoded}\">{}</a></p>",
-            t(lang, "Noch kein Konto? Registrieren", "No account yet? Register"),
+            t(
+                lang,
+                "Noch kein Konto? Registrieren",
+                "No account yet? Register"
+            ),
         );
     }
     page(t(lang, "Anmelden", "Log in"), &body)
@@ -185,14 +205,20 @@ pub struct LoginForm {
     pub next: Option<String>,
 }
 
-pub async fn login_submit(State(state): State<AppState>, headers: HeaderMap, Form(form): Form<LoginForm>) -> Response {
+pub async fn login_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<LoginForm>,
+) -> Response {
     let lang = lang(&headers);
     let next = safe_next(form.next.as_deref());
     match check_login(&state, &form.email, &form.password).await {
         Ok(user) => match create_token(&state, user.uuid, "session", "").await {
             Ok(token) => {
                 let mut response = redirect(&next);
-                response.headers_mut().insert(SET_COOKIE, session_cookie(&state, &token));
+                response
+                    .headers_mut()
+                    .insert(SET_COOKIE, session_cookie(&state, &token));
                 response
             }
             Err(error) => error_page(&error.to_string()),
@@ -202,7 +228,11 @@ pub async fn login_submit(State(state): State<AppState>, headers: HeaderMap, For
                 &state,
                 lang,
                 &next,
-                Some(t(lang, "Zu viele Versuche. Bitte in einer Minute noch einmal.", "Too many attempts. Try again in a minute.")),
+                Some(t(
+                    lang,
+                    "Zu viele Versuche. Bitte in einer Minute noch einmal.",
+                    "Too many attempts. Try again in a minute.",
+                )),
             )
             .await
         }
@@ -211,7 +241,11 @@ pub async fn login_submit(State(state): State<AppState>, headers: HeaderMap, For
                 &state,
                 lang,
                 &next,
-                Some(t(lang, "E-Mail-Adresse oder Passwort stimmen nicht.", "The e-mail address or the password is wrong.")),
+                Some(t(
+                    lang,
+                    "E-Mail-Adresse oder Passwort stimmen nicht.",
+                    "The e-mail address or the password is wrong.",
+                )),
             )
             .await
         }
@@ -252,15 +286,31 @@ fn register_form(lang: Lang, query: &RegisterQuery, email: &str, error: Option<&
     page(t(lang, "Konto anlegen", "Create an account"), &body)
 }
 
-pub async fn register_page(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<RegisterQuery>) -> Response {
+pub async fn register_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<RegisterQuery>,
+) -> Response {
     let lang = lang(&headers);
     let email = match &query.invitation {
         Some(token) => match invitations::open(&state, token).await {
             Ok(invitation) => invitation.email,
-            Err(_) => return error_page(t(lang, "Die Einladung ist nicht mehr gültig.", "The invitation is no longer valid.")),
+            Err(_) => {
+                return error_page(t(
+                    lang,
+                    "Die Einladung ist nicht mehr gültig.",
+                    "The invitation is no longer valid.",
+                ));
+            }
         },
         None if state.config.registration_open => String::new(),
-        None => return error_page(t(lang, "Auf diesem Server kann man sich nur mit Einladung registrieren.", "This server only takes new accounts by invitation.")),
+        None => {
+            return error_page(t(
+                lang,
+                "Auf diesem Server kann man sich nur mit Einladung registrieren.",
+                "This server only takes new accounts by invitation.",
+            ));
+        }
     };
     register_form(lang, &query, &email, None)
 }
@@ -274,7 +324,11 @@ pub struct RegisterForm {
     pub invitation: Option<String>,
 }
 
-pub async fn register_submit(State(state): State<AppState>, headers: HeaderMap, Form(form): Form<RegisterForm>) -> Response {
+pub async fn register_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<RegisterForm>,
+) -> Response {
     let lang = lang(&headers);
     let invitation = form.invitation.clone().filter(|token| !token.is_empty());
     let request = RegisterRequest {
@@ -287,7 +341,9 @@ pub async fn register_submit(State(state): State<AppState>, headers: HeaderMap, 
         Ok(user) => match create_token(&state, user.uuid, "session", "").await {
             Ok(token) => {
                 let mut response = redirect(&safe_next(form.next.as_deref()));
-                response.headers_mut().insert(SET_COOKIE, session_cookie(&state, &token));
+                response
+                    .headers_mut()
+                    .insert(SET_COOKIE, session_cookie(&state, &token));
                 response
             }
             Err(error) => error_page(&error.to_string()),
@@ -314,7 +370,11 @@ pub async fn invite_page(
 ) -> Response {
     let lang = lang(&headers);
     let Ok(invitation) = invitations::open(&state, &token).await else {
-        return error_page(t(lang, "Die Einladung ist nicht mehr gültig.", "The invitation is no longer valid."));
+        return error_page(t(
+            lang,
+            "Die Einladung ist nicht mehr gültig.",
+            "The invitation is no longer valid.",
+        ));
     };
     let target = match &invitation.group {
         Some((_, group)) => format!("{} · {}", invitation.tenant.name, group),
@@ -349,14 +409,22 @@ pub async fn invite_page(
                  <a class=\"button secondary\" href=\"/login?next={encoded}\">{}</a>",
                 escape(&token),
                 t(lang, "Konto anlegen", "Create an account"),
-                t(lang, "Ich habe schon ein Konto", "I already have an account"),
+                t(
+                    lang,
+                    "Ich habe schon ein Konto",
+                    "I already have an account"
+                ),
             );
         }
     }
     page(t(lang, "Einladung", "Invitation"), &body)
 }
 
-pub async fn invite_accept(State(state): State<AppState>, user: MaybeUser, Path(token): Path<String>) -> Response {
+pub async fn invite_accept(
+    State(state): State<AppState>,
+    user: MaybeUser,
+    Path(token): Path<String>,
+) -> Response {
     let Some(user) = user.0 else {
         return redirect(&format!("/login?next=/invite/{token}"));
     };
@@ -399,7 +467,9 @@ fn check_authorize(query: &AuthorizeQuery) -> Result<(), &'static str> {
     if !valid_loopback(&query.redirect_uri) {
         return Err("the redirect has to go to the loopback interface");
     }
-    if query.code_challenge.len() < 43 || query.code_challenge_method.as_deref().unwrap_or("S256") != "S256" {
+    if query.code_challenge.len() < 43
+        || query.code_challenge_method.as_deref().unwrap_or("S256") != "S256"
+    {
         return Err("a PKCE challenge (S256) is needed");
     }
     Ok(())
@@ -423,15 +493,27 @@ pub async fn authorize_page(
                 .append_pair("code_challenge", &query.code_challenge)
                 .append_pair("code_challenge_method", "S256")
                 .append_pair("state", query.state.as_deref().unwrap_or_default())
-                .append_pair("device_name", query.device_name.as_deref().unwrap_or_default())
+                .append_pair(
+                    "device_name",
+                    query.device_name.as_deref().unwrap_or_default()
+                )
                 .finish()
         );
         let encoded: String = url::form_urlencoded::byte_serialize(here.as_bytes()).collect();
         return redirect(&format!("/login?next={encoded}"));
     };
 
-    let device = query.device_name.clone().filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "Cantara".to_string());
-    let hidden = |name: &str, value: &str| format!("<input type=\"hidden\" name=\"{name}\" value=\"{}\">", escape(value));
+    let device = query
+        .device_name
+        .clone()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "Cantara".to_string());
+    let hidden = |name: &str, value: &str| {
+        format!(
+            "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
+            escape(value)
+        )
+    };
     let body = format!(
         "<h1>{title}</h1><p>{text}</p><p><strong>{device}</strong></p><p class=\"muted\">{as_user} {user}</p>\
          <form method=\"post\" action=\"/authorize\">{fields}<button type=\"submit\">{allow}</button></form>\
@@ -456,7 +538,13 @@ pub async fn authorize_page(
         .concat(),
         allow = t(lang, "Erlauben", "Allow"),
         deny = t(lang, "Ablehnen", "Deny"),
-        deny_url = escape(&with_query(&query.redirect_uri, &[("error", "access_denied"), ("state", query.state.as_deref().unwrap_or_default())])),
+        deny_url = escape(&with_query(
+            &query.redirect_uri,
+            &[
+                ("error", "access_denied"),
+                ("state", query.state.as_deref().unwrap_or_default())
+            ]
+        )),
     );
     page(t(lang, "Cantara verbinden", "Connect Cantara"), &body)
 }
@@ -476,7 +564,11 @@ fn with_query(base: &str, pairs: &[(&str, &str)]) -> String {
     }
 }
 
-pub async fn authorize_submit(State(state): State<AppState>, user: MaybeUser, Form(form): Form<AuthorizeQuery>) -> Response {
+pub async fn authorize_submit(
+    State(state): State<AppState>,
+    user: MaybeUser,
+    Form(form): Form<AuthorizeQuery>,
+) -> Response {
     if let Err(reason) = check_authorize(&form) {
         return error_page(reason);
     }
@@ -502,7 +594,10 @@ pub async fn authorize_submit(State(state): State<AppState>, user: MaybeUser, Fo
     }
     redirect(&with_query(
         &form.redirect_uri,
-        &[("code", &code), ("state", form.state.as_deref().unwrap_or_default())],
+        &[
+            ("code", &code),
+            ("state", form.state.as_deref().unwrap_or_default()),
+        ],
     ))
 }
 

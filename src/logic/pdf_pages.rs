@@ -290,7 +290,9 @@ mod tests {
     fn a_pattern_that_fits_the_document_passes() {
         for pattern in ["", "1", "1-4", "1,3-5", "1-3+6"] {
             assert_eq!(
-                PageSelection::parse(pattern).expect("reads").check_against(6),
+                PageSelection::parse(pattern)
+                    .expect("reads")
+                    .check_against(6),
                 Ok(()),
                 "for {pattern:?}"
             );
@@ -347,7 +349,10 @@ mod tests {
     #[test]
     fn page_nought_is_reported() {
         assert_eq!(PageSelection::parse("0"), Err(PageSelectionError::ZeroPage));
-        assert_eq!(PageSelection::parse("0-3"), Err(PageSelectionError::ZeroPage));
+        assert_eq!(
+            PageSelection::parse("0-3"),
+            Err(PageSelectionError::ZeroPage)
+        );
     }
 
     #[test]

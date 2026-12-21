@@ -73,17 +73,20 @@ fn pdf_page_cache() -> &'static Mutex<HashMap<String, String>> {
 #[cfg(test)]
 pub fn invalidate_search_cache() {
     if let Some(m) = SONG_CONTENT_CACHE.get()
-        && let Ok(mut map) = m.lock() {
-            map.clear();
-        }
+        && let Ok(mut map) = m.lock()
+    {
+        map.clear();
+    }
     if let Some(m) = PDF_PAGE_CACHE.get()
-        && let Ok(mut map) = m.lock() {
-            map.clear();
-        }
+        && let Ok(mut map) = m.lock()
+    {
+        map.clear();
+    }
     if let Some(m) = SECTION_CACHE.get()
-        && let Ok(mut map) = m.lock() {
-            map.clear();
-        }
+        && let Ok(mut map) = m.lock()
+    {
+        map.clear();
+    }
 }
 
 /// How many pages a PDF has, for the detail view's paging.
@@ -122,12 +125,17 @@ pub fn extract_pdf_page_text(path: &std::path::Path, page_number: u32) -> Option
 /// Extracts plain text from a specific page of a PDF stored in the web VFS (WASM only).
 /// `path_key` is the VFS path used for caching; results are stored in `PDF_PAGE_CACHE`.
 #[cfg(target_arch = "wasm32")]
-pub fn extract_pdf_page_text_from_bytes(bytes: &[u8], page_number: u32, path_key: &str) -> Option<String> {
+pub fn extract_pdf_page_text_from_bytes(
+    bytes: &[u8],
+    page_number: u32,
+    path_key: &str,
+) -> Option<String> {
     let cache_key = format!("{}#page={}", path_key, page_number);
     if let Ok(map) = pdf_page_cache().lock()
-        && let Some(cached) = map.get(&cache_key) {
-            return Some(cached.clone());
-        }
+        && let Some(cached) = map.get(&cache_key)
+    {
+        return Some(cached.clone());
+    }
     let doc = lopdf::Document::load_mem(bytes).ok()?;
     let text = doc.extract_text(&[page_number]).ok()?;
     if let Ok(mut map) = pdf_page_cache().lock() {
@@ -208,7 +216,9 @@ fn index_pdf(path: &std::path::Path) -> IndexedFile {
             }
             Err(error) => log::debug!(
                 "Text extraction failed for page {} of {}: {}",
-                number, path_str, error
+                number,
+                path_str,
+                error
             ),
         }
     }
@@ -336,14 +346,13 @@ pub fn refresh_search_cache(source_files: &[SourceFile]) {
     // What each file contributes: its indexed text, and — for a PDF — the
     // text of each of its pages.
     #[cfg(not(target_arch = "wasm32"))]
-    let indexed: Vec<IndexedFile> =
-        crate::logic::parallel::map_parallel(source_files, |file| {
-            if file.file_type == SourceFileType::Pdf {
-                index_pdf(&file.path)
-            } else {
-                (index_text(file), Vec::new())
-            }
-        });
+    let indexed: Vec<IndexedFile> = crate::logic::parallel::map_parallel(source_files, |file| {
+        if file.file_type == SourceFileType::Pdf {
+            index_pdf(&file.path)
+        } else {
+            (index_text(file), Vec::new())
+        }
+    });
 
     // The web build has neither threads to read in parallel with nor a
     // document to parse: its libraries are already in memory.
@@ -671,8 +680,7 @@ fn content_match(
             continue;
         }
         for offset in 0..excerpt_lower.len() {
-            if starts_word(&haystack, start + offset)
-                && excerpt_lower[offset..].starts_with(needle)
+            if starts_word(&haystack, start + offset) && excerpt_lower[offset..].starts_with(needle)
             {
                 highlights.extend(offset..offset + needle.len());
             }
@@ -834,7 +842,10 @@ mod tests {
         let _one_at_a_time = one_search_at_a_time();
         invalidate_search_cache();
         let library = vec![
-            song("Alas, and Did My Savior Bleed", "testfiles/Alas, and Did My Savior Bleed.song"),
+            song(
+                "Alas, and Did My Savior Bleed",
+                "testfiles/Alas, and Did My Savior Bleed.song",
+            ),
             song("Amazing Grace", "testfiles/Amazing Grace.song"),
         ];
 
@@ -934,7 +945,10 @@ mod tests {
             content_match(&content, &[fold("wretch")], &[]).expect("the word is in the text");
 
         assert_eq!(excerpt.text, verse);
-        assert!(!excerpt.cut_before && !excerpt.cut_after, "a verse is shown whole");
+        assert!(
+            !excerpt.cut_before && !excerpt.cut_after,
+            "a verse is shown whole"
+        );
     }
 
     /// …but a block that is a page of prose is not a verse, and ten of those
@@ -948,7 +962,10 @@ mod tests {
 
         assert!(excerpt.text.chars().count() < content.chars().count());
         assert!(excerpt.text.contains("wretch"));
-        assert!(excerpt.cut_before && excerpt.cut_after, "the reader is told it was cut");
+        assert!(
+            excerpt.cut_before && excerpt.cut_after,
+            "the reader is told it was cut"
+        );
     }
 
     /// And it says *where* it was found. Which is the whole point of the
@@ -956,12 +973,19 @@ mod tests {
     #[test]
     fn a_passage_says_which_section_it_came_from() {
         let sections = vec![
-            Section { start: 0, label: "Strophe 1".to_string() },
-            Section { start: 20, label: "Refrain".to_string() },
+            Section {
+                start: 0,
+                label: "Strophe 1".to_string(),
+            },
+            Section {
+                start: 20,
+                label: "Refrain".to_string(),
+            },
         ];
 
-        let (excerpt, _) = content_match("kurze zeile\n\nspäter das wort", &[fold("wort")], &sections)
-            .expect("the word is in the text");
+        let (excerpt, _) =
+            content_match("kurze zeile\n\nspäter das wort", &[fold("wort")], &sections)
+                .expect("the word is in the text");
 
         assert_eq!(excerpt.label.as_deref(), Some("Refrain"));
     }
@@ -994,10 +1018,7 @@ mod tests {
             label_at(&sections, 0).is_none(),
             "what stands before the first heading is under no heading"
         );
-        assert_eq!(
-            label_at(&sections, 40).as_deref(),
-            Some("Der Predigttext")
-        );
+        assert_eq!(label_at(&sections, 40).as_deref(), Some("Der Predigttext"));
     }
 
     /// Blank lines are what divide a text, and the pieces have to be found
@@ -1026,7 +1047,10 @@ mod tests {
 
         let marked = highlight_in_html(html, &["gnade".to_string()]);
 
-        assert!(marked.contains(">Eine <"), "the untouched text stays as it was");
+        assert!(
+            marked.contains(">Eine <"),
+            "the untouched text stays as it was"
+        );
         assert!(
             marked.contains("<mark class=\"search-highlight\">Gnade</mark>"),
             "the word in the text is marked, got: {marked}"
@@ -1051,7 +1075,6 @@ mod tests {
 
         assert_eq!(excerpt.matched_words(), vec!["Amazing", "grace"]);
     }
-
 
     /// A word of the query has to start where a word starts. Without that,
     /// two letters of a half-typed query are found inside every second word
@@ -1096,8 +1119,8 @@ mod tests {
             "the fixture no longer reproduces the mismatch"
         );
 
-        let (excerpt, _) = content_match(content, &[fold("grace")], &[])
-            .expect("the word is in the text");
+        let (excerpt, _) =
+            content_match(content, &[fold("grace")], &[]).expect("the word is in the text");
 
         let highlighted: String = excerpt
             .text
@@ -1112,8 +1135,8 @@ mod tests {
     /// The search is indifferent to case in both directions.
     #[test]
     fn case_does_not_matter_in_the_content() {
-        let (excerpt, _) = content_match("Amazing GRACE", &[fold("Grace")], &[])
-            .expect("the word is in the text");
+        let (excerpt, _) =
+            content_match("Amazing GRACE", &[fold("Grace")], &[]).expect("the word is in the text");
 
         assert!(excerpt.text.contains("GRACE"));
         assert!(!excerpt.highlights.is_empty());
@@ -1137,7 +1160,10 @@ mod tests {
         let results = search_source_files(&[sf], "example");
 
         assert!(!results.is_empty(), "Should find markdown file by title");
-        assert!(!results[0].title_highlights.is_empty(), "Should be a title match");
+        assert!(
+            !results[0].title_highlights.is_empty(),
+            "Should be a title match"
+        );
     }
 
     #[test]
@@ -1169,7 +1195,10 @@ mod tests {
 
         let results = search_source_files(&[sf], "page 2");
 
-        assert!(!results.is_empty(), "PDF with embedded text should produce search results");
+        assert!(
+            !results.is_empty(),
+            "PDF with embedded text should produce search results"
+        );
         assert!(
             results[0].title_highlights.is_empty(),
             "Should be a content match, not a title match"
@@ -1202,7 +1231,10 @@ mod tests {
 
         let content = read_source_file_content(&sf);
 
-        assert!(content.is_some(), "PDF content should be cached after refresh");
+        assert!(
+            content.is_some(),
+            "PDF content should be cached after refresh"
+        );
         assert!(
             content.unwrap().contains("Page"),
             "Cached PDF content should contain 'Page'"

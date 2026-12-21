@@ -85,7 +85,11 @@ pub fn path_of_file_url(url: &str) -> Option<PathBuf> {
     let decoded = percent_decode(path)?;
     // `/C:/Users/…` is `C:/Users/…` on Windows.
     let bytes = decoded.as_bytes();
-    let decoded = if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+    let decoded = if bytes.len() >= 3
+        && bytes[0] == b'/'
+        && bytes[1].is_ascii_alphabetic()
+        && bytes[2] == b':'
+    {
         decoded[1..].to_string()
     } else {
         decoded
@@ -132,7 +136,10 @@ pub fn allow_navigation(url: &str) -> bool {
     }
     match path_of_file_url(url) {
         Some(path) => {
-            log::info!("A dropped file was about to open in the web view; adding it instead: {}", path.display());
+            log::info!(
+                "A dropped file was about to open in the web view; adding it instead: {}",
+                path.display()
+            );
             let _ = channel().0.unbounded_send(path);
         }
         None => log::warn!("Refused to navigate the main window to {url}"),
@@ -237,7 +244,10 @@ mod tests {
         assert!(!allow_navigation("FILE:///tmp/b.pdf"));
         assert!(allow_navigation("about:blank"));
         assert!(allow_navigation("blob:dioxus://index.html/123"));
-        assert_eq!(receiver.try_recv().unwrap(), PathBuf::from("/tmp/O Weisheit.pdf"));
+        assert_eq!(
+            receiver.try_recv().unwrap(),
+            PathBuf::from("/tmp/O Weisheit.pdf")
+        );
         assert_eq!(receiver.try_recv().unwrap(), PathBuf::from("/tmp/b.pdf"));
         assert!(receiver.try_recv().is_err(), "nothing else was passed on");
     }

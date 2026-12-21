@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::{client_for, remember_item, ServerItem};
+use super::{ServerItem, client_for, remember_item};
 use crate::logic::settings::RepositoryType;
 use crate::logic::sourcefiles::SourceFile;
 
@@ -44,7 +44,12 @@ pub fn prefix(library: Uuid) -> String {
 }
 
 /// The files of a server library, fetched into the VFS.
-pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool) -> Vec<SourceFile> {
+pub async fn files_of(
+    instance: Uuid,
+    tenant: Uuid,
+    library: Uuid,
+    offline: bool,
+) -> Vec<SourceFile> {
     let Some(client) = client_for(instance) else {
         return Vec::new();
     };
@@ -59,7 +64,8 @@ pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool
     let mut files = Vec::with_capacity(index.entries.len());
     for entry in &index.entries {
         let path = format!("{prefix}/{}", entry.relative_path);
-        let current = VERSIONS.with(|versions| versions.borrow().get(&path) == Some(&entry.version));
+        let current =
+            VERSIONS.with(|versions| versions.borrow().get(&path) == Some(&entry.version));
         // A video plays from the server as it streams, and is never fetched
         // whole into memory. A picture or a PDF of a library that is not kept
         // whole is fetched when it is first used — see `ensure_local`.
@@ -116,12 +122,16 @@ pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool
 /// — or send them to the server's login page — and make the libraries they
 /// may use the repositories.
 #[cfg(feature = "server-client")]
-pub async fn connect_to_origin(mut settings: dioxus::prelude::Signal<crate::logic::settings::Settings>) {
+pub async fn connect_to_origin(
+    mut settings: dioxus::prelude::Signal<crate::logic::settings::Settings>,
+) {
     use dioxus::prelude::*;
 
-    use super::{ClientError, ServerInstance, SAME_ORIGIN};
+    use super::{ClientError, SAME_ORIGIN, ServerInstance};
 
-    let Some(client) = client_for(SAME_ORIGIN) else { return };
+    let Some(client) = client_for(SAME_ORIGIN) else {
+        return;
+    };
     let me = match client.me().await {
         Ok(me) => me,
         Err(ClientError::Unauthorized) => {
@@ -142,10 +152,16 @@ pub async fn connect_to_origin(mut settings: dioxus::prelude::Signal<crate::logi
         }
     };
     let info = client.info().await.ok();
-    let name = info.as_ref().map(|info| info.name.clone()).unwrap_or_else(|| "Cantara".to_string());
+    let name = info
+        .as_ref()
+        .map(|info| info.name.clone())
+        .unwrap_or_else(|| "Cantara".to_string());
     let sharing = info.as_ref().is_none_or(|info| info.sharing_enabled);
 
-    let previous = settings.peek().server_instance(SAME_ORIGIN).and_then(|instance| instance.tenant);
+    let previous = settings
+        .peek()
+        .server_instance(SAME_ORIGIN)
+        .and_then(|instance| instance.tenant);
     let membership = me
         .tenants
         .iter()
@@ -171,12 +187,19 @@ pub async fn connect_to_origin(mut settings: dioxus::prelude::Signal<crate::logi
         sharing,
         token_fallback: None,
     });
-    settings.repositories.retain(|repository| match &repository.repository_type {
-        RepositoryType::Server { instance, tenant: used, library, .. } if *instance == SAME_ORIGIN => {
-            *used == tenant && libraries.iter().any(|offered| offered.uuid == *library)
-        }
-        _ => true,
-    });
+    settings
+        .repositories
+        .retain(|repository| match &repository.repository_type {
+            RepositoryType::Server {
+                instance,
+                tenant: used,
+                library,
+                ..
+            } if *instance == SAME_ORIGIN => {
+                *used == tenant && libraries.iter().any(|offered| offered.uuid == *library)
+            }
+            _ => true,
+        });
     for library in &libraries {
         settings.use_server_library(SAME_ORIGIN, tenant, library, true);
     }

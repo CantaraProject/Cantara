@@ -3,16 +3,18 @@
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{MetadataFieldset, translate};
 use crate::logic::reorder::{Layout, index_after_move};
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::FaGripVertical;
 use crate::logic::settings::{SongSlideSettings, use_settings};
 use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
-use cantara_songlib::slides::{LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings};
+use cantara_songlib::slides::{
+    LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings,
+};
 use dioxus::core_macro::{component, rsx};
 use dioxus::dioxus_core::Element;
 use dioxus::hooks::use_signal;
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
+use dioxus_free_icons::Icon;
+use dioxus_free_icons::icons::fa_solid_icons::FaGripVertical;
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -30,8 +32,13 @@ pub fn SongSlideSettingsPage(
     // reason the design editor learned the hard way: an editor working on a
     // copy of its own shows one thing while the rest of the program uses
     // another.
-    let selected: Memo<Option<SongSlideSettings>> =
-        use_memo(move || settings.read().song_slide_settings.get(index as usize).cloned());
+    let selected: Memo<Option<SongSlideSettings>> = use_memo(move || {
+        settings
+            .read()
+            .song_slide_settings
+            .get(index as usize)
+            .cloned()
+    });
 
     // Every hook is claimed before the way out below.
     let division = use_memo(move || selected().unwrap_or_default());
@@ -204,7 +211,9 @@ fn SlideSettingsList(
     on_move: EventHandler<(usize, usize)>,
 ) -> Element {
     let len = song_slide_settings.read().len();
-    let drag = use_reorder_drag(Layout::Column, SLIDE_SETTINGS_LIST_ID, len, move |gap| on_move.call(gap));
+    let drag = use_reorder_drag(Layout::Column, SLIDE_SETTINGS_LIST_ID, len, move |gap| {
+        on_move.call(gap)
+    });
 
     rsx! {
         ul {
@@ -1005,8 +1014,14 @@ mod list_markup_tests {
     fn test_an_unnamed_division_is_called_by_its_position() {
         let html = rendered();
 
-        assert!(html.contains(&SongSlideSettings::default().display_name(0)), "{html}");
-        assert!(html.contains(&SongSlideSettings::default().display_name(2)), "{html}");
+        assert!(
+            html.contains(&SongSlideSettings::default().display_name(0)),
+            "{html}"
+        );
+        assert!(
+            html.contains(&SongSlideSettings::default().display_name(2)),
+            "{html}"
+        );
     }
 
     /// Every row has a grip that a finger can drag it by — the one place on
@@ -1018,7 +1033,10 @@ mod list_markup_tests {
         assert_eq!(html.matches("slide-settings-grip").count(), 3, "{html}");
         assert_eq!(html.matches("touch-action: none").count(), 3, "{html}");
         for index in 0..3 {
-            assert!(html.contains(&format!(r#"data-reorder-index="{index}""#)), "{html}");
+            assert!(
+                html.contains(&format!(r#"data-reorder-index="{index}""#)),
+                "{html}"
+            );
         }
     }
 

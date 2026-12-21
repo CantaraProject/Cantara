@@ -31,6 +31,6 @@ pub mod server;
 // Only a build with a network side puts a server up — see
 // [`crate::logic::network_server`], which is gated the same way.
 #[cfg(feature = "network")]
-pub use server::local_address;
-#[cfg(feature = "network")]
 pub use server::StreamServer;
+#[cfg(feature = "network")]
+pub use server::local_address;

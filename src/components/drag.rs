@@ -250,7 +250,13 @@ impl<T: Copy + PartialEq + 'static> PointerDrag<T> {
             let area = scrolling_area(self.container_id).await;
 
             // Another press has started since — this measurement is not its.
-            if self.pending.peek().as_ref().map(|pending| pending.generation) != Some(generation) {
+            if self
+                .pending
+                .peek()
+                .as_ref()
+                .map(|pending| pending.generation)
+                != Some(generation)
+            {
                 return;
             }
             // A zone that cannot be measured gives the whole drag up: a

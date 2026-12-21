@@ -21,7 +21,10 @@ use crate::logic::web_storage;
 use crate::{
     MAIN_CSS,
     logic::{
-        settings::{AfterLastSlide, FontRepresentation, NotationSettings, PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate, SlideTransition},
+        settings::{
+            AfterLastSlide, FontRepresentation, NotationSettings, PresentationDesign,
+            PresentationDesignSettings, PresentationDesignTemplate, SlideTransition,
+        },
         states::RunningPresentation,
     },
 };
@@ -52,7 +55,6 @@ fn restore_synced_files() {
     }
     web_storage::remove(SYNC_KEY_FILES);
 }
-
 
 /// The stylesheet and the scripts of the presentation.
 ///
@@ -140,7 +142,8 @@ pub fn PresentationPage() -> Element {
 
     // If there is no presentation data (neither shared nor synced from
     // localStorage), close the window (desktop) or show an error.
-    let Some(initial_rp) = synced_rp.or_else(|| running_presentations.peek().first().cloned()) else {
+    let Some(initial_rp) = synced_rp.or_else(|| running_presentations.peek().first().cloned())
+    else {
         #[cfg(feature = "desktop")]
         dioxus::desktop::window().close();
 
@@ -150,8 +153,7 @@ pub fn PresentationPage() -> Element {
             NoPresentationData {}
         };
     };
-    let mut running_presentation: Signal<RunningPresentation> =
-        use_signal(move || initial_rp);
+    let mut running_presentation: Signal<RunningPresentation> = use_signal(move || initial_rp);
 
     // A viewer of a shared presentation may make it fill the screen, and
     // nothing else: no black screen, no quitting, no video controls. See
@@ -195,7 +197,9 @@ pub fn PresentationPage() -> Element {
     #[cfg(target_arch = "wasm32")]
     use_effect(move || {
         if is_synced_tab && running_presentations.peek().is_empty() {
-            running_presentations.write().push(running_presentation.peek().clone());
+            running_presentations
+                .write()
+                .push(running_presentation.peek().clone());
         }
     });
 
@@ -237,8 +241,11 @@ pub fn PresentationPage() -> Element {
     // ended) and closes the window in that case.
     #[cfg(feature = "desktop")]
     use_future(move || async move {
-        let mut last_seen_shared = running_presentations.peek()
-            .first().cloned().unwrap_or_else(|| running_presentation.peek().clone());
+        let mut last_seen_shared = running_presentations
+            .peek()
+            .first()
+            .cloned()
+            .unwrap_or_else(|| running_presentation.peek().clone());
         let mut last_seen_local = running_presentation.peek().clone();
 
         loop {
@@ -250,8 +257,7 @@ pub fn PresentationPage() -> Element {
                 return;
             }
 
-            let current_shared = running_presentations.peek()
-                .first().cloned();
+            let current_shared = running_presentations.peek().first().cloned();
             let current_local = running_presentation.peek().clone();
 
             if let Some(ref shared_rp) = current_shared {
@@ -303,11 +309,12 @@ pub fn PresentationPage() -> Element {
             return;
         }
         if let Some(rp) = current.first()
-            && !rp.eq_ignoring_scroll(&running_presentation.peek()) {
-                let rp = rp.clone();
-                drop(current);
-                running_presentation.set(rp);
-            }
+            && !rp.eq_ignoring_scroll(&running_presentation.peek())
+        {
+            let rp = rp.clone();
+            drop(current);
+            running_presentation.set(rp);
+        }
     });
 
     // local→shared: push local changes (e.g. user clicked next slide) back
@@ -318,17 +325,18 @@ pub fn PresentationPage() -> Element {
         let local = running_presentation.read().clone();
         let shared = running_presentations.peek();
         if let Some(first) = shared.first()
-            && !first.eq_ignoring_scroll(&local) {
-                drop(shared);
-                if let Some(first) = running_presentations.write().first_mut() {
-                    // Merge local changes into the shared state, but preserve the
-                    // shared markdown_scroll_position to avoid overwriting a newer
-                    // scroll value with a stale local one.
-                    let mut merged = local;
-                    merged.markdown_scroll_position = first.markdown_scroll_position;
-                    *first = merged;
-                }
+            && !first.eq_ignoring_scroll(&local)
+        {
+            drop(shared);
+            if let Some(first) = running_presentations.write().first_mut() {
+                // Merge local changes into the shared state, but preserve the
+                // shared markdown_scroll_position to avoid overwriting a newer
+                // scroll value with a stale local one.
+                let mut merged = local;
+                merged.markdown_scroll_position = first.markdown_scroll_position;
+                *first = merged;
             }
+        }
     });
 
     // On web synced tab: write position changes to localStorage for the presenter console
@@ -362,16 +370,19 @@ pub fn PresentationPage() -> Element {
 
                 // Read position updates from the presenter console
                 if let Some(json) = web_storage::text(SYNC_KEY_POSITION_FROM_CONSOLE)
-                    && !json.is_empty() && json != *last_sync_json.peek() {
-                        last_sync_json.set(json.clone());
-                        if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
-                            && *running_presentation.peek() != rp {
-                                // Load any new VFS files (e.g. PDFs) that the
-                                // update_presentation call stored in localStorage
-                                restore_synced_files();
-                                running_presentation.set(rp);
-                            }
+                    && !json.is_empty()
+                    && json != *last_sync_json.peek()
+                {
+                    last_sync_json.set(json.clone());
+                    if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
+                        && *running_presentation.peek() != rp
+                    {
+                        // Load any new VFS files (e.g. PDFs) that the
+                        // update_presentation call stored in localStorage
+                        restore_synced_files();
+                        running_presentation.set(rp);
                     }
+                }
             }
         });
     }
@@ -396,19 +407,17 @@ pub fn PresentationPage() -> Element {
     // ordinarily finds them. It stays an `Option` because a page that cannot
     // read the settings should draw the presentation the way it always did,
     // not bring down the window in front of a congregation.
-    let settings_for_view = use_hook(|| {
-        try_consume_context::<Signal<crate::logic::settings::Settings>>()
-    });
-    let shown_monitor_design: Memo<Option<crate::logic::settings::MonitorDesign>> = use_memo(
-        move || {
+    let settings_for_view =
+        use_hook(try_consume_context::<Signal<crate::logic::settings::Settings>>);
+    let shown_monitor_design: Memo<Option<crate::logic::settings::MonitorDesign>> =
+        use_memo(move || {
             let shown =
                 try_consume_context::<crate::components::selection_components::ShownView>()?;
             let settings = settings_for_view?;
             let settings = settings.read();
             let index = settings.views.iter().position(|view| view.id == shown.0)?;
             settings.monitor_design_of_view(index)
-        },
-    );
+        });
 
     // Context menu state
     let mut show_context_menu = use_signal(|| false);
@@ -702,8 +711,7 @@ pub fn PresentationRendererComponent(
     // — which happens on the first render either way.
     let mut presentation_is_visible = use_signal(|| true);
 
-    let is_black_screen =
-        use_memo(move || running_presentation.read().is_black_screen);
+    let is_black_screen = use_memo(move || running_presentation.read().is_black_screen);
 
     // Derive the CSS transition class for the current chapter.
     let transition_class = use_memo(move || {
@@ -1520,7 +1528,10 @@ pub(crate) fn AbcNotationRenderer(
         css.set_important(true);
         // The staff is drawn in `currentColor`, so leaving the colour out makes
         // it follow whatever the page uses — in either theme.
-        css.extend(&CssHandler::from_font(notation_font.clone(), !inherit_color));
+        css.extend(&CssHandler::from_font(
+            notation_font.clone(),
+            !inherit_color,
+        ));
         css.to_string()
     };
 
@@ -1597,8 +1608,7 @@ fn EmptySlideComponent() -> Element {
 /// about is what the console showed for a service that had been blacked out:
 /// the wall went black and the preview beside the operator went on showing the
 /// slide.
-pub(crate) const BLACK_SCREEN_STYLE: &str =
-    "position: absolute; top: 0; left: 0; width: 100%; height: 100%; \
+pub(crate) const BLACK_SCREEN_STYLE: &str = "position: absolute; top: 0; left: 0; width: 100%; height: 100%; \
      background-color: black; z-index: 1000;";
 
 /// The style of the `.presentation` element for a design: the stage every
@@ -1705,16 +1715,14 @@ pub(crate) fn meta_text_of(slide_content: &SlideContent) -> Option<String> {
         SlideContent::MultiLanguageMainContent(multi) => multi.meta_text.clone(),
         SlideContent::Complex(complex) => complex.meta_text.clone(),
         SlideContent::SingleLanguageMainContent(_) => {
-            serde_json::to_value(slide_content)
-                .ok()
-                .and_then(|value| {
-                    value
-                        .as_object()
-                        .and_then(|map| map.values().next())
-                        .and_then(|inner| inner.get("meta_text"))
-                        .and_then(|meta| meta.as_str())
-                        .map(String::from)
-                })
+            serde_json::to_value(slide_content).ok().and_then(|value| {
+                value
+                    .as_object()
+                    .and_then(|map| map.values().next())
+                    .and_then(|inner| inner.get("meta_text"))
+                    .and_then(|meta| meta.as_str())
+                    .map(String::from)
+            })
         }
         // None of these carry text of their own to say anything about.
         SlideContent::Empty(_)
@@ -1841,7 +1849,7 @@ fn slide_body(
                     }
                 }
             }
-        },
+        }
         SlideContent::MultiLanguageMainContent(multi_slide) => rsx! {
             MultiLanguageMainContentSlideRenderer {
                 multi_slide: multi_slide.clone(),
@@ -1975,8 +1983,7 @@ fn VideoSlideComponent(
                     crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
                     // Nobody is playing anything, so there is nothing to
                     // follow — the thumbnail keeps the frame it is on.
-                    let Some((position, _, playing)) =
-                        crate::logic::video::published_position()
+                    let Some((position, _, playing)) = crate::logic::video::published_position()
                     else {
                         continue;
                     };
@@ -2084,13 +2091,11 @@ fn VideoSlideComponent(
             spawn(async move {
                 loop {
                     crate::logic::timer::sleep(std::time::Duration::from_millis(500)).await;
-                    let Some((published, _, _)) = crate::logic::video::published_position()
-                    else {
+                    let Some((published, _, _)) = crate::logic::video::published_position() else {
                         // Nobody is playing, so there is nothing to follow.
                         continue;
                     };
-                    let Ok(value) =
-                        document::eval(&crate::logic::video::report_script()).await
+                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
                     else {
                         continue;
                     };
@@ -2118,8 +2123,7 @@ fn VideoSlideComponent(
             spawn(async move {
                 loop {
                     crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
-                    let Ok(value) =
-                        document::eval(&crate::logic::video::report_script()).await
+                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
                     else {
                         continue;
                     };
@@ -2150,9 +2154,10 @@ fn VideoSlideComponent(
                     // general would undo a play the operator has just asked
                     // for, in the quarter second before the element gets round
                     // to starting.
-                    let ran_out =
-                        state.video.playing && !playing && duration > 0.0
-                            && position >= duration - 0.25;
+                    let ran_out = state.video.playing
+                        && !playing
+                        && duration > 0.0
+                        && position >= duration - 0.25;
                     if ran_out {
                         state.video.playing = false;
                     }
@@ -2236,7 +2241,9 @@ fn inject_css_into_html_elements(html: &str, css_style: &CssHandler) -> String {
     };
 
     // Elements that are not drawn, or have nothing in them to style.
-    const IGNORED_TAGS: [&str; 8] = ["html", "head", "meta", "link", "script", "style", "br", "hr"];
+    const IGNORED_TAGS: [&str; 8] = [
+        "html", "head", "meta", "link", "script", "style", "br", "hr",
+    ];
 
     // Into an attribute value: a quote in a font name must not end it.
     let injected = css_style.to_string().replace('"', "&quot;");
@@ -2328,14 +2335,14 @@ fn MarkdownSlideComponent(
     // with slide navigation — slide changes always take priority.
     use_future(move || async move {
         // No sync needed for static thumbnails
-        if running_presentation.is_none() { return; }
+        if running_presentation.is_none() {
+            return;
+        }
 
         // Capture the slide position when this component was mounted.
         // If the position changes, we must stop immediately — the component will
         // be unmounted/recreated for the new slide anyway.
-        let initial_position = shared.peek()
-            .first()
-            .and_then(|rp| rp.position.clone());
+        let initial_position = shared.peek().first().and_then(|rp| rp.position.clone());
 
         let mut last_pos: f64 = 0.0;
         loop {
@@ -2346,9 +2353,7 @@ fn MarkdownSlideComponent(
 
             // Check if the slide position changed — if so, stop this loop immediately.
             // Slide changes must never be interfered with by scroll sync writes.
-            let current_position = shared.peek()
-                .first()
-                .and_then(|rp| rp.position.clone());
+            let current_position = shared.peek().first().and_then(|rp| rp.position.clone());
             if current_position != initial_position {
                 break;
             }
@@ -2363,7 +2368,9 @@ fn MarkdownSlideComponent(
                         return el ? el.scrollTop : -1;
                     })();
                 "#;
-                document::eval(js).await.ok()
+                document::eval(js)
+                    .await
+                    .ok()
                     .and_then(|val| val.as_f64())
                     .unwrap_or(-1.0)
             };
@@ -2373,7 +2380,8 @@ fn MarkdownSlideComponent(
             }
 
             // Read the shared signal without subscribing (peek avoids triggering re-renders)
-            let signal_pos = shared.peek()
+            let signal_pos = shared
+                .peek()
                 .first()
                 .map(|rp| rp.markdown_scroll_position)
                 .unwrap_or(0.0);
@@ -2383,9 +2391,10 @@ fn MarkdownSlideComponent(
                 // so the other window (presenter console or presentation) picks it up
                 last_pos = dom_pos;
                 if (signal_pos - dom_pos).abs() > SCROLL_SYNC_THRESHOLD
-                    && let Some(first) = shared.write().first_mut() {
-                        first.markdown_scroll_position = dom_pos;
-                    }
+                    && let Some(first) = shared.write().first_mut()
+                {
+                    first.markdown_scroll_position = dom_pos;
+                }
             } else if (signal_pos - last_pos).abs() > SCROLL_SYNC_THRESHOLD {
                 // Remote scroll detected (the other window updated the signal) —
                 // apply the new scroll position to this window's DOM
@@ -2418,8 +2427,7 @@ fn MarkdownSlideComponent(
 #[component]
 fn SimplePictureSlideComponent(
     picture_slide: SimplePictureSlide,
-    #[props(default)]
-    transition: String,
+    #[props(default)] transition: String,
 ) -> Element {
     let path = get_picture_path(&picture_slide);
 
@@ -2485,8 +2493,7 @@ pub(crate) const PRESENTATION_WINDOW_STYLE: &str =
 /// into a picture for the network — a page *is* a picture there, so it has to
 /// be fitted the same way rather than by a second set of rules that happen to
 /// look similar.
-pub(crate) const PICTURE_FRAME_STYLE: &str =
-    "width: 100%; height: 100%; display: flex; align-items: center; \
+pub(crate) const PICTURE_FRAME_STYLE: &str = "width: 100%; height: 100%; display: flex; align-items: center; \
      justify-content: center; z-index: 2;";
 
 /// The picture itself: as large as the slide allows, never distorted.
@@ -2508,8 +2515,7 @@ fn pdf_document_of(content: &SlideContent) -> Option<String> {
     match content {
         SlideContent::PdfPage(page) => Some(page.pdf_path.clone()),
         SlideContent::SimplePicture(picture) => {
-            crate::logic::pdf::pdf_page_of(&get_picture_path(picture))
-                .map(|(document, _)| document)
+            crate::logic::pdf::pdf_page_of(&get_picture_path(picture)).map(|(document, _)| document)
         }
         _ => None,
     }
@@ -2633,7 +2639,6 @@ pub(crate) fn PdfScrollView(pdf_path: String, pages: u32) -> Element {
         }
     }
 }
-
 
 /// The inline copy of a picture, at the size a preview needs it.
 ///
@@ -3321,7 +3326,10 @@ mod inject_css_tests {
             &css,
         );
         assert_eq!(html.matches("style=").count(), 1, "{html}");
-        assert!(html.contains(&format!("style=\"text-align: left;{css}\"")), "{html}");
+        assert!(
+            html.contains(&format!("style=\"text-align: left;{css}\"")),
+            "{html}"
+        );
         assert!(html.contains("class=\"cell\""), "{html}");
     }
 

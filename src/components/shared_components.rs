@@ -1,10 +1,10 @@
 //! Shared components reusable across different parts of the program.
 
-use crate::components::presentation_components::{
-    PresentationRendererComponent, PresentationRole,
-};
+use crate::components::presentation_components::{PresentationRendererComponent, PresentationRole};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
-use crate::logic::presentation::{create_amazing_grace_presentation, create_single_item_presentation};
+use crate::logic::presentation::{
+    create_amazing_grace_presentation, create_single_item_presentation,
+};
 use crate::logic::reorder::Layout;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
@@ -122,7 +122,9 @@ pub fn PresentationDesignSelector(
 ) -> Element {
     let song_slide_settings = use_signal(|| song_slide_settings.unwrap_or_default());
     let len = presentation_designs.read().len();
-    let drag = use_reorder_drag(Layout::Grid, DESIGN_LIST_ID, len, move |gap| on_move.call(gap));
+    let drag = use_reorder_drag(Layout::Grid, DESIGN_LIST_ID, len, move |gap| {
+        on_move.call(gap)
+    });
 
     rsx! {
         div {
@@ -166,7 +168,11 @@ fn DesignTile(
     // The preview is built from the design, and only built again when the
     // design changes — not each time the tile is drawn somewhere else.
     let build = |design: &PresentationDesign, settings: &SlideSettings| {
-        (design.clone(), settings.clone(), create_amazing_grace_presentation(design, settings))
+        (
+            design.clone(),
+            settings.clone(),
+            create_amazing_grace_presentation(design, settings),
+        )
     };
     let mut preview = use_signal(|| build(&design, &song_slide_settings));
     let stale = {
@@ -844,7 +850,10 @@ mod length_field_tests {
         let html = dioxus_ssr::render(&dom);
 
         assert!(html.contains(r#"type="number""#), "got {html}");
-        assert!(html.contains(r#"step="1""#), "one press is one unit: {html}");
+        assert!(
+            html.contains(r#"step="1""#),
+            "one press is one unit: {html}"
+        );
         // No arrow may take a size below nothing.
         assert!(html.contains(r#"min="0""#), "got {html}");
         assert!(html.contains("31.5"), "the number is not shown: {html}");
@@ -935,7 +944,10 @@ mod design_selector_tests {
 
         assert!(html.contains(r#"id="presentation-design-list""#), "{html}");
         for index in 0..3 {
-            assert!(html.contains(&format!(r#"data-reorder-index="{index}""#)), "{html}");
+            assert!(
+                html.contains(&format!(r#"data-reorder-index="{index}""#)),
+                "{html}"
+            );
         }
         assert!(!html.contains(r#"tabindex="1""#), "{html}");
         assert!(!html.contains(r#"tabindex="2""#), "{html}");
@@ -948,7 +960,11 @@ mod design_selector_tests {
     fn test_every_tile_has_a_grip() {
         let html = rendered();
 
-        assert_eq!(html.matches("presentation-design-grip").count(), 3, "{html}");
+        assert_eq!(
+            html.matches("presentation-design-grip").count(),
+            3,
+            "{html}"
+        );
         assert_eq!(html.matches("touch-action: none").count(), 3, "{html}");
     }
 
@@ -957,7 +973,12 @@ mod design_selector_tests {
     fn test_the_chosen_tile_is_marked() {
         let html = rendered();
 
-        assert_eq!(html.matches("presentation-design-selector-item active").count(), 1, "{html}");
+        assert_eq!(
+            html.matches("presentation-design-selector-item active")
+                .count(),
+            1,
+            "{html}"
+        );
     }
 
     /// Outside a drag there is nothing to show for one.

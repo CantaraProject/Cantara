@@ -1,7 +1,9 @@
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
-use crate::components::shared_components::{ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon};
+use crate::components::shared_components::{
+    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon,
+};
 use crate::logic::reorder::{Layout, move_into_gap};
-use crate::logic::settings::{default_sidebar_order, use_settings, SelectionSidebarType};
+use crate::logic::settings::{SelectionSidebarType, default_sidebar_order, use_settings};
 use dioxus::prelude::*;
 
 /// The `id` of the sidebar, which the drag finds its scrolling area from.

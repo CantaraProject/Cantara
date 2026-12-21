@@ -8,21 +8,21 @@
 //! asking all along (`POST /api/v1/auth/device/token`), is then given a token
 //! like any other program.
 
-use axum::extract::{Form, Query, State};
-use axum::http::header::LOCATION;
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
 use axum::Json;
+use axum::extract::{Form, Query, State};
+use axum::http::StatusCode;
+use axum::http::header::LOCATION;
+use axum::response::{IntoResponse, Response};
 use cantara_api::{
-    ApiError, DeviceAuthorization, DeviceAuthorizationRequest, DeviceTokenRequest, TokenResponse,
-    DESKTOP_CLIENT_ID,
+    ApiError, DESKTOP_CLIENT_ID, DeviceAuthorization, DeviceAuthorizationRequest,
+    DeviceTokenRequest, TokenResponse,
 };
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::account::user_info;
-use crate::auth::{create_token, CurrentUser, MaybeUser};
+use crate::auth::{CurrentUser, MaybeUser, create_token};
 use crate::error::{AppError, AppResult};
 use crate::pages::escape;
 use crate::secrets::{hash_token, random_token};
@@ -84,7 +84,14 @@ pub async fn authorize(
         )
         .bind(hash_token(&device_code))
         .bind(&code)
-        .bind(request.device_name.trim().chars().take(100).collect::<String>())
+        .bind(
+            request
+                .device_name
+                .trim()
+                .chars()
+                .take(100)
+                .collect::<String>(),
+        )
         .bind(Utc::now() + Duration::minutes(VALID_MINUTES))
         .execute(&state.db)
         .await?;
@@ -107,7 +114,10 @@ pub async fn authorize(
 /// The device asks whether it has been let in.
 #[utoipa::path(post, path = "/auth/device/token", tag = "account", request_body = DeviceTokenRequest,
     responses((status = 200, body = TokenResponse), (status = 400, body = ApiError)))]
-pub async fn token(State(state): State<AppState>, Json(request): Json<DeviceTokenRequest>) -> AppResult<Json<TokenResponse>> {
+pub async fn token(
+    State(state): State<AppState>,
+    Json(request): Json<DeviceTokenRequest>,
+) -> AppResult<Json<TokenResponse>> {
     let hash = hash_token(&request.device_code);
     let row: Option<(Option<Uuid>, bool, Option<chrono::DateTime<Utc>>, chrono::DateTime<Utc>, String)> = sqlx::query_as(
         "SELECT user_uuid, denied, last_poll, expires_at, device_name FROM device_codes WHERE device_code_hash = $1",
@@ -116,16 +126,25 @@ pub async fn token(State(state): State<AppState>, Json(request): Json<DeviceToke
     .fetch_optional(&state.db)
     .await?;
     let Some((user, denied, last_poll, expires_at, device_name)) = row else {
-        return Err(AppError::Device("expired_token", "the code is not known or has expired".to_string()));
+        return Err(AppError::Device(
+            "expired_token",
+            "the code is not known or has expired".to_string(),
+        ));
     };
     let forget = || sqlx::query("DELETE FROM device_codes WHERE device_code_hash = $1").bind(&hash);
     if expires_at < Utc::now() {
         forget().execute(&state.db).await?;
-        return Err(AppError::Device("expired_token", "the code has expired".to_string()));
+        return Err(AppError::Device(
+            "expired_token",
+            "the code has expired".to_string(),
+        ));
     }
     if denied {
         forget().execute(&state.db).await?;
-        return Err(AppError::Device("access_denied", "the login was declined".to_string()));
+        return Err(AppError::Device(
+            "access_denied",
+            "the login was declined".to_string(),
+        ));
     }
     let Some(user) = user else {
         if last_poll.is_some_and(|last| Utc::now() - last < Duration::seconds(INTERVAL)) {
@@ -133,28 +152,39 @@ pub async fn token(State(state): State<AppState>, Json(request): Json<DeviceToke
                 .bind(&hash)
                 .execute(&state.db)
                 .await?;
-            return Err(AppError::Device("slow_down", "asking too often".to_string()));
+            return Err(AppError::Device(
+                "slow_down",
+                "asking too often".to_string(),
+            ));
         }
         sqlx::query("UPDATE device_codes SET last_poll = now() WHERE device_code_hash = $1")
             .bind(&hash)
             .execute(&state.db)
             .await?;
-        return Err(AppError::Device("authorization_pending", "waiting for the user".to_string()));
+        return Err(AppError::Device(
+            "authorization_pending",
+            "waiting for the user".to_string(),
+        ));
     };
     forget().execute(&state.db).await?;
 
-    let (email, display_name, is_server_admin): (String, String, bool) =
-        sqlx::query_as("SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled")
-            .bind(user)
-            .fetch_one(&state.db)
-            .await?;
+    let (email, display_name, is_server_admin): (String, String, bool) = sqlx::query_as(
+        "SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled",
+    )
+    .bind(user)
+    .fetch_one(&state.db)
+    .await?;
     let user = CurrentUser {
         uuid: user,
         email,
         display_name,
         is_server_admin,
     };
-    let name = if device_name.is_empty() { "Cantara".to_string() } else { device_name };
+    let name = if device_name.is_empty() {
+        "Cantara".to_string()
+    } else {
+        device_name
+    };
     let access_token = create_token(&state, user.uuid, "api", &name).await?;
     Ok(Json(TokenResponse {
         access_token,
@@ -178,7 +208,11 @@ pub async fn device_page(user: MaybeUser, Query(query): Query<CodeQuery>) -> Res
     if user.0.is_none() {
         let next = format!("/device?code={code}");
         let encoded: String = url::form_urlencoded::byte_serialize(next.as_bytes()).collect();
-        return (StatusCode::SEE_OTHER, [(LOCATION, format!("/login?next={encoded}"))]).into_response();
+        return (
+            StatusCode::SEE_OTHER,
+            [(LOCATION, format!("/login?next={encoded}"))],
+        )
+            .into_response();
     }
     page(&format!(
         r#"<h1>Gerät verbinden</h1>
@@ -199,9 +233,17 @@ pub struct DecisionForm {
     pub decision: String,
 }
 
-pub async fn device_submit(State(state): State<AppState>, user: MaybeUser, Form(form): Form<DecisionForm>) -> Response {
+pub async fn device_submit(
+    State(state): State<AppState>,
+    user: MaybeUser,
+    Form(form): Form<DecisionForm>,
+) -> Response {
     let Some(user) = user.0 else {
-        return (StatusCode::SEE_OTHER, [(LOCATION, "/login?next=/device".to_string())]).into_response();
+        return (
+            StatusCode::SEE_OTHER,
+            [(LOCATION, "/login?next=/device".to_string())],
+        )
+            .into_response();
     };
     let code = normalise_user_code(&form.user_code);
     let allow = form.decision == "allow";
@@ -237,7 +279,10 @@ mod tests {
     fn user_codes_are_easy_to_type_and_read_back_however_typed() {
         let code = user_code().unwrap();
         assert_eq!(code.len(), 9);
-        assert!(code.chars().all(|c| c == '-' || ALPHABET.contains(&(c as u8))));
+        assert!(
+            code.chars()
+                .all(|c| c == '-' || ALPHABET.contains(&(c as u8)))
+        );
         assert_eq!(normalise_user_code("wdjb mjht"), "WDJB-MJHT");
         assert_eq!(normalise_user_code("WDJB-MJHT"), "WDJB-MJHT");
     }
