@@ -77,9 +77,7 @@ fn persist(queue: &[PendingChange]) {
         let Some(root) = super::cache::cache_root() else { return };
         let written = std::fs::create_dir_all(&root).and_then(|()| {
             let text = serde_json::to_string(queue).map_err(std::io::Error::other)?;
-            let temporary = root.join("pending.json.part");
-            std::fs::write(&temporary, text)?;
-            std::fs::rename(&temporary, root.join("pending.json"))
+            crate::logic::atomic_file::write(&root.join("pending.json"), text)
         });
         if let Err(error) = written {
             log::error!("changes for the server cannot be kept: {error}");

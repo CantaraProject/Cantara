@@ -892,7 +892,9 @@ impl Settings {
                 return Err(format!("{} could not be created: {error}", folder.display()));
             }
 
-            std::fs::write(&file, json)
+            // Not `std::fs::write`: that empties the file before it writes,
+            // and a save cut short would lose every setting there is.
+            crate::logic::atomic_file::write(&file, json)
                 .map_err(|error| format!("{} could not be written: {error}", file.display()))
         }
     }

@@ -57,6 +57,10 @@
 //! ```
 
 pub mod settings;
+// Replacing a file in one step, so that an interrupted write cannot leave the
+// settings half written. A browser keeps them in local storage instead.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod atomic_file;
 // Cantara as a client of a Cantara server: logging in, libraries on a server
 // as repositories, and sharing a presentation through one. See
 // `docs/specs/0008-server-version.md`.
