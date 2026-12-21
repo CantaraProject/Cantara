@@ -1,6 +1,7 @@
 //! Markdown slides, and the CSS they need to override PicoCSS.
 
 use super::*;
+use crate::logic::contexts::use_shared_presentations;
 
 /// Generates a CSS string from a [FontRepresentation] with `!important` flags,
 /// for use as inline style on markdown slide containers.
@@ -119,7 +120,7 @@ pub(super) fn MarkdownSlideComponent(
     // Access the shared context signal directly — both windows (presentation
     // and presenter console) share the exact same Signal handle, so writes
     // from one window are immediately visible to .peek() in the other.
-    let mut shared: Signal<Vec<RunningPresentation>> = use_context();
+    let mut shared: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     let font_css = markdown_font_css(main_content_font.clone());
 

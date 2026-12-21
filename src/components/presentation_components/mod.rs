@@ -1,5 +1,6 @@
 //! This module provides functionality for rendering the slides in HTML for the presentation
 
+use crate::logic::contexts::use_shared_presentations;
 use cantara_songlib::slides::*;
 use dioxus::prelude::*;
 use regex::Regex;
@@ -117,7 +118,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 /// new-tab presentation on the web target.
 #[component]
 pub fn PresentationPage() -> Element {
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     // On web, check if this is a synced new-tab presentation (opened by the presenter console).
     // In that case the running_presentations signal will be empty, and we load data from
@@ -421,8 +422,7 @@ pub fn PresentationPage() -> Element {
     // ordinarily finds them. It stays an `Option` because a page that cannot
     // read the settings should draw the presentation the way it always did,
     // not bring down the window in front of a congregation.
-    let settings_for_view =
-        use_hook(try_consume_context::<Signal<crate::logic::settings::Settings>>);
+    let settings_for_view = use_hook(crate::logic::settings::try_settings);
     let shown_monitor_design: Memo<Option<crate::logic::settings::MonitorDesign>> =
         use_memo(move || {
             let shown =

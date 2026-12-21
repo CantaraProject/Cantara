@@ -49,12 +49,26 @@ pub use presenter::*;
 pub use repository::*;
 pub use stream::*;
 
+/// The settings as a context: the program's signal, under a type of its own so
+/// that no other `Signal<Settings>` can be taken for it. See
+/// [`crate::logic::contexts`] for why.
+#[derive(Clone, Copy)]
+pub struct SettingsContext(pub Signal<Settings>);
+
 /// Returns the settings of the program
 ///
 /// # Panics
 /// When the settings are not available -> if you call this function before they are set in the main function.
 pub fn use_settings() -> Signal<Settings> {
-    use_context()
+    use_context::<SettingsContext>().0
+}
+
+/// The settings, if something above the component provides them.
+///
+/// For the places where missing settings are not a reason to fail — a
+/// presentation window drawn without the main window around it.
+pub fn try_settings() -> Option<Signal<Settings>> {
+    try_consume_context::<SettingsContext>().map(|context| context.0)
 }
 
 /// The struct representing Cantara's settings.

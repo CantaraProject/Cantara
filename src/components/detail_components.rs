@@ -16,6 +16,8 @@ use crate::components::selection_components::source_items::{
     ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
     VideoSourceItems,
 };
+use crate::logic::contexts::use_selected_items;
+use crate::logic::contexts::use_source_files;
 use crate::logic::detail::{DetailMode, DetailSubject, DetailTab};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::settings::SelectionSidebarType;
@@ -348,8 +350,8 @@ fn show_element_in_address(id: &str) {
 /// [`crate::logic::element_id`] for what the identifier is.
 #[component]
 pub fn Detail(element: Vec<String>) -> Element {
-    let source_files: Signal<Vec<SourceFile>> = use_context();
-    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
+    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
     let mut active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Not a signal of this view's own: opening an element replaces the address,
     // which re-mounts this component, and a fresh signal would send the list

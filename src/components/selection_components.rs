@@ -26,12 +26,16 @@ use self::source_items::{
     SourceDetailView, VideoSourceItems, process_dropped_files,
 };
 use crate::Route;
+use crate::logic::contexts::use_selected_items;
+use crate::logic::contexts::use_shared_presentations;
+use crate::logic::contexts::use_source_files;
 use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 use crate::logic::presentation;
 use crate::logic::search::{SearchResult, search_source_files};
 use crate::logic::settings::PresentationDesign;
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::Settings;
+use crate::logic::settings::use_settings;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
 #[cfg(target_arch = "wasm32")]
@@ -74,7 +78,7 @@ async fn show_panel(panel_handles: Signal<Vec<Option<Rc<MountedData>>>>, panel: 
 #[component]
 pub fn Selection() -> Element {
     let nav = navigator();
-    let settings: Signal<Settings> = use_context();
+    let settings: Signal<Settings> = use_settings();
 
     let filter_string: Signal<String> = use_signal(|| "".to_string());
     let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
@@ -82,15 +86,15 @@ pub fn Selection() -> Element {
     // Which hit the keyboard is on, so that Enter takes one without a click.
     let mut active_result: Signal<usize> = use_signal(|| 0);
 
-    let source_files: Signal<Vec<SourceFile>> = use_context();
-    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
+    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
     let active_selected_item_id: Signal<Option<usize>> = use_signal(|| None);
     let active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Shared with the detail view and kept across mounts — see
     // [`crate::logic::states::LibraryFilterState`].
     let active_selection_filter: Signal<SelectionSidebarType> =
         use_context::<crate::logic::states::LibraryFilterState>().active;
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     let mut drag_over_source: Signal<bool> = use_signal(|| false);
     // The same for the running order, which takes dropped files as well.

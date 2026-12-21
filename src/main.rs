@@ -385,7 +385,7 @@ fn App() -> Element {
 
     // Initialize settings and provide them as a context to all components
     let settings: Signal<Settings> = use_signal(Settings::load);
-    use_context_provider(|| settings);
+    use_context_provider(|| logic::settings::SettingsContext(settings));
 
     // The web build a Cantara server serves is that server's client: it finds
     // out who is logged in there (or sends them to log in) and offers the
@@ -400,9 +400,10 @@ fn App() -> Element {
     use_hook(logic::fonts::prepare_system_fonts);
 
     // The source files and selected items should live here because they should stay persistent in the different routes.
-    let mut source_files: Signal<Vec<SourceFile>> = use_context_provider(|| Signal::new(vec![]));
+    let mut source_files: Signal<Vec<SourceFile>> =
+        use_context_provider(|| logic::contexts::SourceFiles(Signal::new(vec![]))).0;
     let selected_items: Signal<Vec<SelectedItemRepresentation>> =
-        use_context_provider(|| Signal::new(vec![]));
+        use_context_provider(|| logic::contexts::SelectedItems(Signal::new(vec![]))).0;
 
     // A file dragged onto the window is always taken by the page, wherever it
     // is let go, so that the web view never opens it in Cantara's place. And
@@ -506,7 +507,7 @@ fn App() -> Element {
 
     // The running presentations given as a global signal
     let shared_presentations: Signal<Vec<RunningPresentation>> =
-        use_context_provider(|| Signal::new(vec![]));
+        use_context_provider(|| logic::contexts::SharedPresentations(Signal::new(vec![]))).0;
 
     // A presentation shared through a Cantara server: told what changed here,
     // and given what a controller changed there, with the pictures and
@@ -559,12 +560,12 @@ fn App() -> Element {
     // have and the browser has not. See [`logic::network_host`].
     #[cfg(feature = "network")]
     {
-        // Counts up when streaming is switched on or off. Turning the switch is
-        // not a change to the presentation, so without something for the
-        // publisher below to watch, enabling streaming in the middle of a
-        // service would publish nothing until the next slide change.
-        let stream_generation: Signal<u64> = use_context_provider(|| Signal::new(0));
-        let running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+        // Counts up when streaming is switched on or off — see
+        // [`logic::contexts::StreamGeneration`].
+        let stream_generation: Signal<u64> =
+            use_context_provider(|| logic::contexts::StreamGeneration(Signal::new(0))).0;
+        let running_presentations: Signal<Vec<RunningPresentation>> =
+            crate::logic::contexts::use_shared_presentations();
 
         use_effect(move || {
             use logic::stream::protocol::StreamState;

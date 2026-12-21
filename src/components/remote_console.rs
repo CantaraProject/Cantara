@@ -11,6 +11,8 @@
 //! [`ConsoleHost::Remote`], which is how it knows not to take the machine's
 //! audio and not to write the machine's settings file.
 
+use crate::logic::contexts::SharedPresentations;
+use crate::logic::settings::SettingsContext;
 use dioxus::prelude::*;
 
 use crate::logic::console_host::ConsoleHost;
@@ -31,7 +33,7 @@ pub fn RemoteConsoleRoot() -> Element {
     // presentation; here it is this connection's copy of it, and the two
     // loops below are what make it a copy rather than a fork.
     let mut presentations: Signal<Vec<RunningPresentation>> =
-        use_context_provider(|| Signal::new(Vec::new()));
+        use_context_provider(|| SharedPresentations(Signal::new(Vec::new()))).0;
 
     // The console is one of three consoles, and this is which.
     use_context_provider(|| ConsoleHost::Remote);
@@ -41,7 +43,7 @@ pub fn RemoteConsoleRoot() -> Element {
     // about their own view holds while their page is open and is then
     // forgotten; nothing here reaches the settings file.
     let settings: Signal<Settings> = use_signal(Settings::load);
-    use_context_provider(|| settings);
+    use_context_provider(|| SettingsContext(settings));
 
     // The program's own language. The remote page is the operator's console,
     // not a visitor's page, and it says what the machine says.

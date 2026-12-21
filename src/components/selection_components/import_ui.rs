@@ -14,6 +14,7 @@
 
 use super::SelectedItemRepresentation;
 use crate::components::shared_components::translate;
+use crate::logic::contexts::use_source_files;
 use crate::logic::selection_io::{
     ImportOutcome, ResolvedSelection, SelectionIoError, import_designs, resolve_selection,
 };
@@ -134,7 +135,7 @@ fn ImportDialog(
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) -> Element {
     let mut settings = use_settings();
-    let source_files: Signal<Vec<SourceFile>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
 
     let mut file: Signal<Option<(String, Vec<u8>)>> = use_signal(|| {
         opened

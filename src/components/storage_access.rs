@@ -19,11 +19,7 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::logic::{
-    settings::{RepositoryType, Settings},
-    states::LibraryRefresh,
-    storage_access,
-};
+use crate::logic::{settings::RepositoryType, states::LibraryRefresh, storage_access};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -92,7 +88,7 @@ pub fn StorageAccessRequest(on_granted: EventHandler<()>) -> Element {
 #[cfg(not(target_arch = "wasm32"))]
 #[component]
 pub fn StorageAccessNotice() -> Element {
-    let settings = use_context::<Signal<Settings>>();
+    let settings = crate::logic::settings::use_settings();
 
     // Decided once, at the start: asked in a hook rather than the body, which
     // runs again on every redraw.

@@ -5,6 +5,7 @@
 //! settings, with the organisation it acts in and the libraries it offers.
 //! A library ticked here is a repository like any other from then on.
 
+use crate::logic::contexts::use_source_files;
 use cantara_api::{LibraryInfo, TenantMembership};
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -565,7 +566,8 @@ fn shared_session_web(token: String) -> Element {
     use cantara_api::{SessionAccess, SessionClientMessage, diff_top_level};
     use viewer::VIEWER;
 
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> =
+        crate::logic::contexts::use_shared_presentations();
     let mut access: Signal<Option<SessionAccess>> = use_signal(|| None);
     let mut problem: Signal<Option<String>> = use_signal(|| None);
     let mut ended = use_signal(|| false);
@@ -869,7 +871,7 @@ fn ServerSelectionsDialog(
     use crate::logic::sourcefiles::SourceFile;
 
     let mut settings = use_settings();
-    let source_files: Signal<Vec<SourceFile>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let mut message: Signal<Option<String>> = use_signal(|| None);
     let mut generation = use_signal(|| 0u32);
     let instances: Vec<ServerInstance> = settings.read().server_instances.clone();

@@ -6,6 +6,7 @@ use crate::components::shared_components::{
     MetadataFieldset, NumberedValidatedLengthInput, RangeInput, SettingsSkeleton,
     use_after_first_paint,
 };
+use crate::logic::contexts::use_source_files;
 use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::settings::{
     CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
@@ -972,7 +973,7 @@ fn PictureSelector(
     /// The event will be called if a picture has been selected
     onchange: Option<EventHandler<ImageSourceFile>>,
 ) -> Element {
-    let source_files: Signal<Vec<SourceFile>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let image_source_files: Memo<Vec<ImageSourceFile>> = use_memo(move || {
         source_files()
             .into_iter()

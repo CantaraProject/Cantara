@@ -3,6 +3,7 @@
 
 use crate::MAIN_CSS;
 use crate::logic::console_host::ConsoleHost;
+use crate::logic::contexts::use_shared_presentations;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{PresentationDesign, PresenterConsoleView, use_settings};
 use crate::logic::states::{Division, RunningPresentation, VideoCommand, VideoPlayback};
@@ -86,7 +87,7 @@ fn remember(
 /// child's, and a child that is left out of a rendering is dropped with them.
 #[component]
 pub fn PresenterConsolePage() -> Element {
-    let running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     // Where this console is being shown: a page in the main window, a window
     // of its own, or a browser on the network. Three things below depend on
@@ -167,7 +168,7 @@ pub fn PresenterConsolePage() -> Element {
 /// long as there is a presentation to drive.
 #[component]
 fn PresenterConsoleRunning() -> Element {
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
     let host = ConsoleHost::current();
     let is_main_window = host == ConsoleHost::MainWindow;
     // Only acquire the navigator if a router is present to avoid panicking:

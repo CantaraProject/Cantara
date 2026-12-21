@@ -67,6 +67,8 @@ pub mod atomic_file;
 pub mod server;
 
 pub mod states;
+// The signals the whole program shares, each under a type of its own.
+pub mod contexts;
 
 pub mod sourcefiles;
 

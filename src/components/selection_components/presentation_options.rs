@@ -1158,7 +1158,7 @@ fn StreamSwitch() -> Element {
     // Bumped so that the publisher in `App` comes round and sends the
     // presentation as it stands — switching this on is not a change to the
     // presentation, and a viewer should not have to wait for the next slide.
-    let mut stream_generation: Signal<u64> = use_context();
+    let mut stream_generation: Signal<u64> = crate::logic::contexts::use_stream_generation();
     // While the helper is being started. See [`starting_a_helper`].
     let mut starting = use_signal(|| false);
 
@@ -1322,7 +1322,7 @@ fn RemoteConsoleSwitch() -> Element {
     // documents next door, and the reason a console switched on mid-service
     // used to say that nothing was running.
     let running_presentations: Signal<Vec<crate::logic::states::RunningPresentation>> =
-        use_context();
+        crate::logic::contexts::use_shared_presentations();
     let mut failure: Signal<Option<String>> = use_signal(|| None);
     let mut copied: Signal<Option<bool>> = use_signal(|| None);
 

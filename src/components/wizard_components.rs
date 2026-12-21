@@ -1,3 +1,4 @@
+use crate::logic::settings::use_settings;
 use crate::logic::{settings::*, states::RuntimeInformation};
 
 use dioxus::prelude::*;
@@ -150,7 +151,7 @@ fn FirstStep() -> Element {
 #[component]
 fn SecondStep() -> Element {
     let mut wizard_status: WizardStatus = use_context::<WizardStatus>();
-    let mut settings_signal: Signal<Settings> = use_context();
+    let mut settings_signal: Signal<Settings> = use_settings();
     use_effect(move || {
         wizard_status.is_done.set(false);
     });
@@ -162,7 +163,7 @@ fn SecondStep() -> Element {
         {
             let path = FileDialog::new().pick_folder();
 
-            let mut settings_signal: Signal<Settings> = use_context();
+            let mut settings_signal: Signal<Settings> = use_settings();
 
             if let Some(path) = path
                 && path.is_dir()
@@ -263,7 +264,7 @@ fn ThirdStep() -> Element {
         wizard_status.is_done.set(true);
     });
 
-    let mut settings_signal: Signal<Settings> = use_context();
+    let mut settings_signal: Signal<Settings> = use_settings();
     use_effect(move || {
         let mut settings = settings_signal.write();
         settings.wizard_completed = true;
