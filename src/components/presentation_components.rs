@@ -2224,8 +2224,13 @@ static OPENING_TAG: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?i)<([a-z][a-z0-9]*)([^>]*)>").ok());
 
 /// A `style` attribute among the attributes of a tag, with its value.
-static STYLE_ATTRIBUTE: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r#"(?i)\bstyle\s*=\s*"([^"]*)""#).ok());
+///
+/// The name has to stand on its own, after white space: `\b` alone would also
+/// find the end of `data-style`. The value may be in double quotes, in single
+/// quotes or in none.
+static STYLE_ATTRIBUTE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(^|\s)style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#).ok()
+});
 
 /// This helper function injects a CSS style into all HTML tags of a string. That is needed
 /// to override default CSS definitions coming from PicoCSS.
@@ -2258,12 +2263,19 @@ fn inject_css_into_html_elements(html: &str, css_style: &CssHandler) -> String {
             }
 
             if let Some(existing) = style_attribute.captures(attributes) {
-                let mut existing_style = existing[1].trim_end().to_string();
+                let value = existing
+                    .get(2)
+                    .or_else(|| existing.get(3))
+                    .or_else(|| existing.get(4))
+                    .map_or("", |value| value.as_str());
+                // The merged value goes into double quotes, whatever it was
+                // quoted with before.
+                let mut existing_style = value.trim_end().replace('"', "&quot;");
                 if !existing_style.is_empty() && !existing_style.ends_with(';') {
                     existing_style.push(';');
                 }
-                let merged = style_attribute.replace(attributes, |_: &regex::Captures| {
-                    format!("style=\"{existing_style}{injected}\"")
+                let merged = style_attribute.replace(attributes, |caps: &regex::Captures| {
+                    format!("{}style=\"{existing_style}{injected}\"", &caps[1])
                 });
                 format!("<{tag}{merged}>")
             } else {
@@ -3331,6 +3343,29 @@ mod inject_css_tests {
             "{html}"
         );
         assert!(html.contains("class=\"cell\""), "{html}");
+    }
+
+    /// `data-style` is another attribute; its end must not be taken for a
+    /// `style` of its own.
+    #[test]
+    fn an_attribute_ending_in_style_is_not_the_style() {
+        let css = red();
+        let html = inject_css_into_html_elements(r#"<p data-style="note">x</p>"#, &css);
+        assert_eq!(html, format!(r#"<p style="{css}" data-style="note">x</p>"#));
+    }
+
+    #[test]
+    fn a_style_in_single_quotes_is_extended_too() {
+        let css = red();
+        let html = inject_css_into_html_elements("<td style='text-align:left'>x</td>", &css);
+        assert_eq!(html, format!(r#"<td style="text-align:left;{css}">x</td>"#));
+    }
+
+    #[test]
+    fn an_unquoted_style_is_extended_too() {
+        let css = red();
+        let html = inject_css_into_html_elements("<td style=text-align:left>x</td>", &css);
+        assert_eq!(html, format!(r#"<td style="text-align:left;{css}">x</td>"#));
     }
 
     #[test]

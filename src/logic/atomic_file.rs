@@ -10,6 +10,8 @@
 //! sure it is on the disk, and only then moves it over the old file. A move
 //! within one folder replaces the file in one step on every platform Cantara
 //! runs on, so a reader sees either the old file or the new one, never a part.
+//! On Unix the folder is synced afterwards as well, so that the move itself
+//! survives a power cut.
 
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -30,6 +32,23 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     temporary.write_all(contents.as_ref())?;
     temporary.as_file().sync_all()?;
     temporary.persist(path).map_err(|error| error.error)?;
+    sync_folder(folder)
+}
+
+/// Makes the move itself durable.
+///
+/// On Unix the new name is an entry in the folder, and a power cut before the
+/// folder is written can still bring the old file back. Syncing the folder
+/// is how a program asks for that entry to be on the disk.
+#[cfg(unix)]
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    std::fs::File::open(folder)?.sync_all()
+}
+
+/// Windows cannot open a folder as a file to sync it; `MoveFileEx`, which
+/// `persist` uses there, is as durable as the platform offers.
+#[cfg(not(unix))]
+fn sync_folder(_folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
