@@ -80,14 +80,14 @@ pub fn Selection() -> Element {
     let nav = navigator();
     let settings: Signal<Settings> = use_settings();
 
-    let filter_string: Signal<String> = use_signal(|| "".to_string());
-    let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
-    let mut search_visible: Signal<bool> = use_signal(|| false);
-    // Which hit the keyboard is on, so that Enter takes one without a click.
-    let mut active_result: Signal<usize> = use_signal(|| 0);
-
     let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
+    let LibrarySearch {
+        query: filter_string,
+        results: search_results,
+        visible: mut search_visible,
+        active: active_result,
+    } = use_library_search(source_files);
     let active_selected_item_id: Signal<Option<usize>> = use_signal(|| None);
     let active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Shared with the detail view and kept across mounts — see
@@ -125,23 +125,6 @@ pub fn Selection() -> Element {
         active_detailed_item_id,
     };
 
-    use_effect(move || {
-        let query = filter_string.read().clone();
-        // A changed query is a different list, so the keyboard starts at its
-        // best hit again — which is what lets a search just typed be taken with
-        // Enter alone.
-        active_result.set(0);
-        if !query.is_empty() {
-            let results = search_source_files(&source_files.read(), &query);
-            let has_results = !results.is_empty();
-            search_results.set(results);
-            search_visible.set(has_results);
-        } else {
-            search_results.set(Vec::new());
-            search_visible.set(false);
-        }
-    });
-
     // Which of the configured designs and divisions that is, is the service's
     // choice — made in the general half of the presentation options.
     let default_presentation_design_memo =
@@ -158,59 +141,8 @@ pub fn Selection() -> Element {
     // The installation's tag reading rules, which the slides are built with.
     let tag_mappings_memo = use_memo(move || settings.read().tag_mappings.clone());
 
-    let wizard_completed = use_memo(move || settings.read().wizard_completed);
-
-    use_effect(move || {
-        if !wizard_completed() {
-            nav.replace(Route::Wizard {});
-        }
-    });
-
-    // Where a build starts. The desktop is built around assembling a
-    // presentation, so it opens the selection; the web version is mostly used
-    // to look songs up, so it opens the detail view instead — but only once
-    // the wizard is out of the way, otherwise this would race the effect
-    // above and the flag below would be spent on a redirect that immediately
-    // got overridden.
-    //
-    // The "have we done this already" flag lives in `App`, so it survives
-    // this component unmounting and remounting — a signal owned by
-    // `Selection` itself would reset every time the view mounts, bouncing the
-    // user straight back here whenever the footer button navigated to the
-    // selection. The navigation call itself has to happen here rather than in
-    // `App`, since only a descendant of `Router` can call `navigator()`.
-    #[cfg(target_arch = "wasm32")]
-    {
-        let initial_route: crate::logic::states::InitialRouteState = use_context();
-        let mut redirected = initial_route.redirected_to_detail;
-        use_effect(move || {
-            if wizard_completed() && !redirected() {
-                redirected.set(true);
-                nav.replace(Route::Detail { element: vec![] });
-            }
-        });
-    }
-
-    #[cfg(feature = "desktop")]
-    use_effect(|| {
-        let _ = document::eval(
-            r#"
-            (function() {
-                if (window._cantara_drop_patched) return;
-                if (!window.interpreter || typeof window.interpreter.handleWindowsDragDrop !== 'function') return;
-                window._cantara_drop_patched = true;
-                var orig = window.interpreter.handleWindowsDragDrop.bind(window.interpreter);
-                window.interpreter.handleWindowsDragDrop = function() {
-                    if (!window.dxDragLastElement) {
-                        window.dxDragLastElement =
-                            document.getElementById('selection-content') || document.body;
-                    }
-                    orig();
-                };
-            })();
-        "#,
-        );
-    });
+    use_start_route(settings);
+    use_drop_target_patch();
 
     rsx! {
         div {
@@ -567,6 +499,111 @@ pub fn Selection() -> Element {
             ExportMenu { show_export_menu, selected_items }
         }
     }
+}
+
+/// The library search: what is typed, what it finds, whether the list of hits
+/// is open, and which hit the keyboard is on, so that Enter takes one without
+/// a click.
+struct LibrarySearch {
+    query: Signal<String>,
+    results: Signal<Vec<SearchResult>>,
+    visible: Signal<bool>,
+    active: Signal<usize>,
+}
+
+/// Searches the library whenever the query changes.
+fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
+    let filter_string: Signal<String> = use_signal(|| "".to_string());
+    let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
+    let mut search_visible: Signal<bool> = use_signal(|| false);
+    let mut active_result: Signal<usize> = use_signal(|| 0);
+
+    use_effect(move || {
+        let query = filter_string.read().clone();
+        // A changed query is a different list, so the keyboard starts at its
+        // best hit again — which is what lets a search just typed be taken with
+        // Enter alone.
+        active_result.set(0);
+        if !query.is_empty() {
+            let results = search_source_files(&source_files.read(), &query);
+            let has_results = !results.is_empty();
+            search_results.set(results);
+            search_visible.set(has_results);
+        } else {
+            search_results.set(Vec::new());
+            search_visible.set(false);
+        }
+    });
+
+    LibrarySearch {
+        query: filter_string,
+        results: search_results,
+        visible: search_visible,
+        active: active_result,
+    }
+}
+
+/// Sends a first start to the wizard, and the web build on to the detail
+/// view.
+fn use_start_route(settings: Signal<Settings>) {
+    let nav = navigator();
+    let wizard_completed = use_memo(move || settings.read().wizard_completed);
+
+    use_effect(move || {
+        if !wizard_completed() {
+            nav.replace(Route::Wizard {});
+        }
+    });
+
+    // Where a build starts. The desktop is built around assembling a
+    // presentation, so it opens the selection; the web version is mostly used
+    // to look songs up, so it opens the detail view instead — but only once
+    // the wizard is out of the way, otherwise this would race the effect
+    // above and the flag below would be spent on a redirect that immediately
+    // got overridden.
+    //
+    // The "have we done this already" flag lives in `App`, so it survives
+    // this component unmounting and remounting — a signal owned by
+    // `Selection` itself would reset every time the view mounts, bouncing the
+    // user straight back here whenever the footer button navigated to the
+    // selection. The navigation call itself has to happen here rather than in
+    // `App`, since only a descendant of `Router` can call `navigator()`.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let initial_route: crate::logic::states::InitialRouteState = use_context();
+        let mut redirected = initial_route.redirected_to_detail;
+        use_effect(move || {
+            if wizard_completed() && !redirected() {
+                redirected.set(true);
+                nav.replace(Route::Detail { element: vec![] });
+            }
+        });
+    }
+}
+
+/// Lets a file dropped anywhere on the window on Windows land on the
+/// selection.
+fn use_drop_target_patch() {
+    #[cfg(feature = "desktop")]
+    use_effect(|| {
+        let _ = document::eval(
+            r#"
+            (function() {
+                if (window._cantara_drop_patched) return;
+                if (!window.interpreter || typeof window.interpreter.handleWindowsDragDrop !== 'function') return;
+                window._cantara_drop_patched = true;
+                var orig = window.interpreter.handleWindowsDragDrop.bind(window.interpreter);
+                window.interpreter.handleWindowsDragDrop = function() {
+                    if (!window.dxDragLastElement) {
+                        window.dxDragLastElement =
+                            document.getElementById('selection-content') || document.body;
+                    }
+                    orig();
+                };
+            })();
+        "#,
+        );
+    });
 }
 
 /// Opens the window one view is shown in.

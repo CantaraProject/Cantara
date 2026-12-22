@@ -205,60 +205,13 @@ fn PresenterConsoleRunning() -> Element {
     let view: Signal<PresenterConsoleView> =
         use_signal(move || settings.read().presenter_console_view);
 
-    // ── Keeping the console and the shared presentation in step ─────────
-    //
-    // Two effects, one for each direction, in every build and for every host:
-    // the console, the presentation window and a remote console are all in
-    // the one `VirtualDom` (see [`crate::components::window_host`]), so a
-    // change to the shared signal reaches each of them as it reaches any
-    // subscriber, and no loop has to compare them on a timer.
-    //
-    // All comparisons use `eq_ignoring_scroll` to exclude
-    // `markdown_scroll_position`, which is kept in step by
-    // `MarkdownSlideComponent` itself.
-
-    // shared→local: propagate changes and handle presentation-ended navigation.
-    use_effect(move || {
-        let current = running_presentations.read();
-        if current.is_empty() {
-            // Drop the read guard BEFORE navigating — on web (single VirtualDom),
-            // nav.replace() triggers a synchronous re-render/diff that would
-            // attempt to borrow the same RefCell, causing a panic.
-            drop(current);
-            leave(host, nav.as_ref());
-            return;
-        }
-        if let Some(rp) = current.first()
-            && !rp.eq_ignoring_scroll(&running_presentation.peek())
-        {
-            let rp = rp.clone();
-            drop(current);
-            running_presentation.set(rp);
-        }
-    });
-
-    // local→shared: push local changes back to the shared signal.
-    use_effect(move || {
-        let local = running_presentation.read().clone();
-        let shared = running_presentations.peek();
-        if let Some(first) = shared.first()
-            && !first.eq_ignoring_scroll(&local)
-        {
-            // We are about to push non-scroll changes from `local` into the
-            // shared signal. However, scroll synchronization writes directly
-            // to the shared signal, and `eq_ignoring_scroll` prevents scroll-
-            // only updates from being reflected in `running_presentation`.
-            // To avoid overwriting a newer shared scroll position with a
-            // stale local one, preserve the shared `markdown_scroll_position`
-            // when applying the update.
-            drop(shared);
-            if let Some(first) = running_presentations.write().first_mut() {
-                let mut merged = local;
-                merged.markdown_scroll_position = first.markdown_scroll_position;
-                *first = merged;
-            }
-        }
-    });
+    // Kept in step with the shared presentation, and left when it has ended.
+    // See [`use_kept_in_step`].
+    crate::components::presentation_components::use_kept_in_step(
+        running_presentations,
+        running_presentation,
+        move || leave(host, nav.as_ref()),
+    );
 
     // On web: detect if a synced presentation tab is active
     #[cfg(target_arch = "wasm32")]

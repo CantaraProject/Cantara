@@ -30,6 +30,7 @@ use crate::{
     },
 };
 
+mod kept_in_step;
 mod markdown;
 mod notation;
 mod picture;
@@ -37,6 +38,7 @@ mod renderer;
 mod text;
 mod video;
 
+pub(crate) use kept_in_step::use_kept_in_step;
 pub use markdown::*;
 pub use notation::*;
 pub use picture::*;
@@ -218,72 +220,19 @@ pub fn PresentationPage() -> Element {
         }
     });
 
-    // ── Keeping the window and the shared presentation in step ──────────
-    //
-    // Two effects, one for each direction. There is one `VirtualDom` for every
-    // window (see [`crate::components::window_host`]), so a change to the
-    // shared signal reaches this page as it reaches any other subscriber, and
-    // nothing has to be asked for on a timer.
-    //
-    // Both compare with `eq_ignoring_scroll`: the scroll position of a
-    // Markdown slide is kept in step by `MarkdownSlideComponent` itself, and a
-    // scroll must not redraw the page or be taken for a change of slide.
-    //
-    // Not a loop that compares the two on a timer: with every window in one
-    // `VirtualDom` there is nothing such a loop would see that the effects do
-    // not, and it ran scripts in the page twenty times a second.
-
-    // shared→local: propagate changes from the shared signal (the presenter
-    // console, the synced tab) into the local signal. When the presentation
-    // has ended, the window closes, or the page goes back to the selection.
-    use_effect(move || {
-        let current = running_presentations.read();
-        if current.is_empty() {
-            // Drop the read guard BEFORE navigating — on web (single VirtualDom),
-            // nav.replace() triggers a synchronous re-render/diff that would
-            // attempt to borrow the same RefCell, causing a "RefCell already
-            // borrowed" panic.
-            drop(current);
-            // A viewer of a shared presentation is drawn inside the main
-            // window, and the session page around it says the presentation
-            // has ended — closing "this" window would close Cantara.
-            #[cfg(feature = "desktop")]
-            if !watch_only {
-                dioxus::desktop::window().close();
-            }
-            #[cfg(not(feature = "desktop"))]
-            if is_routed {
-                nav.replace(crate::Route::Selection {});
-            }
-            return;
+    // Kept in step with the shared presentation. When it has ended, the
+    // window closes, or the page goes back to the selection.
+    use_kept_in_step(running_presentations, running_presentation, move || {
+        // A viewer of a shared presentation is drawn inside the main window,
+        // and the session page around it says the presentation has ended —
+        // closing "this" window would close Cantara.
+        #[cfg(feature = "desktop")]
+        if !watch_only {
+            dioxus::desktop::window().close();
         }
-        if let Some(rp) = current.first()
-            && !rp.eq_ignoring_scroll(&running_presentation.peek())
-        {
-            let rp = rp.clone();
-            drop(current);
-            running_presentation.set(rp);
-        }
-    });
-
-    // local→shared: push local changes (e.g. user clicked next slide) back
-    // to the shared signal. Uses .peek() for the shared read to avoid
-    // subscribing to it (only local changes should trigger this effect).
-    use_effect(move || {
-        let local = running_presentation.read().clone();
-        let shared = running_presentations.peek();
-        if let Some(first) = shared.first()
-            && !first.eq_ignoring_scroll(&local)
-        {
-            drop(shared);
-            if let Some(first) = running_presentations.write().first_mut() {
-                // Merge local changes into the shared state, but preserve the
-                // shared markdown_scroll_position to avoid overwriting a newer
-                // scroll value with a stale local one.
-                let mut merged = local;
-                merged.markdown_scroll_position = first.markdown_scroll_position;
-                *first = merged;
-            }
+        #[cfg(not(feature = "desktop"))]
+        if is_routed {
+            nav.replace(crate::Route::Selection {});
         }
     });
 
