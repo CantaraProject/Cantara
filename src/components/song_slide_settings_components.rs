@@ -553,7 +553,7 @@ fn ComplexRowEditor(
                 class: "outline",
                 disabled: new_language.read().trim().is_empty(),
                 onclick: {
-                    let elements = elements.clone();
+                    let elements = elements;
                     move |_| {
                         let language = new_language.read().trim().to_lowercase();
                         if language.is_empty() {
@@ -650,7 +650,7 @@ fn DisplaySettings(
                         {t!("display.language").to_string()}
                         input {
                             r#type: "text",
-                            value: language.clone().unwrap_or_default(),
+                            value: language.unwrap_or_default(),
                             placeholder: t!("display.language_auto").to_string(),
                             onchange: move |event| {
                                 let value = event.value().trim().to_lowercase();
@@ -696,7 +696,7 @@ fn DisplaySettings(
                     fieldset {
                         legend { {t!("display.rows").to_string()} }
                         ComplexRowEditor {
-                            elements: elements.clone(),
+                            elements: elements,
                             on_changed: move |next: Vec<SlideElement>| {
                                 update(
                                     &|settings: &mut SlideSettings| {
@@ -759,7 +759,7 @@ fn DisplaySettings(
                 // without seeing the result is guesswork. See
                 // [`MetaSyntaxEditor`].
                 MetaSyntaxEditor {
-                    value: settings().meta_syntax.clone(),
+                    value: settings().meta_syntax,
                     on_changed: move |value: String| {
                         update(&|settings: &mut SlideSettings| {
                             settings.meta_syntax = value.clone()

@@ -616,8 +616,7 @@ mod tests {
     fn the_design_archive_is_a_manifest_and_a_folder() {
         let (_, bytes) = write_design(&design_with_font("Arial"), &unreadable).expect("written");
 
-        let mut archive =
-            zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("an archive");
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("an archive");
         let names: Vec<String> = (0..archive.len())
             .filter_map(|index| {
                 archive

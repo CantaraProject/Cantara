@@ -572,7 +572,7 @@ mod tests {
             ExportFormat::Markdown,
         ] {
             let files = format.render(&songs).expect("render");
-            assert_eq!(files.len(), 1, "{:?} should join the songs", format);
+            assert_eq!(files.len(), 1, "{format:?} should join the songs");
             assert!(files[0].content.contains("First"));
             assert!(files[0].content.contains("Second"));
             assert_eq!(files[0].name, "cantara-export");

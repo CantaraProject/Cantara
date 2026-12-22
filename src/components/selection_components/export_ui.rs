@@ -282,7 +282,7 @@ fn save_selection_file(file: &SelectionFile) -> Result<SaveOutcome, String> {
 fn pptxgen_url() -> String {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        format!("{}", PPTXGEN_LIB)
+        format!("{PPTXGEN_LIB}")
     }
     #[cfg(target_arch = "wasm32")]
     {

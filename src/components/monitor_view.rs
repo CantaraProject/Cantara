@@ -159,7 +159,7 @@ pub fn MonitorViewComponent(
                     } => rsx! {
                         SpeakerLayout {
                             running_presentation,
-                            slide_design: slide_design.clone(),
+                            slide_design: slide_design,
                             next_slide_share,
                             next_position,
                         }
@@ -169,7 +169,7 @@ pub fn MonitorViewComponent(
 
             MonitorWidgets {
                 running_presentation,
-                widgets: monitor_design.widgets.clone(),
+                widgets: monitor_design.widgets,
             }
         }
     }
@@ -230,7 +230,7 @@ fn SpeakerLayout(
                     {t!("presentation.monitor_next").to_string()}
                 }
                 if let Some(slide) = next {
-                    SlideAtSlideSize { slide, design: slide_design.clone(), slide_size }
+                    SlideAtSlideSize { slide, design: slide_design, slide_size }
                 } else {
                     span { class: "monitor-speaker-next-end",
                         {t!("presentation.monitor_end").to_string()}

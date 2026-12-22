@@ -210,7 +210,7 @@ impl CssHandler {
 impl Display for CssHandler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for entry in &self.declarations {
-            write!(f, "{}", entry)?;
+            write!(f, "{entry}")?;
         }
         Ok(())
     }
@@ -257,17 +257,17 @@ pub enum CssValue {
 impl Display for CssValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CssValue::String(s) => write!(f, "{}", s),
+            CssValue::String(s) => write!(f, "{s}"),
             CssValue::Rgb(rgb) => write!(f, "rgb({}, {}, {})", rgb.r, rgb.g, rgb.b),
             CssValue::Rgba(rgba) => {
                 write!(f, "rgba({}, {}, {}, {})", rgba.r, rgba.g, rgba.b, rgba.a)
             }
-            CssValue::Url(s) => write!(f, "url('{}')", s),
-            CssValue::Int(i) => write!(f, "{}", i),
-            CssValue::Float(float) => write!(f, "{}", float),
+            CssValue::Url(s) => write!(f, "url('{s}')"),
+            CssValue::Int(i) => write!(f, "{i}"),
+            CssValue::Float(float) => write!(f, "{float}"),
             CssValue::CssSize(css_size) => write!(f, "{}", css_size.to_css_string()),
             CssValue::HorizontalAlign(align) => write!(f, "{}", align.to_css_string()),
-            CssValue::PlaceItems(place_items) => write!(f, "{}", place_items),
+            CssValue::PlaceItems(place_items) => write!(f, "{place_items}"),
             CssValue::FontFamily(font_family) => write!(f, "{}", font_family.to_css_string()),
         }
     }
@@ -280,7 +280,7 @@ impl CssHandler {
     /// matters outside a presentation: a slide font is normally white, which is
     /// invisible on an ordinary page.
     pub fn from_font(font: FontRepresentation, include_color: bool) -> CssHandler {
-        let mut css_handler = CssHandler::from(font.clone());
+        let mut css_handler = CssHandler::from(font);
         if !include_color {
             css_handler
                 .declarations
@@ -521,7 +521,7 @@ mod font_color_tests {
     fn test_leaving_it_out_is_not_the_same_as_transparent() {
         let font = FontRepresentation::default();
 
-        let omitted = CssHandler::from_font(font.clone(), false).to_string();
+        let omitted = CssHandler::from_font(font, false).to_string();
 
         assert!(!omitted.contains("rgba"), "got {omitted:?}");
         assert!(!omitted.contains("transparent"), "got {omitted:?}");

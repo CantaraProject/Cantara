@@ -1248,7 +1248,7 @@ fn StreamSwitch() -> Element {
                     class: "stream-address",
                     title: t!("selection.stream_copy_hint").to_string(),
                     onclick: {
-                        let address = reachable_at.clone();
+                        let address = reachable_at;
                         move |_| {
                             let address = address.clone();
                             spawn(async move {
@@ -1443,7 +1443,7 @@ fn RemoteConsoleSwitch() -> Element {
                     class: "stream-address",
                     title: t!("selection.stream_copy_hint").to_string(),
                     onclick: {
-                        let address = reachable_at.clone();
+                        let address = reachable_at;
                         move |_| {
                             let address = address.clone();
                             spawn(async move {

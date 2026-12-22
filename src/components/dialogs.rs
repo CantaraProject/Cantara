@@ -227,7 +227,6 @@ pub fn DialogHost() -> Element {
                     button {
                         r#type: "button",
                         onclick: {
-                            let initial = initial.clone();
                             move |_| {
                                 if prompting {
                                     let typed = if entered.read().is_empty() {

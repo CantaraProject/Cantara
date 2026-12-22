@@ -226,7 +226,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                         LibraryAdmin {
                             key: "{library.uuid}",
                             target,
-                            library: library.clone(),
+                            library: library,
                             members: overview.members.clone(),
                             groups: overview.groups.clone(),
                             generation,
@@ -274,7 +274,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                                             href: "#",
                                             onclick: {
                                                 let user = member.user.uuid;
-                                                let name = member.user.display_name.clone();
+                                                let name = member.user.display_name;
                                                 move |event: Event<MouseData>| {
                                                     event.prevent_default();
                                                     let name = name.clone();
@@ -377,7 +377,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                 section {
                     h4 { { t!("admin.groups").to_string() } }
                     for group in overview.groups.clone() {
-                        GroupAdmin { key: "{group.uuid}", target, group: group.clone(), members: overview.members.clone(), generation, message }
+                        GroupAdmin { key: "{group.uuid}", target, group: group, members: overview.members.clone(), generation, message }
                     }
                     button { class: "smaller-buttons", onclick: add_group, { t!("admin.group_add").to_string() } }
                 }
@@ -484,7 +484,7 @@ fn GroupAdmin(
                 a {
                     href: "#",
                     onclick: {
-                        let name = group.name.clone();
+                        let name = group.name;
                         let mut generation = generation;
                         move |event: Event<MouseData>| {
                             event.prevent_default();
@@ -675,7 +675,7 @@ fn LibraryAdmin(
                     href: "#",
                     class: "secondary",
                     onclick: {
-                        let name = library.name.clone();
+                        let name = library.name;
                         let mut generation = generation;
                         move |event: Event<MouseData>| {
                             event.prevent_default();
@@ -777,7 +777,7 @@ fn OidcProviders(target: Target) -> Element {
                                 href: "#",
                                 onclick: {
                                     let uuid = provider.uuid;
-                                    let provider_name = provider.name.clone();
+                                    let provider_name = provider.name;
                                     move |event: Event<MouseData>| {
                                         event.prevent_default();
                                         let provider_name = provider_name.clone();

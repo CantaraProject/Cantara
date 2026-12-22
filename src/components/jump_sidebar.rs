@@ -101,7 +101,7 @@ pub fn JumpSidebar(
         aside {
             class: if collapsed() { "jump-sidebar collapsed" } else { "jump-sidebar" },
             role: "navigation",
-            aria_label: heading.clone(),
+            aria_label: heading,
 
             div { class: "jump-sidebar-head",
                 if !collapsed() {

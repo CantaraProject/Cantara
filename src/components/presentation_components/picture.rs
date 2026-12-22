@@ -136,11 +136,9 @@ pub(crate) fn PdfPageCanvas(
     {
         let canvas_id = canvas_id.clone();
         let pdf_path = pdf_path.clone();
-        let transition = transition.clone();
+        let transition = transition;
         use_effect(use_reactive!(|(pdf_path, page_num, transition)| {
             let canvas_id = canvas_id.clone();
-            let pdf_path = pdf_path.clone();
-            let transition = transition.clone();
             spawn(async move {
                 crate::logic::pdf::show(&canvas_id, &pdf_path, page_num, &transition).await;
             });
@@ -193,7 +191,6 @@ pub(crate) fn PdfScrollView(pdf_path: String, pages: u32) -> Element {
             // document have to exist before the view is built over them.
             let _ = pages;
             let container_id = container_id.clone();
-            let pdf_path = pdf_path.clone();
             spawn(async move {
                 crate::logic::pdf::setup_scroll(&container_id, &pdf_path).await;
             });

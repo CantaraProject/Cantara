@@ -70,7 +70,7 @@ impl Repository {
     /// # Returns
     /// A new `Repository` instance configured to use a GitHub repository
     pub fn new_github(owner: String, repo: String, token: Option<String>) -> Self {
-        let name = format!("{}/{}", owner, repo);
+        let name = format!("{owner}/{repo}");
         Repository {
             name,
             removable: true,
@@ -208,7 +208,7 @@ impl RepositoryType {
         TEMP_DIRS.with(|temp_dirs| {
             let mut temp_dirs = temp_dirs.borrow_mut();
             if temp_dirs.remove(url).is_some() {
-                log::info!("Cleaned up temporary directory for URL: {}", url);
+                log::info!("Cleaned up temporary directory for URL: {url}");
             }
         });
     }
@@ -216,13 +216,13 @@ impl RepositoryType {
     /// Returns the GitHub API zipball URL for a given owner and repo.
     /// This URL fetches the default branch's latest commit as a ZIP archive.
     pub fn github_zipball_url(owner: &str, repo: &str) -> String {
-        format!("https://api.github.com/repos/{}/{}/zipball", owner, repo)
+        format!("https://api.github.com/repos/{owner}/{repo}/zipball")
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     /// Returns a cache key for a GitHub repository, used for temporary directory management.
     pub fn github_cache_key(owner: &str, repo: &str) -> String {
-        format!("github://{}/{}", owner, repo)
+        format!("github://{owner}/{repo}")
     }
 
     /// Parses a GitHub repository identifier string (e.g. `owner/repo` or
@@ -294,16 +294,16 @@ impl RepositoryType {
                     TEMP_DIRS.with(|temp_dirs| {
                         let temp_dirs = temp_dirs.borrow_mut();
                         if let Some(temp_dir) = temp_dirs.get(url) {
-                            log::info!("Using existing temporary directory for URL: {}", url);
+                            log::info!("Using existing temporary directory for URL: {url}");
                             files = get_source_files(&archive_content_root(temp_dir.path()));
                         }
                     });
                     if files.is_empty() {
-                        log::info!("Downloading and extracting ZIP file from URL: {}", url);
+                        log::info!("Downloading and extracting ZIP file from URL: {url}");
                         match self.download_and_extract_zip_async(url, None).await {
                             Ok(temp_dir) => {
                                 let path = temp_dir.path().to_path_buf();
-                                log::info!("Extracted ZIP file to temporary directory: {:?}", path);
+                                log::info!("Extracted ZIP file to temporary directory: {path:?}");
                                 files = get_source_files(&archive_content_root(&path));
                                 TEMP_DIRS.with(|temp_dirs| {
                                     let mut temp_dirs = temp_dirs.borrow_mut();
@@ -311,7 +311,7 @@ impl RepositoryType {
                                 });
                             }
                             Err(e) => {
-                                log::error!("Failed to download or extract ZIP file: {}", e);
+                                log::error!("Failed to download or extract ZIP file: {e}");
                             }
                         }
                     }
@@ -325,15 +325,13 @@ impl RepositoryType {
                         let temp_dirs = temp_dirs.borrow_mut();
                         if let Some(temp_dir) = temp_dirs.get(&cache_key) {
                             log::info!(
-                                "Using existing temporary directory for GitHub repo: {}/{}",
-                                owner,
-                                repo
+                                "Using existing temporary directory for GitHub repo: {owner}/{repo}"
                             );
                             files = get_source_files(&archive_content_root(temp_dir.path()));
                         }
                     });
                     if files.is_empty() {
-                        log::info!("Downloading GitHub repository: {}/{}", owner, repo);
+                        log::info!("Downloading GitHub repository: {owner}/{repo}");
                         match self
                             .download_and_extract_zip_async(&url, token.as_deref())
                             .await
@@ -341,8 +339,7 @@ impl RepositoryType {
                             Ok(temp_dir) => {
                                 let path = temp_dir.path().to_path_buf();
                                 log::info!(
-                                    "Extracted GitHub repo to temporary directory: {:?}",
-                                    path
+                                    "Extracted GitHub repo to temporary directory: {path:?}"
                                 );
                                 files = get_source_files(&archive_content_root(&path));
                                 TEMP_DIRS.with(|temp_dirs| {
@@ -351,7 +348,7 @@ impl RepositoryType {
                                 });
                             }
                             Err(e) => {
-                                log::error!("Failed to download GitHub repository: {}", e);
+                                log::error!("Failed to download GitHub repository: {e}");
                             }
                         }
                     }
@@ -383,7 +380,7 @@ impl RepositoryType {
                         .await
                 }
                 RepositoryType::RemoteZip(url) => {
-                    let prefix = format!("web-zip://{}", url);
+                    let prefix = format!("web-zip://{url}");
                     // Return cached files if already downloaded
                     let cached: Vec<SourceFile> = WEB_FILES.with(|files| {
                         files
@@ -400,12 +397,12 @@ impl RepositoryType {
                     }
                     // Download and extract in memory
                     let download_url = cors_friendly_url(url);
-                    log::info!("Downloading ZIP from URL (web): {}", download_url);
+                    log::info!("Downloading ZIP from URL (web): {download_url}");
                     self.download_and_extract_zip_wasm(&download_url, &prefix, None)
                         .await
                 }
                 RepositoryType::GitHub { owner, repo, token } => {
-                    let prefix = format!("web-github://{}/{}", owner, repo);
+                    let prefix = format!("web-github://{owner}/{repo}");
                     // Return cached files if already downloaded
                     let cached: Vec<SourceFile> = WEB_FILES.with(|files| {
                         files
@@ -422,7 +419,7 @@ impl RepositoryType {
                     }
                     // Download and extract in memory
                     let download_url = Self::github_zipball_url(owner, repo);
-                    log::info!("Downloading GitHub repo (web): {}/{}", owner, repo);
+                    log::info!("Downloading GitHub repo (web): {owner}/{repo}");
                     self.download_and_extract_zip_wasm(&download_url, &prefix, token.as_deref())
                         .await
                 }
@@ -497,7 +494,7 @@ impl RepositoryType {
             .get(download_url)
             .header("User-Agent", "Cantara");
         if let Some(token) = token {
-            request = request.header("Authorization", format!("Bearer {}", token));
+            request = request.header("Authorization", format!("Bearer {token}"));
         }
         match request.send().await {
             Ok(response) => match response.bytes().await {
@@ -542,7 +539,7 @@ impl RepositoryType {
                                     };
                                     let mut content = Vec::new();
                                     std::io::Read::read_to_end(entry, &mut content)?;
-                                    staged.push((format!("{}/{}", prefix, name), content));
+                                    staged.push((format!("{prefix}/{name}"), content));
                                     Ok(())
                                 },
                             );
@@ -556,12 +553,12 @@ impl RepositoryType {
                                 Err(refused) => log::error!("{refused}"),
                             }
                         }
-                        Err(e) => log::error!("Failed to parse ZIP archive: {}", e),
+                        Err(e) => log::error!("Failed to parse ZIP archive: {e}"),
                     }
                 }
-                Err(e) => log::error!("Failed to read response bytes: {}", e),
+                Err(e) => log::error!("Failed to read response bytes: {e}"),
             },
-            Err(e) => log::error!("Failed to download ZIP: {}", e),
+            Err(e) => log::error!("Failed to download ZIP: {e}"),
         }
         WEB_FILES.with(|files| {
             files
@@ -622,15 +619,15 @@ impl RepositoryType {
         }
         let client = builder
             .build()
-            .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
+            .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
         let mut request = client.get(url).header("User-Agent", "Cantara");
         if let Some(token) = token {
-            request = request.header("Authorization", format!("Bearer {}", token));
+            request = request.header("Authorization", format!("Bearer {token}"));
         }
         let response = request
             .send()
             .await
-            .map_err(|e| format!("Failed to download ZIP file: {}", e))?;
+            .map_err(|e| format!("Failed to download ZIP file: {e}"))?;
         if !response.status().is_success() {
             return Err(format!(
                 "Failed to download ZIP file: HTTP status {}",
@@ -651,14 +648,14 @@ impl RepositoryType {
         // memory whole, and it stops at `download_bytes`.
         let limits = crate::logic::archive::Limits::default();
         let mut file = fs::File::create(&zip_path)
-            .map_err(|e| format!("Failed to create temporary file: {}", e))?;
+            .map_err(|e| format!("Failed to create temporary file: {e}"))?;
         let mut downloaded: u64 = 0;
         let mut response = response;
         loop {
             let chunk = response
                 .chunk()
                 .await
-                .map_err(|e| format!("Failed to read response body: {}", e))?;
+                .map_err(|e| format!("Failed to read response body: {e}"))?;
             let Some(chunk) = chunk else {
                 break;
             };
@@ -671,14 +668,14 @@ impl RepositoryType {
                 ));
             }
             file.write_all(&chunk)
-                .map_err(|e| format!("Failed to write to temporary file: {}", e))?;
+                .map_err(|e| format!("Failed to write to temporary file: {e}"))?;
         }
         drop(file);
 
         let file = fs::File::open(&zip_path)
-            .map_err(|e| format!("Failed to open downloaded ZIP file: {}", e))?;
+            .map_err(|e| format!("Failed to open downloaded ZIP file: {e}"))?;
         let mut archive =
-            ZipArchive::new(file).map_err(|e| format!("Failed to parse ZIP file: {}", e))?;
+            ZipArchive::new(file).map_err(|e| format!("Failed to parse ZIP file: {e}"))?;
 
         // Through `archive::read_entries` rather than over the entries
         // directly. What it adds is a bound on how much of this machine an

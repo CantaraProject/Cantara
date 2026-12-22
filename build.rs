@@ -120,7 +120,7 @@ fn generate_about_data() -> BuildResult {
     )?;
     writeln!(file, "pub const ABOUT_TEXTS: &[(&str, &str)] = &[")?;
     for (language, path) in &texts {
-        writeln!(file, "    ({:?}, include_str!({:?})),", language, path)?;
+        writeln!(file, "    ({language:?}, include_str!({path:?})),")?;
     }
     writeln!(file, "];")?;
     writeln!(file)?;
@@ -212,7 +212,7 @@ fn generate_bundled_fonts_data() -> BuildResult {
     )?;
     writeln!(file, "pub const BUNDLED_FONTS: &[(&str, &str)] = &[")?;
     for (family, file_name) in &fonts {
-        writeln!(file, "    ({:?}, {:?}),", family, file_name)?;
+        writeln!(file, "    ({family:?}, {file_name:?}),")?;
     }
     writeln!(file, "];")?;
 
@@ -311,19 +311,19 @@ fn generate_bundled_repos_data() -> BuildResult {
     )?;
     writeln!(f, "pub const BUNDLED_FILES: &[(&str, &[u8])] = &[")?;
     for repo_id in &repos {
-        let repo_path_str = format!("bundled_repos/{}", repo_id);
+        let repo_path_str = format!("bundled_repos/{repo_id}");
         let repo_path = Path::new(&repo_path_str);
         if repo_path.exists() && repo_path.is_dir() {
             walk_and_write_files(&mut f, repo_path, repo_id)?;
             // Re-run build script if the bundled repo directory changes
-            println!("cargo:rerun-if-changed={}", repo_path_str);
+            println!("cargo:rerun-if-changed={repo_path_str}");
         }
     }
     writeln!(f, "];")?;
 
     // Pass the env var through so the Rust code can read it at compile time
     if !repos_str.is_empty() {
-        println!("cargo:rustc-env=CANTARA_BUNDLED_REPOS={}", repos_str);
+        println!("cargo:rustc-env=CANTARA_BUNDLED_REPOS={repos_str}");
     }
 
     // Re-run if the env var changes
@@ -349,9 +349,8 @@ fn visit_dir(
     }
     // A directory that cannot be read bundles nothing rather than failing the
     // build: what is embedded is whatever is there to embed.
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return Ok(()),
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
     };
     for entry in entries.flatten() {
         let path = entry.path();

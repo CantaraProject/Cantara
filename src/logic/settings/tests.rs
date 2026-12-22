@@ -137,7 +137,7 @@ fn test_current_settings_are_left_alone() {
 fn test_load_settings() {
     let settings = get_settings_folder().unwrap();
     dbg!(&settings);
-    println!("Settings folder: {:?}", settings);
+    println!("Settings folder: {settings:?}");
 }
 
 #[test]
@@ -1414,7 +1414,7 @@ fn test_add_remote_zip_repository_url_github_archive_migrates() {
             assert_eq!(repo, "repo");
             assert!(token.is_none());
         }
-        other => panic!("Expected GitHub repository type, got {:?}", other),
+        other => panic!("Expected GitHub repository type, got {other:?}"),
     }
 }
 
@@ -1428,7 +1428,7 @@ fn test_add_remote_zip_repository_url_non_github_stays_remote_zip() {
         RepositoryType::RemoteZip(url) => {
             assert_eq!(url, "https://example.com/songs.zip");
         }
-        other => panic!("Expected RemoteZip repository type, got {:?}", other),
+        other => panic!("Expected RemoteZip repository type, got {other:?}"),
     }
 }
 
@@ -1453,13 +1453,13 @@ fn test_migrate_github_zip_repos() {
             assert_eq!(owner, "owner");
             assert_eq!(repo, "repo");
         }
-        other => panic!("Expected GitHub repository type, got {:?}", other),
+        other => panic!("Expected GitHub repository type, got {other:?}"),
     }
     // Second repo should remain as RemoteZip
     match &settings.repositories[1].repository_type {
         RepositoryType::RemoteZip(url) => {
             assert_eq!(url, "https://example.com/songs.zip");
         }
-        other => panic!("Expected RemoteZip repository type, got {:?}", other),
+        other => panic!("Expected RemoteZip repository type, got {other:?}"),
     }
 }

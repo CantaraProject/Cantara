@@ -134,7 +134,7 @@ fn SettingsContent() -> Element {
     rsx! {
         div { class: "jump-layout",
             JumpSidebar {
-                targets: sections.clone(),
+                targets: sections,
                 active: active_section(),
                 // The settings are long and the reader may want the width for
                 // a wide form, so this one folds away.
@@ -474,7 +474,7 @@ fn RepositorySettings() -> Element {
                                 // this one was never handed one — and on
                                 // Android it does not exist at all, so the
                                 // button did nothing there.
-                                let current_name = repository.name.clone();
+                                let current_name = repository.name;
                                 move |_| {
                                     let current_name = current_name.clone();
                                     async move {
@@ -551,7 +551,7 @@ fn RepositorySettings() -> Element {
                                 a {
                                     href: format!("https://github.com/{}/{}", owner, repo),
                                     target: "_blank",
-                                    { format!("{}/{}", owner, repo) }
+                                    { format!("{owner}/{repo}") }
                                 }
                                 if token.is_some() {
                                     span {
@@ -939,7 +939,7 @@ fn ScreenSettings() -> Element {
     // "apply now" out of the way until there is something for it to do (D5).
     let wanted = live_windows::wanted_screens(&settings.read(), &monitors.read());
     let pending = live_windows::pending(&live.read(), &wanted);
-    let apply_wanted = wanted.clone();
+    let apply_wanted = wanted;
 
     rsx! {
         hgroup {
@@ -1227,7 +1227,7 @@ fn PresentationDesignCard(
     rsx! {
         article {
             h6 { { presentation_design.name.clone() } }
-            p { { presentation_design.description.clone() } }
+            p { { presentation_design.description } }
             if let Some(index) = index {
                 button {
                     onclick: move |_| {

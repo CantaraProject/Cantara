@@ -36,7 +36,7 @@ pub const PDFJS_CDN_WORKER: &str =
 fn pdfjs_urls() -> (String, String) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        (format!("{}", PDFJS_LIB), format!("{}", PDFJS_WORKER))
+        (format!("{PDFJS_LIB}"), format!("{PDFJS_WORKER}"))
     }
     #[cfg(target_arch = "wasm32")]
     {

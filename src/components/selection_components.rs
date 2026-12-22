@@ -812,7 +812,7 @@ fn start_presentation(
                         // trailing slash gives the deployment base, e.g. "/Cantara"
                         // for GitHub Pages or "" for local dev.
                         let base = pathname.trim_end_matches('/');
-                        let url = format!("{}{}/presentation", origin, base);
+                        let url = format!("{origin}{base}/presentation");
                         match win.open_with_url_and_target(&url, "_blank") {
                             Ok(Some(_)) => {
                                 // Successfully opened new tab/window.

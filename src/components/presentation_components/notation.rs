@@ -158,7 +158,7 @@ pub(crate) fn AbcNotationRenderer(
     let abc_notation = with_staff_separation(&abc_notation, staff_line_height);
 
     #[cfg(not(target_arch = "wasm32"))]
-    let abcjs_url = format!("{}", ABCJS_LIB);
+    let abcjs_url = format!("{ABCJS_LIB}");
     #[cfg(target_arch = "wasm32")]
     let abcjs_url = ABCJS_CDN_LIB.to_string();
 

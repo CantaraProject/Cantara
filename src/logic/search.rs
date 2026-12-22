@@ -130,7 +130,7 @@ pub fn extract_pdf_page_text_from_bytes(
     page_number: u32,
     path_key: &str,
 ) -> Option<String> {
-    let cache_key = format!("{}#page={}", path_key, page_number);
+    let cache_key = format!("{path_key}#page={page_number}");
     if let Ok(map) = pdf_page_cache().lock()
         && let Some(cached) = map.get(&cache_key)
     {
@@ -212,14 +212,11 @@ fn index_pdf(path: &std::path::Path) -> IndexedFile {
                 });
                 // …plus the newline the pages are joined with.
                 offset += text.chars().count() + 1;
-                pages.push((format!("{}#page={}", path_str, number), text));
+                pages.push((format!("{path_str}#page={number}"), text));
             }
-            Err(error) => log::debug!(
-                "Text extraction failed for page {} of {}: {}",
-                number,
-                path_str,
-                error
-            ),
+            Err(error) => {
+                log::debug!("Text extraction failed for page {number} of {path_str}: {error}")
+            }
         }
     }
 

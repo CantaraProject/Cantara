@@ -152,7 +152,7 @@ pub fn DirectoryBrowserModal(
                             class: "directory-entry",
                             key: "{entry.name}",
                             onclick: {
-                                let path = entry.path.clone();
+                                let path = entry.path;
                                 move |_| {
                                     current_path.set(path.clone());
                                 }
@@ -180,7 +180,7 @@ pub fn DirectoryBrowserModal(
                                 placeholder: t!("settings.directory_browser.new_folder_placeholder").to_string(),
                                 value: "{new_folder_name}",
                                 oninput: move |evt: Event<FormData>| {
-                                    new_folder_name.set(evt.value().clone());
+                                    new_folder_name.set(evt.value());
                                     new_folder_error.set(None);
                                 },
                             }

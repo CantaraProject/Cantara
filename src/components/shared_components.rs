@@ -233,7 +233,7 @@ fn DesignTile(
             SelectablePresentationViewer {
                 presentation,
                 width: viewer_width,
-                title: design.name.clone(),
+                title: design.name,
                 index,
                 current_selection: active_item,
                 drag,
@@ -327,9 +327,9 @@ pub fn MetadataFieldset(
                 label {
                     {t!("general.description").to_string()}
                     input {
-                        value: description.clone(),
+                        value: description,
                         onchange: {
-                            let name = name.clone();
+                            let name = name;
                             move |event: Event<FormData>| {
                                 on_changed.call((name.clone(), event.value()));
                             }
@@ -439,7 +439,7 @@ pub fn PresentationViewer(
     // time anything redrew this — see [`SelectedItemPreview`], which had to
     // learn the same thing.
     if presentation_signal.peek().presentation != presentation.presentation {
-        presentation_signal.set(presentation.clone());
+        presentation_signal.set(presentation);
     }
 
     rsx! {

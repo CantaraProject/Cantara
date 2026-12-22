@@ -154,7 +154,7 @@ fn SyncStatus(path: String) -> Element {
         }
         Some(SyncState::Conflict) => {
             let mine = path.clone();
-            let theirs = path.clone();
+            let theirs = path;
             rsx! {
                 div { class: "detail-sync-conflict", role: "alert",
                     p { { t!("detail.sync_conflict").to_string() } }
@@ -204,7 +204,7 @@ fn InlineEditable(
 
     // A different element may be opened while this field exists.
     use_effect(use_reactive!(|value| {
-        draft.set(value.clone());
+        draft.set(value);
         editing.set(false);
     }));
 
@@ -234,7 +234,7 @@ fn InlineEditable(
                         },
                         oninput: move |event| draft.set(event.value()),
                         onblur: {
-                            let value = value.clone();
+                            let value = value;
                             move |_| {
                                 editing.set(false);
                                 let text = draft();
@@ -269,7 +269,7 @@ fn InlineEditable(
                             }
                         },
                         onkeydown: {
-                            let value = value.clone();
+                            let value = value;
                             move |event: Event<KeyboardData>| {
                                 match event.key() {
                                     Key::Named(NamedKey::Escape) => editing.set(false),
@@ -674,7 +674,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
     }));
     if crate::logic::server::needs_fetch(&path) && fetching.read().is_none() {
         return rsx! {
-            div { class: "detail-header", h3 { { file.name.clone() } } }
+            div { class: "detail-header", h3 { { file.name } } }
             p { aria_busy: "true", { t!("detail.fetching").to_string() } }
         };
     }
@@ -727,7 +727,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
         // a PDF live in a repository exactly as a song does, and moving one is
         // the same job. It folds itself away, so it costs a line to someone who
         // only opened the element to read it.
-        crate::components::element_creation::RepositoryPicker { file: file.clone() }
+        crate::components::element_creation::RepositoryPicker { file: file }
 
         if tabs.len() > 1 && mode() == DetailMode::View {
             div { class: "detail-tabs", role: "group",
@@ -804,7 +804,7 @@ fn PdfViewer(file: SourceFile) -> Element {
     rsx! {
         div { class: "detail-pdf",
             crate::components::presentation_components::PdfScrollView {
-                pdf_path: path.clone(),
+                pdf_path: path,
                 pages: pages(),
             }
         }
@@ -996,7 +996,7 @@ fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
     // so if the write fails. Every editable field routes through here rather
     // than saving on its own.
     let on_changed = {
-        let file = file.clone();
+        let file = file;
         move |updated: Song| {
             match save_song(&file, &updated) {
                 Ok(()) => status.set(None),
@@ -1074,11 +1074,10 @@ fn SongText(
                     dd {
                         InlineEditable {
                             key: "{key}",
-                            value: value.clone(),
+                            value: value,
                             editable,
                             on_commit: {
                                 let song = song.clone();
-                                let key = key.clone();
                                 move |new_value: String| {
                                     let mut updated = song.clone();
                                     updated.set_tag(&key, &new_value);
@@ -1165,7 +1164,7 @@ fn SongText(
                 }
 
                 OrderList {
-                    song: song.clone(),
+                    song: song,
                     on_changed,
                 }
             }
@@ -1242,7 +1241,7 @@ fn PartControls(
                 title: t!("detail.remove_part").to_string(),
                 aria_label: t!("detail.remove_part").to_string(),
                 onclick: {
-                    let song = song.clone();
+                    let song = song;
                     move |_| on_changed.call(editing::remove_part(&song, &part_id))
                 },
                 "✕"
@@ -1318,7 +1317,6 @@ fn OrderList(song: Song, on_changed: EventHandler<Song>) -> Element {
                         disabled: name.read().trim().is_empty(),
                         onclick: {
                             let song = song.clone();
-                            let rule = rule.clone();
                             move |_| {
                                 let wanted = name.read().clone();
                                 match editing::add_order(&song, &wanted, rule.clone()) {
@@ -1365,7 +1363,7 @@ fn AddTagButton(song: Song, on_changed: EventHandler<Song>) -> Element {
                 class: "outline",
                 disabled: key.read().trim().is_empty(),
                 onclick: {
-                    let song = song.clone();
+                    let song = song;
                     move |_| {
                         let name = key.read().trim().to_string();
                         if name.is_empty() {
@@ -1533,7 +1531,7 @@ fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                 div { class: "detail-editor-actions",
                     button {
                         onclick: {
-                            let file = file.clone();
+                            let file = file;
                             move |_| {
                                 match write_text(&file, &draft.read()) {
                                     Ok(()) => status.set(Some(t!("detail.saved").to_string())),

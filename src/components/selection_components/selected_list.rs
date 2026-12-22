@@ -175,7 +175,7 @@ fn SelectedItem(
                         _ => rsx! {},
                     }
                 }
-                span { class: "selected-item-name", {current_item.source_file.name.clone()} }
+                span { class: "selected-item-name", {current_item.source_file.name} }
             }
 
             // Every row keeps all three slots, whether or not it can use them:

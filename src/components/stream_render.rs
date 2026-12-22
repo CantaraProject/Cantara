@@ -697,7 +697,7 @@ mod tests {
             Harness,
             HarnessProps {
                 presentation: fixtures::song_service(),
-                first_picture: first_picture.clone(),
+                first_picture,
             },
         );
         dom.rebuild_in_place();

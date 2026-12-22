@@ -1271,7 +1271,7 @@ mod tests {
         let second = item_of("And Can It Be.song", "/songs/And Can It Be.song");
 
         let written = write_selection(
-            &[first.clone(), second.clone()],
+            &[first, second],
             SelectionFormat::CantaraZip,
             "Service",
             &reader(SONG),

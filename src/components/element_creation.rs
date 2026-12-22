@@ -140,7 +140,7 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                 match cantara_songlib::exporter::song_yml::song_yml_from_song(&song) {
                     Ok(yml) => yml,
                     Err(reason) => {
-                        error.set(Some(reason.to_string()));
+                        error.set(Some(reason));
                         return;
                     }
                 }

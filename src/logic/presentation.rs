@@ -120,8 +120,7 @@ pub fn get_picture_path(picture_slide: &SimplePictureSlide) -> String {
             }),
         Err(err) => {
             log::warn!(
-                "get_picture_path: failed to serialize SimplePictureSlide: {}",
-                err
+                "get_picture_path: failed to serialize SimplePictureSlide: {err}"
             );
             String::new()
         }
@@ -187,7 +186,7 @@ pub fn slides_from_markdown(markdown_content: &str) -> Vec<Slide> {
             continue;
         }
         let html = markdown::to_html(trimmed);
-        let prefixed = format!("{}{}", MARKDOWN_HTML_PREFIX, html);
+        let prefixed = format!("{MARKDOWN_HTML_PREFIX}{html}");
         // Construct SingleLanguageMainContentSlide via serde since the fields are private
         if let Ok(slide_content) = serde_json::from_value::<SingleLanguageMainContentSlide>(
             serde_json::json!({"main_text": prefixed}),
@@ -434,7 +433,7 @@ fn create_presentation_slides(
         {
             let page_count = get_pdf_page_count(&selected_item.source_file.path)?;
             for page in wanted.pages(page_count as u32) {
-                let page_path = format!("{}#page={}", path_str, page);
+                let page_path = format!("{path_str}#page={page}");
                 let picture_slide: SimplePictureSlide =
                     serde_json::from_value(serde_json::json!({"picture_path": page_path}))?;
                 presentation.push(Slide {
@@ -451,7 +450,7 @@ fn create_presentation_slides(
             {
                 let page_count = get_pdf_page_count_from_bytes(&pdf_bytes)?;
                 for page in wanted.pages(page_count as u32) {
-                    let page_path = format!("{}#page={}", path_str, page);
+                    let page_path = format!("{path_str}#page={page}");
                     let picture_slide: SimplePictureSlide =
                         serde_json::from_value(serde_json::json!({"picture_path": page_path}))?;
                     presentation.push(Slide {
@@ -460,7 +459,7 @@ fn create_presentation_slides(
                     });
                 }
             } else {
-                log::warn!("Could not read PDF from web VFS: {}", path_str);
+                log::warn!("Could not read PDF from web VFS: {path_str}");
             }
         }
     }
@@ -1050,7 +1049,7 @@ fn apply_presentation_update(
         // Rebuilding the slides is not a reason to stop a video that is
         // playing: the running order is updated while the service runs, and
         // the element that is up may well be untouched by the change.
-        video: old_rp.video.clone(),
+        video: old_rp.video,
     }
 }
 
@@ -1166,7 +1165,7 @@ mod tests {
                     .unwrap_or_default();
                 let item = SelectedItemRepresentation::new_with_sourcefile(SourceFile {
                     name: name.clone(),
-                    path: path.clone(),
+                    path,
                     file_type: SourceFileType::Pdf,
                     md5_hash: None,
                     relative_path: None,
@@ -1997,7 +1996,7 @@ mod tests {
 
     #[test]
     fn test_get_markdown_html() {
-        let with_prefix = format!("{}<h1>Hello</h1>", MARKDOWN_HTML_PREFIX);
+        let with_prefix = format!("{MARKDOWN_HTML_PREFIX}<h1>Hello</h1>");
         assert_eq!(get_markdown_html(&with_prefix), Some("<h1>Hello</h1>"));
 
         let without_prefix = "Just plain text";
@@ -2015,7 +2014,7 @@ mod tests {
         assert!(html.contains("<hr />"));
         assert!(html.contains("<h2>World</h2>"));
 
-        let already_rendered = format!("{}<h1>Hello</h1>", MARKDOWN_HTML_PREFIX);
+        let already_rendered = format!("{MARKDOWN_HTML_PREFIX}<h1>Hello</h1>");
         assert_eq!(markdown_to_html(&already_rendered), "<h1>Hello</h1>");
     }
 
@@ -2074,7 +2073,7 @@ mod tests {
         // Chapter 0: 2 slides, Chapter 1: 3 slides
         let item_a = inline_md_item("a.md", "# S1\n\n---\n\n# S2");
         let item_b = inline_md_item("b.md", "# S1\n\n---\n\n# S2\n\n---\n\n# S3");
-        let items = [item_a.clone(), item_b.clone()];
+        let items = [item_a, item_b];
 
         let mut rp = build_rp(&items);
         // Navigate to chapter 1, slide 1  (slide_total = 2 + 1 = 3)
@@ -2192,7 +2191,7 @@ mod tests {
         // Two chapters; user is on chapter 1
         let item_a = inline_md_item("a.md", "# SlideA");
         let item_b = inline_md_item("b.md", "# SlideB");
-        let items_initial = [item_a.clone(), item_b.clone()];
+        let items_initial = [item_a.clone(), item_b];
 
         let mut rp = build_rp(&items_initial);
         rp.jump_to(1, 0);

@@ -191,10 +191,9 @@ pub(super) fn MarkdownSlideComponent(
             id: "{element_id}",
             class: "markdown-slide",
             style: format!(
-                "overflow-y: auto; max-height: 100%; padding: 1em 2em; box-sizing: border-box; {}",
-                font_css,
+                "overflow-y: auto; max-height: 100%; padding: 1em 2em; box-sizing: border-box; {font_css}",
             )
-                .to_string(),
+                ,
             dangerous_inner_html: html_content,
         }
     }

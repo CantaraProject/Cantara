@@ -224,7 +224,7 @@ pub fn PresentationRendererComponent(
     // nothing that was changed afterwards.
     let mut named_design: Signal<Option<PresentationDesign>> = use_signal(|| design.clone());
     if *named_design.peek() != design {
-        named_design.set(design.clone());
+        named_design.set(design);
     }
 
     let current_design = use_memo(move || {
@@ -369,7 +369,7 @@ pub fn PresentationRendererComponent(
             if presentation_is_visible() {
                 for (identity , slide , transition) in stage() {
                     {
-                        let slide_content = slide.slide_content.clone();
+                        let slide_content = slide.slide_content;
                         let container_style = slide_container_style(&slide_content);
 
                         rsx! {
@@ -621,11 +621,11 @@ fn slide_body(
     match slide_content {
         SlideContent::Title(title_slide) => rsx! {
             TitleSlideComponent {
-                title_slide: title_slide.clone(),
+                title_slide: title_slide,
                 title_font_representation: pds.get_default_headline_font(),
                 meta_font: pds.get_default_meta_font(),
                 bold: pds.title_bold,
-                meta_distance: pds.main_content_spoiler_content_padding.clone(),
+                meta_distance: pds.main_content_spoiler_content_padding,
             }
         },
         SlideContent::SingleLanguageMainContent(main_slide) => {
@@ -642,33 +642,33 @@ fn slide_body(
             } else {
                 rsx! {
                     SingleLanguageMainContentSlideRenderer {
-                        main_slide: main_slide.clone(),
+                        main_slide: main_slide,
                         main_content_font: pds.get_default_font(),
                         spoiler_content_font: pds.get_default_spoiler_font(),
-                        distance: pds.main_content_spoiler_content_padding.clone(),
+                        distance: pds.main_content_spoiler_content_padding,
                     }
                 }
             }
         }
         SlideContent::MultiLanguageMainContent(multi_slide) => rsx! {
             MultiLanguageMainContentSlideRenderer {
-                multi_slide: multi_slide.clone(),
+                multi_slide: multi_slide,
                 main_content_font: pds.get_default_font(),
                 spoiler_content_font: pds.get_default_spoiler_font(),
-                distance: pds.main_content_spoiler_content_padding.clone(),
+                distance: pds.main_content_spoiler_content_padding,
             }
         },
         SlideContent::Complex(complex_slide) => rsx! {
             ComplexSlideRenderer {
-                complex_slide: complex_slide.clone(),
-                pds: pds.clone(),
+                complex_slide: complex_slide,
+                pds: pds,
             }
         },
         SlideContent::Empty(_) => rsx! {
             EmptySlideComponent {}
         },
         SlideContent::SimplePicture(picture_slide) => rsx! {
-            SimplePictureSlideComponent { picture_slide: picture_slide.clone(), transition }
+            SimplePictureSlideComponent { picture_slide: picture_slide, transition }
         },
         SlideContent::PdfPage(pdf_slide) => rsx! {
             PdfPageCanvas {
@@ -677,7 +677,7 @@ fn slide_body(
             }
         },
         SlideContent::Video(video_slide) => rsx! {
-            VideoSlideComponent { video_slide: video_slide.clone(), running_presentation }
+            VideoSlideComponent { video_slide: video_slide, running_presentation }
         },
     }
 }

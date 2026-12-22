@@ -127,7 +127,7 @@ pub fn ServerSettings() -> Element {
             p { class: "muted", { t!("settings.servers_none").to_string() } }
         }
         for instance in instances() {
-            ServerInstanceCard { key: "{instance.uuid}", instance: instance.clone() }
+            ServerInstanceCard { key: "{instance.uuid}", instance: instance }
         }
         if let Some(code) = device_code() {
             article { class: "server-device-code",
@@ -194,7 +194,7 @@ fn ServerInstanceCard(instance: ServerInstance) -> Element {
             p { class: "muted",
                 { instance.url.clone() }
                 br {}
-                { t!("settings.server_logged_in_as", user = instance.user_name.clone(), email = instance.user_email.clone()).to_string() }
+                { t!("settings.server_logged_in_as", user = instance.user_name, email = instance.user_email).to_string() }
             }
             match offered.read().clone() {
                 None => rsx! { p { aria_busy: "true", { t!("settings.server_asking").to_string() } } },
@@ -225,7 +225,7 @@ fn ServerInstanceCard(instance: ServerInstance) -> Element {
                             }
                         }
                     }
-                    match offered.libraries.clone() {
+                    match offered.libraries {
                         Err(error) => rsx! {
                             p { class: "muted", { t!("settings.server_unreachable", reason = error).to_string() } }
                         },
@@ -236,7 +236,7 @@ fn ServerInstanceCard(instance: ServerInstance) -> Element {
                             fieldset {
                                 legend { { t!("settings.server_libraries").to_string() } }
                                 for library in libraries {
-                                    LibraryChoice { key: "{library.uuid}", instance: uuid, tenant: tenant.unwrap_or_default(), library: library.clone() }
+                                    LibraryChoice { key: "{library.uuid}", instance: uuid, tenant: tenant.unwrap_or_default(), library: library }
                                 }
                             }
                         },
@@ -410,7 +410,7 @@ pub fn ServerShareSwitch() -> Element {
                 if let Some(link) = current.session.watch_link.clone() {
                     ShareLink { label: t!("selection.server_share_watch").to_string(), link }
                 }
-                if let Some(link) = current.session.control_link.clone() {
+                if let Some(link) = current.session.control_link {
                     ShareLink { label: t!("selection.server_share_control").to_string(), link }
                 }
                 button {
@@ -473,7 +473,7 @@ fn ShareLink(label: String, link: String) -> Element {
                         copied.set(None);
                     });
                 },
-                { link.clone() }
+                { link }
             }
             match copied() {
                 Some(true) => rsx! { span { class: "stream-copied", { t!("selection.stream_copied").to_string() } } },
@@ -591,12 +591,9 @@ fn shared_session_web(token: String) -> Element {
             let Some(client) = client_for(SAME_ORIGIN) else {
                 return;
             };
-            let link = match client.link(&token).await {
-                Ok(link) => link,
-                Err(_) => {
-                    problem.set(Some(t!("selection.server_share_link_invalid").to_string()));
-                    return;
-                }
+            let Ok(link) = client.link(&token).await else {
+                problem.set(Some(t!("selection.server_share_link_invalid").to_string()));
+                return;
             };
             if link.login_required && client.me().await.is_err() {
                 if let Some(window) = web_sys::window() {
@@ -1034,10 +1031,9 @@ fn ServerSelectionsDialog(
                         button {
                             class: "smaller-buttons",
                             onclick: {
-                                let instance = instance.clone();
                                 move |_| save_new(instance.clone())
                             },
-                            { t!("selection.server_selection_save", server = instance.name.clone()).to_string() }
+                            { t!("selection.server_selection_save", server = instance.name).to_string() }
                         }
                     }
                 }
@@ -1071,7 +1067,6 @@ fn ServerSelectionsDialog(
                                             button {
                                                 class: "smaller-buttons",
                                                 onclick: {
-                                                    let entry = entry.clone();
                                                     move |_| open_selection(entry.clone())
                                                 },
                                                 { t!("selection.server_selection_open").to_string() }
@@ -1316,7 +1311,6 @@ fn ServerDesigns(instance: Uuid, tenant: Uuid) -> Element {
                                 a {
                                     href: "#",
                                     onclick: {
-                                        let entry = entry.clone();
                                         move |event: Event<MouseData>| {
                                             event.prevent_default();
                                             take_over(entry.clone());
@@ -1383,7 +1377,7 @@ pub fn ServerAccount() -> Element {
     rsx! {
         hgroup {
             h3 { { t!("admin.account").to_string() } }
-            p { { t!("settings.server_logged_in_as", user = instance.user_name.clone(), email = instance.user_email.clone()).to_string() } }
+            p { { t!("settings.server_logged_in_as", user = instance.user_name, email = instance.user_email).to_string() } }
         }
         p { { format!("{} — {}", instance.name, instance.tenant_name) } }
         div { class: "grid",

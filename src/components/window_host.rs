@@ -123,10 +123,10 @@ pub fn WindowHost() -> Element {
                 },
                 match request.page {
                     WindowPage::View(view) => rsx! {
-                        ViewWindow { view, target: request.target, on: request.on.clone() }
+                        ViewWindow { view, target: request.target, on: request.on }
                     },
                     WindowPage::Console => rsx! {
-                        ConsoleWindow { target: request.target, on: request.on.clone() }
+                        ConsoleWindow { target: request.target, on: request.on }
                     },
                 }
             }

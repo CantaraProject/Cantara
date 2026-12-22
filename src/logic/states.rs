@@ -484,7 +484,7 @@ impl RunningPresentation {
         let position = RunningPresentationPosition::new(&presentation);
 
         RunningPresentation {
-            presentation: presentation.clone(),
+            presentation,
             // The first chapter is entered when the presentation starts, so
             // its clock starts here. A presentation with no slides at all has
             // no chapter and nothing to count.
@@ -1331,7 +1331,7 @@ mod tests {
         let further_along = VideoPlayback {
             position: 61.0,
             duration: 120.0,
-            ..playing.clone()
+            ..playing
         };
 
         assert!(playing.commands_eq(&further_along));

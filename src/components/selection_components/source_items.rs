@@ -356,7 +356,7 @@ pub(crate) fn MarkdownSourceItems(
                                 relative_path: None,
                             };
                             let mut item = SelectedItemRepresentation::new_with_sourcefile(source_file);
-                            item.inline_markdown = Some(text.clone());
+                            item.inline_markdown = Some(text);
                             selected_items.write().push(item);
                             spontaneous_text.set(String::new());
                         }
@@ -533,13 +533,13 @@ pub(crate) fn SourceDetailView(
                             td {
                                 strong { {t!("general.title").to_string()} }
                             }
-                            td { {item.name.clone()} }
+                            td { {item.name} }
                         }
                         tr {
                             td {
                                 strong { {t!("general.file_path").to_string()} }
                             }
-                            td { {path_string.clone()} }
+                            td { {path_string} }
                         }
                     }
                 }
@@ -584,13 +584,13 @@ pub(crate) async fn process_dropped_files(
             let content = match file_data.read_bytes().await {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    log::warn!("Failed to read dropped file '{}': {}", file_name, e);
+                    log::warn!("Failed to read dropped file '{file_name}': {e}");
                     continue;
                 }
             };
 
             let md5_hash = Some(format!("{:x}", md5::compute(&*content)));
-            let vfs_path = format!("drop://{}", file_name);
+            let vfs_path = format!("drop://{file_name}");
             RepositoryType::store_web_file(&vfs_path, content.to_vec());
             let sf = SourceFile {
                 name: stem,

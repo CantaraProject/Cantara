@@ -277,3 +277,12 @@ chrono = "0.4"
 # docs/specs/0009-dioxus-alpha-exit.md for when it can go.
 [patch.crates-io]
 dioxus-free-icons = { path = "vendor/dioxus-free-icons" }
+
+# Lints beyond Clippy's defaults, for every build of this crate. CI denies
+# warnings, so each of these fails a build that breaks it. See
+# CONTRIBUTING.md for what else the code is held to.
+[lints.clippy]
+# `format!("{name}")` rather than `format!("{}", name)`.
+uninlined_format_args = "warn"
+# `let … else` rather than a `match` that only returns.
+manual_let_else = "warn"

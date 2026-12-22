@@ -181,7 +181,7 @@ pub fn PresentationDesignSettingsPage(
                                     && let PresentationDesignSettings::Template(pdt) = &mut current
                                         .presentation_design_settings
                                     {
-                                        *pdt = new_pdt.clone();
+                                        *pdt = new_pdt;
                                     }
                             },
                         }
@@ -206,7 +206,7 @@ pub fn PresentationDesignSettingsPage(
                                     && let PresentationDesignSettings::Monitor(existing) = &mut current
                                         .presentation_design_settings
                                     {
-                                        *existing = new_monitor.clone();
+                                        *existing = new_monitor;
                                     }
                             },
                         }
@@ -217,7 +217,7 @@ pub fn PresentationDesignSettingsPage(
                         // than a second font editor written. See decision 1 in
                         // docs/specs/0003-add-monitor-view.md.
                         DesignTemplateSettings {
-                            presentation_design_template: monitor.base.clone(),
+                            presentation_design_template: monitor.base,
                             onchange: move |new_pdt: PresentationDesignTemplate| {
                                 let mut settings_write = settings.write();
                                 if let Some(current) = settings_write
@@ -227,7 +227,7 @@ pub fn PresentationDesignSettingsPage(
                                         .presentation_design_settings
                                         .template_mut()
                                     {
-                                        *base = new_pdt.clone();
+                                        *base = new_pdt;
                                     }
                             },
                         }
@@ -357,7 +357,6 @@ fn MonitorDesignSettings(
                     select {
                         value: layout_value,
                         onchange: {
-                            let design = design.clone();
                             move |event: Event<FormData>| {
                                 // What the layout being left was set to is
                                 // kept, so that trying the other one and
@@ -627,7 +626,7 @@ fn MonitorWidgetSettings(
                         // holds the widgets.
                         value: "",
                         onchange: {
-                            let widgets = widgets.clone();
+                            let widgets = widgets;
                             move |event: Event<FormData>| {
                                 let chosen = event.value();
                                 let Some((_, _, kind)) = addable()
@@ -859,7 +858,7 @@ fn DesignTemplateSettings(
                         role: "switch",
                         checked: pdt.title_bold,
                         onchange: {
-                            let base = pdt.clone();
+                            let base = pdt;
                             move |event: Event<FormData>| {
                                 let mut updated = base.clone();
                                 updated.title_bold = event.checked();
@@ -1228,7 +1227,7 @@ fn PaddingInput(
                             value: padding.bottom.clone(),
                             placeholder: "bottom",
                             onchange: {
-                                let base = padding.clone();
+                                let base = padding;
                                 // If the content is null, we will set it accordingly
                                 move |value: CssSize| {
                                     let mut updated = base.clone();
@@ -1248,7 +1247,7 @@ fn PaddingInput(
 fn get_nullified_css_size(css_size: CssSize) -> CssSize {
     match css_size.get_float() {
         0.0 => CssSize::Null,
-        _ => css_size.clone(),
+        _ => css_size,
     }
 }
 

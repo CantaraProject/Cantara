@@ -316,7 +316,7 @@ fn App() -> Element {
             _ => {}
         },
         Err(e) => {
-            log::error!("Failed to detect system theme: {}", e);
+            log::error!("Failed to detect system theme: {e}");
             let _ = document::eval("document.documentElement.setAttribute('data-theme', 'light')");
         }
     });

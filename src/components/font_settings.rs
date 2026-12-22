@@ -86,7 +86,7 @@ pub fn FontRepresentationsComponent(
                 r#type: "button",
                 class: "outline",
                 onclick: {
-                    let fonts = fonts.clone();
+                    let fonts = fonts;
                     move |_| {
                         let mut updated = fonts.clone();
                         updated.push(FontRepresentation::default());
@@ -362,7 +362,7 @@ fn SingleFontRepresentationComponent(
                         role: "switch",
                         checked: font.shadow,
                         onchange: {
-                            let base = font.clone();
+                            let base = font;
                             move |event: Event<FormData>| {
                                 let mut updated = base.clone();
                                 updated.shadow = event.checked();
@@ -702,7 +702,7 @@ fn FontFamilySelector(
                     aria_autocomplete: "list",
                     // While the list is open the field is the search; closed,
                     // it says what the block is set to.
-                    value: if open() { query() } else { current.clone() },
+                    value: if open() { query() } else { current },
                     placeholder: t!("settings.fonts.family_default").to_string(),
                     oninput: move |event| {
                         query.set(event.value());

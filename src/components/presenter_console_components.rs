@@ -253,7 +253,7 @@ fn PresenterConsoleRunning() -> Element {
             // when applying the update.
             drop(shared);
             if let Some(first) = running_presentations.write().first_mut() {
-                let mut merged = local.clone();
+                let mut merged = local;
                 merged.markdown_scroll_position = first.markdown_scroll_position;
                 *first = merged;
             }
@@ -684,7 +684,7 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
     // Columns of exactly the thumbnail's width. Columns that stretch to fill
     // the row leave the slide narrower than the cell it sits in, and the
     // scale no longer the one the column was built for.
-    let grid_style = format!("grid-template-columns: repeat(auto-fill, {}px);", size);
+    let grid_style = format!("grid-template-columns: repeat(auto-fill, {size}px);");
     // The size the presentation window is actually laid out at — not the
     // monitor's, which is in physical pixels and is two thirds larger on a
     // screen at 150% scaling. Laying the thumbnail out at a different size
@@ -964,7 +964,7 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
         // still here; it gets the same text extraction as a PDF picture slide.
         SlideContent::PdfPage(pdf_slide) => {
             let page_number = pdf_slide.page_number;
-            let path = pdf_slide.pdf_path.clone();
+            let path = pdf_slide.pdf_path;
             let page_info = format!(" ({})", t!("general.pdf_page", page => page_number));
 
             rsx! {
@@ -1192,7 +1192,6 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
                 title: format!("{} ({watch_at})", t!("presenter.stream_copy").to_string()),
                 aria_label: t!("presenter.stream_copy").to_string(),
                 onclick: {
-                    let watch_at = watch_at.clone();
                     move |_| {
                         let watch_at = watch_at.clone();
                         async move {
@@ -1238,7 +1237,7 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
                         // can see.
                         crate::components::monitor_view::DesignedPresentation {
                             running_presentation,
-                            design: design.clone(),
+                            design: design,
                             role: PresentationRole::Follower,
                             contained: true,
                         }
@@ -1330,7 +1329,7 @@ fn PresenterControlBar(
                     }
                     span { class: "desktop-only", {t!("presenter.previous").to_string()} }
                 }
-                span { class: "slide-counter", {format!("{} / {}", current_total, total_slides)} }
+                span { class: "slide-counter", {format!("{current_total} / {total_slides}")} }
                 button {
                     class: "secondary",
                     title: t!("presenter.next").to_string(),

@@ -31,7 +31,7 @@ pub(super) fn create_temp_dir() -> Result<TempDir, String> {
     }
 
     #[allow(unreachable_code)]
-    TempDir::new().map_err(|e| format!("Failed to create temporary directory: {}", e))
+    TempDir::new().map_err(|e| format!("Failed to create temporary directory: {e}"))
 }
 
 pub fn get_settings_folder() -> Option<PathBuf> {

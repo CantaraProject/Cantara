@@ -29,7 +29,7 @@ pub(super) fn TitleSlideComponent(
         let mut css = CssHandler::new();
         css.opacity(1.0);
         css.z_index(2);
-        let mut font = title_font_representation.clone();
+        let mut font = title_font_representation;
         if bold {
             font.weight = font.weight.max(crate::logic::settings::BOLD_WEIGHT);
         }
@@ -92,7 +92,7 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
         css.set_important(true);
         css.opacity(1.0);
         css.z_index(2);
-        css.extend(&CssHandler::from(main_content_font.clone()));
+        css.extend(&CssHandler::from(main_content_font));
         css.to_string()
     };
 
@@ -100,7 +100,7 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
         let mut css = CssHandler::new();
 
         css.set_important(true);
-        css.min_height(distance.clone().unwrap_or(CssSize::Em(4.0)));
+        css.min_height(distance.unwrap_or(CssSize::Em(4.0)));
 
         css.to_string()
     };
@@ -111,7 +111,7 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
         css.set_important(true);
         css.opacity(1.0);
         css.z_index(2);
-        css.extend(&CssHandler::from(spoiler_content_font.clone()));
+        css.extend(&CssHandler::from(spoiler_content_font));
         css.to_string()
     };
 
@@ -168,14 +168,14 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
         css.set_important(true);
         css.opacity(1.0);
         css.z_index(2);
-        css.extend(&CssHandler::from(main_content_font.clone()));
+        css.extend(&CssHandler::from(main_content_font));
         css.to_string()
     };
 
     let distance_css = {
         let mut css = CssHandler::new();
         css.set_important(true);
-        css.min_height(distance.clone().unwrap_or(CssSize::Em(4.0)));
+        css.min_height(distance.unwrap_or(CssSize::Em(4.0)));
         css.to_string()
     };
 
@@ -212,7 +212,7 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
                             let mut css = CssHandler::new();
                             css.set_important(true);
                             css.opacity(1.0);
-                            css.extend(&CssHandler::from(spoiler_content_font.clone()));
+                            css.extend(&CssHandler::from(spoiler_content_font));
                             css.to_string()
                         },
                         for text in &multi_slide.spoiler_text_vector {
@@ -278,7 +278,7 @@ pub(super) fn ComplexSlideRenderer(
                         class: "complex-slide-row notation-row",
                         style: "{notation_style}",
                         AbcNotationRenderer {
-                            abc_notation: row.content.clone(),
+                            abc_notation: row.content,
                             notation_font: notation_font.clone(),
                             lyrics_font_size: notation.font_size.clone(),
                             staff_line_height: notation.staff_line_height,

@@ -85,10 +85,10 @@ pub enum CssSize {
 impl CssString for CssSize {
     fn to_css_string(&self) -> String {
         match self {
-            CssSize::Px(size) => format!("{}px", size),
-            CssSize::Pt(size) => format!("{}pt", size),
-            CssSize::Em(size) => format!("{}em", size),
-            CssSize::Percentage(size) => format!("{}%", size),
+            CssSize::Px(size) => format!("{size}px"),
+            CssSize::Pt(size) => format!("{size}pt"),
+            CssSize::Em(size) => format!("{size}em"),
+            CssSize::Percentage(size) => format!("{size}%"),
             CssSize::Null => "0".to_string(),
         }
     }

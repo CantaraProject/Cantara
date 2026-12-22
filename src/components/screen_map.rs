@@ -515,7 +515,7 @@ fn ChipView(
         div {
             class,
             style: "{transform} {grip_style(draggable)}",
-            title: chip.chip.label.clone(),
+            title: chip.chip.label,
             onpointerdown: move |event| {
                 if draggable {
                     // A finger may drag a chip anywhere on it: a chip is small
