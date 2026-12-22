@@ -18,9 +18,9 @@
 #   4. Waits for /healthz. If the new version does not come up, the backup is
 #      put back on its own.
 #
-# Needs locally: git, cargo with the wasm32 target, dx in the version of the
-# `dioxus` crate, clang, npm, objdump, ssh with the server's key in the agent
-# (`ssh-add ~/.ssh/id_ed25519-hs`).
+# Needs locally: git, cargo with the wasm32 target, clang, npm, objdump, ssh
+# with the server's key in the agent (`ssh-add ~/.ssh/id_ed25519-hs`). dx in the
+# version of the `dioxus` crate is installed to .deploy/ if it is not there.
 #
 # Not under version control (.gitignore): it holds the address of one server.
 
@@ -171,13 +171,33 @@ say "Version: $VERSION"
 
 # dx has to be the version of the `dioxus` crate (README, "Building Cantara").
 want="$(grep -m1 -E '^dioxus = ' "$WT/Cargo.toml" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[^"]*' | head -1)"
+[ -n "$want" ] || die "No version of the dioxus crate found in Cargo.toml."
+# The whole version, so that 0.8.0-alpha.4 does not pass for 0.8.0-alpha.40.
+is_wanted_dx() { [ "$("$1" --version 2>/dev/null | awk '{print $2}')" = "$want" ]; }
 if [ -z "$DX" ]; then
-    for candidate in dx dx8 "$HOME/.cargo/bin/dx" "$HOME/.cargo/bin/dx8"; do
-        command -v "$candidate" >/dev/null || continue
-        if "$candidate" --version 2>/dev/null | grep -qF "$want"; then DX="$candidate"; break; fi
+    # One directory per version: the dx in ~/.cargo/bin may belong to another
+    # project and stays as it is.
+    dx_root="$WORK/dx-$want"
+    for candidate in dx dx8 "$HOME/.cargo/bin/dx" "$HOME/.cargo/bin/dx8" "$dx_root/bin/dx"; do
+        if is_wanted_dx "$candidate"; then DX="$candidate"; break; fi
     done
 fi
-[ -n "$DX" ] || die "No dx $want found. cargo install dioxus-cli --version $want --locked --root <dir>, then DX=<dir>/bin/dx"
+if [ -z "$DX" ]; then
+    say "Installing dx $want to $dx_root"
+    # The prebuilt binary if there is one that runs here, else from source.
+    if command -v cargo-binstall >/dev/null; then
+        cargo binstall -y --locked --root "$dx_root" "dioxus-cli@$want" \
+            || warn "cargo binstall failed."
+    fi
+    is_wanted_dx "$dx_root/bin/dx" || {
+        say "No usable prebuilt dx, compiling it (takes a while)"
+        # Not in the target directory of the project.
+        env -u CARGO_TARGET_DIR cargo install --locked --force --root "$dx_root" \
+            --version "$want" dioxus-cli
+    }
+    DX="$dx_root/bin/dx"
+fi
+is_wanted_dx "$DX" || die "$DX is not dx $want."
 
 # The stylesheets the app embeds come from npm; only installed again when the
 # lock file changed.
@@ -203,7 +223,10 @@ touch "$WORK/build.stamp"
 (cd "$WT" && "$DX" build --platform web --release --locked --features server-client --base-path /)
 # Wherever dx put it — but only a build from just now, never an older one.
 WEB=""
-for dir in "$CARGO_TARGET_DIR/dx/cantara/release/web/public" "$WT/target/dx/cantara/release/web/public"; do
+# Since 0.8.0-alpha.4, dx gives a git worktree a directory of its own
+# (dx/worktree-<hash>/cantara).
+for dir in "$CARGO_TARGET_DIR"/dx/{,worktree-*/}cantara/release/web/public \
+           "$WT"/target/dx/{,worktree-*/}cantara/release/web/public; do
     if [ "$dir/index.html" -nt "$WORK/build.stamp" ]; then WEB="$dir"; break; fi
 done
 [ -n "$WEB" ] || die "The web build is not where it should be."
