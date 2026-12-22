@@ -199,6 +199,14 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("measure") {
                 logic::measure::run();
             }
+            // With `scroll` or `slides`, the surfaces of a service are
+            // checked for keeping in step — see [`logic::sync_check`].
+            if let Some(check) = arguments
+                .get(2)
+                .and_then(|name| logic::sync_check::Check::named(name))
+            {
+                logic::sync_check::run(check);
+            }
             if let Err(reason) = logic::harness::run() {
                 eprintln!("{reason}");
                 std::process::exit(1);

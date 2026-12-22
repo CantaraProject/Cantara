@@ -188,6 +188,17 @@ jobs:
           cargo build --features test-harness
           xvfb-run -a --server-args="-screen 0 1600x1000x24" \
             ./target/debug/cantara --test-harness measure
+      # The presentation, the console and a Markdown slide keep their copies
+      # of the service in step with effects and a scroll listener in the
+      # page; these open a real window and check that they do — see
+      # `src/logic/sync_check.rs`. Uses the build of the step above.
+      - name: Check that the windows keep in step
+        if: matrix.os == 'ubuntu-latest'
+        run: |-
+          for check in slides scroll; do
+            xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+              ./target/debug/cantara --test-harness "$check"
+          done
       - name: Build desktop release
         env:
           # OpenSSL environment variables

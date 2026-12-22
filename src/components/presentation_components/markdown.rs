@@ -87,40 +87,48 @@ fn inject_css_into_html_elements(html: &str, css_style: &CssHandler) -> String {
 ///
 /// ## Scroll synchronization
 ///
-/// When `running_presentation` is `Some`, a bidirectional scroll sync polling loop runs
-/// to keep the scroll position consistent between the presentation window and the
-/// presenter console preview. The mechanism works as follows:
+/// When `running_presentation` is `Some`, the scroll position is kept the same
+/// in the presentation window and in the presenter console's preview, both
+/// ways, through the `markdown_scroll_position` of the shared presentation.
 ///
-/// - Both windows (presentation and presenter console) share the same
-///   `Signal<Vec<RunningPresentation>>` context handle. Writes from one window are
-///   immediately visible to `.peek()` in the other.
-/// - Every 50ms, the loop reads the DOM `scrollTop` of the `.markdown-slide` element
-///   and compares it against the last known position:
-///   - **Local scroll detected** (DOM changed): the new position is written to the
-///     shared signal's `markdown_scroll_position` field, so the other window picks it up.
-///   - **Remote scroll detected** (signal changed): the DOM `scrollTop` is updated via
-///     JavaScript to match the signal value.
-/// - A threshold of 2px prevents feedback loops between the two directions.
-/// - DOM values are read via `document::eval` with an explicit `return` inside an IIFE,
-///   which is required by Dioxus 0.7's desktop eval to propagate return values to Rust.
+/// - **This window scrolls:** a `scroll` listener in the page reports the
+///   position, at most once per frame, and it is written to the shared
+///   signal.
+/// - **The other window scrolled:** an effect reads the shared signal and
+///   hands the position to the page, which scrolls there.
 ///
-/// When `running_presentation` is `None` (used in static grid thumbnails), the polling
-/// loop exits immediately and no synchronization takes place.
+/// A difference of less than [`SCROLL_SYNC_THRESHOLD`] pixels is not passed
+/// on, which is what keeps the two directions from answering each other.
+/// Only while the slide this component was made for is up: a slide change
+/// must never be held up or undone by a scroll that arrives late.
+///
+/// Nothing is asked of the page while nobody scrolls: no timer, and no
+/// script run for as long as the slide is up.
+///
+/// When `running_presentation` is `None` (used in static grid thumbnails), no
+/// synchronization takes place.
 #[component]
 pub(super) fn MarkdownSlideComponent(
     html_content: String,
     running_presentation: Option<Signal<RunningPresentation>>,
     main_content_font: FontRepresentation,
 ) -> Element {
-    /// Minimum pixel difference to trigger a scroll position sync update
-    const SCROLL_SYNC_THRESHOLD: f64 = 2.0;
-    /// Polling interval in milliseconds
-    const POLL_MS: u32 = 50;
-
     // Access the shared context signal directly — both windows (presentation
     // and presenter console) share the exact same Signal handle, so writes
-    // from one window are immediately visible to .peek() in the other.
+    // from one window are visible in the other.
     let mut shared: Signal<Vec<RunningPresentation>> = use_shared_presentations();
+
+    // An element of its own, so that two Markdown slides drawn in the same
+    // window — the console's current and next slide — are not taken for one.
+    let element_id = use_hook(|| format!("markdown-slide-{}", Uuid::new_v4()));
+
+    // The slide this component was made for. A scroll is only passed on while
+    // it is still the one that is up.
+    let slide_position = use_hook(|| shared.peek().first().and_then(|rp| rp.position.clone()));
+
+    // The connection to the page: positions come from it as the user scrolls,
+    // and go to it when the other window has scrolled.
+    let mut page: Signal<Option<document::Eval>> = use_signal(|| None);
 
     let font_css = markdown_font_css(main_content_font.clone());
 
@@ -130,95 +138,57 @@ pub(super) fn MarkdownSlideComponent(
 
     let html_content = inject_css_into_html_elements(&html_content, &html_content_css);
 
-    // Bidirectional scroll sync polling loop. Runs only when running_presentation
-    // is Some (i.e. in the interactive presentation/preview, not in static thumbnails).
-    // Reads/writes the shared context signal directly, bypassing local signal chains,
-    // because reactive use_effect subscriptions don't reliably wake other windows'
-    // event loops in Dioxus desktop (each window runs a separate VirtualDom).
-    //
-    // The loop captures the slide position at mount time and exits immediately if the
-    // position changes (i.e. slide change). This ensures scroll sync never interferes
-    // with slide navigation — slide changes always take priority.
-    use_future(move || async move {
-        // No sync needed for static thumbnails
-        if running_presentation.is_none() {
-            return;
-        }
-
-        // Capture the slide position when this component was mounted.
-        // If the position changes, we must stop immediately — the component will
-        // be unmounted/recreated for the new slide anyway.
-        let initial_position = shared.peek().first().and_then(|rp| rp.position.clone());
-
-        let mut last_pos: f64 = 0.0;
-        loop {
-            // Sleep using a JS-level await to keep the WebView event loop alive.
-            // A Rust-side sleep (tokio/async_std) would not pump the WebView.
-            let js_sleep = format!("await new Promise(r => setTimeout(r, {POLL_MS}))");
-            let _ = document::eval(&js_sleep).await;
-
-            // Check if the slide position changed — if so, stop this loop immediately.
-            // Slide changes must never be interfered with by scroll sync writes.
-            let current_position = shared.peek().first().and_then(|rp| rp.position.clone());
-            if current_position != initial_position {
-                break;
-            }
-
-            // Read the current DOM scroll position via JS eval.
-            // Note: Dioxus 0.7 desktop eval requires an explicit `return` inside an
-            // IIFE to propagate values back to Rust — a bare expression returns null.
-            let dom_pos = {
-                let js = r#"
-                    return (function() {
-                        var el = document.querySelector('.markdown-slide');
-                        return el ? el.scrollTop : -1;
-                    })();
-                "#;
-                document::eval(js)
-                    .await
-                    .ok()
-                    .and_then(|val| val.as_f64())
-                    .unwrap_or(-1.0)
-            };
-            // Element not yet in the DOM (e.g. during initial render); retry next tick
-            if dom_pos < 0.0 {
-                continue;
-            }
-
-            // Read the shared signal without subscribing (peek avoids triggering re-renders)
-            let signal_pos = shared
-                .peek()
-                .first()
-                .map(|rp| rp.markdown_scroll_position)
-                .unwrap_or(0.0);
-
-            if (dom_pos - last_pos).abs() > SCROLL_SYNC_THRESHOLD {
-                // Local user scrolled — push the new position to the shared signal
-                // so the other window (presenter console or presentation) picks it up
-                last_pos = dom_pos;
-                if (signal_pos - dom_pos).abs() > SCROLL_SYNC_THRESHOLD
-                    && let Some(first) = shared.write().first_mut()
-                {
-                    first.markdown_scroll_position = dom_pos;
+    // This window → the shared signal.
+    {
+        let element_id = element_id.clone();
+        let slide_position = slide_position.clone();
+        use_future(move || {
+            let element_id = element_id.clone();
+            let slide_position = slide_position.clone();
+            async move {
+                if running_presentation.is_none() {
+                    return;
                 }
-            } else if (signal_pos - last_pos).abs() > SCROLL_SYNC_THRESHOLD {
-                // Remote scroll detected (the other window updated the signal) —
-                // apply the new scroll position to this window's DOM
-                last_pos = signal_pos;
-                let js = format!(
-                    r#"
-                    var el = document.querySelector('.markdown-slide');
-                    if (el) {{ el.scrollTop = {}; }}
-                    "#,
-                    signal_pos
-                );
-                let _ = document::eval(&js).await;
+                let mut script = document::eval(&scroll_bridge_script(&element_id));
+                page.set(Some(script));
+
+                while let Ok(position) = script.recv::<f64>().await {
+                    let shared_now = shared.peek();
+                    let Some(first) = shared_now.first() else {
+                        continue;
+                    };
+                    if first.position != slide_position
+                        || (first.markdown_scroll_position - position).abs()
+                            <= SCROLL_SYNC_THRESHOLD
+                    {
+                        continue;
+                    }
+                    drop(shared_now);
+                    if let Some(first) = shared.write().first_mut() {
+                        first.markdown_scroll_position = position;
+                    }
+                }
             }
+        });
+    }
+
+    // The shared signal → this window.
+    use_effect(move || {
+        let Some(position) = shared
+            .read()
+            .first()
+            .and_then(|rp| (rp.position == slide_position).then_some(rp.markdown_scroll_position))
+        else {
+            return;
+        };
+        if let Some(script) = page.read().as_ref() {
+            let _ = script.send(position);
         }
     });
 
     rsx! {
         div {
+            id: "{element_id}",
             class: "markdown-slide",
             style: format!(
                 "overflow-y: auto; max-height: 100%; padding: 1em 2em; box-sizing: border-box; {}",
@@ -228,6 +198,50 @@ pub(super) fn MarkdownSlideComponent(
             dangerous_inner_html: html_content,
         }
     }
+}
+
+/// Minimum pixel difference to pass a scroll position on.
+const SCROLL_SYNC_THRESHOLD: f64 = 2.0;
+
+/// The script that ties one Markdown slide in the page to Rust.
+///
+/// It waits for the element to be drawn, reports its scroll position as the
+/// user scrolls — once per frame at most, however many `scroll` events there
+/// are — and scrolls it to every position it is sent. A position it is sent
+/// and already has is not applied, and the `scroll` event that applying one
+/// causes reports the position Rust already holds, which goes no further.
+fn scroll_bridge_script(element_id: &str) -> String {
+    // Through JSON, as everywhere a value goes into a script.
+    let id = serde_json::to_string(element_id).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        r#"
+        const id = {id};
+        let el = document.getElementById(id);
+        for (let frame = 0; !el && frame < 600; frame++) {{
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            el = document.getElementById(id);
+        }}
+        if (!el) {{ return; }}
+
+        let queued = false;
+        el.addEventListener("scroll", () => {{
+            if (queued) {{ return; }}
+            queued = true;
+            requestAnimationFrame(() => {{
+                queued = false;
+                dioxus.send(el.scrollTop);
+            }});
+        }}, {{ passive: true }});
+
+        while (true) {{
+            const position = await dioxus.recv();
+            if (!el.isConnected) {{ return; }}
+            if (Math.abs(el.scrollTop - position) > {SCROLL_SYNC_THRESHOLD}) {{
+                el.scrollTop = position;
+            }}
+        }}
+        "#
+    )
 }
 
 #[cfg(test)]

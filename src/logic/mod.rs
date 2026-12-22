@@ -182,6 +182,10 @@ pub mod harness;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod measure;
 
+// Checking, in a real window, that the surfaces of a service keep in step.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod sync_check;
+
 // Reading a settings file written by an older Cantara — the one thing this
 // program does that cannot be undone.
 #[cfg(test)]

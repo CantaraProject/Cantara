@@ -205,94 +205,20 @@ fn PresenterConsoleRunning() -> Element {
     let view: Signal<PresenterConsoleView> =
         use_signal(move || settings.read().presenter_console_view);
 
-    // ── Desktop: polling-based bidirectional sync ──────────────────────────
+    // ── Keeping the console and the shared presentation in step ─────────
     //
-    // Single polling loop handles ALL synchronization between the local signal
-    // and the shared context signal. Reactive use_effect hooks are NOT used on
-    // desktop to avoid race conditions (see PresentationPage for full explanation).
+    // Two effects, one for each direction, in every build and for every host:
+    // the console, the presentation window and a remote console are all in
+    // the one `VirtualDom` (see [`crate::components::window_host`]), so a
+    // change to the shared signal reaches each of them as it reaches any
+    // subscriber, and no loop has to compare them on a timer.
     //
-    // The loop tracks `last_seen_shared` and `last_seen_local` independently so
-    // that only actual changes from each side trigger a sync. The shared-changed
-    // branch is checked first to give incoming updates from the presentation
-    // window priority over stale local state.
-    //
-    // All comparisons use `eq_ignoring_scroll` to exclude `markdown_scroll_position`,
-    // which is synced independently by `MarkdownSlideComponent`.
-    //
-    // Also monitors whether the shared signal was cleared (presentation ended)
-    // and navigates back or closes the window accordingly.
-    #[cfg(feature = "desktop")]
-    use_future(move || async move {
-        // Not for a remote console. Its "shared" signal and its own are in the
-        // one VirtualDom, so the reactive effects below do the same work
-        // without a `document::eval` twenty times a second — which over a
-        // socket is twenty round trips a second, per browser.
-        if host.is_remote() {
-            return;
-        }
-
-        let mut last_seen_shared = running_presentations
-            .peek()
-            .first()
-            .cloned()
-            .unwrap_or_else(|| running_presentation.peek().clone());
-        let mut last_seen_local = running_presentation.peek().clone();
-
-        loop {
-            let _ = document::eval("await new Promise(r => setTimeout(r, 50))").await;
-
-            // Presentation ended (signal cleared by PresentationPage's use_drop)
-            if running_presentations.peek().is_empty() {
-                leave(host, nav.as_ref());
-                return;
-            }
-
-            let current_shared = running_presentations.peek().first().cloned();
-            let current_local = running_presentation.peek().clone();
-
-            if let Some(ref shared_rp) = current_shared {
-                // Shared changed (presentation window pushed an update) → pull into local
-                if !shared_rp.eq_ignoring_scroll(&last_seen_shared) {
-                    last_seen_shared = shared_rp.clone();
-                    if !shared_rp.eq_ignoring_scroll(&current_local) {
-                        last_seen_local = shared_rp.clone();
-                        running_presentation.set(shared_rp.clone());
-                    }
-                }
-                // Local changed (user clicked next/prev in console) → push to shared
-                else if !current_local.eq_ignoring_scroll(&last_seen_local) {
-                    last_seen_local = current_local.clone();
-                    if !current_local.eq_ignoring_scroll(shared_rp) {
-                        last_seen_shared = current_local.clone();
-                        if let Some(first) = running_presentations.write().first_mut() {
-                            // Preserve the shared scroll position to avoid clobbering
-                            // scroll-sync updates with potentially stale local state.
-                            let preserved_scroll = first.markdown_scroll_position;
-                            *first = current_local;
-                            first.markdown_scroll_position = preserved_scroll;
-                        }
-                    }
-                }
-            }
-        }
-    });
-
-    // ── One VirtualDom: reactive bidirectional sync ──────────────────────
-    //
-    // On the web, and for a remote console, both signals live in the same
-    // VirtualDom, so reactive `use_effect` hooks work correctly and no polling
-    // is needed.
-    //
-    // On the desktop the polling loop above is what runs, and these two must
-    // not: they return before reading anything, which — an effect subscribing
-    // to what it reads — is what keeps them from ever running again.
-    let reactive_sync = cfg!(not(feature = "desktop")) || host.is_remote();
+    // All comparisons use `eq_ignoring_scroll` to exclude
+    // `markdown_scroll_position`, which is kept in step by
+    // `MarkdownSlideComponent` itself.
 
     // shared→local: propagate changes and handle presentation-ended navigation.
     use_effect(move || {
-        if !reactive_sync {
-            return;
-        }
         let current = running_presentations.read();
         if current.is_empty() {
             // Drop the read guard BEFORE navigating — on web (single VirtualDom),
@@ -313,9 +239,6 @@ fn PresenterConsoleRunning() -> Element {
 
     // local→shared: push local changes back to the shared signal.
     use_effect(move || {
-        if !reactive_sync {
-            return;
-        }
         let local = running_presentation.read().clone();
         let shared = running_presentations.peek();
         if let Some(first) = shared.first()
@@ -758,8 +681,8 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
     let current_slide = rp.position.as_ref().map(|p| p.chapter_slide()).unwrap_or(0);
 
     let size = *grid_size.read();
-    // Columns of exactly the thumbnail's width. They used to stretch to fill
-    // the row, which left the slide narrower than the cell it sat in and the
+    // Columns of exactly the thumbnail's width. Columns that stretch to fill
+    // the row leave the slide narrower than the cell it sits in, and the
     // scale no longer the one the column was built for.
     let grid_style = format!("grid-template-columns: repeat(auto-fill, {}px);", size);
     // The size the presentation window is actually laid out at — not the

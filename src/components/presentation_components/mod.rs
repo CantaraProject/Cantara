@@ -218,98 +218,24 @@ pub fn PresentationPage() -> Element {
         }
     });
 
-    // ── Desktop: polling-based bidirectional sync ──────────────────────────
+    // ── Keeping the window and the shared presentation in step ──────────
     //
-    // On desktop, each window runs a separate VirtualDom instance. Dioxus
-    // reactive primitives (use_effect, Signal subscriptions) only fire within
-    // a single VirtualDom, so they CANNOT propagate changes across windows.
+    // Two effects, one for each direction. There is one `VirtualDom` for every
+    // window (see [`crate::components::window_host`]), so a change to the
+    // shared signal reaches this page as it reaches any other subscriber, and
+    // nothing has to be asked for on a timer.
     //
-    // A previous approach used reactive use_effect hooks alongside a polling
-    // loop, but this caused race conditions: when the other window updated the
-    // shared signal, the reactive local→shared effect would re-fire, read the
-    // stale local value, and overwrite the shared signal — reverting the slide
-    // change. The fix is to use a SINGLE polling loop as the sole sync
-    // mechanism on desktop, with no reactive effects involved.
+    // Both compare with `eq_ignoring_scroll`: the scroll position of a
+    // Markdown slide is kept in step by `MarkdownSlideComponent` itself, and a
+    // scroll must not redraw the page or be taken for a change of slide.
     //
-    // The loop runs every 50ms and tracks both sides independently:
-    //
-    //   last_seen_shared  — snapshot of the shared signal from the previous tick.
-    //                       When this differs from the current shared value, the
-    //                       OTHER window must have pushed an update → pull it
-    //                       into the local signal.
-    //
-    //   last_seen_local   — snapshot of the local signal from the previous tick.
-    //                       When this differs from the current local value, THIS
-    //                       window's user action caused a change → push it to
-    //                       the shared signal.
-    //
-    // The shared-changed branch is checked FIRST (higher priority), so incoming
-    // slide changes from the presenter console are never overwritten by a stale
-    // local push.
-    //
-    // All comparisons use `eq_ignoring_scroll` to exclude the
-    // `markdown_scroll_position` field, which is synced independently by
-    // `MarkdownSlideComponent`. This prevents scroll position updates from
-    // triggering full component re-renders or interfering with slide navigation.
-    //
-    // The loop also monitors whether the shared signal was cleared (presentation
-    // ended) and closes the window in that case.
-    #[cfg(feature = "desktop")]
-    use_future(move || async move {
-        let mut last_seen_shared = running_presentations
-            .peek()
-            .first()
-            .cloned()
-            .unwrap_or_else(|| running_presentation.peek().clone());
-        let mut last_seen_local = running_presentation.peek().clone();
+    // Not a loop that compares the two on a timer: with every window in one
+    // `VirtualDom` there is nothing such a loop would see that the effects do
+    // not, and it ran scripts in the page twenty times a second.
 
-        loop {
-            let _ = document::eval("await new Promise(r => setTimeout(r, 50))").await;
-
-            // Presentation ended (signal cleared by use_drop) → close window
-            if running_presentations.peek().is_empty() {
-                dioxus::desktop::window().close();
-                return;
-            }
-
-            let current_shared = running_presentations.peek().first().cloned();
-            let current_local = running_presentation.peek().clone();
-
-            if let Some(ref shared_rp) = current_shared {
-                // Shared signal changed (other window pushed an update) → pull into local
-                if !shared_rp.eq_ignoring_scroll(&last_seen_shared) {
-                    last_seen_shared = shared_rp.clone();
-                    if !shared_rp.eq_ignoring_scroll(&current_local) {
-                        last_seen_local = shared_rp.clone();
-                        running_presentation.set(shared_rp.clone());
-                    }
-                }
-                // Local signal changed (this window's user action) → push to shared
-                else if !current_local.eq_ignoring_scroll(&last_seen_local) {
-                    last_seen_local = current_local.clone();
-                    if !current_local.eq_ignoring_scroll(shared_rp) {
-                        // Merge local non-scroll changes with the current shared scroll position
-                        let mut merged = current_local.clone();
-                        merged.markdown_scroll_position = shared_rp.markdown_scroll_position;
-                        last_seen_shared = merged.clone();
-                        if let Some(first) = running_presentations.write().first_mut() {
-                            *first = merged;
-                        }
-                    }
-                }
-            }
-        }
-    });
-
-    // ── Web: reactive bidirectional sync ─────────────────────────────────
-    //
-    // On the web there is only a single VirtualDom, so reactive use_effect
-    // hooks work correctly and no polling is needed.
-
-    // shared→local: propagate changes from the shared signal (e.g. from the
-    // synced presenter console tab) into the local signal. Also navigates
-    // back to selection if the presentation was ended.
-    #[cfg(not(feature = "desktop"))]
+    // shared→local: propagate changes from the shared signal (the presenter
+    // console, the synced tab) into the local signal. When the presentation
+    // has ended, the window closes, or the page goes back to the selection.
     use_effect(move || {
         let current = running_presentations.read();
         if current.is_empty() {
@@ -318,6 +244,14 @@ pub fn PresentationPage() -> Element {
             // attempt to borrow the same RefCell, causing a "RefCell already
             // borrowed" panic.
             drop(current);
+            // A viewer of a shared presentation is drawn inside the main
+            // window, and the session page around it says the presentation
+            // has ended — closing "this" window would close Cantara.
+            #[cfg(feature = "desktop")]
+            if !watch_only {
+                dioxus::desktop::window().close();
+            }
+            #[cfg(not(feature = "desktop"))]
             if is_routed {
                 nav.replace(crate::Route::Selection {});
             }
@@ -335,7 +269,6 @@ pub fn PresentationPage() -> Element {
     // local→shared: push local changes (e.g. user clicked next slide) back
     // to the shared signal. Uses .peek() for the shared read to avoid
     // subscribing to it (only local changes should trigger this effect).
-    #[cfg(not(feature = "desktop"))]
     use_effect(move || {
         let local = running_presentation.read().clone();
         let shared = running_presentations.peek();
