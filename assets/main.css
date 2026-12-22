@@ -1479,7 +1479,7 @@ div.inline-div {
     height: 1.5em;
 }
 
-/* The icon inside it keeps its size whatever the row does. `dioxus-free-icons`
+/* The icon inside it keeps its size whatever the row does. `Icon`
    writes a width onto the `svg`, which flexbox is free to override; this is not
    free to be overridden. */
 .selected-item-type svg {

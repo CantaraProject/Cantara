@@ -46,14 +46,13 @@ use crate::logic::sync::{
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
 
+use crate::components::icons::{FaFileExport, FaGear, FaPlay, Icon};
 use cantara_songlib::slides::SlideSettings;
 use cantara_songlib::song::Song;
 #[cfg(feature = "desktop")]
 use dioxus::desktop::tao;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
 use rust_i18n::t;
 use std::rc::Rc;
 

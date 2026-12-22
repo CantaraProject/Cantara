@@ -104,8 +104,8 @@ pub(crate) fn ImportButton(selected_items: Signal<Vec<SelectedItemRepresentation
                 }
             },
             span { class: "mobile-only",
-                dioxus_free_icons::Icon {
-                    icon: dioxus_free_icons::icons::fa_solid_icons::FaFileImport,
+                crate::components::icons::Icon {
+                    icon: crate::components::icons::FaFileImport,
                 }
             }
             span { class: "desktop-only", {t!("selection.import").to_string()} }

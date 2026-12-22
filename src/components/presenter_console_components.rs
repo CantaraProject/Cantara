@@ -2,6 +2,9 @@
 //! The presenter console shows the current slide text, a live preview, and navigation controls.
 
 use crate::MAIN_CSS;
+use crate::components::icons::{
+    FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark, Icon,
+};
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
@@ -16,10 +19,6 @@ use crate::logic::sync::{
 use crate::logic::web_storage;
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::{
-    FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark,
-};
 use rust_i18n::t;
 
 use super::jump_sidebar::{JumpSidebar, JumpTarget};
@@ -1444,7 +1443,7 @@ mod tests {
 
         // To the overview…
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             OVERVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1459,7 +1458,7 @@ mod tests {
 
         // …and back.
         dom.in_runtime(|| switch.set(false));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1524,7 +1523,7 @@ mod tests {
         assert_eq!(PREVIEW_BUILDS.load(Ordering::Relaxed), 1);
 
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1598,7 +1597,7 @@ mod tests {
             .with(|held| held.get())
             .expect("the harness handed its signal out");
         dom.in_runtime(|| running.set(Vec::new()));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         let html = dioxus_ssr::render(&dom);
         assert!(
@@ -1771,11 +1770,10 @@ pub fn PlaybackControls(
     #[props(default)]
     footer: bool,
 ) -> Element {
-    use crate::logic::video::clock;
-    use dioxus_free_icons::Icon;
-    use dioxus_free_icons::icons::fa_solid_icons::{
-        FaPause, FaPlay, FaRotateLeft, FaRotateRight, FaVolumeHigh, FaVolumeXmark,
+    use crate::components::icons::{
+        FaPause, FaPlay, FaRotateLeft, FaRotateRight, FaVolumeHigh, FaVolumeXmark, Icon,
     };
+    use crate::logic::video::clock;
 
     let duration = playback.duration;
     // Kept inside the scrubber's own range. A video reports its position a

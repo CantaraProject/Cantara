@@ -1,5 +1,6 @@
 //! This module provides components for adjusting the song slide settings
 
+use crate::components::icons::{FaGripVertical, Icon};
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{MetadataFieldset, translate};
 use crate::logic::reorder::{Layout, index_after_move};
@@ -9,12 +10,9 @@ use cantara_songlib::slides::{
     LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings,
 };
 use dioxus::core_macro::{component, rsx};
-use dioxus::dioxus_core::Element;
 use dioxus::hooks::use_signal;
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::FaGripVertical;
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");

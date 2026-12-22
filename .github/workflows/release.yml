@@ -63,7 +63,7 @@ env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
   # The dx that builds this project; kept in step with the `dioxus` version in
   # Cargo.toml, and with the same variable in dioxus.yml.
-  DIOXUS_CLI_VERSION: "0.8.0-alpha.3"
+  DIOXUS_CLI_VERSION: "0.8.0-alpha.4"
   CARGO_TERM_COLOR: always
   # Keeps dx from stopping to ask about telemetry and updates.
   CI: "true"

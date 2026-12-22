@@ -192,7 +192,7 @@
 }
 
 .presenter-slide-item:hover {
-    background-color: var(--pico-secondary-hover-background);
+    background-color: var(--pico-secondary-focus);
 }
 
 .presenter-slide-item.active {
@@ -490,7 +490,7 @@
 .video-controls {
     --video-accent: var(--pico-primary);
     --video-track: var(--pico-muted-border-color);
-    --video-hover: var(--pico-secondary-background);
+    --video-hover: var(--pico-secondary-focus);
     --video-ink: var(--pico-color);
 
     display: flex;
