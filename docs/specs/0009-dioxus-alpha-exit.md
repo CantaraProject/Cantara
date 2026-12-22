@@ -10,22 +10,31 @@ Cantara moved to Dioxus `0.8.0-alpha.3` in October 2026, for what 0.8 changed
 about windows: every window is a component in one `VirtualDom`. That is what
 lets the presentation window, the presenter console and a remote console share
 the running presentation through one signal. See
-[`window_host`](../../src/components/window_host.rs).
+[`window_host`](../../src/components/window_host.rs). It has been on
+`0.8.0-alpha.4` since December 2026.
 
 What is pinned to the alpha:
 
 | What | Where | Pinned to |
 |---|---|---|
-| `dioxus` | `Cargo.toml` | `=0.8.0-alpha.3` |
-| `dioxus-ssr` (network stream) | `Cargo.toml` | `=0.8.0-alpha.3` |
-| `dioxus-liveview` (remote console) | `Cargo.toml` | `=0.8.0-alpha.3` |
-| `dx`, the build tool | `DIOXUS_CLI_VERSION` in `.github/workflows/*.yml`, the README | `0.8.0-alpha.3` |
+| `dioxus` | `Cargo.toml` | `=0.8.0-alpha.4` |
+| `dioxus-ssr` (network stream) | `Cargo.toml` | `=0.8.0-alpha.4` |
+| `dioxus-liveview` (remote console) | `Cargo.toml` | `=0.8.0-alpha.4` |
+| `dx`, the build tool | `DIOXUS_CLI_VERSION` in `.github/workflows/*.yml`, the README, the `Dockerfile` | `0.8.0-alpha.4` |
 | `dioxus-free-icons` | `vendor/dioxus-free-icons`, through `[patch.crates-io]` | a copy of 0.10.0 that accepts the alpha |
 
 The `=` pins are deliberate. An alpha is allowed to break its API between
-pre-releases, and Cargo does not treat `0.8.0-alpha.4` as a breaking release
-of `0.8.0-alpha.3`. Without the pin, `cargo update` could move Cantara to an
-alpha nobody has tried.
+pre-releases, and Cargo does not treat the next one as a breaking release.
+`alpha.4` did break it: `dioxus::dioxus_core` became `dioxus::dioxus_vdom`, and
+the desktop crate stopped switching on every format of the `image` crate, which
+Cantara had been relying on without saying so. Without the pin, `cargo update`
+could move Cantara to an alpha nobody has tried.
+
+The icon copy is still needed with `alpha.4`. The published
+`dioxus-free-icons` 0.10.0 asks for Dioxus 0.7; without the copy Cargo brings in
+a second Dioxus beside the first, and `Icon` is not a component of the one
+Cantara uses. `dioxus-icons`, which does follow the alphas, only has the Lucide
+icons, so moving to it would change how Cantara looks.
 
 `dioxus-motion` was vendored the same way at first. It is not used any more:
 the route transition is a CSS animation (see
@@ -44,6 +53,7 @@ code it concerns.
    `head_for_this_window` in
    [`window_host`](../../src/components/window_host.rs) asks the window's own
    document instead.
+   Still needed with `alpha.4`, where `dioxus-document` only follows the renamed crate.
    *Check with a release:* open a view window and the console as a window of
    its own, and see that both are styled with that function removed.
 2. **Canvas ids hash `ScopeId`.** `ScopeId` keeps its number private since

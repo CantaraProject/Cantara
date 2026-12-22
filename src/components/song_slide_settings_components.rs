@@ -9,7 +9,6 @@ use cantara_songlib::slides::{
     LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings,
 };
 use dioxus::core_macro::{component, rsx};
-use dioxus::dioxus_core::Element;
 use dioxus::hooks::use_signal;
 use dioxus::logger::tracing;
 use dioxus::prelude::*;

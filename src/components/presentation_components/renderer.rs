@@ -1027,7 +1027,7 @@ mod design_follows_tests {
         // `APP`, not `ROOT`: `ScopeId::ROOT` is the virtual DOM's own base
         // scope, and the component passed to `VirtualDom::new` is `APP`.
         dom.mark_dirty(ScopeId::APP);
-        dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
         let after = dioxus_ssr::render(&dom);
 
         (before, after)

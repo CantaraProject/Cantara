@@ -816,7 +816,7 @@ mod length_field_tests {
 
         VALUE.with(|value| *value.borrow_mut() = CssSize::Px(32.5));
         dom.mark_dirty(ScopeId::APP);
-        dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         let html = dioxus_ssr::render(&dom);
         assert!(

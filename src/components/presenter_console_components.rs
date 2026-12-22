@@ -1444,7 +1444,7 @@ mod tests {
 
         // To the overview…
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             OVERVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1459,7 +1459,7 @@ mod tests {
 
         // …and back.
         dom.in_runtime(|| switch.set(false));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1524,7 +1524,7 @@ mod tests {
         assert_eq!(PREVIEW_BUILDS.load(Ordering::Relaxed), 1);
 
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1598,7 +1598,7 @@ mod tests {
             .with(|held| held.get())
             .expect("the harness handed its signal out");
         dom.in_runtime(|| running.set(Vec::new()));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         let html = dioxus_ssr::render(&dom);
         assert!(

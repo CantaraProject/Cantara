@@ -66,4 +66,4 @@ name = "dioxus_free_icons"
 path = "src/lib.rs"
 
 [dependencies.dioxus]
-version = "=0.8.0-alpha.3"
+version = "=0.8.0-alpha.4"
