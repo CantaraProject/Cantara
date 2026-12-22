@@ -1,24 +1,22 @@
 //! This module contains components for displaying and manipulating the program and presentation settings
 
-use super::directory_browser::DirectoryBrowserModal;
 use super::dialogs::{confirm_box, message_box, prompt_box};
-use super::shared_components::{DeleteIcon, EditIcon, PresentationDesignSelector, translate};
-use crate::logic::sourcefiles::SourceFile;
-use crate::logic::reorder::index_after_move;
-use crate::logic::tag_mapping::TagMapping;
+use super::directory_browser::DirectoryBrowserModal;
 use super::jump_sidebar::{JumpSidebar, JumpTarget, scroll_to_section, use_section_spy};
+#[cfg(feature = "screens")]
+use super::screen_map::{ChipKind, ScreenMap, map_chips};
+use super::shared_components::{DeleteIcon, EditIcon, PresentationDesignSelector, translate};
 use super::song_slide_settings_components::SongSlideSettingsSection;
 #[cfg(feature = "screens")]
 use crate::logic::live_windows::{self, WindowScreen};
+use crate::logic::reorder::index_after_move;
 #[cfg(feature = "screens")]
 use crate::logic::screens::{MonitorInfo, screen_key, upgrade_screen_key};
-#[cfg(feature = "screens")]
-use super::screen_map::{ChipKind, ScreenMap, map_chips};
+use crate::logic::sourcefiles::SourceFile;
+use crate::logic::tag_mapping::TagMapping;
 use crate::{Route, logic::settings::*};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
-#[cfg(feature = "desktop")]
-use rfd::FileDialog;
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -87,7 +85,10 @@ fn SettingsContent() -> Element {
     // The section elements below carry these ids, and nothing else on the page
     // does; `use_section_spy` watches exactly them.
     let sections: Vec<JumpTarget> = vec![
-        JumpTarget::section("settings-repositories", t!("settings.repositories_headline")),
+        JumpTarget::section(
+            "settings-repositories",
+            t!("settings.repositories_headline"),
+        ),
         // Logging in to a server needs the system browser and a port to come
         // back to, neither of which the browser build has — and the server's
         // own web build is logged in by being loaded.
@@ -96,7 +97,10 @@ fn SettingsContent() -> Element {
         #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-screens", t!("settings.screen_headline")),
-        JumpTarget::section("settings-presentation", t!("settings.presentation_headline")),
+        JumpTarget::section(
+            "settings-presentation",
+            t!("settings.presentation_headline"),
+        ),
         JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
         // The stream section is not in the web build, and neither is its entry.
@@ -130,7 +134,7 @@ fn SettingsContent() -> Element {
     rsx! {
         div { class: "jump-layout",
             JumpSidebar {
-                targets: sections.clone(),
+                targets: sections,
                 active: active_section(),
                 // The settings are long and the reader may want the width for
                 // a wide form, so this one folds away.
@@ -437,16 +441,16 @@ fn RepositorySettings() -> Element {
         });
     });
 
-    // Only the desktop branch writes through this closure; on mobile and the
-    // web the body is compiled out.
-    #[allow(unused_mut)]
+    // Without a file dialog (the web, Android) this asks nothing and adds
+    // nothing.
     let mut select_directory = move || {
-        #[cfg(feature = "desktop")]
-        if let Some(path) = FileDialog::new().pick_folder()
-            && path.is_dir() && path.exists() {
-                let chosen_directory = path.to_str().unwrap_or_default().to_string();
-                settings.write().add_repository_folder(chosen_directory);
-            }
+        if let Some(path) = crate::logic::file_dialogs::pick_folder()
+            && path.is_dir()
+            && path.exists()
+        {
+            let chosen_directory = path.to_str().unwrap_or_default().to_string();
+            settings.write().add_repository_folder(chosen_directory);
+        }
     };
 
     rsx! {
@@ -470,7 +474,7 @@ fn RepositorySettings() -> Element {
                                 // this one was never handed one — and on
                                 // Android it does not exist at all, so the
                                 // button did nothing there.
-                                let current_name = repository.name.clone();
+                                let current_name = repository.name;
                                 move |_| {
                                     let current_name = current_name.clone();
                                     async move {
@@ -547,7 +551,7 @@ fn RepositorySettings() -> Element {
                                 a {
                                     href: format!("https://github.com/{}/{}", owner, repo),
                                     target: "_blank",
-                                    { format!("{}/{}", owner, repo) }
+                                    { format!("{owner}/{repo}") }
                                 }
                                 if token.is_some() {
                                     span {
@@ -665,13 +669,10 @@ fn PresentationSettings() -> Element {
     let mut settings = use_settings();
 
     // The designs are read from — and written straight back to — the settings.
-    // They used to be edited in a copy that was only handed over when the
-    // settings page was closed, which meant a design that had just been
-    // created did not exist yet for the editor the "edit" button opens: it
-    // looks the design up by its position in the settings and found nothing
-    // there.
-    let presentation_designs =
-        use_memo(move || settings.read().presentation_designs.clone());
+    // Not a copy handed over when the page is closed: the editor the "edit"
+    // button opens looks the design up by its position in the settings, and
+    // a design just created in a copy would not be there yet.
+    let presentation_designs = use_memo(move || settings.read().presentation_designs.clone());
 
     let selected_presentation_design = use_memo(move || {
         selected_presentation_design_index()
@@ -938,7 +939,7 @@ fn ScreenSettings() -> Element {
     // "apply now" out of the way until there is something for it to do (D5).
     let wanted = live_windows::wanted_screens(&settings.read(), &monitors.read());
     let pending = live_windows::pending(&live.read(), &wanted);
-    let apply_wanted = wanted.clone();
+    let apply_wanted = wanted;
 
     rsx! {
         hgroup {
@@ -1205,9 +1206,12 @@ fn PresentationDesignCard(
         });
 
         let outcome = match written {
-            Ok((name, bytes)) => {
-                crate::components::shared_components::save_file(&name, &bytes).map(|_| ())
-            }
+            Ok((name, bytes)) => crate::logic::outgoing_files::save_file(
+                crate::logic::outgoing_files::OutgoingFile { name, bytes },
+                &t!("selection.export"),
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
             Err(error) => {
                 let (key, parameters) = error.message_key();
                 Err(translate(key, &parameters))
@@ -1223,7 +1227,7 @@ fn PresentationDesignCard(
     rsx! {
         article {
             h6 { { presentation_design.name.clone() } }
-            p { { presentation_design.description.clone() } }
+            p { { presentation_design.description } }
             if let Some(index) = index {
                 button {
                     onclick: move |_| {

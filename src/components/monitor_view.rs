@@ -23,8 +23,8 @@ use crate::logic::settings::{
     WidgetKind, WidgetPlacement,
 };
 use crate::logic::states::RunningPresentation;
-use cantara_songlib::slides::Slide;
 use crate::logic::timer::Timestamp;
+use cantara_songlib::slides::Slide;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -73,8 +73,11 @@ pub fn DesignedPresentation(
     #[props(default)]
     contained: bool,
 ) -> Element {
-    let design = design
-        .unwrap_or_else(|| running_presentation.read().get_current_presentation_design());
+    let design = design.unwrap_or_else(|| {
+        running_presentation
+            .read()
+            .get_current_presentation_design()
+    });
 
     match design.presentation_design_settings.monitor() {
         Some(monitor) => rsx! {
@@ -156,7 +159,7 @@ pub fn MonitorViewComponent(
                     } => rsx! {
                         SpeakerLayout {
                             running_presentation,
-                            slide_design: slide_design.clone(),
+                            slide_design: slide_design,
                             next_slide_share,
                             next_position,
                         }
@@ -166,7 +169,7 @@ pub fn MonitorViewComponent(
 
             MonitorWidgets {
                 running_presentation,
-                widgets: monitor_design.widgets.clone(),
+                widgets: monitor_design.widgets,
             }
         }
     }
@@ -227,7 +230,7 @@ fn SpeakerLayout(
                     {t!("presentation.monitor_next").to_string()}
                 }
                 if let Some(slide) = next {
-                    SlideAtSlideSize { slide, design: slide_design.clone(), slide_size }
+                    SlideAtSlideSize { slide, design: slide_design, slide_size }
                 } else {
                     span { class: "monitor-speaker-next-end",
                         {t!("presentation.monitor_end").to_string()}
@@ -407,8 +410,7 @@ fn ChapterTimerWidget(
     };
 
     let elapsed = entered.elapsed_at(now);
-    let over = warn_after_seconds
-        .is_some_and(|warn| elapsed.as_secs() >= warn as u64);
+    let over = warn_after_seconds.is_some_and(|warn| elapsed.as_secs() >= warn as u64);
 
     rsx! {
         div { class: if over { "monitor-timer over" } else { "monitor-timer" },

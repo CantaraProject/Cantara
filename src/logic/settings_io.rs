@@ -37,10 +37,8 @@
 
 use crate::logic::fonts;
 use crate::logic::selection_io::{SelectionDocument, SelectionIoError, read_selection};
-use crate::logic::settings::{
-    PresentationDesign, Settings, SongSlideSettings,
-};
-use crate::logic::sourcefiles::SourceFile;
+use crate::logic::settings::{PresentationDesign, Settings, SongSlideSettings};
+use crate::logic::sourcefiles::{SourceFile, SourceReadError};
 // Used by `import_design`, which writes pictures to a folder, and by the tests.
 #[cfg(any(not(target_arch = "wasm32"), test))]
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFileType};
@@ -159,7 +157,7 @@ impl DesignPackage {
 /// [`fonts::file_of_family`].
 pub fn write_design(
     design: &PresentationDesign,
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<(String, Vec<u8>), SelectionIoError> {
     let mut assets: Vec<(String, Vec<u8>)> = Vec::new();
 
@@ -172,9 +170,9 @@ pub fn write_design(
     let background_image = match template.and_then(|template| template.background_image.clone()) {
         Some(picture) => {
             let source = picture.as_source().clone();
-            let bytes = read_asset(&source).map_err(|reason| SelectionIoError::Unreadable {
+            let bytes = read_asset(&source).map_err(|error| SelectionIoError::Unreadable {
                 name: source.name.clone(),
-                reason,
+                reason: error.to_string(),
             })?;
             let file_name = source.file_name().to_string();
             assets.push((file_name.clone(), bytes));
@@ -243,10 +241,14 @@ fn families_to_carry(design: &PresentationDesign) -> Vec<String> {
         };
         // A family Cantara brings itself, or one every computer has, is
         // already there wherever the design is opened.
-        let standard = known
-            .iter()
-            .any(|font| font.name.eq_ignore_ascii_case(&family) && font.source.travels_with_cantara());
-        if standard || families.iter().any(|kept| kept.eq_ignore_ascii_case(&family)) {
+        let standard = known.iter().any(|font| {
+            font.name.eq_ignore_ascii_case(&family) && font.source.travels_with_cantara()
+        });
+        if standard
+            || families
+                .iter()
+                .any(|kept| kept.eq_ignore_ascii_case(&family))
+        {
             continue;
         }
         families.push(family);
@@ -586,8 +588,10 @@ mod tests {
         }
     }
 
-    fn unreadable(_: &SourceFile) -> Result<Vec<u8>, String> {
-        Err("nothing to read".to_string())
+    fn unreadable(_: &SourceFile) -> Result<Vec<u8>, SourceReadError> {
+        Err(SourceReadError::Io(std::io::Error::other(
+            "nothing to read",
+        )))
     }
 
     /// A design has to come back out of its archive exactly as it went in —
@@ -612,10 +616,14 @@ mod tests {
     fn the_design_archive_is_a_manifest_and_a_folder() {
         let (_, bytes) = write_design(&design_with_font("Arial"), &unreadable).expect("written");
 
-        let mut archive =
-            zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("an archive");
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("an archive");
         let names: Vec<String> = (0..archive.len())
-            .filter_map(|index| archive.by_index(index).ok().map(|f| f.name().map(|n| n.into_owned()).unwrap_or_default()))
+            .filter_map(|index| {
+                archive
+                    .by_index(index)
+                    .ok()
+                    .map(|f| f.name().map(|n| n.into_owned()).unwrap_or_default())
+            })
             .collect();
         assert!(names.contains(&DESIGN_MANIFEST.to_string()), "{names:?}");
 
@@ -665,8 +673,8 @@ mod tests {
             presentation_design_settings: PresentationDesignSettings::Template(template),
         };
 
-        let (_, bytes) = write_design(&design, &|_: &SourceFile| Ok(b"a picture".to_vec()))
-            .expect("written");
+        let (_, bytes) =
+            write_design(&design, &|_: &SourceFile| Ok(b"a picture".to_vec())).expect("written");
         let package = read_design(&bytes).expect("read");
 
         assert_eq!(
@@ -734,8 +742,8 @@ mod tests {
     /// apart on its own.
     #[test]
     fn each_kind_of_file_is_recognised() {
-        let (design_name, design) = write_design(&design_with_font("Arial"), &unreadable)
-            .expect("a design archive");
+        let (design_name, design) =
+            write_design(&design_with_font("Arial"), &unreadable).expect("a design archive");
         let (division_name, division) =
             write_slide_settings(&SongSlideSettings::default(), 0).expect("a division");
 

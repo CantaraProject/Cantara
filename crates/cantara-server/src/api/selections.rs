@@ -1,20 +1,30 @@
 //! Saved running orders, and who they are shared with.
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::Json;
 use cantara_api::{ResourceKind, Role, SaveSelection, SelectionDetail, SelectionSummary, UserRef};
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::api::grants::{require, resource_role};
-use crate::auth::{member, CurrentUser};
+use crate::auth::{CurrentUser, member};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-type SelectionRow = (Uuid, String, Option<NaiveDate>, String, Option<Uuid>, Option<String>, DateTime<Utc>, serde_json::Value);
+type SelectionRow = (
+    Uuid,
+    String,
+    Option<NaiveDate>,
+    String,
+    Option<Uuid>,
+    Option<String>,
+    DateTime<Utc>,
+    serde_json::Value,
+);
 
-const SELECTION_QUERY: &str = "SELECT s.uuid, s.name, s.date, s.note, u.uuid, u.display_name, s.updated_at, s.manifest
+const SELECTION_QUERY: &str =
+    "SELECT s.uuid, s.name, s.date, s.note, u.uuid, u.display_name, s.updated_at, s.manifest
        FROM selections s LEFT JOIN users u ON u.uuid = s.owner_uuid
       WHERE s.tenant_uuid = $1";
 
@@ -75,12 +85,19 @@ pub async fn list(
     Ok(Json(selections))
 }
 
-async fn detail(state: &AppState, tenant: Uuid, selection: Uuid, role: Role) -> AppResult<SelectionDetail> {
-    let row: SelectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECTION_QUERY} AND s.uuid = $2")))
-        .bind(tenant)
-        .bind(selection)
-        .fetch_one(&state.db)
-        .await?;
+async fn detail(
+    state: &AppState,
+    tenant: Uuid,
+    selection: Uuid,
+    role: Role,
+) -> AppResult<SelectionDetail> {
+    let row: SelectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECTION_QUERY} AND s.uuid = $2"
+    )))
+    .bind(tenant)
+    .bind(selection)
+    .fetch_one(&state.db)
+    .await?;
     Ok(SelectionDetail {
         summary: summary(&row, role),
         manifest: row.7,
@@ -99,7 +116,9 @@ pub async fn create(
     member(&state, &user, tenant).await?;
     check_manifest(&request.manifest)?;
     if request.name.trim().is_empty() {
-        return Err(AppError::BadRequest("a running order needs a name".to_string()));
+        return Err(AppError::BadRequest(
+            "a running order needs a name".to_string(),
+        ));
     }
     let uuid = Uuid::now_v7();
     sqlx::query(
@@ -127,7 +146,14 @@ pub async fn get(
     Path((tenant, selection)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<SelectionDetail>> {
     let member = member(&state, &user, tenant).await?;
-    let role = require(&state, &member, ResourceKind::Selection, selection, Role::Read).await?;
+    let role = require(
+        &state,
+        &member,
+        ResourceKind::Selection,
+        selection,
+        Role::Read,
+    )
+    .await?;
     Ok(Json(detail(&state, tenant, selection, role).await?))
 }
 
@@ -141,10 +167,19 @@ pub async fn save(
     Json(request): Json<SaveSelection>,
 ) -> AppResult<Json<SelectionDetail>> {
     let member = member(&state, &user, tenant).await?;
-    let role = require(&state, &member, ResourceKind::Selection, selection, Role::Write).await?;
+    let role = require(
+        &state,
+        &member,
+        ResourceKind::Selection,
+        selection,
+        Role::Write,
+    )
+    .await?;
     check_manifest(&request.manifest)?;
     if request.name.trim().is_empty() {
-        return Err(AppError::BadRequest("a running order needs a name".to_string()));
+        return Err(AppError::BadRequest(
+            "a running order needs a name".to_string(),
+        ));
     }
     sqlx::query(
         "UPDATE selections SET name = $3, date = $4, note = $5, manifest = $6, updated_at = now()
@@ -170,7 +205,14 @@ pub async fn delete(
     Path((tenant, selection)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
     let member = member(&state, &user, tenant).await?;
-    require(&state, &member, ResourceKind::Selection, selection, Role::Manage).await?;
+    require(
+        &state,
+        &member,
+        ResourceKind::Selection,
+        selection,
+        Role::Manage,
+    )
+    .await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM grants WHERE tenant_uuid = $1 AND resource_kind = 'selection' AND resource_uuid = $2")
         .bind(tenant)

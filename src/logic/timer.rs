@@ -68,7 +68,10 @@ impl Timestamp {
     /// Builds one from a count of milliseconds since the Unix epoch.
     ///
     /// For tests, and for reading a time that came from somewhere else.
-    #[cfg_attr(not(test), allow(dead_code, reason = "a fixed time is what tests need"))]
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "a fixed time is what tests need")
+    )]
     pub fn from_milliseconds(milliseconds: i64) -> Self {
         Timestamp(milliseconds)
     }

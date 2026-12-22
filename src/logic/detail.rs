@@ -127,7 +127,6 @@ impl DetailSubject {
             DetailSubject::Image(_) | DetailSubject::Pdf(_) | DetailSubject::Video(_) => false,
         }
     }
-
 }
 
 /// The translation key for a kind of song part.
@@ -256,8 +255,7 @@ mod tests {
     /// distinct.
     #[test]
     fn test_tab_ids_are_distinct() {
-        let ids = [DetailTab::Text, DetailTab::Notation, DetailTab::Preview]
-            .map(|tab| tab.id());
+        let ids = [DetailTab::Text, DetailTab::Notation, DetailTab::Preview].map(|tab| tab.id());
         let mut sorted = ids.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
@@ -486,9 +484,7 @@ pub mod editing {
         let wanted = LyricLanguage::Specific(code);
 
         if let Some(part) = updated.part_mut(id) {
-            let exists = part
-                .all_lyrics()
-                .any(|(existing, _)| existing == &wanted);
+            let exists = part.all_lyrics().any(|(existing, _)| existing == &wanted);
             if !exists {
                 part.add_content(SongPartContent::lyrics(wanted, ""));
             }
@@ -507,9 +503,9 @@ pub mod editing {
             return Err("an order needs a name".to_string());
         }
 
-        let taken = song.part_orders.iter().any(|order| {
-            matches!(&order.name, PartOrderName::Custom(existing) if existing == trimmed)
-        });
+        let taken = song.part_orders.iter().any(
+            |order| matches!(&order.name, PartOrderName::Custom(existing) if existing == trimmed),
+        );
         if taken {
             return Err(format!("there is already an order called {trimmed:?}"));
         }
@@ -714,7 +710,9 @@ parts:
 
         assert_eq!(remove_order(&with_alternative, 0).part_orders.len(), before);
         assert_eq!(
-            remove_order(&with_alternative, before - 1).part_orders.len(),
+            remove_order(&with_alternative, before - 1)
+                .part_orders
+                .len(),
             before - 1
         );
     }

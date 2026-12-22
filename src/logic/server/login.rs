@@ -9,12 +9,12 @@
 //! (`POST /auth/token`), which is kept in the keyring.
 
 use base64::Engine;
-use cantara_api::{DeviceAuthorization, TokenRequest, DESKTOP_CLIENT_ID};
+use cantara_api::{DESKTOP_CLIENT_ID, DeviceAuthorization, TokenRequest};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
-use super::{normalise_url, secrets, Client, ClientError, ServerInstance};
+use super::{Client, ClientError, ServerInstance, normalise_url, secrets};
 
 /// How long the browser has to come back.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(300);
@@ -29,7 +29,8 @@ pub struct LoggedIn {
 /// A verifier (RFC 7636: 43 to 128 unreserved characters) and its challenge.
 fn pkce_pair() -> (String, String) {
     let verifier = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(Sha256::digest(verifier.as_bytes()));
     (verifier, challenge)
 }
 
@@ -45,7 +46,10 @@ fn device_name() -> String {
 /// The query of the request line `GET /callback?code=…&state=… HTTP/1.1`.
 fn query_of(request: &str) -> Vec<(String, String)> {
     let target = request.split_whitespace().nth(1).unwrap_or_default();
-    let query = target.split_once('?').map(|(_, query)| query).unwrap_or_default();
+    let query = target
+        .split_once('?')
+        .map(|(_, query)| query)
+        .unwrap_or_default();
     url_pairs(query)
 }
 
@@ -83,7 +87,9 @@ fn decode(text: &str) -> String {
 fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (byte as char).to_string()
+            }
             other => format!("%{other:02X}"),
         })
         .collect()
@@ -105,7 +111,10 @@ pub async fn login(address: &str) -> Result<LoggedIn, String> {
 /// Logs in to the server at `address`, with `open` sending somebody to the
 /// server's page. The system browser in [`login`]; the browser a test drives
 /// in the harness.
-pub async fn login_with(address: &str, open: impl FnOnce(&str) -> Result<(), String>) -> Result<LoggedIn, String> {
+pub async fn login_with(
+    address: &str,
+    open: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<LoggedIn, String> {
     let url = normalise_url(address).ok_or("that is not the address of a server")?;
     let anonymous = Client::new(&url, None);
     let info = anonymous
@@ -116,7 +125,10 @@ pub async fn login_with(address: &str, open: impl FnOnce(&str) -> Result<(), Str
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    let port = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
     let redirect = format!("http://127.0.0.1:{port}/callback");
     let (verifier, challenge) = pkce_pair();
     let state = Uuid::new_v4().simple().to_string();
@@ -175,7 +187,10 @@ pub async fn login_with(address: &str, open: impl FnOnce(&str) -> Result<(), Str
 /// Logs in to the server at `address` with a code typed in elsewhere — for a
 /// device whose browser cannot come back to it (RFC 8628). `show` is told the
 /// code and where to type it in, and is shown it until the user has done so.
-pub async fn login_with_code(address: &str, show: impl FnOnce(&DeviceAuthorization)) -> Result<LoggedIn, String> {
+pub async fn login_with_code(
+    address: &str,
+    show: impl FnOnce(&DeviceAuthorization),
+) -> Result<LoggedIn, String> {
     let url = normalise_url(address).ok_or("that is not the address of a server")?;
     let anonymous = Client::new(&url, None);
     let info = anonymous
@@ -189,7 +204,8 @@ pub async fn login_with_code(address: &str, show: impl FnOnce(&DeviceAuthorizati
     show(&authorization);
 
     let mut interval = authorization.interval.max(1) as u64;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(authorization.expires_in.max(1) as u64);
+    let deadline = std::time::Instant::now()
+        + std::time::Duration::from_secs(authorization.expires_in.max(1) as u64);
     loop {
         crate::logic::timer::sleep(std::time::Duration::from_secs(interval)).await;
         if std::time::Instant::now() > deadline {
@@ -197,7 +213,9 @@ pub async fn login_with_code(address: &str, show: impl FnOnce(&DeviceAuthorizati
         }
         match anonymous.device_token(&authorization.device_code).await {
             Ok(token) => return logged_in(&url, info, token.access_token).await,
-            Err(ClientError::Refused { error: Some(error), .. }) => match error.code.as_str() {
+            Err(ClientError::Refused {
+                error: Some(error), ..
+            }) => match error.code.as_str() {
                 "authorization_pending" => {}
                 "slow_down" => interval += 5,
                 "access_denied" => return Err("the login was declined".to_string()),
@@ -211,7 +229,11 @@ pub async fn login_with_code(address: &str, show: impl FnOnce(&DeviceAuthorizati
 }
 
 /// What a token buys: the instance, with the first organisation chosen.
-async fn logged_in(url: &str, info: cantara_api::ServerInfo, token: String) -> Result<LoggedIn, String> {
+async fn logged_in(
+    url: &str,
+    info: cantara_api::ServerInfo,
+    token: String,
+) -> Result<LoggedIn, String> {
     let client = Client::new(url, Some(token.clone()));
     let me = client.me().await.map_err(|error| error.to_string())?;
     let uuid = Uuid::new_v4();
@@ -223,7 +245,9 @@ async fn logged_in(url: &str, info: cantara_api::ServerInfo, token: String) -> R
             url: url.to_string(),
             name: info.name,
             tenant: first.map(|membership| membership.tenant.uuid),
-            tenant_name: first.map(|membership| membership.tenant.name.clone()).unwrap_or_default(),
+            tenant_name: first
+                .map(|membership| membership.tenant.name.clone())
+                .unwrap_or_default(),
             user_email: me.user.email,
             user_name: me.user.display_name,
             sharing: info.sharing_enabled,
@@ -238,8 +262,15 @@ mod tests {
 
     #[test]
     fn the_callback_is_read_from_the_request_line() {
-        let pairs = query_of("GET /callback?code=abc%2Bdef&state=xyz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-        assert_eq!(pairs, vec![("code".into(), "abc+def".into()), ("state".into(), "xyz".into())]);
+        let pairs =
+            query_of("GET /callback?code=abc%2Bdef&state=xyz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        assert_eq!(
+            pairs,
+            vec![
+                ("code".into(), "abc+def".into()),
+                ("state".into(), "xyz".into())
+            ]
+        );
     }
 
     #[test]
@@ -247,6 +278,9 @@ mod tests {
         let (verifier, challenge) = pkce_pair();
         assert!((43..=128).contains(&verifier.len()));
         assert_eq!(challenge.len(), 43);
-        assert_eq!(encode("http://127.0.0.1:5/callback"), "http%3A%2F%2F127.0.0.1%3A5%2Fcallback");
+        assert_eq!(
+            encode("http://127.0.0.1:5/callback"),
+            "http%3A%2F%2F127.0.0.1%3A5%2Fcallback"
+        );
     }
 }

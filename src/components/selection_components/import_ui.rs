@@ -14,14 +14,14 @@
 
 use super::SelectedItemRepresentation;
 use crate::components::shared_components::translate;
+use crate::logic::contexts::use_source_files;
+use crate::logic::file_dialogs;
 use crate::logic::selection_io::{
     ImportOutcome, ResolvedSelection, SelectionIoError, import_designs, resolve_selection,
 };
-use crate::logic::settings_io::{
-    ImportedFile, import_design, import_slide_settings, read_import,
-};
-use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
 use crate::logic::settings::use_settings;
+use crate::logic::settings_io::{ImportedFile, import_design, import_slide_settings, read_import};
+use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
 use crate::logic::sourcefiles::SourceFile;
 use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
@@ -56,15 +56,11 @@ fn message_of(error: &SelectionIoError) -> String {
 /// Only the desktop has a file dialog. Everywhere else the file arrives
 /// through an `<input type="file">` in the dialog itself, which is why this
 /// returns nothing there.
-#[cfg(feature = "desktop")]
 fn pick_selection_file() -> Result<Option<(String, Vec<u8>)>, String> {
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter(
-            t!("selection.import_file_filter").to_string(),
-            &["zip", "songtex", "json"],
-        )
-        .pick_file()
-    else {
+    let Some(path) = file_dialogs::pick_file(
+        &t!("selection.import_file_filter"),
+        &["zip", "songtex", "json"],
+    ) else {
         // Closing the dialog is not a failure and needs no message.
         return Ok(None);
     };
@@ -86,9 +82,7 @@ fn pick_selection_file() -> Result<Option<(String, Vec<u8>)>, String> {
 
 /// The button that opens a selection file, and the dialog that follows it.
 #[component]
-pub(crate) fn ImportButton(
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-) -> Element {
+pub(crate) fn ImportButton(selected_items: Signal<Vec<SelectedItemRepresentation>>) -> Element {
     let mut opened: Signal<Option<(String, Vec<u8>)>> = use_signal(|| None);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
@@ -97,16 +91,17 @@ pub(crate) fn ImportButton(
             class: "outline secondary smaller-buttons",
             onclick: move |_| {
                 error.set(None);
-                #[cfg(feature = "desktop")]
+                // Without a file dialog the dialog itself asks for the file,
+                // so the button only has to open it.
+                if !file_dialogs::has_file_dialog() {
+                    opened.set(Some((String::new(), Vec::new())));
+                    return;
+                }
                 match pick_selection_file() {
                     Ok(Some(file)) => opened.set(Some(file)),
                     Ok(None) => {}
                     Err(message) => error.set(Some(message)),
                 }
-                // Without a file dialog the dialog itself asks for the file,
-                // so the button only has to open it.
-                #[cfg(not(feature = "desktop"))]
-                opened.set(Some((String::new(), Vec::new())));
             },
             span { class: "mobile-only",
                 dioxus_free_icons::Icon {
@@ -138,7 +133,7 @@ fn ImportDialog(
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) -> Element {
     let mut settings = use_settings();
-    let source_files: Signal<Vec<SourceFile>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
 
     let mut file: Signal<Option<(String, Vec<u8>)>> = use_signal(|| {
         opened
@@ -293,7 +288,7 @@ fn ImportDialog(
 
                 // Only where the platform has no file dialog: the file is
                 // asked for here instead.
-                if cfg!(not(feature = "desktop")) {
+                if !file_dialogs::has_file_dialog() {
                     label {
                         {t!("selection.import_choose_file").to_string()}
                         input {

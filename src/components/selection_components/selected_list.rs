@@ -6,7 +6,9 @@
 //! [`crate::components::reorder`], which began here.
 
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
-use crate::components::shared_components::{ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon};
+use crate::components::shared_components::{
+    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon,
+};
 use crate::logic::reorder::{Layout, index_after_move, move_into_gap};
 use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::SelectedItemRepresentation;
@@ -87,7 +89,11 @@ fn SelectedItem(
     // panel changes under the reader when another row is picked, and without a
     // mark on the row there is nothing tying the two together. Drawn the way
     // the library list marks its open item.
-    let active = if active_selected_item_id() == Some(id) { " selection_item-active" } else { "" };
+    let active = if active_selected_item_id() == Some(id) {
+        " selection_item-active"
+    } else {
+        ""
+    };
 
     rsx! {
         div {
@@ -169,7 +175,7 @@ fn SelectedItem(
                         _ => rsx! {},
                     }
                 }
-                span { class: "selected-item-name", {current_item.source_file.name.clone()} }
+                span { class: "selected-item-name", {current_item.source_file.name} }
             }
 
             // Every row keeps all three slots, whether or not it can use them:

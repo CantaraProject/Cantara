@@ -49,7 +49,9 @@ struct Security;
 
 impl utoipa::Modify for Security {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+        use utoipa::openapi::security::{
+            ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme,
+        };
         let components = openapi.components.get_or_insert_with(Default::default);
         components.add_security_scheme(
             "token",
@@ -57,7 +59,9 @@ impl utoipa::Modify for Security {
         );
         components.add_security_scheme(
             "cookie",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(cantara_api::SESSION_COOKIE))),
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(
+                cantara_api::SESSION_COOKIE,
+            ))),
         );
         openapi.security = Some(vec![
             utoipa::openapi::security::SecurityRequirement::new("token", Vec::<String>::new()),
@@ -96,10 +100,18 @@ fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(grants::list, grants::create))
         .routes(routes!(grants::delete))
         .routes(routes!(libraries::list, libraries::create))
-        .routes(routes!(libraries::get, libraries::update, libraries::delete))
+        .routes(routes!(
+            libraries::get,
+            libraries::update,
+            libraries::delete
+        ))
         .routes(routes!(libraries::index))
         .routes(routes!(libraries::upload))
-        .routes(routes!(libraries::item, libraries::replace, libraries::delete_item))
+        .routes(routes!(
+            libraries::item,
+            libraries::replace,
+            libraries::delete_item
+        ))
         .routes(routes!(libraries::versions))
         .routes(routes!(libraries::restore))
         .routes(routes!(libraries::content))
@@ -109,7 +121,11 @@ fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::save, settings::delete))
         .routes(routes!(settings::put_package, settings::get_package))
         .routes(routes!(selections::list, selections::create))
-        .routes(routes!(selections::get, selections::save, selections::delete))
+        .routes(routes!(
+            selections::get,
+            selections::save,
+            selections::delete
+        ))
         .routes(routes!(sessions::list, sessions::create))
         .routes(routes!(sessions::get, sessions::end))
         .routes(routes!(sessions::renew_links))

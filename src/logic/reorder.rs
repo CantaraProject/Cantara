@@ -233,11 +233,17 @@ fn lines_of(items: &[ItemExtent]) -> Vec<std::ops::Range<usize>> {
 }
 
 fn line_top(items: &[ItemExtent], line: &std::ops::Range<usize>) -> f64 {
-    items[line.clone()].iter().map(|item| item.top).fold(f64::INFINITY, f64::min)
+    items[line.clone()]
+        .iter()
+        .map(|item| item.top)
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn line_bottom(items: &[ItemExtent], line: &std::ops::Range<usize>) -> f64 {
-    items[line.clone()].iter().map(|item| item.bottom).fold(f64::NEG_INFINITY, f64::max)
+    items[line.clone()]
+        .iter()
+        .map(|item| item.bottom)
+        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 fn distance_to_line(items: &[ItemExtent], line: &std::ops::Range<usize>, y: f64) -> f64 {
@@ -305,7 +311,11 @@ pub fn index_after_move(watched: usize, from: usize, landed: usize) -> usize {
     // Taking the item out pulls everything below it up one …
     let without = if watched > from { watched - 1 } else { watched };
     // … and putting it back pushes everything from its new place down one.
-    if without >= landed { without + 1 } else { without }
+    if without >= landed {
+        without + 1
+    } else {
+        without
+    }
 }
 
 /// How far the scrolling area should move for a pointer at `pointer`, given
@@ -365,7 +375,9 @@ mod tests {
     }
 
     fn gap(layout: Layout, items: &[ItemExtent], x: f64, y: f64) -> usize {
-        drop_target(layout, items, x, y).map(|target| target.gap).unwrap_or(0)
+        drop_target(layout, items, x, y)
+            .map(|target| target.gap)
+            .unwrap_or(0)
     }
 
     /// The upper half of a row means "before it", the lower half "after it".
@@ -375,11 +387,31 @@ mod tests {
     fn test_the_midpoint_of_a_row_divides_it() {
         let rows = rows(3);
 
-        assert_eq!(gap(Layout::Column, &rows, 0.0, 1.0), 0, "the top of the first row");
-        assert_eq!(gap(Layout::Column, &rows, 0.0, 9.0), 0, "still its upper half");
-        assert_eq!(gap(Layout::Column, &rows, 0.0, 11.0), 1, "its lower half is the gap after");
-        assert_eq!(gap(Layout::Column, &rows, 0.0, 29.0), 1, "the upper half of the second");
-        assert_eq!(gap(Layout::Column, &rows, 0.0, 31.0), 2, "and its lower half");
+        assert_eq!(
+            gap(Layout::Column, &rows, 0.0, 1.0),
+            0,
+            "the top of the first row"
+        );
+        assert_eq!(
+            gap(Layout::Column, &rows, 0.0, 9.0),
+            0,
+            "still its upper half"
+        );
+        assert_eq!(
+            gap(Layout::Column, &rows, 0.0, 11.0),
+            1,
+            "its lower half is the gap after"
+        );
+        assert_eq!(
+            gap(Layout::Column, &rows, 0.0, 29.0),
+            1,
+            "the upper half of the second"
+        );
+        assert_eq!(
+            gap(Layout::Column, &rows, 0.0, 31.0),
+            2,
+            "and its lower half"
+        );
     }
 
     /// Past the last row is the gap at the end, not the last gap before it —
@@ -389,7 +421,12 @@ mod tests {
         assert_eq!(gap(Layout::Column, &rows(3), 0.0, 500.0), 3);
         assert_eq!(
             drop_target(Layout::Column, &rows(3), 0.0, 500.0),
-            Some(DropTarget { gap: 3, item: 2, after: true, column: true }),
+            Some(DropTarget {
+                gap: 3,
+                item: 2,
+                after: true,
+                column: true
+            }),
             "and the marker is drawn under the last row"
         );
     }
@@ -430,11 +467,21 @@ mod tests {
 
         assert_eq!(
             drop_target(Layout::Grid, &tiles, 500.0, 25.0),
-            Some(DropTarget { gap: 2, item: 1, after: true, column: false })
+            Some(DropTarget {
+                gap: 2,
+                item: 1,
+                after: true,
+                column: false
+            })
         );
         assert_eq!(
             drop_target(Layout::Grid, &tiles, 10.0, 85.0),
-            Some(DropTarget { gap: 2, item: 2, after: false, column: false }),
+            Some(DropTarget {
+                gap: 2,
+                item: 2,
+                after: false,
+                column: false
+            }),
             "the same gap from the start of the next line"
         );
     }
@@ -455,7 +502,11 @@ mod tests {
     fn test_a_half_full_last_line() {
         let tiles = tiles(5, 2);
 
-        assert_eq!(gap(Layout::Grid, &tiles, 10.0, 145.0), 4, "before the lone tile");
+        assert_eq!(
+            gap(Layout::Grid, &tiles, 10.0, 145.0),
+            4,
+            "before the lone tile"
+        );
         assert_eq!(gap(Layout::Grid, &tiles, 300.0, 145.0), 5, "and after it");
     }
 
@@ -476,9 +527,21 @@ mod tests {
     fn test_one_tile_per_line_is_read_as_a_column() {
         let tiles = tiles(3, 1);
 
-        assert_eq!(gap(Layout::Grid, &tiles, 10.0, 40.0), 1, "the lower half of the first");
-        assert_eq!(gap(Layout::Grid, &tiles, 10.0, 140.0), 2, "the upper half of the last");
-        assert_eq!(gap(Layout::Grid, &tiles, 10.0, 160.0), 3, "the lower half of the last");
+        assert_eq!(
+            gap(Layout::Grid, &tiles, 10.0, 40.0),
+            1,
+            "the lower half of the first"
+        );
+        assert_eq!(
+            gap(Layout::Grid, &tiles, 10.0, 140.0),
+            2,
+            "the upper half of the last"
+        );
+        assert_eq!(
+            gap(Layout::Grid, &tiles, 10.0, 160.0),
+            3,
+            "the lower half of the last"
+        );
     }
 
     /// A single tile is a line of one, and so is read as a column: the two
@@ -504,9 +567,18 @@ mod tests {
     /// A press is not a drag until it has travelled.
     #[test]
     fn test_a_press_that_has_not_moved_is_not_a_drag() {
-        assert!(!is_a_drag((10.0, 100.0), (10.0, 100.0)), "a click that did not move");
-        assert!(!is_a_drag((10.0, 100.0), (12.0, 102.0)), "a hand that is not quite steady");
-        assert!(!is_a_drag((10.0, 100.0), (10.0, 96.0)), "and the same upwards");
+        assert!(
+            !is_a_drag((10.0, 100.0), (10.0, 100.0)),
+            "a click that did not move"
+        );
+        assert!(
+            !is_a_drag((10.0, 100.0), (12.0, 102.0)),
+            "a hand that is not quite steady"
+        );
+        assert!(
+            !is_a_drag((10.0, 100.0), (10.0, 96.0)),
+            "and the same upwards"
+        );
     }
 
     /// Once it has travelled it is a drag, in any direction.
@@ -514,7 +586,10 @@ mod tests {
     fn test_a_press_that_has_moved_far_enough_is_a_drag() {
         assert!(is_a_drag((10.0, 100.0), (10.0, 100.0 + DRAG_THRESHOLD)));
         assert!(is_a_drag((10.0, 100.0), (10.0, 100.0 - DRAG_THRESHOLD)));
-        assert!(is_a_drag((10.0, 100.0), (10.0 + DRAG_THRESHOLD, 100.0)), "sideways");
+        assert!(
+            is_a_drag((10.0, 100.0), (10.0 + DRAG_THRESHOLD, 100.0)),
+            "sideways"
+        );
         assert!(is_a_drag((10.0, 100.0), (400.0, 400.0)));
     }
 
@@ -578,12 +653,19 @@ mod tests {
 
                     let mut sorted = items.clone();
                     sorted.sort();
-                    assert_eq!(sorted, (0..len).collect::<Vec<_>>(), "{from} → {to} of {len}");
+                    assert_eq!(
+                        sorted,
+                        (0..len).collect::<Vec<_>>(),
+                        "{from} → {to} of {len}"
+                    );
 
                     match landed {
                         Some(landed) => assert_eq!(items[landed], from, "{from} → {to} of {len}"),
                         None => {
-                            assert!(to == from || to == from + 1, "{from} → {to} of {len} refused");
+                            assert!(
+                                to == from || to == from + 1,
+                                "{from} → {to} of {len} refused"
+                            );
                             assert_eq!(items, (0..len).collect::<Vec<_>>());
                         }
                     }
@@ -622,8 +704,9 @@ mod tests {
         let length = 6;
         for from in 0..length {
             for landed in 0..length {
-                let mut moved: Vec<usize> =
-                    (0..length).map(|row| index_after_move(row, from, landed)).collect();
+                let mut moved: Vec<usize> = (0..length)
+                    .map(|row| index_after_move(row, from, landed))
+                    .collect();
                 moved.sort();
                 assert_eq!(moved, (0..length).collect::<Vec<_>>());
             }
@@ -657,7 +740,10 @@ mod tests {
     fn test_no_scrolling_in_the_middle() {
         assert_eq!(auto_scroll_step(500.0, 0.0, 1000.0), 0.0);
         assert_eq!(auto_scroll_step(AUTO_SCROLL_BAND, 0.0, 1000.0), 0.0);
-        assert_eq!(auto_scroll_step(1000.0 - AUTO_SCROLL_BAND, 0.0, 1000.0), 0.0);
+        assert_eq!(
+            auto_scroll_step(1000.0 - AUTO_SCROLL_BAND, 0.0, 1000.0),
+            0.0
+        );
     }
 
     /// A loop that goes round at the speed it was written for does exactly
@@ -698,7 +784,10 @@ mod tests {
 
         let near_bottom = auto_scroll_step(960.0, 0.0, 1000.0);
         let at_bottom = auto_scroll_step(1000.0, 0.0, 1000.0);
-        assert!(near_bottom > 0.0 && at_bottom > near_bottom, "{near_bottom} {at_bottom}");
+        assert!(
+            near_bottom > 0.0 && at_bottom > near_bottom,
+            "{near_bottom} {at_bottom}"
+        );
     }
 
     /// Past the edge is as fast as it gets, not faster.

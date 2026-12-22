@@ -10,16 +10,18 @@
 //! module only draws what that model describes.
 
 use crate::components::presentation_components::AbcNotationRenderer;
-use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
+use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::source_items::{
     ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
     VideoSourceItems,
 };
+use crate::logic::contexts::use_selected_items;
+use crate::logic::contexts::use_source_files;
 use crate::logic::detail::{DetailMode, DetailSubject, DetailTab};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::settings::SelectionSidebarType;
-use crate::logic::sourcefiles::{read_source_file, SourceFile};
+use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use crate::logic::states::SelectedItemRepresentation;
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
@@ -77,10 +79,7 @@ fn rename_element(file: &SourceFile, new_display_name: &str) -> Result<(), Strin
     }
 
     let current = file.file_name().to_string();
-    let suffix = current
-        .strip_prefix(&file.name)
-        .unwrap_or("")
-        .to_string();
+    let suffix = current.strip_prefix(&file.name).unwrap_or("").to_string();
 
     let target = file.path.with_file_name(format!("{trimmed}{suffix}"));
     if target == file.path {
@@ -155,7 +154,7 @@ fn SyncStatus(path: String) -> Element {
         }
         Some(SyncState::Conflict) => {
             let mine = path.clone();
-            let theirs = path.clone();
+            let theirs = path;
             rsx! {
                 div { class: "detail-sync-conflict", role: "alert",
                     p { { t!("detail.sync_conflict").to_string() } }
@@ -205,7 +204,7 @@ fn InlineEditable(
 
     // A different element may be opened while this field exists.
     use_effect(use_reactive!(|value| {
-        draft.set(value.clone());
+        draft.set(value);
         editing.set(false);
     }));
 
@@ -235,7 +234,7 @@ fn InlineEditable(
                         },
                         oninput: move |event| draft.set(event.value()),
                         onblur: {
-                            let value = value.clone();
+                            let value = value;
                             move |_| {
                                 editing.set(false);
                                 let text = draft();
@@ -270,7 +269,7 @@ fn InlineEditable(
                             }
                         },
                         onkeydown: {
-                            let value = value.clone();
+                            let value = value;
                             move |event: Event<KeyboardData>| {
                                 match event.key() {
                                     Key::Named(NamedKey::Escape) => editing.set(false),
@@ -351,8 +350,8 @@ fn show_element_in_address(id: &str) {
 /// [`crate::logic::element_id`] for what the identifier is.
 #[component]
 pub fn Detail(element: Vec<String>) -> Element {
-    let source_files: Signal<Vec<SourceFile>> = use_context();
-    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
+    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
     let mut active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Not a signal of this view's own: opening an element replaces the address,
     // which re-mounts this component, and a fresh signal would send the list
@@ -384,8 +383,8 @@ pub fn Detail(element: Vec<String>) -> Element {
     // been removed should do.
     use_effect(move || {
         let library = source_files.read();
-        let resolved = requested_id()
-            .and_then(|id| crate::logic::element_id::resolve(&library, &id));
+        let resolved =
+            requested_id().and_then(|id| crate::logic::element_id::resolve(&library, &id));
 
         if resolved.is_some() && resolved != *active_detailed_item_id.peek() {
             active_detailed_item_id.set(resolved);
@@ -675,7 +674,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
     }));
     if crate::logic::server::needs_fetch(&path) && fetching.read().is_none() {
         return rsx! {
-            div { class: "detail-header", h3 { { file.name.clone() } } }
+            div { class: "detail-header", h3 { { file.name } } }
             p { aria_busy: "true", { t!("detail.fetching").to_string() } }
         };
     }
@@ -728,7 +727,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
         // a PDF live in a repository exactly as a song does, and moving one is
         // the same job. It folds itself away, so it costs a line to someone who
         // only opened the element to read it.
-        crate::components::element_creation::RepositoryPicker { file: file.clone() }
+        crate::components::element_creation::RepositoryPicker { file: file }
 
         if tabs.len() > 1 && mode() == DetailMode::View {
             div { class: "detail-tabs", role: "group",
@@ -784,9 +783,9 @@ fn ImageViewer(file: SourceFile) -> Element {
 /// A PDF, read the way a document is read: scrolled through, one page under
 /// the next.
 ///
-/// It used to be paged with a previous/next button, which is how one moves
-/// through *slides* — but nothing here is being presented, and looking
-/// something up in a twenty-page handout that way is tedious. The pages are
+/// Not paged with a previous/next button, which is how one moves through
+/// *slides*: nothing here is being presented, and looking something up in a
+/// twenty-page handout that way is tedious. The pages are
 /// drawn as they come near the viewport, so a long document costs no more to
 /// open than a short one; the mechanics are in `cantaraPdf.setupScroll`.
 ///
@@ -805,7 +804,7 @@ fn PdfViewer(file: SourceFile) -> Element {
     rsx! {
         div { class: "detail-pdf",
             crate::components::presentation_components::PdfScrollView {
-                pdf_path: path.clone(),
+                pdf_path: path,
                 pages: pages(),
             }
         }
@@ -956,7 +955,11 @@ fn VideoViewer(file: SourceFile) -> Element {
 
 #[component]
 fn MarkdownViewer(file: SourceFile) -> Element {
-    let content = use_memo(use_reactive!(|file| read_source_file(&file)));
+    // As a message: a memo compares what it holds, and the error is shown and
+    // nothing else.
+    let content = use_memo(use_reactive!(
+        |file| read_source_file(&file).map_err(|error| error.to_string())
+    ));
 
     rsx! {
         match &*content.read() {
@@ -977,10 +980,12 @@ fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
 
     // Re-read whenever a different song is opened.
     use_effect(use_reactive!(|file| {
-        let parsed = read_source_file(&file).and_then(|content| {
-            crate::logic::export::song_from_content(file.file_name(), &content)
-                .map_err(|error| format!("{error:?}"))
-        });
+        let parsed = read_source_file(&file)
+            .map_err(|error| error.to_string())
+            .and_then(|content| {
+                crate::logic::export::song_from_content(file.file_name(), &content)
+                    .map_err(|error| format!("{error:?}"))
+            });
         song.set(parsed);
         status.set(None);
     }));
@@ -991,7 +996,7 @@ fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
     // so if the write fails. Every editable field routes through here rather
     // than saving on its own.
     let on_changed = {
-        let file = file.clone();
+        let file = file;
         move |updated: Song| {
             match save_song(&file, &updated) {
                 Ok(()) => status.set(None),
@@ -1069,11 +1074,10 @@ fn SongText(
                     dd {
                         InlineEditable {
                             key: "{key}",
-                            value: value.clone(),
+                            value: value,
                             editable,
                             on_commit: {
                                 let song = song.clone();
-                                let key = key.clone();
                                 move |new_value: String| {
                                     let mut updated = song.clone();
                                     updated.set_tag(&key, &new_value);
@@ -1160,7 +1164,7 @@ fn SongText(
                 }
 
                 OrderList {
-                    song: song.clone(),
+                    song: song,
                     on_changed,
                 }
             }
@@ -1237,7 +1241,7 @@ fn PartControls(
                 title: t!("detail.remove_part").to_string(),
                 aria_label: t!("detail.remove_part").to_string(),
                 onclick: {
-                    let song = song.clone();
+                    let song = song;
                     move |_| on_changed.call(editing::remove_part(&song, &part_id))
                 },
                 "✕"
@@ -1313,7 +1317,6 @@ fn OrderList(song: Song, on_changed: EventHandler<Song>) -> Element {
                         disabled: name.read().trim().is_empty(),
                         onclick: {
                             let song = song.clone();
-                            let rule = rule.clone();
                             move |_| {
                                 let wanted = name.read().clone();
                                 match editing::add_order(&song, &wanted, rule.clone()) {
@@ -1360,7 +1363,7 @@ fn AddTagButton(song: Song, on_changed: EventHandler<Song>) -> Element {
                 class: "outline",
                 disabled: key.read().trim().is_empty(),
                 onclick: {
-                    let song = song.clone();
+                    let song = song;
                     move |_| {
                         let name = key.read().trim().to_string();
                         if name.is_empty() {
@@ -1528,7 +1531,7 @@ fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                 div { class: "detail-editor-actions",
                     button {
                         onclick: {
-                            let file = file.clone();
+                            let file = file;
                             move |_| {
                                 match write_text(&file, &draft.read()) {
                                     Ok(()) => status.set(Some(t!("detail.saved").to_string())),
@@ -1616,8 +1619,7 @@ mod tests {
             "the display name has no suffix, so it cannot select an importer"
         );
         assert!(
-            crate::logic::export::song_from_content(file.file_name(), "#title: X\n\nHallo")
-                .is_ok(),
+            crate::logic::export::song_from_content(file.file_name(), "#title: X\n\nHallo").is_ok(),
             "the real file name has to reach the importer"
         );
     }
@@ -1742,7 +1744,8 @@ mod tests {
     /// half-typed document has to produce a message rather than panic.
     #[test]
     fn test_incomplete_song_source_reports_instead_of_panicking() {
-        let broken = "version: 0.1\ntitle: Test\nparts:\n  - type: stanza\n    contents:\n      - type: voi";
+        let broken =
+            "version: 0.1\ntitle: Test\nparts:\n  - type: stanza\n    contents:\n      - type: voi";
 
         let result = crate::logic::export::song_from_content("Test.song.yml", broken);
 

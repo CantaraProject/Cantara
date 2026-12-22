@@ -5,16 +5,16 @@
 //! items: a save is a new version, and a save from an outdated version is
 //! refused.
 
+use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use cantara_api::{ResourceKind, Role, SaveSettings, SettingsEntry, SettingsKind, UserRef};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::grants::require;
-use crate::auth::{member, CurrentUser};
+use crate::auth::{CurrentUser, member};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -26,9 +26,20 @@ fn parse_kind(kind: &str) -> AppResult<SettingsKind> {
     }
 }
 
-type EntryRow = (Uuid, Uuid, String, String, serde_json::Value, DateTime<Utc>, Option<Uuid>, Option<String>, bool);
+type EntryRow = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    serde_json::Value,
+    DateTime<Utc>,
+    Option<Uuid>,
+    Option<String>,
+    bool,
+);
 
-const ENTRY_QUERY: &str = "SELECT e.lineage_uuid, v.uuid, e.kind, v.name, v.body, v.created_at, u.uuid, u.display_name,
+const ENTRY_QUERY: &str =
+    "SELECT e.lineage_uuid, v.uuid, e.kind, v.name, v.body, v.created_at, u.uuid, u.display_name,
             v.package_sha256 IS NOT NULL
        FROM settings_entries e JOIN settings_versions v ON v.uuid = e.current_version
        LEFT JOIN users u ON u.uuid = v.created_by
@@ -43,7 +54,9 @@ fn entry(row: EntryRow) -> SettingsEntry {
         name,
         body,
         updated_at,
-        updated_by: by.zip(by_name).map(|(uuid, display_name)| UserRef { uuid, display_name }),
+        updated_by: by
+            .zip(by_name)
+            .map(|(uuid, display_name)| UserRef { uuid, display_name }),
         has_package,
     }
 }
@@ -77,11 +90,13 @@ pub async fn list(
 }
 
 async fn get_entry(state: &AppState, tenant: Uuid, lineage: Uuid) -> AppResult<SettingsEntry> {
-    let row: EntryRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{ENTRY_QUERY} AND e.lineage_uuid = $2")))
-        .bind(tenant)
-        .bind(lineage)
-        .fetch_one(&state.db)
-        .await?;
+    let row: EntryRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ENTRY_QUERY} AND e.lineage_uuid = $2"
+    )))
+    .bind(tenant)
+    .bind(lineage)
+    .fetch_one(&state.db)
+    .await?;
     Ok(entry(row))
 }
 
@@ -98,7 +113,9 @@ pub async fn create(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Settings, tenant, Role::Write).await?;
     if request.name.trim().is_empty() || !request.body.is_object() {
-        return Err(AppError::BadRequest("a name and a JSON object are needed".to_string()));
+        return Err(AppError::BadRequest(
+            "a name and a JSON object are needed".to_string(),
+        ));
     }
     let lineage = Uuid::now_v7();
     let entry_uuid = Uuid::now_v7();
@@ -140,7 +157,9 @@ pub async fn save(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Settings, tenant, Role::Write).await?;
     if request.name.trim().is_empty() || !request.body.is_object() {
-        return Err(AppError::BadRequest("a name and a JSON object are needed".to_string()));
+        return Err(AppError::BadRequest(
+            "a name and a JSON object are needed".to_string(),
+        ));
     }
 
     let mut tx = state.db.begin().await?;
@@ -153,7 +172,10 @@ pub async fn save(
     .bind(kind.as_str())
     .fetch_one(&mut *tx)
     .await?;
-    if request.base_version.is_some_and(|base| Some(base) != current) {
+    if request
+        .base_version
+        .is_some_and(|base| Some(base) != current)
+    {
         return Err(AppError::VersionConflict { current });
     }
     let version = Uuid::now_v7();

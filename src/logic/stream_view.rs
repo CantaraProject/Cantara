@@ -94,10 +94,7 @@ impl ViewDefaults {
 /// did is answered by [`slides_nest`] on the finished slides — see
 /// [`crate::logic::presentation`], which falls back to the whole verse when
 /// they did not.
-pub fn stream_slide_settings(
-    projection: &SlideSettings,
-    wanted: &SlideSettings,
-) -> SlideSettings {
+pub fn stream_slide_settings(projection: &SlideSettings, wanted: &SlideSettings) -> SlideSettings {
     let mut settings = wanted.clone();
     settings.max_lines = reconcile_max_lines(projection.max_lines, wanted.max_lines);
     settings
@@ -471,8 +468,15 @@ mod tests {
     /// sides, and matches the other gap rather than the last verse.
     #[test]
     fn an_empty_slide_matches_the_other_empty_slide() {
-        let projection = vec![content("one\ntwo"), content("three\nfour"), Slide::new_empty_slide(false)];
-        let stream = vec![content("one\ntwo\nthree\nfour"), Slide::new_empty_slide(false)];
+        let projection = vec![
+            content("one\ntwo"),
+            content("three\nfour"),
+            Slide::new_empty_slide(false),
+        ];
+        let stream = vec![
+            content("one\ntwo\nthree\nfour"),
+            Slide::new_empty_slide(false),
+        ];
 
         assert_eq!(map_slides(&projection, &stream), vec![0, 0, 1]);
     }
@@ -486,7 +490,10 @@ mod tests {
 
         let map = map_slides(&projection, &stream);
 
-        assert!(map.iter().all(|&index| index < stream.len()), "got: {map:?}");
+        assert!(
+            map.iter().all(|&index| index < stream.len()),
+            "got: {map:?}"
+        );
     }
 
     /// The map never goes backwards, whatever the song does. Anything else

@@ -31,8 +31,8 @@ Add a new Dockerfile and an example .env as well as an example docker-compose.ym
 Six things in the code decide most of the shape of this.
 
 **1. A repository is a source of files, and nothing more.**
-[`Repository`](../../src/logic/settings.rs) is a name, two flags and a
-[`RepositoryType`](../../src/logic/settings.rs) — a local folder, a remote ZIP,
+[`Repository`](../../src/logic/settings/repository.rs) is a name, two flags and a
+[`RepositoryType`](../../src/logic/settings/repository.rs) — a local folder, a remote ZIP,
 a GitHub repository (and `Remote(String)`, which says of itself that it is not
 implemented). Every kind ends in the same place: `get_files_async` returns a
 list of [`SourceFile`](../../src/logic/sourcefiles.rs), and everything after

@@ -25,8 +25,8 @@ use crate::components::presentation_components::PresentationPage;
 use crate::components::presenter_console_components::PresenterConsolePage;
 use crate::components::selection_components::ShownView;
 use crate::logic::console_host::ConsoleHost;
+use crate::logic::contexts::use_shared_presentations;
 use crate::logic::live_windows::WindowTarget;
-use crate::logic::states::RunningPresentation;
 use dioxus::desktop::tao::window::WindowBuilder;
 use dioxus::desktop::{Window, WindowConfig};
 use dioxus::prelude::*;
@@ -92,7 +92,7 @@ impl OpenWindows {
 #[component]
 pub fn WindowHost() -> Element {
     let mut windows = use_context::<OpenWindows>().0;
-    let running_presentations = use_context::<Signal<Vec<RunningPresentation>>>();
+    let running_presentations = use_shared_presentations();
 
     rsx! {
         for request in windows.read().iter().cloned() {
@@ -123,10 +123,10 @@ pub fn WindowHost() -> Element {
                 },
                 match request.page {
                     WindowPage::View(view) => rsx! {
-                        ViewWindow { view, target: request.target, on: request.on.clone() }
+                        ViewWindow { view, target: request.target, on: request.on }
                     },
                     WindowPage::Console => rsx! {
-                        ConsoleWindow { target: request.target, on: request.on.clone() }
+                        ConsoleWindow { target: request.target, on: request.on }
                     },
                 }
             }
@@ -165,7 +165,10 @@ fn head_for_this_window(with_pico: bool) {
         ]) {
             document.create_head_element(
                 "link",
-                &[("rel", "stylesheet".to_string()), ("href", href.to_string())],
+                &[
+                    ("rel", "stylesheet".to_string()),
+                    ("href", href.to_string()),
+                ],
                 None,
             );
         }

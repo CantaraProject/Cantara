@@ -48,7 +48,23 @@ fn parse_song(file_name: &str, content: &str) -> Option<Song> {
 /// the file name without what makes it a Cantara file.
 pub fn display_name(file_name: &str) -> String {
     let lower = file_name.to_lowercase();
-    for suffix in [".song.yml", ".song.yaml", ".song", ".ccli", ".sng", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".m4v", ".webm", ".ogv", ".mov"] {
+    for suffix in [
+        ".song.yml",
+        ".song.yaml",
+        ".song",
+        ".ccli",
+        ".sng",
+        ".md",
+        ".pdf",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".mp4",
+        ".m4v",
+        ".webm",
+        ".ogv",
+        ".mov",
+    ] {
         if lower.ends_with(suffix) {
             return file_name[..file_name.len() - suffix.len()].to_string();
         }
@@ -85,7 +101,9 @@ pub fn metadata(file_name: &str, kind: ItemKind, content: &[u8]) -> Metadata {
                 .iter()
                 .map(|(key, value)| (key.to_lowercase(), value.trim().to_string()))
                 .collect();
-            let uuid = tags.get("uuid").and_then(|value| Uuid::parse_str(value).ok());
+            let uuid = tags
+                .get("uuid")
+                .and_then(|value| Uuid::parse_str(value).ok());
             let title = if song.title.trim().is_empty() {
                 fallback.title
             } else {
@@ -191,20 +209,30 @@ mod tests {
         let song = b"#Title=Gro\xdfer Gott\n#Author=Ignaz Franz\n---\nStrophe 1\nSt\xe4rke\n";
         let meta = metadata("Grosser Gott.sng", ItemKind::Song, song);
         assert_eq!(meta.title, "Großer Gott");
-        assert_eq!(meta.tags.get("author").map(String::as_str), Some("Ignaz Franz"));
+        assert_eq!(
+            meta.tags.get("author").map(String::as_str),
+            Some("Ignaz Franz")
+        );
         assert_eq!(display_name("Grosser Gott.sng"), "Grosser Gott");
-        assert_eq!(with_uuid_tag("Grosser Gott.sng", "#Title=X\n---\nA\n", lineage()), None);
+        assert_eq!(
+            with_uuid_tag("Grosser Gott.sng", "#Title=X\n---\nA\n", lineage()),
+            None
+        );
     }
 
     #[test]
     fn a_classic_song_gains_its_tag_in_its_own_tag_block() {
-        let song = "#title: Amazing Grace\n#author: John Newton\n\nAmazing grace, how sweet the sound\n";
+        let song =
+            "#title: Amazing Grace\n#author: John Newton\n\nAmazing grace, how sweet the sound\n";
         let tagged = with_uuid_tag("Amazing Grace.song", song, lineage()).unwrap();
         assert!(tagged.starts_with("#uuid: 0192f1e2"));
         let meta = metadata("Amazing Grace.song", ItemKind::Song, tagged.as_bytes());
         assert_eq!(meta.uuid, Some(lineage()));
         assert_eq!(meta.title, "Amazing Grace");
-        assert_eq!(meta.tags.get("author").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            meta.tags.get("author").map(String::as_str),
+            Some("John Newton")
+        );
     }
 
     #[test]
@@ -212,7 +240,10 @@ mod tests {
         let song = "Alas! and did my Savior bleed,\nand did my Sovereign die!\n";
         let tagged = with_uuid_tag("Alas.song", song, lineage()).unwrap();
         assert!(tagged.starts_with(&format!("#uuid: {}\n\nAlas!", lineage())));
-        assert_eq!(metadata("Alas.song", ItemKind::Song, tagged.as_bytes()).uuid, Some(lineage()));
+        assert_eq!(
+            metadata("Alas.song", ItemKind::Song, tagged.as_bytes()).uuid,
+            Some(lineage())
+        );
     }
 
     #[test]
@@ -222,25 +253,42 @@ mod tests {
         assert!(tagged.contains("tags:\n  uuid: 0192f1e2"));
         let meta = metadata("Amazing Grace.song.yml", ItemKind::Song, tagged.as_bytes());
         assert_eq!(meta.uuid, Some(lineage()));
-        assert_eq!(meta.tags.get("author").map(String::as_str), Some("John Newton"));
+        assert_eq!(
+            meta.tags.get("author").map(String::as_str),
+            Some("John Newton")
+        );
     }
 
     #[test]
     fn a_ccli_song_is_left_as_it_is() {
-        assert_eq!(with_uuid_tag("Lied.ccli", "Lied\n\nVers 1\nText\n", lineage()), None);
+        assert_eq!(
+            with_uuid_tag("Lied.ccli", "Lied\n\nVers 1\nText\n", lineage()),
+            None
+        );
     }
 
     #[test]
     fn markdown_is_titled_by_its_first_heading() {
-        let meta = metadata("notes.md", ItemKind::Markdown, b"Intro\n# Abkuendigungen\ntext");
+        let meta = metadata(
+            "notes.md",
+            ItemKind::Markdown,
+            b"Intro\n# Abkuendigungen\ntext",
+        );
         assert_eq!(meta.title, "Abkuendigungen");
-        assert_eq!(metadata("Bild.png", ItemKind::Image, b"\x89PNG").title, "Bild");
+        assert_eq!(
+            metadata("Bild.png", ItemKind::Image, b"\x89PNG").title,
+            "Bild"
+        );
     }
 
     #[test]
     fn the_real_test_files_take_the_tag() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testfiles");
-        for name in ["Amazing Grace.song", "Amazing Grace.song.yml", "Alas, and Did My Savior Bleed.song"] {
+        for name in [
+            "Amazing Grace.song",
+            "Amazing Grace.song.yml",
+            "Alas, and Did My Savior Bleed.song",
+        ] {
             let content = std::fs::read_to_string(root.join(name)).unwrap();
             let tagged = with_uuid_tag(name, &content, lineage());
             assert!(tagged.is_some(), "{name} did not take a uuid tag");

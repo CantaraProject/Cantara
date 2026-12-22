@@ -83,14 +83,14 @@ The corollary is a rule worth stating: **a monitor view must never be able to
 change the presentation.** It receives; it does not send. The remote console
 already has a password of its own precisely because being able to watch and
 being able to drive are different rights (see `StreamSettings::remote_password`,
-[settings.rs:173](../../src/logic/settings.rs:173)), and a monitor view served
+[settings/stream.rs](../../src/logic/settings/stream.rs)), and a monitor view served
 on the network sits on the watching side of that line.
 
 ## The data model
 
 ### Kind, on the design
 
-`PresentationDesign` ([settings.rs:1624](../../src/logic/settings.rs:1624))
+`PresentationDesign` ([settings/design.rs](../../src/logic/settings/design.rs))
 gains nothing at its top level. The kind lives one level down, in
 `PresentationDesignSettings`, because the settings a monitor view needs and the
 settings an audience view needs have almost nothing in common — fonts and
@@ -288,8 +288,8 @@ This is the restructuring the rest depends on.
 ### Today
 
 Two outputs, each with its own settings and its own switch: the projection
-(`presentation_screen`, [settings.rs:90](../../src/logic/settings.rs:90)) and
-the stream (`StreamSettings`, [settings.rs:147](../../src/logic/settings.rs:147),
+(`presentation_screen`, [settings/mod.rs](../../src/logic/settings/mod.rs)) and
+the stream (`StreamSettings`, [settings/stream.rs](../../src/logic/settings/stream.rs),
 with `design_index` and `slide_settings_index` naming what the phones get). The
 window is opened in
 [selection_components.rs:561](../../src/components/selection_components.rs:561);
@@ -408,7 +408,7 @@ and not an optimisation:
   own, this stage has failed.
 * **The slide itself.** `Speaker` draws the current slide large and the next one
   small. Both are the ordinary slide rendering
-  ([presentation_components.rs](../../src/components/presentation_components.rs))
+  ([presentation_components](../../src/components/presentation_components/mod.rs))
   at two sizes — not a second renderer that happens to look similar. The
   console's preview already does exactly this; whatever it uses is what these
   use.
@@ -453,7 +453,7 @@ Each stage is meant to leave the program working.
    from the old fields, and the tests for both. No UI, no behaviour change: the
    program builds the same two views it always did, from the new list.~~
    **Done.** `View`, `ViewOutput` and `ViewFocus` in
-   [settings.rs](../../src/logic/settings.rs), with `Settings::views` and
+   [settings/stream.rs](../../src/logic/settings/stream.rs), with `Settings::views` and
    `reference_view_index`; `ensure_views` does the migration. Views joined the
    design-deletion bookkeeping in `delete_presentation_design`, so a deleted
    design moves every view's choice by the same rule as the stream's.

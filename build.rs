@@ -120,7 +120,7 @@ fn generate_about_data() -> BuildResult {
     )?;
     writeln!(file, "pub const ABOUT_TEXTS: &[(&str, &str)] = &[")?;
     for (language, path) in &texts {
-        writeln!(file, "    ({:?}, include_str!({:?})),", language, path)?;
+        writeln!(file, "    ({language:?}, include_str!({path:?})),")?;
     }
     writeln!(file, "];")?;
     writeln!(file)?;
@@ -212,7 +212,7 @@ fn generate_bundled_fonts_data() -> BuildResult {
     )?;
     writeln!(file, "pub const BUNDLED_FONTS: &[(&str, &str)] = &[")?;
     for (family, file_name) in &fonts {
-        writeln!(file, "    ({:?}, {:?}),", family, file_name)?;
+        writeln!(file, "    ({family:?}, {file_name:?}),")?;
     }
     writeln!(file, "];")?;
 
@@ -240,9 +240,14 @@ fn ensure_npm_packages() -> BuildResult {
         missing.join(", ")
     );
 
-    let output = Command::new("npm").arg("install").output().map_err(|error| {
-        format!("npm install could not be run ({error}). Make sure that you have npm installed.")
-    })?;
+    let output = Command::new("npm")
+        .arg("install")
+        .output()
+        .map_err(|error| {
+            format!(
+                "npm install could not be run ({error}). Make sure that you have npm installed."
+            )
+        })?;
 
     if !output.status.success() {
         return Err(format!(
@@ -285,7 +290,10 @@ fn generate_bundled_repos_data() -> BuildResult {
         .map_err(|error| format!("{} could not be created: {error}", dest_path.display()))?;
 
     // Write BUNDLED_REPOS constant: list of (owner, repo) tuples
-    writeln!(f, "/// List of bundled repositories as (owner, repo) tuples.")?;
+    writeln!(
+        f,
+        "/// List of bundled repositories as (owner, repo) tuples."
+    )?;
     writeln!(f, "pub const BUNDLED_REPOS: &[(&str, &str)] = &[")?;
     for repo_id in &repos {
         let parts: Vec<&str> = repo_id.splitn(2, '/').collect();
@@ -303,19 +311,19 @@ fn generate_bundled_repos_data() -> BuildResult {
     )?;
     writeln!(f, "pub const BUNDLED_FILES: &[(&str, &[u8])] = &[")?;
     for repo_id in &repos {
-        let repo_path_str = format!("bundled_repos/{}", repo_id);
+        let repo_path_str = format!("bundled_repos/{repo_id}");
         let repo_path = Path::new(&repo_path_str);
         if repo_path.exists() && repo_path.is_dir() {
             walk_and_write_files(&mut f, repo_path, repo_id)?;
             // Re-run build script if the bundled repo directory changes
-            println!("cargo:rerun-if-changed={}", repo_path_str);
+            println!("cargo:rerun-if-changed={repo_path_str}");
         }
     }
     writeln!(f, "];")?;
 
     // Pass the env var through so the Rust code can read it at compile time
     if !repos_str.is_empty() {
-        println!("cargo:rustc-env=CANTARA_BUNDLED_REPOS={}", repos_str);
+        println!("cargo:rustc-env=CANTARA_BUNDLED_REPOS={repos_str}");
     }
 
     // Re-run if the env var changes
@@ -341,9 +349,8 @@ fn visit_dir(
     }
     // A directory that cannot be read bundles nothing rather than failing the
     // build: what is embedded is whatever is there to embed.
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return Ok(()),
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
     };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -362,7 +369,11 @@ fn visit_dir(
                 // failure means the tree changed under the build — reported
                 // rather than embedded as something wrong.
                 let rel_path = path.strip_prefix(base_path).map_err(|error| {
-                    format!("{} is not inside {}: {error}", path.display(), base_path.display())
+                    format!(
+                        "{} is not inside {}: {error}",
+                        path.display(),
+                        base_path.display()
+                    )
                 })?;
                 // Use web-github:// prefix so existing WASM VFS code finds the files
                 let vfs_path = format!(
@@ -370,8 +381,9 @@ fn visit_dir(
                     repo_id,
                     rel_path.display().to_string().replace('\\', "/")
                 );
-                let abs_path = fs::canonicalize(&path)
-                    .map_err(|error| format!("{} could not be resolved: {error}", path.display()))?;
+                let abs_path = fs::canonicalize(&path).map_err(|error| {
+                    format!("{} could not be resolved: {error}", path.display())
+                })?;
                 writeln!(
                     f,
                     "    (\"{}\", include_bytes!(\"{}\")),",

@@ -209,7 +209,10 @@ mod tests {
 
         let kept = pending().expect("a size was recorded");
         assert_eq!((kept.width, kept.height), (900.0, 800.0));
-        assert!(kept.maximized, "the window was maximised when it was closed");
+        assert!(
+            kept.maximized,
+            "the window was maximised when it was closed"
+        );
     }
 
     /// Nothing to go on and nothing to write: a window that is maximised from

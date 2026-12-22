@@ -1,10 +1,10 @@
 //! Shared components reusable across different parts of the program.
 
-use crate::components::presentation_components::{
-    PresentationRendererComponent, PresentationRole,
-};
+use crate::components::presentation_components::{PresentationRendererComponent, PresentationRole};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
-use crate::logic::presentation::{create_amazing_grace_presentation, create_single_item_presentation};
+use crate::logic::presentation::{
+    create_amazing_grace_presentation, create_single_item_presentation,
+};
 use crate::logic::reorder::Layout;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
@@ -122,7 +122,9 @@ pub fn PresentationDesignSelector(
 ) -> Element {
     let song_slide_settings = use_signal(|| song_slide_settings.unwrap_or_default());
     let len = presentation_designs.read().len();
-    let drag = use_reorder_drag(Layout::Grid, DESIGN_LIST_ID, len, move |gap| on_move.call(gap));
+    let drag = use_reorder_drag(Layout::Grid, DESIGN_LIST_ID, len, move |gap| {
+        on_move.call(gap)
+    });
 
     rsx! {
         div {
@@ -166,7 +168,11 @@ fn DesignTile(
     // The preview is built from the design, and only built again when the
     // design changes — not each time the tile is drawn somewhere else.
     let build = |design: &PresentationDesign, settings: &SlideSettings| {
-        (design.clone(), settings.clone(), create_amazing_grace_presentation(design, settings))
+        (
+            design.clone(),
+            settings.clone(),
+            create_amazing_grace_presentation(design, settings),
+        )
     };
     let mut preview = use_signal(|| build(&design, &song_slide_settings));
     let stale = {
@@ -186,9 +192,9 @@ fn DesignTile(
                 "presentation-design-selector-item {drag.item_class(index)}"
             },
             style: drag.item_style(index),
-            // Every tile in the order of the page. It used to be the
-            // tile's position, which made every tile after the first a
-            // *positive* tab index — reached before anything else on
+            // Every tile in the order of the page. Not the tile's
+            // position: that makes every tile after the first a
+            // *positive* tab index, reached before anything else on
             // the page.
             tabindex: 0,
             "data-reorder-index": "{index}",
@@ -218,17 +224,16 @@ fn DesignTile(
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 Icon { icon: FaGripVertical }
             }
-            // `content-visibility` used to sit here and was taken out
-            // again: this element has no size of its own, so a skipped
-            // tile collapsed and the page height changed as it scrolled
-            // into view. It now sits one level in, on the frame that
-            // states its size in pixels — see [`PresentationViewer`],
+            // Not `content-visibility` here: this element has no size of
+            // its own, so a skipped tile collapses and the page height
+            // changes as it scrolls into view. It sits one level in, on
+            // the frame that states its size in pixels — see [`PresentationViewer`],
             // where the same idea works because the box cannot
             // collapse. Do not put it back here.
             SelectablePresentationViewer {
                 presentation,
                 width: viewer_width,
-                title: design.name.clone(),
+                title: design.name,
                 index,
                 current_selection: active_item,
                 drag,
@@ -322,9 +327,9 @@ pub fn MetadataFieldset(
                 label {
                     {t!("general.description").to_string()}
                     input {
-                        value: description.clone(),
+                        value: description,
                         onchange: {
-                            let name = name.clone();
+                            let name = name;
                             move |event: Event<FormData>| {
                                 on_changed.call((name.clone(), event.value()));
                             }
@@ -404,13 +409,11 @@ pub fn PresentationViewer(
     // Rendered at the presentation's own resolution and scaled down to the
     // width that was asked for.
     //
-    // The scaling is a `transform` and not `zoom`, which is what it used to be.
-    // `zoom` was the neater of the two: it changes an element's layout size, so
-    // the box simply became the scaled size and nothing around it had to know.
-    // But WebKitGTK — the engine behind the Linux build — re-lays-out a zoomed
+    // The scaling is a `transform` and not `zoom`. `zoom` would be the neater
+    // of the two: it changes an element's layout size, so the box simply
+    // becomes the scaled size and nothing around it has to know. But WebKitGTK — the engine behind the Linux build — re-lays-out a zoomed
     // subtree as the page scrolls, and each of these is a whole presentation.
-    // That is what made the settings pages stall and then jump while scrolling,
-    // and it is why a preview left at `zoom: 1` scrolled smoothly.
+    // That makes the settings pages stall and then jump while scrolling.
     //
     // A `transform` never touches layout, so the cost is paid once. In exchange
     // the scaled box no longer occupies the space it appears to, and the frame
@@ -434,7 +437,7 @@ pub fn PresentationViewer(
     // time anything redrew this — see [`SelectedItemPreview`], which had to
     // learn the same thing.
     if presentation_signal.peek().presentation != presentation.presentation {
-        presentation_signal.set(presentation.clone());
+        presentation_signal.set(presentation);
     }
 
     rsx! {
@@ -651,73 +654,6 @@ pub fn SelectedItemPreview(
     }
 }
 
-/// Puts a file wherever the platform puts files.
-///
-/// `Ok(true)` when it was written, `Ok(false)` when the user closed the file
-/// dialog — which is not a failure and needs no message.
-///
-/// The desktop asks where it should go and writes it itself; every other build
-/// hands it to the platform as a download. Bytes rather than text, because
-/// some of what Cantara writes is a ZIP archive.
-#[cfg(feature = "desktop")]
-pub fn save_file(name: &str, bytes: &[u8]) -> Result<bool, String> {
-    let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() else {
-        return Ok(false);
-    };
-    std::fs::write(&path, bytes).map_err(|error| error.to_string())?;
-    Ok(true)
-}
-
-/// On Android the file goes to the share sheet: the web view would drop a
-/// download without a word, and there is no file dialog. See
-/// [`crate::logic::android_share`].
-#[cfg(target_os = "android")]
-pub fn save_file(name: &str, bytes: &[u8]) -> Result<bool, String> {
-    crate::logic::android_share::share(
-        vec![crate::logic::android_share::SharedFile {
-            name: name.to_string(),
-            bytes: bytes.to_vec(),
-        }],
-        &rust_i18n::t!("selection.export"),
-    )?;
-    Ok(true)
-}
-
-/// Without a file dialog the file travels into the page as base64 and leaves
-/// it as a download — the browser's way.
-#[cfg(all(not(feature = "desktop"), not(target_os = "android")))]
-pub fn save_file(name: &str, bytes: &[u8]) -> Result<bool, String> {
-    use base64::Engine as _;
-
-    let name = serde_json::to_string(name).map_err(|error| error.to_string())?;
-    let data = serde_json::to_string(&base64::engine::general_purpose::STANDARD.encode(bytes))
-        .map_err(|error| error.to_string())?;
-
-    spawn(async move {
-        let js = format!(
-            r#"
-            (function() {{
-                const raw = atob({data});
-                const bytes = new Uint8Array(raw.length);
-                for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-                const blob = new Blob([bytes], {{ type: 'application/octet-stream' }});
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = {name};
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
-            }})();
-            "#
-        );
-        let _ = document::eval(&js).await;
-    });
-
-    Ok(true)
-}
-
 /// A translated message whose parameters are only known at runtime.
 ///
 /// `t!` needs its parameter names spelled out at compile time, which is fine
@@ -732,10 +668,6 @@ pub fn translate(key: &str, parameters: &[(&str, String)]) -> String {
     }
     message
 }
-
-// The dialogs used to be built here, as pieces of JavaScript handed to the web
-// view's `alert()`, `confirm()` and `prompt()`. They are Dioxus components now;
-// see [`crate::components::dialogs`].
 
 /// A length: a number with a stepper, and the unit it is in.
 ///
@@ -844,7 +776,10 @@ mod length_field_tests {
         let html = dioxus_ssr::render(&dom);
 
         assert!(html.contains(r#"type="number""#), "got {html}");
-        assert!(html.contains(r#"step="1""#), "one press is one unit: {html}");
+        assert!(
+            html.contains(r#"step="1""#),
+            "one press is one unit: {html}"
+        );
         // No arrow may take a size below nothing.
         assert!(html.contains(r#"min="0""#), "got {html}");
         assert!(html.contains("31.5"), "the number is not shown: {html}");
@@ -853,9 +788,9 @@ mod length_field_tests {
     }
 
     /// The field follows the value it is given rather than the one it was
-    /// first given. It used to copy the prop into a signal on the first
-    /// render, which froze it: editing one font block would leave every other
-    /// field showing its original number until the page was left and reopened.
+    /// first given. A field that copies the prop into a signal on the first
+    /// render is frozen: editing one font block leaves every other field
+    /// showing its original number until the page is left and reopened.
     #[test]
     fn the_field_follows_a_value_that_changes_underneath_it() {
         use std::cell::RefCell;
@@ -935,7 +870,10 @@ mod design_selector_tests {
 
         assert!(html.contains(r#"id="presentation-design-list""#), "{html}");
         for index in 0..3 {
-            assert!(html.contains(&format!(r#"data-reorder-index="{index}""#)), "{html}");
+            assert!(
+                html.contains(&format!(r#"data-reorder-index="{index}""#)),
+                "{html}"
+            );
         }
         assert!(!html.contains(r#"tabindex="1""#), "{html}");
         assert!(!html.contains(r#"tabindex="2""#), "{html}");
@@ -948,7 +886,11 @@ mod design_selector_tests {
     fn test_every_tile_has_a_grip() {
         let html = rendered();
 
-        assert_eq!(html.matches("presentation-design-grip").count(), 3, "{html}");
+        assert_eq!(
+            html.matches("presentation-design-grip").count(),
+            3,
+            "{html}"
+        );
         assert_eq!(html.matches("touch-action: none").count(), 3, "{html}");
     }
 
@@ -957,7 +899,12 @@ mod design_selector_tests {
     fn test_the_chosen_tile_is_marked() {
         let html = rendered();
 
-        assert_eq!(html.matches("presentation-design-selector-item active").count(), 1, "{html}");
+        assert_eq!(
+            html.matches("presentation-design-selector-item active")
+                .count(),
+            1,
+            "{html}"
+        );
     }
 
     /// Outside a drag there is nothing to show for one.

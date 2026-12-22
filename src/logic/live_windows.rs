@@ -174,11 +174,9 @@ mod live {
                 let Some(window) = live.window.upgrade() else {
                     continue;
                 };
-                let monitor = should_be.as_ref().and_then(|key| {
-                    monitors
-                        .iter()
-                        .find(|monitor| screen_key(monitor) == *key)
-                });
+                let monitor = should_be
+                    .as_ref()
+                    .and_then(|key| monitors.iter().find(|monitor| screen_key(monitor) == *key));
                 let Some(monitor) = monitor else {
                     continue;
                 };
@@ -202,7 +200,10 @@ mod live {
     /// position is a hint and the handle is not.
     fn put_fullscreen_on(window: &Window, monitor: &MonitorInfo) {
         window.set_fullscreen(None);
-        window.set_outer_position(PhysicalPosition::new(monitor.position.0, monitor.position.1));
+        window.set_outer_position(PhysicalPosition::new(
+            monitor.position.0,
+            monitor.position.1,
+        ));
         window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
         window.set_fullscreen(Some(Fullscreen::Borderless(handle_for(window, monitor))));
     }
@@ -212,7 +213,10 @@ mod live {
     /// they may want.
     fn put_maximised_on(window: &Window, monitor: &MonitorInfo) {
         window.set_maximized(false);
-        window.set_outer_position(PhysicalPosition::new(monitor.position.0, monitor.position.1));
+        window.set_outer_position(PhysicalPosition::new(
+            monitor.position.0,
+            monitor.position.1,
+        ));
         window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
         window.set_maximized(true);
     }

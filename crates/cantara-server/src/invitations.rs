@@ -27,21 +27,35 @@ pub struct Open {
 
 /// The invitation behind `token`, if it is valid.
 pub async fn open(state: &AppState, token: &str) -> AppResult<Open> {
-    let row: Option<(Uuid, Uuid, String, String, String, Option<Uuid>, Option<String>, String, DateTime<Utc>)> =
-        sqlx::query_as(
-            "SELECT i.uuid, t.uuid, t.name, t.slug, i.email, g.uuid, g.name, i.role, i.expires_at
+    let row: Option<(
+        Uuid,
+        Uuid,
+        String,
+        String,
+        String,
+        Option<Uuid>,
+        Option<String>,
+        String,
+        DateTime<Utc>,
+    )> = sqlx::query_as(
+        "SELECT i.uuid, t.uuid, t.name, t.slug, i.email, g.uuid, g.name, i.role, i.expires_at
                FROM invitations i
                JOIN tenants t ON t.uuid = i.tenant_uuid
                LEFT JOIN groups g ON g.uuid = i.group_uuid
               WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > now()",
-        )
-        .bind(hash_token(token))
-        .fetch_optional(&state.db)
-        .await?;
-    let (uuid, tenant, name, slug, email, group, group_name, role, expires_at) = row.ok_or(AppError::NotFound)?;
+    )
+    .bind(hash_token(token))
+    .fetch_optional(&state.db)
+    .await?;
+    let (uuid, tenant, name, slug, email, group, group_name, role, expires_at) =
+        row.ok_or(AppError::NotFound)?;
     Ok(Open {
         uuid,
-        tenant: TenantInfo { uuid: tenant, name, slug },
+        tenant: TenantInfo {
+            uuid: tenant,
+            name,
+            slug,
+        },
         email,
         group: group.zip(group_name),
         role: parse_group_role(&role),
@@ -65,11 +79,13 @@ pub async fn accept(state: &AppState, invitation: &Open, user: &CurrentUser) -> 
         return Err(AppError::Forbidden);
     }
     let mut tx = state.db.begin().await?;
-    sqlx::query("INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(invitation.tenant.uuid)
-        .bind(user.uuid)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO memberships (tenant_uuid, user_uuid) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(invitation.tenant.uuid)
+    .bind(user.uuid)
+    .execute(&mut *tx)
+    .await?;
     if let Some((group, _)) = &invitation.group {
         sqlx::query(
             "INSERT INTO group_members (group_uuid, user_uuid, role) VALUES ($1, $2, $3)

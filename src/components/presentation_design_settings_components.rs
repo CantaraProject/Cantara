@@ -1,18 +1,19 @@
 //! This module provides components for adjusting the presentation designs
 
-use crate::components::font_settings::FontRepresentationsComponent;
 use crate::components::dialogs::message_box;
+use crate::components::font_settings::FontRepresentationsComponent;
 use crate::components::shared_components::{
     MetadataFieldset, NumberedValidatedLengthInput, RangeInput, SettingsSkeleton,
     use_after_first_paint,
 };
+use crate::logic::contexts::use_source_files;
+use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::settings::{
     CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
     PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate,
     SpeakerNextPosition, TopBottomLeftRight, VerticalAlign, WidgetKind, WidgetPlacement,
     use_settings,
 };
-use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFile};
 use dioxus::core_macro::{component, rsx};
 use dioxus::dioxus_core::Element;
@@ -38,7 +39,13 @@ pub fn PresentationDesignSettingsPage(
     // its own would show one thing and preview another — which is why the
     // preview did not follow a change of font or background picture.
     let selected_presentation_design_option: Memo<Option<PresentationDesign>> =
-        use_memo(move || settings.read().presentation_designs.get(index as usize).cloned());
+        use_memo(move || {
+            settings
+                .read()
+                .presentation_designs
+                .get(index as usize)
+                .cloned()
+        });
 
     // Whether the preview is docked. Only consulted on narrow screens: the
     // stylesheet keeps it beside the settings whenever there is room.
@@ -174,7 +181,7 @@ pub fn PresentationDesignSettingsPage(
                                     && let PresentationDesignSettings::Template(pdt) = &mut current
                                         .presentation_design_settings
                                     {
-                                        *pdt = new_pdt.clone();
+                                        *pdt = new_pdt;
                                     }
                             },
                         }
@@ -199,7 +206,7 @@ pub fn PresentationDesignSettingsPage(
                                     && let PresentationDesignSettings::Monitor(existing) = &mut current
                                         .presentation_design_settings
                                     {
-                                        *existing = new_monitor.clone();
+                                        *existing = new_monitor;
                                     }
                             },
                         }
@@ -210,7 +217,7 @@ pub fn PresentationDesignSettingsPage(
                         // than a second font editor written. See decision 1 in
                         // docs/specs/0003-add-monitor-view.md.
                         DesignTemplateSettings {
-                            presentation_design_template: monitor.base.clone(),
+                            presentation_design_template: monitor.base,
                             onchange: move |new_pdt: PresentationDesignTemplate| {
                                 let mut settings_write = settings.write();
                                 if let Some(current) = settings_write
@@ -220,7 +227,7 @@ pub fn PresentationDesignSettingsPage(
                                         .presentation_design_settings
                                         .template_mut()
                                     {
-                                        *base = new_pdt.clone();
+                                        *base = new_pdt;
                                     }
                             },
                         }
@@ -350,7 +357,6 @@ fn MonitorDesignSettings(
                     select {
                         value: layout_value,
                         onchange: {
-                            let design = design.clone();
                             move |event: Event<FormData>| {
                                 // What the layout being left was set to is
                                 // kept, so that trying the other one and
@@ -620,7 +626,7 @@ fn MonitorWidgetSettings(
                         // holds the widgets.
                         value: "",
                         onchange: {
-                            let widgets = widgets.clone();
+                            let widgets = widgets;
                             move |event: Event<FormData>| {
                                 let chosen = event.value();
                                 let Some((_, _, kind)) = addable()
@@ -852,7 +858,7 @@ fn DesignTemplateSettings(
                         role: "switch",
                         checked: pdt.title_bold,
                         onchange: {
-                            let base = pdt.clone();
+                            let base = pdt;
                             move |event: Event<FormData>| {
                                 let mut updated = base.clone();
                                 updated.title_bold = event.checked();
@@ -966,7 +972,7 @@ fn PictureSelector(
     /// The event will be called if a picture has been selected
     onchange: Option<EventHandler<ImageSourceFile>>,
 ) -> Element {
-    let source_files: Signal<Vec<SourceFile>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let image_source_files: Memo<Vec<ImageSourceFile>> = use_memo(move || {
         source_files()
             .into_iter()
@@ -1221,7 +1227,7 @@ fn PaddingInput(
                             value: padding.bottom.clone(),
                             placeholder: "bottom",
                             onchange: {
-                                let base = padding.clone();
+                                let base = padding;
                                 // If the content is null, we will set it accordingly
                                 move |value: CssSize| {
                                     let mut updated = base.clone();
@@ -1241,7 +1247,7 @@ fn PaddingInput(
 fn get_nullified_css_size(css_size: CssSize) -> CssSize {
     match css_size.get_float() {
         0.0 => CssSize::Null,
-        _ => css_size.clone(),
+        _ => css_size,
     }
 }
 
@@ -1489,7 +1495,6 @@ mod tests {
         );
     }
 
-
     /// Renders every preview slide with the user's real design, so a panic in
     /// the preview shows up here instead of taking the editor down.
     #[test]
@@ -1543,7 +1548,11 @@ mod tests {
         // Rendered from inside a component, because an event handler belongs
         // to a scope and cannot be built outside of one.
         #[component]
-        fn Harness(source_file: ImageSourceFile, thumbnail: Option<String>, active: bool) -> Element {
+        fn Harness(
+            source_file: ImageSourceFile,
+            thumbnail: Option<String>,
+            active: bool,
+        ) -> Element {
             rsx! {
                 PictureSelectorItem {
                     source_file,
@@ -1599,9 +1608,21 @@ fn NotationAlignmentSelector(
     onchange: EventHandler<HorizontalAlign>,
 ) -> Element {
     let options: [(&str, HorizontalAlign, &str); 3] = [
-        ("left", HorizontalAlign::Left, "settings.horizontal_alignment.left"),
-        ("centered", HorizontalAlign::Centered, "settings.horizontal_alignment.centered"),
-        ("right", HorizontalAlign::Right, "settings.horizontal_alignment.right"),
+        (
+            "left",
+            HorizontalAlign::Left,
+            "settings.horizontal_alignment.left",
+        ),
+        (
+            "centered",
+            HorizontalAlign::Centered,
+            "settings.horizontal_alignment.centered",
+        ),
+        (
+            "right",
+            HorizontalAlign::Right,
+            "settings.horizontal_alignment.right",
+        ),
     ];
 
     rsx! {

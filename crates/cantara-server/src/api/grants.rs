@@ -1,36 +1,48 @@
 //! Who else may read, change or share a resource.
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::Json;
 use cantara_api::{CreateGrant, GrantInfo, Grantee, ResourceKind, Role};
 use uuid::Uuid;
 
-use crate::auth::{kind_str, member, parse_role, role_str, CurrentUser, Member};
+use crate::auth::{CurrentUser, Member, kind_str, member, parse_role, role_str};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
 /// The role `member` has on a resource, all things considered: being an
 /// admin, owning it, and grants. `None` also for a resource that does not
 /// exist in the member's tenant.
-pub async fn resource_role(state: &AppState, member: &Member, kind: ResourceKind, resource: Uuid) -> AppResult<Option<Role>> {
+pub async fn resource_role(
+    state: &AppState,
+    member: &Member,
+    kind: ResourceKind,
+    resource: Uuid,
+) -> AppResult<Option<Role>> {
     let (exists, owner): (bool, Option<Uuid>) = match kind {
         ResourceKind::Library => {
-            let exists = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM libraries WHERE uuid = $1 AND tenant_uuid = $2)")
-                .bind(resource)
-                .bind(member.tenant)
-                .fetch_one(&state.db)
-                .await?;
+            let exists = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM libraries WHERE uuid = $1 AND tenant_uuid = $2)",
+            )
+            .bind(resource)
+            .bind(member.tenant)
+            .fetch_one(&state.db)
+            .await?;
             (exists, None)
         }
         ResourceKind::Selection | ResourceKind::Session => {
-            let table = if kind == ResourceKind::Selection { "selections" } else { "sessions" };
-            let owner: Option<Option<Uuid>> =
-                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT owner_uuid FROM {table} WHERE uuid = $1 AND tenant_uuid = $2")))
-                    .bind(resource)
-                    .bind(member.tenant)
-                    .fetch_optional(&state.db)
-                    .await?;
+            let table = if kind == ResourceKind::Selection {
+                "selections"
+            } else {
+                "sessions"
+            };
+            let owner: Option<Option<Uuid>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT owner_uuid FROM {table} WHERE uuid = $1 AND tenant_uuid = $2"
+            )))
+            .bind(resource)
+            .bind(member.tenant)
+            .fetch_optional(&state.db)
+            .await?;
             (owner.is_some(), owner.flatten())
         }
         ResourceKind::Settings => (resource == member.tenant, None),
@@ -45,7 +57,13 @@ pub async fn resource_role(state: &AppState, member: &Member, kind: ResourceKind
 }
 
 /// Like [`resource_role`], refusing below `needed`.
-pub async fn require(state: &AppState, member: &Member, kind: ResourceKind, resource: Uuid, needed: Role) -> AppResult<Role> {
+pub async fn require(
+    state: &AppState,
+    member: &Member,
+    kind: ResourceKind,
+    resource: Uuid,
+    needed: Role,
+) -> AppResult<Role> {
     match resource_role(state, member, kind, resource).await? {
         None => Err(AppError::NotFound),
         Some(role) if role < needed => Err(AppError::Forbidden),
@@ -75,7 +93,14 @@ pub async fn list(
     let kind = parse_kind(&kind)?;
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, kind, resource, Role::Read).await?;
-    let rows: Vec<(Uuid, Option<Uuid>, Option<Uuid>, Option<String>, Option<String>, String)> = sqlx::query_as(
+    let rows: Vec<(
+        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<String>,
+        Option<String>,
+        String,
+    )> = sqlx::query_as(
         "SELECT gr.uuid, gr.user_uuid, gr.group_uuid, u.display_name, g.name, gr.role
            FROM grants gr
            LEFT JOIN users u ON u.uuid = gr.user_uuid
@@ -122,7 +147,9 @@ pub async fn create(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, kind, resource, Role::Manage).await?;
 
-    let (user_uuid, group_uuid, grantee_name): (Option<Uuid>, Option<Uuid>, String) = match request.grantee {
+    let (user_uuid, group_uuid, grantee_name): (Option<Uuid>, Option<Uuid>, String) = match request
+        .grantee
+    {
         Grantee::User(target) => {
             let name: Option<String> = sqlx::query_scalar(
                 "SELECT u.display_name FROM users u JOIN memberships m ON m.user_uuid = u.uuid
@@ -132,15 +159,28 @@ pub async fn create(
             .bind(tenant)
             .fetch_optional(&state.db)
             .await?;
-            (Some(target), None, name.ok_or(AppError::BadRequest("not a member of this tenant".to_string()))?)
+            (
+                Some(target),
+                None,
+                name.ok_or(AppError::BadRequest(
+                    "not a member of this tenant".to_string(),
+                ))?,
+            )
         }
         Grantee::Group(group) => {
-            let name: Option<String> = sqlx::query_scalar("SELECT name FROM groups WHERE uuid = $1 AND tenant_uuid = $2")
-                .bind(group)
-                .bind(tenant)
-                .fetch_optional(&state.db)
-                .await?;
-            (None, Some(group), name.ok_or(AppError::BadRequest("not a group of this tenant".to_string()))?)
+            let name: Option<String> =
+                sqlx::query_scalar("SELECT name FROM groups WHERE uuid = $1 AND tenant_uuid = $2")
+                    .bind(group)
+                    .bind(tenant)
+                    .fetch_optional(&state.db)
+                    .await?;
+            (
+                None,
+                Some(group),
+                name.ok_or(AppError::BadRequest(
+                    "not a group of this tenant".to_string(),
+                ))?,
+            )
         }
     };
 

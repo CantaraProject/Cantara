@@ -196,7 +196,7 @@ High-level structure:
 
 - `src/main.rs`: app bootstrap, routing, and shared context setup
 - `src/components/`: Dioxus UI components (pages and reusable widgets)
-- `src/logic/settings.rs`: persistent settings, repository configuration, and settings file I/O
+- `src/logic/settings/`: persistent settings, repository configuration, and settings file I/O
 - `src/logic/states.rs`: in-memory runtime state for selections and running presentations
 - `src/logic/presentation.rs`: presentation assembly and content transformation helpers
 - `src/logic/sourcefiles.rs`: source-file discovery and type classification

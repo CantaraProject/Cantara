@@ -494,9 +494,7 @@ fn read_token(characters: &[char], index: usize) -> Option<(Token, usize)> {
 fn handlebars_name(name: &str) -> String {
     let plain = !name.is_empty()
         && !name.starts_with(|c: char| c.is_ascii_digit())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
 
     match plain {
         true => name.to_string(),
@@ -590,7 +588,9 @@ pub fn design_of(config: &LegacyConfig, name: String) -> PresentationDesign {
 /// A picture that has been moved or deleted since is left out rather than
 /// carried over as a broken path: a design pointing at nothing renders as a
 /// black slide with no hint of why.
-fn background_image_of(config: &LegacyConfig) -> Option<crate::logic::sourcefiles::ImageSourceFile> {
+fn background_image_of(
+    config: &LegacyConfig,
+) -> Option<crate::logic::sourcefiles::ImageSourceFile> {
     use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, SourceFileType};
 
     if !config.show_background_picture {
@@ -745,7 +745,10 @@ pub fn config_candidates() -> Vec<PathBuf> {
     // `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS.
     // The same question Cantara 3 asks for its own settings, which is what
     // makes the two agree about which installation they are.
-    candidates_under(dirs::config_local_dir().as_deref(), dirs::home_dir().as_deref())
+    candidates_under(
+        dirs::config_local_dir().as_deref(),
+        dirs::home_dir().as_deref(),
+    )
 }
 
 /// The same list, for a given pair of directories.
@@ -858,8 +861,7 @@ pub fn import_from_file(settings: &mut Settings, path: &Path) -> Option<LegacyIm
 /// leaving the user with a dialog about an import they were told about
 /// yesterday.
 #[cfg(not(target_arch = "wasm32"))]
-static PENDING_NOTICE: std::sync::Mutex<Option<LegacyImportReport>> =
-    std::sync::Mutex::new(None);
+static PENDING_NOTICE: std::sync::Mutex<Option<LegacyImportReport>> = std::sync::Mutex::new(None);
 
 /// Leaves a notice for the interface to pick up.
 #[cfg(not(target_arch = "wasm32"))]
@@ -960,9 +962,7 @@ HideCursorInPresentation=0
     /// the file is a different setting and must not be picked up.
     #[test]
     fn sections_are_kept_apart() {
-        let ini = IniFile::parse(
-            "[Size]\nFont-Size=11\n\n[Config]\nFont-Size=63\n",
-        );
+        let ini = IniFile::parse("[Size]\nFont-Size=11\n\n[Config]\nFont-Size=63\n");
 
         assert_eq!(ini.integer("Config", "Font-Size", 42), 63);
         assert_eq!(ini.integer("Size", "Font-Size", 42), 11);
@@ -1118,9 +1118,8 @@ HideCursorInPresentation=0
     /// line closes its own conditions, as Cantara 2 did.
     #[test]
     fn a_stored_line_break_becomes_a_line_break() {
-        let converted = convert_meta_syntax(
-            "{%bible%}Bibelstellen: {bible}</br>{%author%}Autor: {author}",
-        );
+        let converted =
+            convert_meta_syntax("{%bible%}Bibelstellen: {bible}</br>{%author%}Autor: {author}");
 
         assert_eq!(
             converted,
@@ -1227,7 +1226,9 @@ HideCursorInPresentation=0
 
     // ── The design ──────────────────────────────────────────────────────────
 
-    fn template_of(design: &PresentationDesign) -> crate::logic::settings::PresentationDesignTemplate {
+    fn template_of(
+        design: &PresentationDesign,
+    ) -> crate::logic::settings::PresentationDesignTemplate {
         design
             .presentation_design_settings
             .template()
@@ -1329,7 +1330,12 @@ HideCursorInPresentation=0
     /// switched on" rather than being a reason to give up on the design.
     #[test]
     fn a_style_that_is_not_four_letters_is_nothing_switched_on() {
-        for line in ["Font-Style=\n", "Font-Style=T\n", "", "Font-Style=nonsense\n"] {
+        for line in [
+            "Font-Style=\n",
+            "Font-Style=T\n",
+            "",
+            "Font-Style=nonsense\n",
+        ] {
             let config = LegacyConfig::read(&IniFile::parse(&format!("[Config]\n{line}")));
             assert!(!config.italic, "{line:?} switched italic on");
             if line == "Font-Style=T\n" {
@@ -1371,7 +1377,11 @@ HideCursorInPresentation=0
     fn a_background_picture_that_is_not_there_is_not_carried_over() {
         let config = real_config();
         assert!(config.show_background_picture);
-        assert!(template_of(&design_of(&config, String::new())).background_image.is_none());
+        assert!(
+            template_of(&design_of(&config, String::new()))
+                .background_image
+                .is_none()
+        );
     }
 
     #[test]
@@ -1390,7 +1400,11 @@ HideCursorInPresentation=0
 
         // …unless the switch was off, in which case the user had turned it off.
         config.show_background_picture = false;
-        assert!(template_of(&design_of(&config, String::new())).background_image.is_none());
+        assert!(
+            template_of(&design_of(&config, String::new()))
+                .background_image
+                .is_none()
+        );
     }
 
     // ── The slide division ──────────────────────────────────────────────────
@@ -1417,7 +1431,10 @@ HideCursorInPresentation=0
         for wrap in [0, -1] {
             let mut config = real_config();
             config.auto_wrap = wrap;
-            assert_eq!(slide_settings_of(&config, String::new()).settings.max_lines, None);
+            assert_eq!(
+                slide_settings_of(&config, String::new()).settings.max_lines,
+                None
+            );
         }
     }
 
@@ -1454,11 +1471,17 @@ HideCursorInPresentation=0
 
         assert_eq!(settings.presentation_designs.len(), 2);
         assert_eq!(settings.presentation_designs[0].name, "Cantara 2");
-        assert_eq!(settings.presentation_designs[1], PresentationDesign::default());
+        assert_eq!(
+            settings.presentation_designs[1],
+            PresentationDesign::default()
+        );
 
         assert_eq!(settings.song_slide_settings.len(), 2);
         assert_eq!(settings.song_slide_settings[0].name, "Cantara 2");
-        assert_eq!(settings.song_slide_settings[1], SongSlideSettings::default());
+        assert_eq!(
+            settings.song_slide_settings[1],
+            SongSlideSettings::default()
+        );
 
         // And the imported pair is what a presentation is built with.
         assert_eq!(settings.default_design_index, 0);
@@ -1487,7 +1510,10 @@ HideCursorInPresentation=0
             settings.repository_folder(0),
             Some(folder.path().to_path_buf())
         );
-        assert_eq!(report.repository, settings.repositories.first().map(|r| r.name.clone()));
+        assert_eq!(
+            report.repository,
+            settings.repositories.first().map(|r| r.name.clone())
+        );
         assert_eq!(report.missing_repository, None);
     }
 
@@ -1579,9 +1605,8 @@ HideCursorInPresentation=0
         std::fs::create_dir_all(home.join(".cantara")).expect("created");
 
         let candidates = candidates_under(Some(&config), Some(&home));
-        let first_found = |candidates: &[PathBuf]| {
-            candidates.iter().find(|path| path.is_file()).cloned()
-        };
+        let first_found =
+            |candidates: &[PathBuf]| candidates.iter().find(|path| path.is_file()).cloned();
 
         // Nothing there at all: nothing is found, and the wizard runs.
         assert_eq!(first_found(&candidates), None);
@@ -1610,7 +1635,9 @@ HideCursorInPresentation=0
             assert!(
                 candidate
                     .file_name()
-                    .map(|name| name.to_string_lossy().eq_ignore_ascii_case(CONFIG_FILE_NAME))
+                    .map(|name| name
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(CONFIG_FILE_NAME))
                     .unwrap_or(false),
                 "{} is not a Cantara 2 configuration file",
                 candidate.display()
@@ -1620,7 +1647,11 @@ HideCursorInPresentation=0
         let mut sorted = candidates.clone();
         sorted.sort();
         sorted.dedup();
-        assert_eq!(sorted.len(), candidates.len(), "{candidates:?} has a repeat");
+        assert_eq!(
+            sorted.len(),
+            candidates.len(),
+            "{candidates:?} has a repeat"
+        );
     }
 
     /// The whole chain, from a file on disk to the settings the program runs

@@ -176,8 +176,8 @@ fn SpecificOptions(
     let items = selected_items.read();
     let Some(item) = selected_index.and_then(|index| items.get(index).cloned()) else {
         // Everything on this half belongs to one element, so
-        // without one there is nothing to set — and saying so is
-        // better than the empty panel that used to be here.
+        // without one there is nothing to set — and an empty panel
+        // would not say why.
         return rsx! {
             p { class: "presentation-options-hint",
                 {t!("selection.presentation_options.select_item_first").to_string()}
@@ -560,7 +560,6 @@ fn SpecificOptions(
     }
 }
 
-
 /// Says what a chosen line wrap will actually come to, where that is not what
 /// was asked for.
 ///
@@ -858,8 +857,8 @@ fn ViewRow(index: usize, view: View, is_reference: bool) -> Element {
 
             }
 
-            // The same note the stream's own panel used to show, now shown for
-            // whichever view asked for a division of its own.
+            // The note on the division, for whichever view asked for one
+            // of its own.
             {wrap_note(chosen_wrap, used_wrap)}
         }
     }
@@ -1015,14 +1014,9 @@ fn ViewOutputSelect(index: usize, view: View, is_reference: bool) -> Element {
 /// second is never reached.
 fn free_network_path(settings: &Settings, index: usize) -> String {
     let taken = |wanted: &str| {
-        settings
-            .views
-            .iter()
-            .enumerate()
-            .any(|(other, view)| {
-                other != index
-                    && matches!(&view.output, ViewOutput::Network { path } if path == wanted)
-            })
+        settings.views.iter().enumerate().any(|(other, view)| {
+            other != index && matches!(&view.output, ViewOutput::Network { path } if path == wanted)
+        })
     };
 
     if !taken("/") {
@@ -1164,7 +1158,7 @@ fn StreamSwitch() -> Element {
     // Bumped so that the publisher in `App` comes round and sends the
     // presentation as it stands — switching this on is not a change to the
     // presentation, and a viewer should not have to wait for the next slide.
-    let mut stream_generation: Signal<u64> = use_context();
+    let mut stream_generation: Signal<u64> = crate::logic::contexts::use_stream_generation();
     // While the helper is being started. See [`starting_a_helper`].
     let mut starting = use_signal(|| false);
 
@@ -1254,7 +1248,7 @@ fn StreamSwitch() -> Element {
                     class: "stream-address",
                     title: t!("selection.stream_copy_hint").to_string(),
                     onclick: {
-                        let address = reachable_at.clone();
+                        let address = reachable_at;
                         move |_| {
                             let address = address.clone();
                             spawn(async move {
@@ -1325,10 +1319,10 @@ fn RemoteConsoleSwitch() -> Element {
     // What is running now, to hand over the moment the helper is up. Switching
     // this on is not a change to the presentation, so the publisher in `App`
     // will not come round by itself — the same trap the streaming switch
-    // documents next door, and the reason a console switched on mid-service
-    // used to say that nothing was running.
+    // documents next door. Without this, a console switched on mid-service
+    // says that nothing is running.
     let running_presentations: Signal<Vec<crate::logic::states::RunningPresentation>> =
-        use_context();
+        crate::logic::contexts::use_shared_presentations();
     let mut failure: Signal<Option<String>> = use_signal(|| None);
     let mut copied: Signal<Option<bool>> = use_signal(|| None);
 
@@ -1449,7 +1443,7 @@ fn RemoteConsoleSwitch() -> Element {
                     class: "stream-address",
                     title: t!("selection.stream_copy_hint").to_string(),
                     onclick: {
-                        let address = reachable_at.clone();
+                        let address = reachable_at;
                         move |_| {
                             let address = address.clone();
                             spawn(async move {
@@ -1502,7 +1496,6 @@ fn RemoteConsoleSwitch() -> Element {
 fn RemoteConsoleSwitch() -> Element {
     rsx! {}
 }
-
 
 /// There is no server inside a browser, so the web build has no switch.
 #[cfg(target_arch = "wasm32")]

@@ -1,14 +1,14 @@
 //! Presentations running on the server, shared by link or with members.
 
+use axum::Json;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::http::header::ORIGIN;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use axum::Json;
 use cantara_api::{
-    CreateSession, ResourceKind, Role, SessionAccess, SessionClientMessage, SessionInfo, SessionLink,
-    SessionServerMessage, UserRef,
+    CreateSession, ResourceKind, Role, SessionAccess, SessionClientMessage, SessionInfo,
+    SessionLink, SessionServerMessage, UserRef,
 };
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::api::grants::{require, resource_role};
-use crate::auth::{member, origin_of, CurrentUser, MaybeUser};
+use crate::auth::{CurrentUser, MaybeUser, member, origin_of};
 use crate::error::{AppError, AppResult};
 use crate::live::{Event, Live};
 use crate::secrets::random_token;
@@ -36,7 +36,8 @@ type SessionRow = (
     String,
 );
 
-const SESSION_QUERY: &str = "SELECT s.uuid, s.name, u.uuid, u.display_name, s.created_at, s.revision,
+const SESSION_QUERY: &str =
+    "SELECT s.uuid, s.name, u.uuid, u.display_name, s.created_at, s.revision,
             s.state IS NOT NULL, s.anonymous_control, s.watch_token, s.control_token
        FROM sessions s LEFT JOIN users u ON u.uuid = s.owner_uuid
       WHERE s.tenant_uuid = $1 AND s.ended_at IS NULL";
@@ -46,7 +47,18 @@ fn link(state: &AppState, token: &str) -> String {
 }
 
 fn info(state: &AppState, row: SessionRow, role: Role) -> SessionInfo {
-    let (uuid, name, owner, owner_name, created_at, revision, running, anonymous_control, watch, control) = row;
+    let (
+        uuid,
+        name,
+        owner,
+        owner_name,
+        created_at,
+        revision,
+        running,
+        anonymous_control,
+        watch,
+        control,
+    ) = row;
     let shareable = role == Role::Manage;
     SessionInfo {
         uuid,
@@ -66,12 +78,19 @@ fn info(state: &AppState, row: SessionRow, role: Role) -> SessionInfo {
     }
 }
 
-async fn session_info(state: &AppState, tenant: Uuid, session: Uuid, role: Role) -> AppResult<SessionInfo> {
-    let row: SessionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SESSION_QUERY} AND s.uuid = $2")))
-        .bind(tenant)
-        .bind(session)
-        .fetch_one(&state.db)
-        .await?;
+async fn session_info(
+    state: &AppState,
+    tenant: Uuid,
+    session: Uuid,
+    role: Role,
+) -> AppResult<SessionInfo> {
+    let row: SessionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SESSION_QUERY} AND s.uuid = $2"
+    )))
+    .bind(tenant)
+    .bind(session)
+    .fetch_one(&state.db)
+    .await?;
     Ok(info(state, row, role))
 }
 
@@ -84,10 +103,12 @@ pub async fn list(
     Path(tenant): Path<Uuid>,
 ) -> AppResult<Json<Vec<SessionInfo>>> {
     let member = member(&state, &user, tenant).await?;
-    let rows: Vec<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SESSION_QUERY} ORDER BY s.created_at DESC")))
-        .bind(tenant)
-        .fetch_all(&state.db)
-        .await?;
+    let rows: Vec<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SESSION_QUERY} ORDER BY s.created_at DESC"
+    )))
+    .bind(tenant)
+    .fetch_all(&state.db)
+    .await?;
     let mut sessions = Vec::new();
     for row in rows {
         if let Some(role) = resource_role(&state, &member, ResourceKind::Session, row.0).await? {
@@ -110,7 +131,11 @@ pub async fn create(
     if !state.config.sharing_enabled {
         return Err(AppError::Forbidden);
     }
-    let name = if request.name.trim().is_empty() { "Präsentation" } else { request.name.trim() };
+    let name = if request.name.trim().is_empty() {
+        "Präsentation"
+    } else {
+        request.name.trim()
+    };
     let uuid = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO sessions (uuid, tenant_uuid, owner_uuid, name, anonymous_control, watch_token, control_token)
@@ -125,7 +150,9 @@ pub async fn create(
     .bind(random_token()?)
     .execute(&state.db)
     .await?;
-    Ok(Json(session_info(&state, tenant, uuid, Role::Manage).await?))
+    Ok(Json(
+        session_info(&state, tenant, uuid, Role::Manage).await?,
+    ))
 }
 
 /// One session.
@@ -151,7 +178,14 @@ pub async fn renew_links(
     Path((tenant, session)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<SessionInfo>> {
     let member = member(&state, &user, tenant).await?;
-    require(&state, &member, ResourceKind::Session, session, Role::Manage).await?;
+    require(
+        &state,
+        &member,
+        ResourceKind::Session,
+        session,
+        Role::Manage,
+    )
+    .await?;
     sqlx::query("UPDATE sessions SET watch_token = $3, control_token = $4 WHERE uuid = $1 AND tenant_uuid = $2")
         .bind(session)
         .bind(tenant)
@@ -159,7 +193,9 @@ pub async fn renew_links(
         .bind(random_token()?)
         .execute(&state.db)
         .await?;
-    Ok(Json(session_info(&state, tenant, session, Role::Manage).await?))
+    Ok(Json(
+        session_info(&state, tenant, session, Role::Manage).await?,
+    ))
 }
 
 /// Ends the presentation for everybody.
@@ -171,7 +207,14 @@ pub async fn end(
     Path((tenant, session)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
     let member = member(&state, &user, tenant).await?;
-    require(&state, &member, ResourceKind::Session, session, Role::Manage).await?;
+    require(
+        &state,
+        &member,
+        ResourceKind::Session,
+        session,
+        Role::Manage,
+    )
+    .await?;
     state.live.end(&state.db, session).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -195,7 +238,11 @@ async fn resolve_link(state: &AppState, token: &str) -> AppResult<LinkTarget> {
     Ok(LinkTarget {
         session,
         name,
-        access: if watch == token { SessionAccess::Watch } else { SessionAccess::Control },
+        access: if watch == token {
+            SessionAccess::Watch
+        } else {
+            SessionAccess::Control
+        },
         anonymous_control,
     })
 }
@@ -203,7 +250,10 @@ async fn resolve_link(state: &AppState, token: &str) -> AppResult<LinkTarget> {
 /// What a session link leads to. Needs no login.
 #[utoipa::path(get, path = "/links/{token}", tag = "sessions",
     params(("token" = String, Path)), responses((status = 200, body = SessionLink)))]
-pub async fn link_info(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Json<SessionLink>> {
+pub async fn link_info(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> AppResult<Json<SessionLink>> {
     let target = resolve_link(&state, &token).await?;
     Ok(Json(SessionLink {
         session: target.session,
@@ -261,22 +311,29 @@ async fn access_of(
             if target.session != session {
                 return Err(AppError::NotFound);
             }
-            if target.access == SessionAccess::Control && !target.anonymous_control && user.is_none() {
+            if target.access == SessionAccess::Control
+                && !target.anonymous_control
+                && user.is_none()
+            {
                 return Err(AppError::Unauthorized);
             }
             Ok(target.access)
         }
         None => {
             let user = user.ok_or(AppError::Unauthorized)?;
-            let tenant: Uuid = sqlx::query_scalar("SELECT tenant_uuid FROM sessions WHERE uuid = $1 AND ended_at IS NULL")
-                .bind(session)
-                .fetch_one(&state.db)
-                .await?;
+            let tenant: Uuid = sqlx::query_scalar(
+                "SELECT tenant_uuid FROM sessions WHERE uuid = $1 AND ended_at IS NULL",
+            )
+            .bind(session)
+            .fetch_one(&state.db)
+            .await?;
             let member = member(state, &user, tenant).await?;
-            Ok(match require(state, &member, ResourceKind::Session, session, Role::Read).await? {
-                Role::Read => SessionAccess::Watch,
-                Role::Write | Role::Manage => SessionAccess::Control,
-            })
+            Ok(
+                match require(state, &member, ResourceKind::Session, session, Role::Read).await? {
+                    Role::Read => SessionAccess::Watch,
+                    Role::Write | Role::Manage => SessionAccess::Control,
+                },
+            )
         }
     }
 }
@@ -296,7 +353,9 @@ pub async fn put_media(
     user: MaybeUser,
     body: axum::body::Body,
 ) -> AppResult<StatusCode> {
-    if access_of(&state, session, query.link.as_deref(), &headers, user).await? != SessionAccess::Control {
+    if access_of(&state, session, query.link.as_deref(), &headers, user).await?
+        != SessionAccess::Control
+    {
         return Err(AppError::Forbidden);
     }
     if query.path.is_empty() || query.path.len() > 4096 {
@@ -351,22 +410,29 @@ pub async fn get_media(
     request: axum::extract::Request,
 ) -> AppResult<Response> {
     access_of(&state, session, query.link.as_deref(), &headers, user).await?;
-    let (sha256, file_name): (String, String) =
-        sqlx::query_as("SELECT sha256, file_name FROM session_media WHERE session_uuid = $1 AND path = $2")
-            .bind(session)
-            .bind(&query.path)
-            .fetch_one(&state.db)
-            .await?;
+    let (sha256, file_name): (String, String) = sqlx::query_as(
+        "SELECT sha256, file_name FROM session_media WHERE session_uuid = $1 AND path = $2",
+    )
+    .bind(session)
+    .bind(&query.path)
+    .fetch_one(&state.db)
+    .await?;
     crate::api::libraries::serve_blob(&state, &sha256, &file_name, request).await
 }
 
 fn text(message: &SessionServerMessage) -> Option<Message> {
-    serde_json::to_string(message).ok().map(|text| Message::Text(text.into()))
+    serde_json::to_string(message)
+        .ok()
+        .map(|text| Message::Text(text.into()))
 }
 
 async fn snapshot(live: &Live, access: SessionAccess) -> Option<Message> {
     let (revision, state) = live.snapshot().await;
-    text(&SessionServerMessage::Snapshot { revision, state, access })
+    text(&SessionServerMessage::Snapshot {
+        revision,
+        state,
+        access,
+    })
 }
 
 async fn serve(state: AppState, live: Arc<Live>, access: SessionAccess, socket: WebSocket) {
@@ -375,10 +441,11 @@ async fn serve(state: AppState, live: Arc<Live>, access: SessionAccess, socket: 
     live.join();
 
     if let Some(message) = snapshot(&live, access).await
-        && sender.send(message).await.is_err() {
-            live.leave();
-            return;
-        }
+        && sender.send(message).await.is_err()
+    {
+        live.leave();
+        return;
+    }
 
     loop {
         tokio::select! {

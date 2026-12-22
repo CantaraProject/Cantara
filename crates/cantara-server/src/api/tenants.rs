@@ -1,19 +1,20 @@
 //! Tenants, their members, their groups, and invitations into them.
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::Json;
 use cantara_api::{
-    CreateInvitation, CreateTenant, GroupInfo, GroupMemberInfo, GroupRef, GroupRole, InvitationInfo,
-    InvitationPreview, MemberInfo, SaveGroup, SaveGroupMember, TenantInfo, UserInfo, UserRef,
+    CreateInvitation, CreateTenant, GroupInfo, GroupMemberInfo, GroupRef, GroupRole,
+    InvitationInfo, InvitationPreview, MemberInfo, SaveGroup, SaveGroupMember, TenantInfo,
+    UserInfo, UserRef,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::account::{group_role_str, parse_group_role};
-use crate::auth::{member, CurrentUser, Member};
-use crate::bootstrap::{create_tenant, ADMINS_GROUP};
+use crate::auth::{CurrentUser, Member, member};
+use crate::bootstrap::{ADMINS_GROUP, create_tenant};
 use crate::error::{AppError, AppResult};
 use crate::invitations;
 use crate::secrets::{hash_token, random_token};
@@ -31,14 +32,24 @@ async fn tenant_info(state: &AppState, tenant: Uuid) -> AppResult<TenantInfo> {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 64
-        && slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// The tenants the user belongs to — every tenant, for a server admin.
 #[utoipa::path(get, path = "/tenants", tag = "tenants", responses((status = 200, body = [TenantInfo])))]
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<TenantInfo>>> {
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Vec<TenantInfo>>> {
     let me = crate::api::account::load_me(&state, &user).await?;
-    Ok(Json(me.tenants.into_iter().map(|membership| membership.tenant).collect()))
+    Ok(Json(
+        me.tenants
+            .into_iter()
+            .map(|membership| membership.tenant)
+            .collect(),
+    ))
 }
 
 /// Creates a tenant. Only a server admin may, and becomes its first admin.
@@ -57,7 +68,13 @@ pub async fn create(
             "a tenant needs a name and a slug of lowercase letters, digits and dashes".to_string(),
         ));
     }
-    let tenant = create_tenant(&state.db, request.name.trim(), &request.slug, Some(user.uuid)).await?;
+    let tenant = create_tenant(
+        &state.db,
+        request.name.trim(),
+        &request.slug,
+        Some(user.uuid),
+    )
+    .await?;
     Ok(Json(tenant_info(&state, tenant).await?))
 }
 
@@ -72,7 +89,9 @@ pub async fn update(
 ) -> AppResult<Json<TenantInfo>> {
     member(&state, &user, tenant).await?.require_admin()?;
     if request.name.trim().is_empty() || !valid_slug(&request.slug) {
-        return Err(AppError::BadRequest("a name and a valid slug are needed".to_string()));
+        return Err(AppError::BadRequest(
+            "a name and a valid slug are needed".to_string(),
+        ));
     }
     sqlx::query("UPDATE tenants SET name = $2, slug = $3 WHERE uuid = $1")
         .bind(tenant)
@@ -107,16 +126,18 @@ pub async fn members(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(uuid, email, display_name, is_server_admin, joined_at, is_admin)| MemberInfo {
-                user: UserInfo {
-                    uuid,
-                    email,
-                    display_name,
-                    is_server_admin,
+            .map(
+                |(uuid, email, display_name, is_server_admin, joined_at, is_admin)| MemberInfo {
+                    user: UserInfo {
+                        uuid,
+                        email,
+                        display_name,
+                        is_server_admin,
+                    },
+                    is_admin,
+                    joined_at,
                 },
-                is_admin,
-                joined_at,
-            })
+            )
             .collect(),
     ))
 }
@@ -127,18 +148,22 @@ pub struct UpdateMember {
 }
 
 async fn admins_group(state: &AppState, tenant: Uuid) -> AppResult<Uuid> {
-    Ok(sqlx::query_scalar("SELECT uuid FROM groups WHERE tenant_uuid = $1 AND system")
-        .bind(tenant)
-        .fetch_one(&state.db)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT uuid FROM groups WHERE tenant_uuid = $1 AND system")
+            .bind(tenant)
+            .fetch_one(&state.db)
+            .await?,
+    )
 }
 
 async fn is_member_of(state: &AppState, tenant: Uuid, user: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_uuid = $1 AND user_uuid = $2)")
-        .bind(tenant)
-        .bind(user)
-        .fetch_one(&state.db)
-        .await?)
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_uuid = $1 AND user_uuid = $2)",
+    )
+    .bind(tenant)
+    .bind(user)
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// Makes a member an admin, or no longer one.
@@ -175,18 +200,24 @@ pub async fn update_member(
 /// A tenant without an admin could not be administered by anybody but a
 /// server admin, so the last one stays.
 async fn refuse_last_admin(state: &AppState, admins: Uuid, leaving: Uuid) -> AppResult<()> {
-    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM group_members WHERE group_uuid = $1 AND user_uuid <> $2")
-        .bind(admins)
-        .bind(leaving)
-        .fetch_one(&state.db)
-        .await?;
-    let is_admin: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM group_members WHERE group_uuid = $1 AND user_uuid = $2)")
-        .bind(admins)
-        .bind(leaving)
-        .fetch_one(&state.db)
-        .await?;
+    let others: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM group_members WHERE group_uuid = $1 AND user_uuid <> $2",
+    )
+    .bind(admins)
+    .bind(leaving)
+    .fetch_one(&state.db)
+    .await?;
+    let is_admin: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM group_members WHERE group_uuid = $1 AND user_uuid = $2)",
+    )
+    .bind(admins)
+    .bind(leaving)
+    .fetch_one(&state.db)
+    .await?;
     if is_admin && others == 0 {
-        return Err(AppError::Conflict("the tenant's last admin cannot leave that role".to_string()));
+        return Err(AppError::Conflict(
+            "the tenant's last admin cannot leave that role".to_string(),
+        ));
     }
     Ok(())
 }
@@ -263,11 +294,13 @@ pub async fn groups(
 }
 
 async fn group_of(state: &AppState, tenant: Uuid, group: Uuid) -> AppResult<(String, bool)> {
-    Ok(sqlx::query_as("SELECT name, system FROM groups WHERE uuid = $1 AND tenant_uuid = $2")
-        .bind(group)
-        .bind(tenant)
-        .fetch_one(&state.db)
-        .await?)
+    Ok(
+        sqlx::query_as("SELECT name, system FROM groups WHERE uuid = $1 AND tenant_uuid = $2")
+            .bind(group)
+            .bind(tenant)
+            .fetch_one(&state.db)
+            .await?,
+    )
 }
 
 /// Creates a group.
@@ -282,7 +315,9 @@ pub async fn create_group(
     member(&state, &user, tenant).await?.require_admin()?;
     let name = request.name.trim();
     if name.is_empty() || name.eq_ignore_ascii_case(ADMINS_GROUP) {
-        return Err(AppError::BadRequest("that name cannot be used for a group".to_string()));
+        return Err(AppError::BadRequest(
+            "that name cannot be used for a group".to_string(),
+        ));
     }
     let uuid = Uuid::now_v7();
     sqlx::query("INSERT INTO groups (uuid, tenant_uuid, name) VALUES ($1, $2, $3)")
@@ -312,7 +347,9 @@ pub async fn update_group(
     let (_, system) = group_of(&state, tenant, group).await?;
     let name = request.name.trim();
     if system || name.is_empty() || name.eq_ignore_ascii_case(ADMINS_GROUP) {
-        return Err(AppError::BadRequest("this group cannot be renamed so".to_string()));
+        return Err(AppError::BadRequest(
+            "this group cannot be renamed so".to_string(),
+        ));
     }
     sqlx::query("UPDATE groups SET name = $3 WHERE uuid = $1 AND tenant_uuid = $2")
         .bind(group)
@@ -334,7 +371,9 @@ pub async fn delete_group(
     member(&state, &user, tenant).await?.require_admin()?;
     let (_, system) = group_of(&state, tenant, group).await?;
     if system {
-        return Err(AppError::BadRequest("the admins group cannot be deleted".to_string()));
+        return Err(AppError::BadRequest(
+            "the admins group cannot be deleted".to_string(),
+        ));
     }
     sqlx::query("DELETE FROM groups WHERE uuid = $1 AND tenant_uuid = $2")
         .bind(group)
@@ -347,18 +386,25 @@ pub async fn delete_group(
 /// Whether `acting` may change who is in `group`: an admin always, a manager
 /// of the group for ordinary members. Who manages a group, and who is an
 /// admin, is for admins to say.
-async fn may_manage_group(state: &AppState, acting: &Member, group: Uuid, system: bool) -> AppResult<bool> {
+async fn may_manage_group(
+    state: &AppState,
+    acting: &Member,
+    group: Uuid,
+    system: bool,
+) -> AppResult<bool> {
     if acting.is_admin {
         return Ok(true);
     }
     if system {
         return Ok(false);
     }
-    let role: Option<String> = sqlx::query_scalar("SELECT role FROM group_members WHERE group_uuid = $1 AND user_uuid = $2")
-        .bind(group)
-        .bind(acting.user.uuid)
-        .fetch_optional(&state.db)
-        .await?;
+    let role: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM group_members WHERE group_uuid = $1 AND user_uuid = $2",
+    )
+    .bind(group)
+    .bind(acting.user.uuid)
+    .fetch_optional(&state.db)
+    .await?;
     Ok(role.as_deref() == Some("manager"))
 }
 
@@ -382,15 +428,17 @@ pub async fn group_members(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(uuid, email, display_name, is_server_admin, role)| GroupMemberInfo {
-                user: UserInfo {
-                    uuid,
-                    email,
-                    display_name,
-                    is_server_admin,
+            .map(
+                |(uuid, email, display_name, is_server_admin, role)| GroupMemberInfo {
+                    user: UserInfo {
+                        uuid,
+                        email,
+                        display_name,
+                        is_server_admin,
+                    },
+                    role: parse_group_role(&role),
                 },
-                role: parse_group_role(&role),
-            })
+            )
             .collect(),
     ))
 }
@@ -412,7 +460,9 @@ pub async fn save_group_member(
         return Err(AppError::Forbidden);
     }
     if !is_member_of(&state, tenant, request.user).await? {
-        return Err(AppError::BadRequest("only members of the tenant can join its groups".to_string()));
+        return Err(AppError::BadRequest(
+            "only members of the tenant can join its groups".to_string(),
+        ));
     }
     sqlx::query(
         "INSERT INTO group_members (group_uuid, user_uuid, role) VALUES ($1, $2, $3)
@@ -479,19 +529,23 @@ pub async fn invitations(
         .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(uuid, email, group, group_name, role, by, by_name, expires_at)| InvitationInfo {
-                uuid,
-                email,
-                group: group.zip(group_name).map(|(uuid, name)| GroupRef {
+            .map(
+                |(uuid, email, group, group_name, role, by, by_name, expires_at)| InvitationInfo {
                     uuid,
-                    name,
-                    role: parse_group_role(&role),
-                }),
-                invited_by: by.zip(by_name).map(|(uuid, display_name)| UserRef { uuid, display_name }),
-                expires_at,
-                link: None,
-                mailed: false,
-            })
+                    email,
+                    group: group.zip(group_name).map(|(uuid, name)| GroupRef {
+                        uuid,
+                        name,
+                        role: parse_group_role(&role),
+                    }),
+                    invited_by: by
+                        .zip(by_name)
+                        .map(|(uuid, display_name)| UserRef { uuid, display_name }),
+                    expires_at,
+                    link: None,
+                    mailed: false,
+                },
+            )
             .collect(),
     ))
 }
@@ -509,7 +563,9 @@ pub async fn invite(
     let acting = member(&state, &user, tenant).await?;
     let email = request.email.trim().to_string();
     if !email.contains('@') {
-        return Err(AppError::BadRequest("that is not an e-mail address".to_string()));
+        return Err(AppError::BadRequest(
+            "that is not an e-mail address".to_string(),
+        ));
     }
     let group = match request.group {
         Some(group) => {
@@ -556,7 +612,11 @@ pub async fn invite(
         .await?;
     // A message that cannot be sent costs nothing but the sending: the link
     // is in the answer either way, to be passed on by hand.
-    let mailed = match state.mailer.invite(&email, &organisation, &user.display_name, &link).await {
+    let mailed = match state
+        .mailer
+        .invite(&email, &organisation, &user.display_name, &link)
+        .await
+    {
         Ok(mailed) => mailed,
         Err(error) => {
             tracing::warn!("the invitation to {email} could not be sent: {error}");
@@ -606,8 +666,13 @@ pub async fn withdraw(
 /// before one.
 #[utoipa::path(get, path = "/invitations/{token}", tag = "invitations",
     params(("token" = String, Path)), responses((status = 200, body = InvitationPreview)))]
-pub async fn preview(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Json<InvitationPreview>> {
-    Ok(Json(invitations::preview(&invitations::open(&state, &token).await?)))
+pub async fn preview(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> AppResult<Json<InvitationPreview>> {
+    Ok(Json(invitations::preview(
+        &invitations::open(&state, &token).await?,
+    )))
 }
 
 /// Accepts an invitation for the logged-in account.

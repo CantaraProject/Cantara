@@ -22,15 +22,20 @@ use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
 use self::sidebar::SelectionFilterSideBar;
 use self::source_items::{
-    process_dropped_files, ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
-    VideoSourceItems,
-    SourceDetailView,
+    ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
+    SourceDetailView, VideoSourceItems, process_dropped_files,
 };
+use crate::Route;
+use crate::logic::contexts::use_selected_items;
+use crate::logic::contexts::use_shared_presentations;
+use crate::logic::contexts::use_source_files;
+use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 use crate::logic::presentation;
-use crate::logic::search::{search_source_files, SearchResult};
+use crate::logic::search::{SearchResult, search_source_files};
 use crate::logic::settings::PresentationDesign;
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::Settings;
+use crate::logic::settings::use_settings;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
 #[cfg(target_arch = "wasm32")]
@@ -40,17 +45,15 @@ use crate::logic::sync::{
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
-use crate::Route;
-use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 
-use cantara_songlib::song::Song;
 use cantara_songlib::slides::SlideSettings;
+use cantara_songlib::song::Song;
 #[cfg(feature = "desktop")]
 use dioxus::desktop::tao;
-use dioxus::prelude::*;
-use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
-use dioxus_free_icons::Icon;
 use dioxus::html::HasFileData;
+use dioxus::prelude::*;
+use dioxus_free_icons::Icon;
+use dioxus_free_icons::icons::fa_solid_icons::{FaFileExport, FaGear, FaPlay};
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -75,23 +78,23 @@ async fn show_panel(panel_handles: Signal<Vec<Option<Rc<MountedData>>>>, panel: 
 #[component]
 pub fn Selection() -> Element {
     let nav = navigator();
-    let settings: Signal<Settings> = use_context();
+    let settings: Signal<Settings> = use_settings();
 
-    let filter_string: Signal<String> = use_signal(|| "".to_string());
-    let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
-    let mut search_visible: Signal<bool> = use_signal(|| false);
-    // Which hit the keyboard is on, so that Enter takes one without a click.
-    let mut active_result: Signal<usize> = use_signal(|| 0);
-
-    let source_files: Signal<Vec<SourceFile>> = use_context();
-    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_context();
+    let source_files: Signal<Vec<SourceFile>> = use_source_files();
+    let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
+    let LibrarySearch {
+        query: filter_string,
+        results: search_results,
+        visible: mut search_visible,
+        active: active_result,
+    } = use_library_search(source_files);
     let active_selected_item_id: Signal<Option<usize>> = use_signal(|| None);
     let active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Shared with the detail view and kept across mounts — see
     // [`crate::logic::states::LibraryFilterState`].
     let active_selection_filter: Signal<SelectionSidebarType> =
         use_context::<crate::logic::states::LibraryFilterState>().active;
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     let mut drag_over_source: Signal<bool> = use_signal(|| false);
     // The same for the running order, which takes dropped files as well.
@@ -100,11 +103,8 @@ pub fn Selection() -> Element {
     let input_element_signal: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
 
     // The three panels the narrow layout swipes between, and which of them is
-    // in view. Both used to live in `positioning.js`: the dots were given their
-    // `active` class from a scroll listener it attached, and a tap on one
-    // called a `scrollToPanel` it defined. The panels are held by their mounted
-    // handles so that a tap can scroll one into view without naming it in a
-    // selector.
+    // in view. The panels are held by their mounted handles so that a tap on
+    // a dot can scroll one into view without naming it in a selector.
     let mut panel_handles: Signal<Vec<Option<Rc<MountedData>>>> =
         use_signal(|| vec![None; PANEL_COUNT]);
     let mut active_panel: Signal<usize> = use_signal(|| 0);
@@ -122,23 +122,6 @@ pub fn Selection() -> Element {
         active_detailed_item_id,
     };
 
-    use_effect(move || {
-        let query = filter_string.read().clone();
-        // A changed query is a different list, so the keyboard starts at its
-        // best hit again — which is what lets a search just typed be taken with
-        // Enter alone.
-        active_result.set(0);
-        if !query.is_empty() {
-            let results = search_source_files(&source_files.read(), &query);
-            let has_results = !results.is_empty();
-            search_results.set(results);
-            search_visible.set(has_results);
-        } else {
-            search_results.set(Vec::new());
-            search_visible.set(false);
-        }
-    });
-
     // Which of the configured designs and divisions that is, is the service's
     // choice — made in the general half of the presentation options.
     let default_presentation_design_memo =
@@ -149,66 +132,14 @@ pub fn Selection() -> Element {
 
     // What the phones are shown, generally: the service's choice, resolved
     // from the design and slide-settings lists the user maintains.
-    let view_defaults_memo = use_memo(move || {
-        crate::logic::stream_view::ViewDefaults::all(&settings.read())
-    });
+    let view_defaults_memo =
+        use_memo(move || crate::logic::stream_view::ViewDefaults::all(&settings.read()));
 
     // The installation's tag reading rules, which the slides are built with.
     let tag_mappings_memo = use_memo(move || settings.read().tag_mappings.clone());
 
-    let wizard_completed = use_memo(move || settings.read().wizard_completed);
-
-    use_effect(move || {
-        if !wizard_completed() {
-            nav.replace(Route::Wizard {});
-        }
-    });
-
-    // Where a build starts. The desktop is built around assembling a
-    // presentation, so it opens the selection; the web version is mostly used
-    // to look songs up, so it opens the detail view instead — but only once
-    // the wizard is out of the way, otherwise this would race the effect
-    // above and the flag below would be spent on a redirect that immediately
-    // got overridden.
-    //
-    // The "have we done this already" flag lives in `App`, so it survives
-    // this component unmounting and remounting — a signal owned by
-    // `Selection` itself would reset every time the view mounts, bouncing the
-    // user straight back here whenever the footer button navigated to the
-    // selection. The navigation call itself has to happen here rather than in
-    // `App`, since only a descendant of `Router` can call `navigator()`.
-    #[cfg(target_arch = "wasm32")]
-    {
-        let initial_route: crate::logic::states::InitialRouteState = use_context();
-        let mut redirected = initial_route.redirected_to_detail;
-        use_effect(move || {
-            if wizard_completed() && !redirected() {
-                redirected.set(true);
-                nav.replace(Route::Detail { element: vec![] });
-            }
-        });
-    }
-
-    #[cfg(feature = "desktop")]
-    use_effect(|| {
-        let _ = document::eval(
-            r#"
-            (function() {
-                if (window._cantara_drop_patched) return;
-                if (!window.interpreter || typeof window.interpreter.handleWindowsDragDrop !== 'function') return;
-                window._cantara_drop_patched = true;
-                var orig = window.interpreter.handleWindowsDragDrop.bind(window.interpreter);
-                window.interpreter.handleWindowsDragDrop = function() {
-                    if (!window.dxDragLastElement) {
-                        window.dxDragLastElement =
-                            document.getElementById('selection-content') || document.body;
-                    }
-                    orig();
-                };
-            })();
-        "#,
-        );
-    });
+    use_start_route(settings);
+    use_drop_target_patch();
 
     rsx! {
         div {
@@ -567,13 +498,116 @@ pub fn Selection() -> Element {
     }
 }
 
+/// The library search: what is typed, what it finds, whether the list of hits
+/// is open, and which hit the keyboard is on, so that Enter takes one without
+/// a click.
+struct LibrarySearch {
+    query: Signal<String>,
+    results: Signal<Vec<SearchResult>>,
+    visible: Signal<bool>,
+    active: Signal<usize>,
+}
+
+/// Searches the library whenever the query changes.
+fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
+    let filter_string: Signal<String> = use_signal(|| "".to_string());
+    let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
+    let mut search_visible: Signal<bool> = use_signal(|| false);
+    let mut active_result: Signal<usize> = use_signal(|| 0);
+
+    use_effect(move || {
+        let query = filter_string.read().clone();
+        // A changed query is a different list, so the keyboard starts at its
+        // best hit again — which is what lets a search just typed be taken with
+        // Enter alone.
+        active_result.set(0);
+        if !query.is_empty() {
+            let results = search_source_files(&source_files.read(), &query);
+            let has_results = !results.is_empty();
+            search_results.set(results);
+            search_visible.set(has_results);
+        } else {
+            search_results.set(Vec::new());
+            search_visible.set(false);
+        }
+    });
+
+    LibrarySearch {
+        query: filter_string,
+        results: search_results,
+        visible: search_visible,
+        active: active_result,
+    }
+}
+
+/// Sends a first start to the wizard, and the web build on to the detail
+/// view.
+fn use_start_route(settings: Signal<Settings>) {
+    let nav = navigator();
+    let wizard_completed = use_memo(move || settings.read().wizard_completed);
+
+    use_effect(move || {
+        if !wizard_completed() {
+            nav.replace(Route::Wizard {});
+        }
+    });
+
+    // Where a build starts. The desktop is built around assembling a
+    // presentation, so it opens the selection; the web version is mostly used
+    // to look songs up, so it opens the detail view instead — but only once
+    // the wizard is out of the way, otherwise this would race the effect
+    // above and the flag below would be spent on a redirect that immediately
+    // got overridden.
+    //
+    // The "have we done this already" flag lives in `App`, so it survives
+    // this component unmounting and remounting — a signal owned by
+    // `Selection` itself would reset every time the view mounts, bouncing the
+    // user straight back here whenever the footer button navigated to the
+    // selection. The navigation call itself has to happen here rather than in
+    // `App`, since only a descendant of `Router` can call `navigator()`.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let initial_route: crate::logic::states::InitialRouteState = use_context();
+        let mut redirected = initial_route.redirected_to_detail;
+        use_effect(move || {
+            if wizard_completed() && !redirected() {
+                redirected.set(true);
+                nav.replace(Route::Detail { element: vec![] });
+            }
+        });
+    }
+}
+
+/// Lets a file dropped anywhere on the window on Windows land on the
+/// selection.
+fn use_drop_target_patch() {
+    #[cfg(feature = "desktop")]
+    use_effect(|| {
+        let _ = document::eval(
+            r#"
+            (function() {
+                if (window._cantara_drop_patched) return;
+                if (!window.interpreter || typeof window.interpreter.handleWindowsDragDrop !== 'function') return;
+                window._cantara_drop_patched = true;
+                var orig = window.interpreter.handleWindowsDragDrop.bind(window.interpreter);
+                window.interpreter.handleWindowsDragDrop = function() {
+                    if (!window.dxDragLastElement) {
+                        window.dxDragLastElement =
+                            document.getElementById('selection-content') || document.body;
+                    }
+                    orig();
+                };
+            })();
+        "#,
+        );
+    });
+}
+
 /// Opens the window one view is shown in.
 ///
-/// The one path by which a presentation window comes into being. It used to be
-/// written out inline for the projection, which was fine while there was
-/// exactly one — a second output would have meant a second copy of the
-/// builder, the fullscreen rules and the `VirtualDom`, and the two would have
-/// drifted the first time one of them was fixed.
+/// The one path by which a presentation window comes into being, for every
+/// output. A copy per output — of the builder, the fullscreen rules and the
+/// window — would drift the first time one of them was fixed.
 ///
 /// The window is told which view it is drawing, as a root context. Nothing
 /// reads it yet: every view is an audience view at this stage, so every window
@@ -620,12 +654,14 @@ fn open_view_window(
     // one place that knows which screen it was *put* on, as against which one
     // it happens to be over now.
     let on = placement.monitor.as_ref().map(screen_key);
-    consume_context::<super::window_host::OpenWindows>().open(super::window_host::WindowRequest::new(
-        WindowTarget::View(view_id),
-        super::window_host::WindowPage::View(view_id),
-        builder,
-        on,
-    ));
+    consume_context::<super::window_host::OpenWindows>().open(
+        super::window_host::WindowRequest::new(
+            WindowTarget::View(view_id),
+            super::window_host::WindowPage::View(view_id),
+            builder,
+            on,
+        ),
+    );
 }
 
 /// Which of [`crate::logic::settings::Settings::views`] a window is drawing.
@@ -679,9 +715,12 @@ fn start_presentation(
         // The presentation is laid out for the reference view's screen: that
         // is the sequence of slides everything else is described against, and
         // what the console's preview has to break its lines the same way as.
-        let reference_index = settings_read
-            .reference_view()
-            .and_then(|reference| settings_read.views.iter().position(|view| view == reference));
+        let reference_index = settings_read.reference_view().and_then(|reference| {
+            settings_read
+                .views
+                .iter()
+                .position(|view| view == reference)
+        });
         if let Some(monitor) = placements
             .iter()
             .find(|placement| Some(placement.index) == reference_index)
@@ -789,7 +828,8 @@ fn start_presentation(
             // designs' background pictures — and store them in localStorage so
             // the new tab can populate its own VFS.
             {
-                let files = crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
+                let files =
+                    crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
                 if !files.is_empty() {
                     web_storage::write(SYNC_KEY_FILES, &files);
                 }
@@ -806,7 +846,7 @@ fn start_presentation(
                         // trailing slash gives the deployment base, e.g. "/Cantara"
                         // for GitHub Pages or "" for local dev.
                         let base = pathname.trim_end_matches('/');
-                        let url = format!("{}{}/presentation", origin, base);
+                        let url = format!("{origin}{base}/presentation");
                         match win.open_with_url_and_target(&url, "_blank") {
                             Ok(Some(_)) => {
                                 // Successfully opened new tab/window.

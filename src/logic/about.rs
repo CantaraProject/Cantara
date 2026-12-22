@@ -69,9 +69,7 @@ pub fn copyright() -> String {
 pub fn text_for(locale: &str) -> &'static str {
     let language = primary_subtag(locale);
 
-    find(&language)
-        .or_else(|| find("en"))
-        .unwrap_or("")
+    find(&language).or_else(|| find("en")).unwrap_or("")
 }
 
 /// The language part of a locale tag, lower-cased.

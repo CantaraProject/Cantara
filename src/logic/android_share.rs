@@ -63,7 +63,12 @@ pub fn share(files: Vec<SharedFile>, title: &str) -> Result<(), String> {
 /// `<cache>/shared`, emptied of whatever an earlier export left in it.
 fn shared_folder(env: &mut Env, activity: &JObject) -> Result<std::path::PathBuf, JniError> {
     let cache = env
-        .call_method(activity, jni_str!("getCacheDir"), jni_sig!("()Ljava/io/File;"), &[])?
+        .call_method(
+            activity,
+            jni_str!("getCacheDir"),
+            jni_sig!("()Ljava/io/File;"),
+            &[],
+        )?
         .l()?;
     let path = env
         .call_method(
@@ -115,7 +120,9 @@ fn offer(env: &mut Env, activity: &JObject, paths: &[String], title: &str) -> Re
             .call_static_method(
                 &provider,
                 jni_str!("getUriForFile"),
-                jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;"),
+                jni_sig!(
+                    "(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;"
+                ),
                 &[
                     JValue::Object(activity),
                     JValue::Object(&authority),
@@ -227,7 +234,9 @@ fn offer(env: &mut Env, activity: &JObject, paths: &[String], title: &str) -> Re
         &chooser,
         jni_str!("addFlags"),
         jni_sig!("(I)Landroid/content/Intent;"),
-        &[JValue::Int(FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION)],
+        &[JValue::Int(
+            FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION,
+        )],
     )?;
     env.call_method(
         activity,
@@ -287,7 +296,12 @@ fn file_provider_class<'local>(
 /// One type for the whole set, as `Intent.setType` takes one: the files'
 /// own if they agree, anything otherwise.
 fn mime_type(paths: &[String]) -> &'static str {
-    let of = |path: &String| match path.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+    let of = |path: &String| match path
+        .rsplit('.')
+        .next()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
         Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         Some("zip") => "application/zip",
         Some("json") => "application/json",

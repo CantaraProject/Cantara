@@ -21,7 +21,7 @@ use cantara_api::LibraryIndex;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{client_for, display_name, remember_item, Client, ServerItem};
+use super::{Client, ServerItem, client_for, display_name, remember_item};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 
 /// How long a version nothing refers to any more is kept.
@@ -41,7 +41,12 @@ pub(crate) fn cache_root() -> Option<PathBuf> {
 }
 
 pub fn library_dir(instance: Uuid, library: Uuid) -> Option<PathBuf> {
-    Some(cache_root()?.join("servers").join(instance.to_string()).join(library.to_string()))
+    Some(
+        cache_root()?
+            .join("servers")
+            .join(instance.to_string())
+            .join(library.to_string()),
+    )
 }
 
 /// Everything cached for an instance — removed when the instance is.
@@ -78,8 +83,11 @@ pub fn merge(known: Option<LibraryIndex>, answer: LibraryIndex) -> LibraryIndex 
             ..answer
         };
     };
-    let mut entries: BTreeMap<Uuid, cantara_api::IndexEntry> =
-        known.entries.into_iter().map(|entry| (entry.lineage, entry)).collect();
+    let mut entries: BTreeMap<Uuid, cantara_api::IndexEntry> = known
+        .entries
+        .into_iter()
+        .map(|entry| (entry.lineage, entry))
+        .collect();
     for removed in &answer.removed {
         entries.remove(removed);
     }
@@ -101,16 +109,35 @@ pub fn merge(known: Option<LibraryIndex>, answer: LibraryIndex) -> LibraryIndex 
 fn safe_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if matches!(c, '/' | '\\' | ':' | '\0') { '_' } else { c })
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '\0') {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned = cleaned.trim_start_matches('.').to_string();
-    if cleaned.is_empty() { "file".to_string() } else { cleaned }
+    if cleaned.is_empty() {
+        "file".to_string()
+    } else {
+        cleaned
+    }
 }
 
 /// Fetches a version into `target`, checking that what arrived is what the
 /// index says it is.
-async fn download(client: &Client, tenant: Uuid, version: Uuid, sha256: &str, target: &Path) -> Result<(), String> {
-    let mut response = client.content(tenant, version).await.map_err(|error| error.to_string())?;
+async fn download(
+    client: &Client,
+    tenant: Uuid,
+    version: Uuid,
+    sha256: &str,
+    target: &Path,
+) -> Result<(), String> {
+    let mut response = client
+        .content(tenant, version)
+        .await
+        .map_err(|error| error.to_string())?;
     let parent = target.parent().ok_or("no directory")?;
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let partial = target.with_extension("part");
@@ -163,7 +190,12 @@ fn collect_garbage(dir: &Path, index: &LibraryIndex, offline: bool) {
 
 /// The files of a server library: brought up to date where the server can be
 /// reached, from the cache where it cannot.
-pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool) -> Vec<SourceFile> {
+pub async fn files_of(
+    instance: Uuid,
+    tenant: Uuid,
+    library: Uuid,
+    offline: bool,
+) -> Vec<SourceFile> {
     let Some(dir) = library_dir(instance, library) else {
         return Vec::new();
     };
@@ -171,7 +203,10 @@ pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool
     let client = client_for(instance);
 
     if let Some(client) = &client {
-        match client.index(tenant, library, index.as_ref().map(|index| index.revision)).await {
+        match client
+            .index(tenant, library, index.as_ref().map(|index| index.revision))
+            .await
+        {
             Ok(answer) => {
                 let merged = merge(index.take(), answer);
                 write_index(&dir, &merged);
@@ -208,7 +243,8 @@ pub async fn files_of(instance: Uuid, tenant: Uuid, library: Uuid, offline: bool
             );
         } else if !path.exists() {
             let Some(client) = &client else { continue };
-            if let Err(error) = download(client, tenant, entry.version, &entry.sha256, &path).await {
+            if let Err(error) = download(client, tenant, entry.version, &entry.sha256, &path).await
+            {
                 log::warn!("{}: {error}", entry.relative_path);
                 continue;
             }
@@ -259,7 +295,12 @@ fn unused_for(directory: &Path) -> Option<Duration> {
     std::fs::read_dir(directory)
         .ok()?
         .flatten()
-        .filter_map(|entry| entry.metadata().and_then(|metadata| metadata.modified()).ok())
+        .filter_map(|entry| {
+            entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+        })
         .filter_map(|modified| SystemTime::now().duration_since(modified).ok())
         .min()
 }
@@ -292,7 +333,12 @@ mod tests {
         }
     }
 
-    fn index(revision: i64, complete: bool, entries: Vec<IndexEntry>, removed: Vec<u128>) -> LibraryIndex {
+    fn index(
+        revision: i64,
+        complete: bool,
+        entries: Vec<IndexEntry>,
+        removed: Vec<u128>,
+    ) -> LibraryIndex {
         LibraryIndex {
             library: Uuid::nil(),
             revision,
@@ -304,11 +350,25 @@ mod tests {
 
     #[test]
     fn a_change_list_is_applied_to_what_is_known() {
-        let known = index(5, true, vec![entry(1, 10, "a.song"), entry(2, 20, "b.song")], vec![]);
-        let answer = index(7, false, vec![entry(2, 21, "b.song"), entry(3, 30, "c.song")], vec![1]);
+        let known = index(
+            5,
+            true,
+            vec![entry(1, 10, "a.song"), entry(2, 20, "b.song")],
+            vec![],
+        );
+        let answer = index(
+            7,
+            false,
+            vec![entry(2, 21, "b.song"), entry(3, 30, "c.song")],
+            vec![1],
+        );
         let merged = merge(Some(known), answer);
         assert_eq!(merged.revision, 7);
-        let versions: Vec<_> = merged.entries.iter().map(|entry| entry.version.as_u128()).collect();
+        let versions: Vec<_> = merged
+            .entries
+            .iter()
+            .map(|entry| entry.version.as_u128())
+            .collect();
         assert_eq!(versions, vec![21, 30]);
     }
 

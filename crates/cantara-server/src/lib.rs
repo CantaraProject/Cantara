@@ -21,8 +21,8 @@ pub mod error;
 pub mod gc;
 pub mod invitations;
 pub mod limiter;
-pub mod mail;
 pub mod live;
+pub mod mail;
 pub mod oidc;
 pub mod pages;
 pub mod secrets;
@@ -30,10 +30,10 @@ pub mod songs;
 pub mod state;
 pub mod store;
 
+use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::routing::get;
-use axum::Router;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -52,10 +52,22 @@ pub fn app(state: AppState) -> Router {
     let router = Router::new()
         .nest(cantara_api::API_PREFIX, api::routes())
         .route("/login", get(pages::login_page).post(pages::login_submit))
-        .route("/register", get(pages::register_page).post(pages::register_submit))
-        .route("/invite/{token}", get(pages::invite_page).post(pages::invite_accept))
-        .route("/authorize", get(pages::authorize_page).post(pages::authorize_submit))
-        .route("/device", get(device::device_page).post(device::device_submit))
+        .route(
+            "/register",
+            get(pages::register_page).post(pages::register_submit),
+        )
+        .route(
+            "/invite/{token}",
+            get(pages::invite_page).post(pages::invite_accept),
+        )
+        .route(
+            "/authorize",
+            get(pages::authorize_page).post(pages::authorize_submit),
+        )
+        .route(
+            "/device",
+            get(device::device_page).post(device::device_submit),
+        )
         .route("/auth/oidc/callback", get(oidc::callback))
         .route("/auth/oidc/{provider}", get(oidc::start))
         .route("/auth/oidc/t/{tenant}/{provider}", get(oidc::start_tenant))
@@ -91,12 +103,16 @@ async fn ready(State(state): State<AppState>) -> StatusCode {
 fn open_storage(config: &Config) -> Result<BlobStore, String> {
     use std::sync::Arc;
 
-    let receiving = |error: std::io::Error| format!("cannot use {}: {error}", config.blob_dir.display());
+    let receiving =
+        |error: std::io::Error| format!("cannot use {}: {error}", config.blob_dir.display());
     match &config.storage {
         config::StorageConfig::Directory => BlobStore::open(&config.blob_dir).map_err(receiving),
-        config::StorageConfig::Memory => {
-            BlobStore::object(Arc::new(object_store::memory::InMemory::new()), "", &config.blob_dir.join("tmp")).map_err(receiving)
-        }
+        config::StorageConfig::Memory => BlobStore::object(
+            Arc::new(object_store::memory::InMemory::new()),
+            "",
+            &config.blob_dir.join("tmp"),
+        )
+        .map_err(receiving),
         config::StorageConfig::S3 {
             bucket,
             region,
@@ -108,7 +124,8 @@ fn open_storage(config: &Config) -> Result<BlobStore, String> {
         } => {
             // What the environment says the AWS way (`AWS_*`) is the base;
             // Cantara's own variables win.
-            let mut builder = object_store::aws::AmazonS3Builder::from_env().with_bucket_name(bucket);
+            let mut builder =
+                object_store::aws::AmazonS3Builder::from_env().with_bucket_name(bucket);
             if let Some(region) = region {
                 builder = builder.with_region(region);
             }
@@ -127,7 +144,8 @@ fn open_storage(config: &Config) -> Result<BlobStore, String> {
                 .with_virtual_hosted_style_request(!path_style)
                 .build()
                 .map_err(|error| format!("the S3 storage cannot be used: {error}"))?;
-            BlobStore::object(Arc::new(store), prefix, &config.blob_dir.join("tmp")).map_err(receiving)
+            BlobStore::object(Arc::new(store), prefix, &config.blob_dir.join("tmp"))
+                .map_err(receiving)
         }
     }
 }

@@ -374,7 +374,11 @@ fn make_thumbnail(path: &Path) -> Option<String> {
         .write_to(&mut std::io::Cursor::new(&mut encoded), format)
         .ok()?;
 
-    Some(format!("data:{};base64,{}", media_type, BASE64.encode(&encoded)))
+    Some(format!(
+        "data:{};base64,{}",
+        media_type,
+        BASE64.encode(&encoded)
+    ))
 }
 
 #[cfg(all(not(feature = "desktop"), not(target_arch = "wasm32")))]
@@ -414,7 +418,10 @@ mod tests {
     /// tag out instead of rendering a broken picture.
     #[test]
     fn a_missing_file_gives_nothing() {
-        assert_eq!(image_data_url(Path::new("testfiles/not-a-picture.png")), None);
+        assert_eq!(
+            image_data_url(Path::new("testfiles/not-a-picture.png")),
+            None
+        );
     }
 
     /// Asking for a thumbnail must never read a file: the list asks while it
@@ -442,7 +449,11 @@ mod tests {
         }
 
         let small = thumbnail(&logo).expect("the bundled logo can be scaled down");
-        assert!(small.starts_with("data:image/"), "got: {}", &small[..30.min(small.len())]);
+        assert!(
+            small.starts_with("data:image/"),
+            "got: {}",
+            &small[..30.min(small.len())]
+        );
         assert!(
             thumbnail_generation() > before,
             "the list is never told that the thumbnail arrived"
@@ -476,7 +487,10 @@ mod tests {
     /// caller is a view in the middle of rendering.
     #[test]
     fn a_picture_that_has_not_been_inlined_yet_is_not_read() {
-        assert_eq!(cached_image_data_url(Path::new("testfiles/not-inlined.png")), None);
+        assert_eq!(
+            cached_image_data_url(Path::new("testfiles/not-inlined.png")),
+            None
+        );
         // An address the page can follow needs nothing made at all.
         assert_eq!(
             cached_image_data_url(Path::new("https://example.org/logo.png")).as_deref(),
@@ -498,7 +512,11 @@ mod tests {
         }
 
         let url = cached_image_data_url(&icon).expect("the bundled icon was inlined");
-        assert!(url.starts_with("data:image/png;base64,"), "got: {}", &url[..30.min(url.len())]);
+        assert!(
+            url.starts_with("data:image/png;base64,"),
+            "got: {}",
+            &url[..30.min(url.len())]
+        );
 
         // Asking again for something that is already there is not work.
         let generation = image_generation();
@@ -515,7 +533,11 @@ mod tests {
 
         let url = image_data_url(logo).expect("the bundled logo can be read");
 
-        assert!(url.starts_with("data:image/png;base64,"), "got: {}", &url[..40.min(url.len())]);
+        assert!(
+            url.starts_with("data:image/png;base64,"),
+            "got: {}",
+            &url[..40.min(url.len())]
+        );
         assert_eq!(image_data_url(logo).as_deref(), Some(url.as_str()));
     }
 }

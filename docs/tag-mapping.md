@@ -68,7 +68,7 @@ moves anything on screen.
 
 - `src/logic/tag_mapping.rs` — the rule and the reading. Pure, and tested
   against each of the three rules above.
-- `src/logic/settings.rs` — `Settings::tag_mappings`, the configured list.
+- `src/logic/settings/mod.rs` — `Settings::tag_mappings`, the configured list.
 - `src/logic/presentation.rs` — `slides_from_song_content`, where the mapping
   is applied.
 - `src/components/settings_components.rs` — `TagMappingSection`.

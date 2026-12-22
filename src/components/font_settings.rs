@@ -86,7 +86,7 @@ pub fn FontRepresentationsComponent(
                 r#type: "button",
                 class: "outline",
                 onclick: {
-                    let fonts = fonts.clone();
+                    let fonts = fonts;
                     move |_| {
                         let mut updated = fonts.clone();
                         updated.push(FontRepresentation::default());
@@ -362,7 +362,7 @@ fn SingleFontRepresentationComponent(
                         role: "switch",
                         checked: font.shadow,
                         onchange: {
-                            let base = font.clone();
+                            let base = font;
                             move |event: Event<FormData>| {
                                 let mut updated = base.clone();
                                 updated.shadow = event.checked();
@@ -702,7 +702,7 @@ fn FontFamilySelector(
                     aria_autocomplete: "list",
                     // While the list is open the field is the search; closed,
                     // it says what the block is set to.
-                    value: if open() { query() } else { current.clone() },
+                    value: if open() { query() } else { current },
                     placeholder: t!("settings.fonts.family_default").to_string(),
                     oninput: move |event| {
                         query.set(event.value());
@@ -886,7 +886,10 @@ mod family_search_tests {
     fn test_the_families_that_travel_are_offered_first() {
         let offered = matching_families(&catalogue(), "");
 
-        assert_eq!(offered.first().map(|family| family.source), Some(FontSource::Bundled));
+        assert_eq!(
+            offered.first().map(|family| family.source),
+            Some(FontSource::Bundled)
+        );
     }
 
     /// The search is what reaches the families the window leaves out, so it has
@@ -896,7 +899,10 @@ mod family_search_tests {
         let offered = matching_families(&catalogue(), "serif");
 
         assert_eq!(
-            offered.iter().map(|family| family.name.as_str()).collect::<Vec<_>>(),
+            offered
+                .iter()
+                .map(|family| family.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["Beta Serif"]
         );
     }
@@ -927,10 +933,7 @@ mod family_search_tests {
 
 /// An input field to change the line height
 #[component]
-fn LineHeightInput(
-    line_height: f64,
-    onchange: EventHandler<f64>,
-) -> Element {
+fn LineHeightInput(line_height: f64, onchange: EventHandler<f64>) -> Element {
     rsx!(
         fieldset {
             label {

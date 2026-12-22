@@ -25,8 +25,7 @@ pub(crate) fn SongSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     rsx! {
         div {
@@ -55,8 +54,7 @@ fn SongSourceItem(
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
@@ -97,8 +95,7 @@ pub(crate) fn ImageSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     // Counts up as thumbnails arrive; reading it here is what makes the list
     // draw them. See [`crate::logic::images`] for why they are not simply read
@@ -174,8 +171,7 @@ fn ImageSourceItem(
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
     /// A scaled-down copy of the picture, inlined into the page — a file
     /// system path in `src` is nothing a web view can fetch, and the picture
     /// itself is far more than a list needs. `None` until it has been made;
@@ -245,8 +241,7 @@ pub(crate) fn PdfSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     rsx! {
         div {
@@ -275,8 +270,7 @@ fn PdfSourceItem(
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
@@ -317,8 +311,7 @@ pub(crate) fn MarkdownSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     let mut spontaneous_text: Signal<String> = use_signal(String::new);
 
@@ -363,7 +356,7 @@ pub(crate) fn MarkdownSourceItems(
                                 relative_path: None,
                             };
                             let mut item = SelectedItemRepresentation::new_with_sourcefile(source_file);
-                            item.inline_markdown = Some(text.clone());
+                            item.inline_markdown = Some(text);
                             selected_items.write().push(item);
                             spontaneous_text.set(String::new());
                         }
@@ -381,8 +374,7 @@ fn MarkdownSourceItem(
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
@@ -430,8 +422,7 @@ pub(crate) fn VideoSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     rsx! {
         div {
@@ -461,8 +452,7 @@ fn VideoSourceItem(
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)]
-    click_action: ItemClickAction,
+    #[props(default)] click_action: ItemClickAction,
 ) -> Element {
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
@@ -543,13 +533,13 @@ pub(crate) fn SourceDetailView(
                             td {
                                 strong { {t!("general.title").to_string()} }
                             }
-                            td { {item.name.clone()} }
+                            td { {item.name} }
                         }
                         tr {
                             td {
                                 strong { {t!("general.file_path").to_string()} }
                             }
-                            td { {path_string.clone()} }
+                            td { {path_string} }
                         }
                     }
                 }
@@ -594,13 +584,13 @@ pub(crate) async fn process_dropped_files(
             let content = match file_data.read_bytes().await {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    log::warn!("Failed to read dropped file '{}': {}", file_name, e);
+                    log::warn!("Failed to read dropped file '{file_name}': {e}");
                     continue;
                 }
             };
 
             let md5_hash = Some(format!("{:x}", md5::compute(&*content)));
-            let vfs_path = format!("drop://{}", file_name);
+            let vfs_path = format!("drop://{file_name}");
             RepositoryType::store_web_file(&vfs_path, content.to_vec());
             let sf = SourceFile {
                 name: stem,

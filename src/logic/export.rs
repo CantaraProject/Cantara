@@ -16,7 +16,6 @@
 //!   definitions overriding the first and both scores would print the same
 //!   music. These formats write into a directory instead.
 
-
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::lilypond::{LilypondSettings, lilypond_from_song};
 use cantara_songlib::exporter::text::{TextFormat, TextSettings, text_from_song, text_from_songs};
@@ -256,14 +255,12 @@ impl ExportFormat {
                     title: song.title.clone(),
                     reason: error,
                 }),
-            ExportFormat::Abc => {
-                abc_from_song(song, &AbcSettings::default()).map_err(|error| {
-                    ExportError::SongFailed {
-                        title: song.title.clone(),
-                        reason: error,
-                    }
-                })
-            }
+            ExportFormat::Abc => abc_from_song(song, &AbcSettings::default()).map_err(|error| {
+                ExportError::SongFailed {
+                    title: song.title.clone(),
+                    reason: error,
+                }
+            }),
         }
     }
 
@@ -529,7 +526,11 @@ mod tests {
             ("testfiles/Amazing Grace.song.yml", "yaml, with melody"),
         ] {
             let content = std::fs::read_to_string(file).unwrap();
-            let name = std::path::Path::new(file).file_name().unwrap().to_str().unwrap();
+            let name = std::path::Path::new(file)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap();
             let song = song_from_content(name, &content).unwrap();
 
             for format in ExportFormat::ALL {
@@ -571,7 +572,7 @@ mod tests {
             ExportFormat::Markdown,
         ] {
             let files = format.render(&songs).expect("render");
-            assert_eq!(files.len(), 1, "{:?} should join the songs", format);
+            assert_eq!(files.len(), 1, "{format:?} should join the songs");
             assert!(files[0].content.contains("First"));
             assert!(files[0].content.contains("Second"));
             assert_eq!(files[0].name, "cantara-export");
@@ -593,7 +594,9 @@ mod tests {
 
     #[test]
     fn test_a_single_document_is_named_after_the_song() {
-        let files = ExportFormat::Markdown.render(&[song("Amazing Grace")]).unwrap();
+        let files = ExportFormat::Markdown
+            .render(&[song("Amazing Grace")])
+            .unwrap();
         assert_eq!(files[0].name, "Amazing Grace");
     }
 

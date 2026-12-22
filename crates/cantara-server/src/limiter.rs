@@ -31,7 +31,10 @@ impl Limiter {
 
     pub fn failed(&self, key: &str) {
         if let Ok(mut failures) = self.failures.lock() {
-            failures.entry(key.to_string()).or_default().push(Instant::now());
+            failures
+                .entry(key.to_string())
+                .or_default()
+                .push(Instant::now());
             // Keep the map from growing without bound under a spray of keys.
             if failures.len() > 10_000 {
                 let now = Instant::now();

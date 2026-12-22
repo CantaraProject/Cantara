@@ -109,9 +109,7 @@ fn start() -> Option<String> {
                 };
                 let _ = ready_tx.send(Some(port));
 
-                let app = Router::new()
-                    .fallback(any(serve))
-                    .with_state(served_token);
+                let app = Router::new().fallback(any(serve)).with_state(served_token);
                 if let Err(error) = axum::serve(listener, app).await {
                     log::error!("the video server stopped: {error}");
                 }
@@ -206,14 +204,20 @@ mod tests {
         std::fs::write(&path, &contents).expect("the file can be written");
 
         let origin = origin().expect("the server starts");
-        let url = format!("{origin}{}", crate::logic::video::video_url(&path.to_string_lossy()));
+        let url = format!(
+            "{origin}{}",
+            crate::logic::video::video_url(&path.to_string_lossy())
+        );
 
         let client = reqwest::blocking::Client::new();
 
         let whole = client.get(&url).send().expect("answers");
         assert_eq!(whole.status().as_u16(), 200);
         assert_eq!(
-            whole.headers().get("accept-ranges").map(|v| v.to_str().unwrap()),
+            whole
+                .headers()
+                .get("accept-ranges")
+                .map(|v| v.to_str().unwrap()),
             Some("bytes"),
             "without this a player will not seek at all"
         );
@@ -230,10 +234,16 @@ mod tests {
             "a range answered with a 200 is what WebKitGTK gives up on"
         );
         assert_eq!(
-            piece.headers().get("content-range").map(|v| v.to_str().unwrap()),
+            piece
+                .headers()
+                .get("content-range")
+                .map(|v| v.to_str().unwrap()),
             Some("bytes 10-19/256")
         );
-        assert_eq!(piece.bytes().expect("a body").to_vec(), contents[10..=19].to_vec());
+        assert_eq!(
+            piece.bytes().expect("a body").to_vec(),
+            contents[10..=19].to_vec()
+        );
     }
 
     /// Every other program on the machine can reach a loopback port. Without

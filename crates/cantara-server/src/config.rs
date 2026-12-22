@@ -114,7 +114,10 @@ pub enum ConfigError {
 }
 
 fn var(name: &str) -> Option<String> {
-    env::var(name).ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty())
+    env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 fn flag(name: &str, default: bool) -> Result<bool, ConfigError> {
@@ -180,10 +183,12 @@ impl Config {
             });
         }
 
-        let from = var("CANTARA_MAIL_FROM").unwrap_or_else(|| "Cantara <cantara@localhost>".to_string());
+        let from =
+            var("CANTARA_MAIL_FROM").unwrap_or_else(|| "Cantara <cantara@localhost>".to_string());
         let mail = match (var("CANTARA_SMTP_HOST"), var("CANTARA_MAIL_DIR")) {
             (Some(host), _) => {
-                let security = var("CANTARA_SMTP_SECURITY").unwrap_or_else(|| "starttls".to_string());
+                let security =
+                    var("CANTARA_SMTP_SECURITY").unwrap_or_else(|| "starttls".to_string());
                 if !matches!(security.as_str(), "starttls" | "tls" | "none") {
                     return Err(ConfigError::Invalid {
                         name: "CANTARA_SMTP_SECURITY".to_string(),
@@ -204,7 +209,10 @@ impl Config {
                     from,
                 }
             }
-            (None, Some(path)) => MailConfig::Directory { path: PathBuf::from(path), from },
+            (None, Some(path)) => MailConfig::Directory {
+                path: PathBuf::from(path),
+                from,
+            },
             (None, None) => MailConfig::Off,
         };
 
@@ -235,7 +243,8 @@ impl Config {
                 .unwrap_or_else(|| PathBuf::from("./data/blobs")),
             web_dir: var("CANTARA_WEB_DIR").map(PathBuf::from),
             single_tenant: flag("CANTARA_SINGLE_TENANT", true)?,
-            default_tenant_name: var("CANTARA_TENANT_NAME").unwrap_or_else(|| "Gemeinde".to_string()),
+            default_tenant_name: var("CANTARA_TENANT_NAME")
+                .unwrap_or_else(|| "Gemeinde".to_string()),
             registration_open: flag("CANTARA_ALLOW_REGISTRATION", false)?,
             password_login: flag("CANTARA_PASSWORD_LOGIN", true)?,
             bootstrap_admin_email: var("CANTARA_BOOTSTRAP_ADMIN_EMAIL"),

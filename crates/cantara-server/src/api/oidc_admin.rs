@@ -1,12 +1,12 @@
 //! The OpenID Connect providers an organisation brings itself.
 
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::Json;
 use cantara_api::{SaveTenantOidcProvider, TenantOidcProvider};
 use uuid::Uuid;
 
-use crate::auth::{member, CurrentUser};
+use crate::auth::{CurrentUser, member};
 use crate::error::{AppError, AppResult};
 use crate::oidc::tenant_key;
 use crate::state::AppState;
@@ -14,10 +14,12 @@ use crate::state::AppState;
 type ProviderRow = (Uuid, String, String, String, String, bool, bool);
 
 async fn tenant_slug(state: &AppState, tenant: Uuid) -> AppResult<String> {
-    Ok(sqlx::query_scalar("SELECT slug FROM tenants WHERE uuid = $1")
-        .bind(tenant)
-        .fetch_one(&state.db)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT slug FROM tenants WHERE uuid = $1")
+            .bind(tenant)
+            .fetch_one(&state.db)
+            .await?,
+    )
 }
 
 fn info(state: &AppState, tenant_slug: &str, row: ProviderRow) -> TenantOidcProvider {
@@ -38,9 +40,17 @@ fn info(state: &AppState, tenant_slug: &str, row: ProviderRow) -> TenantOidcProv
 fn check(request: &SaveTenantOidcProvider) -> AppResult<()> {
     let slug_ok = !request.slug.is_empty()
         && request.slug.len() <= 40
-        && request.slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    let issuer_ok = url::Url::parse(&request.issuer).is_ok_and(|url| matches!(url.scheme(), "https" | "http"));
-    if !slug_ok || !issuer_ok || request.name.trim().is_empty() || request.client_id.trim().is_empty() {
+        && request
+            .slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let issuer_ok =
+        url::Url::parse(&request.issuer).is_ok_and(|url| matches!(url.scheme(), "https" | "http"));
+    if !slug_ok
+        || !issuer_ok
+        || request.name.trim().is_empty()
+        || request.client_id.trim().is_empty()
+    {
         return Err(AppError::BadRequest(
             "a provider needs a slug of lowercase letters, digits and dashes, a name, an issuer URL and a client id"
                 .to_string(),
@@ -49,8 +59,7 @@ fn check(request: &SaveTenantOidcProvider) -> AppResult<()> {
     Ok(())
 }
 
-const PROVIDER_COLUMNS: &str =
-    "uuid, slug, name, issuer, client_id, client_secret IS NOT NULL AND client_secret <> '', auto_join";
+const PROVIDER_COLUMNS: &str = "uuid, slug, name, issuer, client_id, client_secret IS NOT NULL AND client_secret <> '', auto_join";
 
 /// The organisation's own providers. Admins only.
 #[utoipa::path(get, path = "/tenants/{tenant}/oidc-providers", tag = "tenants",
@@ -68,7 +77,11 @@ pub async fn list(
     .bind(tenant)
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(rows.into_iter().map(|row| info(&state, &slug, row)).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| info(&state, &slug, row))
+            .collect(),
+    ))
 }
 
 /// Adds a provider.
@@ -123,11 +136,13 @@ pub async fn update(
 ) -> AppResult<Json<TenantOidcProvider>> {
     member(&state, &user, tenant).await?.require_admin()?;
     check(&request)?;
-    let old_slug: String = sqlx::query_scalar("SELECT slug FROM tenant_oidc_providers WHERE uuid = $1 AND tenant_uuid = $2")
-        .bind(provider)
-        .bind(tenant)
-        .fetch_one(&state.db)
-        .await?;
+    let old_slug: String = sqlx::query_scalar(
+        "SELECT slug FROM tenant_oidc_providers WHERE uuid = $1 AND tenant_uuid = $2",
+    )
+    .bind(provider)
+    .bind(tenant)
+    .fetch_one(&state.db)
+    .await?;
     sqlx::query(
         "UPDATE tenant_oidc_providers
             SET slug = $3, name = $4, issuer = $5, client_id = $6,
@@ -140,7 +155,13 @@ pub async fn update(
     .bind(request.name.trim())
     .bind(request.issuer.trim())
     .bind(request.client_id.trim())
-    .bind(request.client_secret.as_deref().map(str::trim).filter(|secret| !secret.is_empty()))
+    .bind(
+        request
+            .client_secret
+            .as_deref()
+            .map(str::trim)
+            .filter(|secret| !secret.is_empty()),
+    )
     .bind(request.auto_join)
     .execute(&state.db)
     .await?;

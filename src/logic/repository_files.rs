@@ -64,10 +64,9 @@ impl NewFileKind {
     /// person would type first anyway.
     pub fn initial_content(self, title: &str) -> String {
         match self {
-            NewFileKind::Song => format!(
-                "version: 0.1\ntitle: {}\nparts: []\n",
-                yaml_string(title)
-            ),
+            NewFileKind::Song => {
+                format!("version: 0.1\ntitle: {}\nparts: []\n", yaml_string(title))
+            }
             NewFileKind::Markdown => format!("# {title}\n"),
         }
     }
@@ -253,10 +252,7 @@ mod tests {
             file_name_for("Amazing Grace", NewFileKind::Song),
             "Amazing Grace.song.yml"
         );
-        assert_eq!(
-            file_name_for("Notes", NewFileKind::Markdown),
-            "Notes.md"
-        );
+        assert_eq!(file_name_for("Notes", NewFileKind::Markdown), "Notes.md");
     }
 
     #[test]

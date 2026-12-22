@@ -160,7 +160,10 @@ pub enum ClientError {
     /// The token is no longer valid: log in again.
     Unauthorized,
     /// The server refused, with its reason.
-    Refused { status: u16, error: Option<ApiError> },
+    Refused {
+        status: u16,
+        error: Option<ApiError>,
+    },
     /// The answer was not what this program understands.
     Unreadable(String),
 }
@@ -174,7 +177,9 @@ impl std::fmt::Display for ClientError {
                 Some(error) => write!(f, "{} ({status})", error.message),
                 None => write!(f, "the server answered {status}"),
             },
-            ClientError::Unreadable(reason) => write!(f, "the server's answer cannot be read: {reason}"),
+            ClientError::Unreadable(reason) => {
+                write!(f, "the server's answer cannot be read: {reason}")
+            }
         }
     }
 }
@@ -226,7 +231,9 @@ impl Client {
         }
     }
 
-    async fn answer<T: DeserializeOwned>(response: Result<reqwest::Response, reqwest::Error>) -> Result<T, ClientError> {
+    async fn answer<T: DeserializeOwned>(
+        response: Result<reqwest::Response, reqwest::Error>,
+    ) -> Result<T, ClientError> {
         let response = response.map_err(|error| ClientError::Unreachable(error.to_string()))?;
         let status = response.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -253,7 +260,12 @@ impl Client {
         Self::answer(self.request(reqwest::Method::GET, path).send().await).await
     }
 
-    async fn send<T: DeserializeOwned, B: Serialize>(&self, method: reqwest::Method, path: &str, body: &B) -> Result<T, ClientError> {
+    async fn send<T: DeserializeOwned, B: Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &B,
+    ) -> Result<T, ClientError> {
         Self::answer(self.request(method, path).json(body).send().await).await
     }
 
@@ -267,18 +279,32 @@ impl Client {
     }
 
     pub async fn logout(&self) -> Result<(), ClientError> {
-        let response = self.request(reqwest::Method::POST, "/auth/logout").send().await;
+        let response = self
+            .request(reqwest::Method::POST, "/auth/logout")
+            .send()
+            .await;
         let response = response.map_err(|error| ClientError::Unreachable(error.to_string()))?;
-        if response.status().is_success() { Ok(()) } else { Err(ClientError::Refused { status: response.status().as_u16(), error: None }) }
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(ClientError::Refused {
+                status: response.status().as_u16(),
+                error: None,
+            })
+        }
     }
 
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    pub async fn device_authorize(&self, device_name: &str) -> Result<DeviceAuthorization, ClientError> {
+    pub async fn device_authorize(
+        &self,
+        device_name: &str,
+    ) -> Result<DeviceAuthorization, ClientError> {
         let request = DeviceAuthorizationRequest {
             client_id: DESKTOP_CLIENT_ID.to_string(),
             device_name: device_name.to_string(),
         };
-        self.send(reqwest::Method::POST, "/auth/device", &request).await
+        self.send(reqwest::Method::POST, "/auth/device", &request)
+            .await
     }
 
     /// Asks once whether a device code has been approved. A refusal with the
@@ -288,7 +314,8 @@ impl Client {
         let request = DeviceTokenRequest {
             device_code: device_code.to_string(),
         };
-        self.send(reqwest::Method::POST, "/auth/device/token", &request).await
+        self.send(reqwest::Method::POST, "/auth/device/token", &request)
+            .await
     }
 
     /// Stores a new version of an item. `base_version` is the version the
@@ -309,18 +336,29 @@ impl Client {
             form = form.text("base_version", base.to_string());
         }
         Self::answer(
-            self.request(reqwest::Method::PUT, &format!("/tenants/{tenant}/libraries/{library}/items/{lineage}"))
-                .multipart(form)
-                .send()
-                .await,
+            self.request(
+                reqwest::Method::PUT,
+                &format!("/tenants/{tenant}/libraries/{library}/items/{lineage}"),
+            )
+            .multipart(form)
+            .send()
+            .await,
         )
         .await
     }
 
     /// Hands a picture or document of a shared presentation to the server,
     /// under the path its slides name it by.
-    #[cfg_attr(not(all(target_arch = "wasm32", feature = "server-client")), allow(dead_code))]
-    pub async fn put_session_media(&self, session: Uuid, path: &str, bytes: Vec<u8>) -> Result<(), ClientError> {
+    #[cfg_attr(
+        not(all(target_arch = "wasm32", feature = "server-client")),
+        allow(dead_code)
+    )]
+    pub async fn put_session_media(
+        &self,
+        session: Uuid,
+        path: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), ClientError> {
         let response = self
             .http
             .put(self.session_media_url(session, path, None))
@@ -335,28 +373,44 @@ impl Client {
         match response.status() {
             status if status.is_success() => Ok(()),
             reqwest::StatusCode::UNAUTHORIZED => Err(ClientError::Unauthorized),
-            status => Err(ClientError::Refused { status: status.as_u16(), error: None }),
+            status => Err(ClientError::Refused {
+                status: status.as_u16(),
+                error: None,
+            }),
         }
     }
 
     /// Hands a file of a shared presentation to the server as it is read —
     /// a video may be gigabytes, and is not read into memory first.
     #[cfg(not(target_arch = "wasm32"))]
-    pub async fn put_session_media_file(&self, session: Uuid, path: &str) -> Result<(), ClientError> {
+    pub async fn put_session_media_file(
+        &self,
+        session: Uuid,
+        path: &str,
+    ) -> Result<(), ClientError> {
         let file = tokio::fs::File::open(path)
             .await
             .map_err(|error| ClientError::Unreadable(format!("{path}: {error}")))?;
         let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
-        let request = self.http.put(self.session_media_url(session, path, None)).body(body);
+        let request = self
+            .http
+            .put(self.session_media_url(session, path, None))
+            .body(body);
         let request = match &self.token {
             Some(token) => request.bearer_auth(token),
             None => request,
         };
-        let response = request.send().await.map_err(|error| ClientError::Unreachable(error.to_string()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|error| ClientError::Unreachable(error.to_string()))?;
         match response.status() {
             status if status.is_success() => Ok(()),
             reqwest::StatusCode::UNAUTHORIZED => Err(ClientError::Unauthorized),
-            status => Err(ClientError::Refused { status: status.as_u16(), error: None }),
+            status => Err(ClientError::Refused {
+                status: status.as_u16(),
+                error: None,
+            }),
         }
     }
 
@@ -372,7 +426,9 @@ impl Client {
         let path: String = path
             .bytes()
             .map(|byte| match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (byte as char).to_string()
+                }
                 other => format!("%{other:02X}"),
             })
             .collect();
@@ -387,15 +443,26 @@ impl Client {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     /// The bytes of a picture or document of a shared presentation, if the
     /// presenting computer has handed it over yet.
-    pub async fn session_media(&self, session: Uuid, path: &str, link: Option<&str>) -> Result<Vec<u8>, ClientError> {
+    pub async fn session_media(
+        &self,
+        session: Uuid,
+        path: &str,
+        link: Option<&str>,
+    ) -> Result<Vec<u8>, ClientError> {
         let request = self.http.get(self.session_media_url(session, path, link));
         let request = match &self.token {
             Some(token) => request.bearer_auth(token),
             None => request,
         };
-        let response = request.send().await.map_err(|error| ClientError::Unreachable(error.to_string()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|error| ClientError::Unreachable(error.to_string()))?;
         if !response.status().is_success() {
-            return Err(ClientError::Refused { status: response.status().as_u16(), error: None });
+            return Err(ClientError::Refused {
+                status: response.status().as_u16(),
+                error: None,
+            });
         }
         response
             .bytes()
@@ -405,25 +472,49 @@ impl Client {
     }
 
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    pub async fn exchange_code(&self, request: &TokenRequest) -> Result<TokenResponse, ClientError> {
-        self.send(reqwest::Method::POST, "/auth/token", request).await
+    pub async fn exchange_code(
+        &self,
+        request: &TokenRequest,
+    ) -> Result<TokenResponse, ClientError> {
+        self.send(reqwest::Method::POST, "/auth/token", request)
+            .await
     }
 
     pub async fn libraries(&self, tenant: Uuid) -> Result<Vec<LibraryInfo>, ClientError> {
         self.get(&format!("/tenants/{tenant}/libraries")).await
     }
 
-    pub async fn index(&self, tenant: Uuid, library: Uuid, since: Option<i64>) -> Result<LibraryIndex, ClientError> {
+    pub async fn index(
+        &self,
+        tenant: Uuid,
+        library: Uuid,
+        since: Option<i64>,
+    ) -> Result<LibraryIndex, ClientError> {
         match since {
-            Some(since) => self.get(&format!("/tenants/{tenant}/libraries/{library}/index?since={since}")).await,
-            None => self.get(&format!("/tenants/{tenant}/libraries/{library}/index")).await,
+            Some(since) => {
+                self.get(&format!(
+                    "/tenants/{tenant}/libraries/{library}/index?since={since}"
+                ))
+                .await
+            }
+            None => {
+                self.get(&format!("/tenants/{tenant}/libraries/{library}/index"))
+                    .await
+            }
         }
     }
 
     /// The bytes of a version, as a response to be read as it arrives.
-    pub async fn content(&self, tenant: Uuid, version: Uuid) -> Result<reqwest::Response, ClientError> {
+    pub async fn content(
+        &self,
+        tenant: Uuid,
+        version: Uuid,
+    ) -> Result<reqwest::Response, ClientError> {
         let response = self
-            .request(reqwest::Method::GET, &format!("/tenants/{tenant}/versions/{version}/content"))
+            .request(
+                reqwest::Method::GET,
+                &format!("/tenants/{tenant}/versions/{version}/content"),
+            )
             .send()
             .await
             .map_err(|error| ClientError::Unreachable(error.to_string()))?;
@@ -443,31 +534,61 @@ impl Client {
 
     /// Offers a design or slide division to the organisation. `kind` is
     /// `design` or `slide_settings`.
-    pub async fn publish_settings(&self, tenant: Uuid, kind: &str, request: &SaveSettings) -> Result<SettingsEntry, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/settings/{kind}"), request).await
+    pub async fn publish_settings(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        request: &SaveSettings,
+    ) -> Result<SettingsEntry, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/settings/{kind}"),
+            request,
+        )
+        .await
     }
 
     /// Attaches a design's package (`.cantara-design.zip`) to the version
     /// the server has now.
-    pub async fn put_settings_package(&self, tenant: Uuid, kind: &str, lineage: Uuid, bytes: Vec<u8>) -> Result<SettingsEntry, ClientError> {
+    pub async fn put_settings_package(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        lineage: Uuid,
+        bytes: Vec<u8>,
+    ) -> Result<SettingsEntry, ClientError> {
         Self::answer(
-            self.request(reqwest::Method::PUT, &format!("/tenants/{tenant}/settings/{kind}/{lineage}/package"))
-                .body(bytes)
-                .send()
-                .await,
+            self.request(
+                reqwest::Method::PUT,
+                &format!("/tenants/{tenant}/settings/{kind}/{lineage}/package"),
+            )
+            .body(bytes)
+            .send()
+            .await,
         )
         .await
     }
 
     /// A design's package, with its fonts and background picture.
-    pub async fn settings_package(&self, tenant: Uuid, kind: &str, lineage: Uuid) -> Result<Vec<u8>, ClientError> {
+    pub async fn settings_package(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        lineage: Uuid,
+    ) -> Result<Vec<u8>, ClientError> {
         let response = self
-            .request(reqwest::Method::GET, &format!("/tenants/{tenant}/settings/{kind}/{lineage}/package"))
+            .request(
+                reqwest::Method::GET,
+                &format!("/tenants/{tenant}/settings/{kind}/{lineage}/package"),
+            )
             .send()
             .await
             .map_err(|error| ClientError::Unreachable(error.to_string()))?;
         if !response.status().is_success() {
-            return Err(ClientError::Refused { status: response.status().as_u16(), error: None });
+            return Err(ClientError::Refused {
+                status: response.status().as_u16(),
+                error: None,
+            });
         }
         response
             .bytes()
@@ -476,32 +597,73 @@ impl Client {
             .map_err(|error| ClientError::Unreadable(error.to_string()))
     }
 
-    pub async fn oidc_providers(&self, tenant: Uuid) -> Result<Vec<TenantOidcProvider>, ClientError> {
+    pub async fn oidc_providers(
+        &self,
+        tenant: Uuid,
+    ) -> Result<Vec<TenantOidcProvider>, ClientError> {
         self.get(&format!("/tenants/{tenant}/oidc-providers")).await
     }
 
-    pub async fn create_oidc_provider(&self, tenant: Uuid, provider: &SaveTenantOidcProvider) -> Result<TenantOidcProvider, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/oidc-providers"), provider).await
+    pub async fn create_oidc_provider(
+        &self,
+        tenant: Uuid,
+        provider: &SaveTenantOidcProvider,
+    ) -> Result<TenantOidcProvider, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/oidc-providers"),
+            provider,
+        )
+        .await
     }
 
-    pub async fn delete_oidc_provider(&self, tenant: Uuid, provider: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/oidc-providers/{provider}")).await
+    pub async fn delete_oidc_provider(
+        &self,
+        tenant: Uuid,
+        provider: Uuid,
+    ) -> Result<(), ClientError> {
+        self.delete(&format!("/tenants/{tenant}/oidc-providers/{provider}"))
+            .await
     }
 
     pub async fn selections(&self, tenant: Uuid) -> Result<Vec<SelectionSummary>, ClientError> {
         self.get(&format!("/tenants/{tenant}/selections")).await
     }
 
-    pub async fn selection(&self, tenant: Uuid, selection: Uuid) -> Result<SelectionDetail, ClientError> {
-        self.get(&format!("/tenants/{tenant}/selections/{selection}")).await
+    pub async fn selection(
+        &self,
+        tenant: Uuid,
+        selection: Uuid,
+    ) -> Result<SelectionDetail, ClientError> {
+        self.get(&format!("/tenants/{tenant}/selections/{selection}"))
+            .await
     }
 
-    pub async fn create_selection(&self, tenant: Uuid, selection: &SaveSelection) -> Result<SelectionDetail, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/selections"), selection).await
+    pub async fn create_selection(
+        &self,
+        tenant: Uuid,
+        selection: &SaveSelection,
+    ) -> Result<SelectionDetail, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/selections"),
+            selection,
+        )
+        .await
     }
 
-    pub async fn save_selection(&self, tenant: Uuid, uuid: Uuid, selection: &SaveSelection) -> Result<SelectionDetail, ClientError> {
-        self.send(reqwest::Method::PUT, &format!("/tenants/{tenant}/selections/{uuid}"), selection).await
+    pub async fn save_selection(
+        &self,
+        tenant: Uuid,
+        uuid: Uuid,
+        selection: &SaveSelection,
+    ) -> Result<SelectionDetail, ClientError> {
+        self.send(
+            reqwest::Method::PUT,
+            &format!("/tenants/{tenant}/selections/{uuid}"),
+            selection,
+        )
+        .await
     }
 
     async fn delete(&self, path: &str) -> Result<(), ClientError> {
@@ -520,7 +682,12 @@ impl Client {
         }
     }
 
-    async fn send_empty<B: Serialize>(&self, method: reqwest::Method, path: &str, body: &B) -> Result<(), ClientError> {
+    async fn send_empty<B: Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &B,
+    ) -> Result<(), ClientError> {
         let response = self
             .request(method, path)
             .json(body)
@@ -543,13 +710,23 @@ impl Client {
         self.get(&format!("/tenants/{tenant}/members")).await
     }
 
-    pub async fn set_admin(&self, tenant: Uuid, user: Uuid, is_admin: bool) -> Result<(), ClientError> {
-        self.send_empty(reqwest::Method::PATCH, &format!("/tenants/{tenant}/members/{user}"), &serde_json::json!({ "is_admin": is_admin }))
-            .await
+    pub async fn set_admin(
+        &self,
+        tenant: Uuid,
+        user: Uuid,
+        is_admin: bool,
+    ) -> Result<(), ClientError> {
+        self.send_empty(
+            reqwest::Method::PATCH,
+            &format!("/tenants/{tenant}/members/{user}"),
+            &serde_json::json!({ "is_admin": is_admin }),
+        )
+        .await
     }
 
     pub async fn remove_member(&self, tenant: Uuid, user: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/members/{user}")).await
+        self.delete(&format!("/tenants/{tenant}/members/{user}"))
+            .await
     }
 
     pub async fn groups(&self, tenant: Uuid) -> Result<Vec<GroupInfo>, ClientError> {
@@ -557,59 +734,134 @@ impl Client {
     }
 
     pub async fn create_group(&self, tenant: Uuid, name: &str) -> Result<GroupInfo, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/groups"), &SaveGroup { name: name.to_string() })
-            .await
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/groups"),
+            &SaveGroup {
+                name: name.to_string(),
+            },
+        )
+        .await
     }
 
     pub async fn delete_group(&self, tenant: Uuid, group: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/groups/{group}")).await
-    }
-
-    pub async fn group_members(&self, tenant: Uuid, group: Uuid) -> Result<Vec<GroupMemberInfo>, ClientError> {
-        self.get(&format!("/tenants/{tenant}/groups/{group}/members")).await
-    }
-
-    pub async fn save_group_member(&self, tenant: Uuid, group: Uuid, member: &SaveGroupMember) -> Result<(), ClientError> {
-        self.send_empty(reqwest::Method::PUT, &format!("/tenants/{tenant}/groups/{group}/members"), member)
+        self.delete(&format!("/tenants/{tenant}/groups/{group}"))
             .await
     }
 
-    pub async fn remove_group_member(&self, tenant: Uuid, group: Uuid, user: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/groups/{group}/members/{user}")).await
+    pub async fn group_members(
+        &self,
+        tenant: Uuid,
+        group: Uuid,
+    ) -> Result<Vec<GroupMemberInfo>, ClientError> {
+        self.get(&format!("/tenants/{tenant}/groups/{group}/members"))
+            .await
+    }
+
+    pub async fn save_group_member(
+        &self,
+        tenant: Uuid,
+        group: Uuid,
+        member: &SaveGroupMember,
+    ) -> Result<(), ClientError> {
+        self.send_empty(
+            reqwest::Method::PUT,
+            &format!("/tenants/{tenant}/groups/{group}/members"),
+            member,
+        )
+        .await
+    }
+
+    pub async fn remove_group_member(
+        &self,
+        tenant: Uuid,
+        group: Uuid,
+        user: Uuid,
+    ) -> Result<(), ClientError> {
+        self.delete(&format!("/tenants/{tenant}/groups/{group}/members/{user}"))
+            .await
     }
 
     pub async fn invitations(&self, tenant: Uuid) -> Result<Vec<InvitationInfo>, ClientError> {
         self.get(&format!("/tenants/{tenant}/invitations")).await
     }
 
-    pub async fn invite(&self, tenant: Uuid, invitation: &CreateInvitation) -> Result<InvitationInfo, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/invitations"), invitation)
+    pub async fn invite(
+        &self,
+        tenant: Uuid,
+        invitation: &CreateInvitation,
+    ) -> Result<InvitationInfo, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/invitations"),
+            invitation,
+        )
+        .await
+    }
+
+    pub async fn withdraw_invitation(
+        &self,
+        tenant: Uuid,
+        invitation: Uuid,
+    ) -> Result<(), ClientError> {
+        self.delete(&format!("/tenants/{tenant}/invitations/{invitation}"))
             .await
     }
 
-    pub async fn withdraw_invitation(&self, tenant: Uuid, invitation: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/invitations/{invitation}")).await
-    }
-
-    pub async fn create_library(&self, tenant: Uuid, library: &SaveLibrary) -> Result<LibraryInfo, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/libraries"), library).await
+    pub async fn create_library(
+        &self,
+        tenant: Uuid,
+        library: &SaveLibrary,
+    ) -> Result<LibraryInfo, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/libraries"),
+            library,
+        )
+        .await
     }
 
     pub async fn delete_library(&self, tenant: Uuid, library: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/libraries/{library}")).await
-    }
-
-    pub async fn grants(&self, tenant: Uuid, kind: &str, resource: Uuid) -> Result<Vec<GrantInfo>, ClientError> {
-        self.get(&format!("/tenants/{tenant}/grants/{kind}/{resource}")).await
-    }
-
-    pub async fn grant(&self, tenant: Uuid, kind: &str, resource: Uuid, grant: &CreateGrant) -> Result<GrantInfo, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/grants/{kind}/{resource}"), grant)
+        self.delete(&format!("/tenants/{tenant}/libraries/{library}"))
             .await
     }
 
-    pub async fn revoke_grant(&self, tenant: Uuid, kind: &str, resource: Uuid, grant: Uuid) -> Result<(), ClientError> {
-        self.delete(&format!("/tenants/{tenant}/grants/{kind}/{resource}/{grant}")).await
+    pub async fn grants(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        resource: Uuid,
+    ) -> Result<Vec<GrantInfo>, ClientError> {
+        self.get(&format!("/tenants/{tenant}/grants/{kind}/{resource}"))
+            .await
+    }
+
+    pub async fn grant(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        resource: Uuid,
+        grant: &CreateGrant,
+    ) -> Result<GrantInfo, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/grants/{kind}/{resource}"),
+            grant,
+        )
+        .await
+    }
+
+    pub async fn revoke_grant(
+        &self,
+        tenant: Uuid,
+        kind: &str,
+        resource: Uuid,
+        grant: Uuid,
+    ) -> Result<(), ClientError> {
+        self.delete(&format!(
+            "/tenants/{tenant}/grants/{kind}/{resource}/{grant}"
+        ))
+        .await
     }
 
     /// Stores a file in a library — or, where `import` is set, a whole
@@ -629,11 +881,26 @@ impl Client {
         } else {
             format!("/tenants/{tenant}/libraries/{library}/items")
         };
-        Self::answer(self.request(reqwest::Method::POST, &path).multipart(form).send().await).await
+        Self::answer(
+            self.request(reqwest::Method::POST, &path)
+                .multipart(form)
+                .send()
+                .await,
+        )
+        .await
     }
 
-    pub async fn create_session(&self, tenant: Uuid, request: &CreateSession) -> Result<SessionInfo, ClientError> {
-        self.send(reqwest::Method::POST, &format!("/tenants/{tenant}/sessions"), request).await
+    pub async fn create_session(
+        &self,
+        tenant: Uuid,
+        request: &CreateSession,
+    ) -> Result<SessionInfo, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/sessions"),
+            request,
+        )
+        .await
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -679,7 +946,9 @@ static ITEMS: RwLock<Option<HashMap<String, ServerItem>>> = RwLock::new(None);
 /// knows.
 pub fn remember_item(path: &str, item: ServerItem) {
     if let Ok(mut items) = ITEMS.write() {
-        items.get_or_insert_with(HashMap::new).insert(path.to_string(), item);
+        items
+            .get_or_insert_with(HashMap::new)
+            .insert(path.to_string(), item);
     }
 }
 
@@ -711,7 +980,9 @@ static LAZY: RwLock<Option<HashMap<String, Lazy>>> = RwLock::new(None);
 
 pub(crate) fn remember_lazy(path: &str, lazy: Lazy) {
     if let Ok(mut known) = LAZY.write() {
-        known.get_or_insert_with(HashMap::new).insert(path.to_string(), lazy);
+        known
+            .get_or_insert_with(HashMap::new)
+            .insert(path.to_string(), lazy);
     }
 }
 
@@ -746,7 +1017,11 @@ pub async fn ensure_local(paths: &[String]) -> usize {
         #[cfg(not(target_arch = "wasm32"))]
         let result = cache::fetch(path, &lazy).await;
         #[cfg(target_arch = "wasm32")]
-        let result = if is_local(path) { Ok(()) } else { web::fetch(path, &lazy).await };
+        let result = if is_local(path) {
+            Ok(())
+        } else {
+            web::fetch(path, &lazy).await
+        };
         match result {
             Ok(()) => fetched += 1,
             Err(error) => log::warn!("{path}: {error}"),
@@ -766,7 +1041,8 @@ static MEDIA_URLS: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn register_media_url(path: &str, url: String) {
     if let Ok(mut urls) = MEDIA_URLS.write() {
-        urls.get_or_insert_with(HashMap::new).insert(path.to_string(), url);
+        urls.get_or_insert_with(HashMap::new)
+            .insert(path.to_string(), url);
     }
 }
 
@@ -791,7 +1067,8 @@ impl Settings {
     /// Adds an instance this program has just logged in to.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn add_server_instance(&mut self, instance: ServerInstance) {
-        self.server_instances.retain(|known| known.uuid != instance.uuid);
+        self.server_instances
+            .retain(|known| known.uuid != instance.uuid);
         self.server_instances.push(instance);
         register(&self.server_instances);
     }
@@ -799,7 +1076,8 @@ impl Settings {
     /// Forgets an instance: its token, its libraries among the repositories,
     /// and what is cached of them.
     pub fn remove_server_instance(&mut self, uuid: Uuid) {
-        self.server_instances.retain(|instance| instance.uuid != uuid);
+        self.server_instances
+            .retain(|instance| instance.uuid != uuid);
         self.repositories.retain(|repository| {
             !matches!(repository.repository_type, RepositoryType::Server { instance, .. } if instance == uuid)
         });
@@ -812,7 +1090,11 @@ impl Settings {
     /// Switches the organisation an instance acts in. Its libraries from the
     /// old one are no longer repositories.
     pub fn set_server_tenant(&mut self, uuid: Uuid, tenant: Uuid, tenant_name: String) {
-        if let Some(instance) = self.server_instances.iter_mut().find(|instance| instance.uuid == uuid) {
+        if let Some(instance) = self
+            .server_instances
+            .iter_mut()
+            .find(|instance| instance.uuid == uuid)
+        {
             instance.tenant = Some(tenant);
             instance.tenant_name = tenant_name;
         }
@@ -829,7 +1111,13 @@ impl Settings {
     }
 
     /// Makes a server library a repository, or no longer one.
-    pub fn use_server_library(&mut self, instance: Uuid, tenant: Uuid, library: &LibraryInfo, used: bool) {
+    pub fn use_server_library(
+        &mut self,
+        instance: Uuid,
+        tenant: Uuid,
+        library: &LibraryInfo,
+        used: bool,
+    ) {
         let present = self.uses_server_library(instance, library.uuid);
         if used && !present {
             self.repositories.push(Repository {
@@ -852,16 +1140,28 @@ impl Settings {
 
     /// Whether a server library in use is kept whole on this computer.
     pub fn server_library_offline(&self, instance: Uuid, library: Uuid) -> Option<bool> {
-        self.repositories.iter().find_map(|repository| match repository.repository_type {
-            RepositoryType::Server { instance: i, library: l, offline, .. } if i == instance && l == library => Some(offline),
-            _ => None,
-        })
+        self.repositories
+            .iter()
+            .find_map(|repository| match repository.repository_type {
+                RepositoryType::Server {
+                    instance: i,
+                    library: l,
+                    offline,
+                    ..
+                } if i == instance && l == library => Some(offline),
+                _ => None,
+            })
     }
 
     /// Keeps a server library whole on this computer, or no longer.
     pub fn set_server_library_offline(&mut self, instance: Uuid, library: Uuid, keep: bool) {
         for repository in &mut self.repositories {
-            if let RepositoryType::Server { instance: i, library: l, offline, .. } = &mut repository.repository_type
+            if let RepositoryType::Server {
+                instance: i,
+                library: l,
+                offline,
+                ..
+            } = &mut repository.repository_type
                 && *i == instance
                 && *l == library
             {
@@ -872,7 +1172,9 @@ impl Settings {
 
     /// The instance a repository's server is, if it is on one.
     pub fn server_instance(&self, uuid: Uuid) -> Option<&ServerInstance> {
-        self.server_instances.iter().find(|instance| instance.uuid == uuid)
+        self.server_instances
+            .iter()
+            .find(|instance| instance.uuid == uuid)
     }
 }
 
@@ -882,8 +1184,14 @@ mod tests {
 
     #[test]
     fn addresses_are_normalised() {
-        assert_eq!(normalise_url("lieder.example.org/").as_deref(), Some("https://lieder.example.org"));
-        assert_eq!(normalise_url("http://localhost:8080").as_deref(), Some("http://localhost:8080"));
+        assert_eq!(
+            normalise_url("lieder.example.org/").as_deref(),
+            Some("https://lieder.example.org")
+        );
+        assert_eq!(
+            normalise_url("http://localhost:8080").as_deref(),
+            Some("http://localhost:8080")
+        );
         assert_eq!(normalise_url("  "), None);
         assert_eq!(normalise_url("https://"), None);
     }
@@ -891,8 +1199,16 @@ mod tests {
     #[test]
     fn the_socket_follows_the_scheme() {
         let session = Uuid::nil();
-        assert!(Client::new("https://a.example", None).socket_url(session, None).starts_with("wss://a.example/api/v1/"));
-        assert!(Client::new("http://localhost:8080/", None).socket_url(session, Some("t")).ends_with("/socket?link=t"));
+        assert!(
+            Client::new("https://a.example", None)
+                .socket_url(session, None)
+                .starts_with("wss://a.example/api/v1/")
+        );
+        assert!(
+            Client::new("http://localhost:8080/", None)
+                .socket_url(session, Some("t"))
+                .ends_with("/socket?link=t")
+        );
     }
 
     #[test]
@@ -901,8 +1217,23 @@ mod tests {
         // list of suffixes. This is what keeps the two lists one.
         use crate::logic::sourcefiles::SourceFileType;
         for name in [
-            "a.song", "a.song.yml", "a.song.yaml", "a.ccli", "a.sng", "a.png", "a.jpg", "a.jpeg", "a.pdf", "a.md",
-            "a.mp4", "a.m4v", "a.webm", "a.ogv", "a.mov", "a.txt", "a.mkv",
+            "a.song",
+            "a.song.yml",
+            "a.song.yaml",
+            "a.ccli",
+            "a.sng",
+            "a.png",
+            "a.jpg",
+            "a.jpeg",
+            "a.pdf",
+            "a.md",
+            "a.mp4",
+            "a.m4v",
+            "a.webm",
+            "a.ogv",
+            "a.mov",
+            "a.txt",
+            "a.mkv",
         ] {
             let program = SourceFileType::of(name);
             let api = ItemKind::of(name);

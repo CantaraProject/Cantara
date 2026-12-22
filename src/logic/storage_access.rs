@@ -95,19 +95,22 @@ mod android {
     const APPLICATION_DETAILS: &str = "android.settings.APPLICATION_DETAILS_SETTINGS";
 
     pub(super) fn has_access() -> bool {
-        with_activity("ask Android whether Cantara may read shared storage", |env, activity| {
-            if sdk_int(env)? >= ANDROID_11 {
-                env.call_static_method(
-                    jni_str!("android/os/Environment"),
-                    jni_str!("isExternalStorageManager"),
-                    jni_sig!("()Z"),
-                    &[],
-                )?
-                .z()
-            } else {
-                is_granted(env, activity, READ_EXTERNAL_STORAGE)
-            }
-        })
+        with_activity(
+            "ask Android whether Cantara may read shared storage",
+            |env, activity| {
+                if sdk_int(env)? >= ANDROID_11 {
+                    env.call_static_method(
+                        jni_str!("android/os/Environment"),
+                        jni_str!("isExternalStorageManager"),
+                        jni_sig!("()Z"),
+                        &[],
+                    )?
+                    .z()
+                } else {
+                    is_granted(env, activity, READ_EXTERNAL_STORAGE)
+                }
+            },
+        )
         .unwrap_or(false)
     }
 
@@ -232,8 +235,7 @@ mod android {
 
     /// `Activity.requestPermissions`, for Android 7 to 10.
     fn request_permissions(env: &mut Env, activity: &JObject) -> Result<(), JniError> {
-        let permissions =
-            env.new_object_array(2, jni_str!("java/lang/String"), JObject::null())?;
+        let permissions = env.new_object_array(2, jni_str!("java/lang/String"), JObject::null())?;
         let read = env.new_string(READ_EXTERNAL_STORAGE)?;
         let write = env.new_string(WRITE_EXTERNAL_STORAGE)?;
         permissions.set_element(env, 0, &read)?;

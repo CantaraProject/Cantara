@@ -14,7 +14,9 @@ use super::{
 use crate::logic::tag_mapping::TagMapping;
 use cantara_songlib::exporter::slides::slides_from_song;
 use cantara_songlib::importer::classic_song::slides_from_classic_song;
-use cantara_songlib::slides::{Slide, SlideContent, SimplePictureSlide, SingleLanguageMainContentSlide, SlideSettings};
+use cantara_songlib::slides::{
+    SimplePictureSlide, SingleLanguageMainContentSlide, Slide, SlideContent, SlideSettings,
+};
 use dioxus::prelude::*;
 use std::{error::Error, path::PathBuf};
 // Only the desktop reads a PDF from a path; the web build hands over its bytes.
@@ -56,10 +58,12 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
             }
         }
 
-        let designs = chapter
-            .presentation_design_option
-            .iter()
-            .chain(chapter.view_slides.values().filter_map(|view| view.design.as_ref()));
+        let designs = chapter.presentation_design_option.iter().chain(
+            chapter
+                .view_slides
+                .values()
+                .filter_map(|view| view.design.as_ref()),
+        );
         for design in designs {
             if let Some(picture) = design
                 .presentation_design_settings
@@ -116,8 +120,7 @@ pub fn get_picture_path(picture_slide: &SimplePictureSlide) -> String {
             }),
         Err(err) => {
             log::warn!(
-                "get_picture_path: failed to serialize SimplePictureSlide: {}",
-                err
+                "get_picture_path: failed to serialize SimplePictureSlide: {err}"
             );
             String::new()
         }
@@ -183,7 +186,7 @@ pub fn slides_from_markdown(markdown_content: &str) -> Vec<Slide> {
             continue;
         }
         let html = markdown::to_html(trimmed);
-        let prefixed = format!("{}{}", MARKDOWN_HTML_PREFIX, html);
+        let prefixed = format!("{MARKDOWN_HTML_PREFIX}{html}");
         // Construct SingleLanguageMainContentSlide via serde since the fields are private
         if let Ok(slide_content) = serde_json::from_value::<SingleLanguageMainContentSlide>(
             serde_json::json!({"main_text": prefixed}),
@@ -237,8 +240,8 @@ pub fn html_to_plain_text(html: &str) -> String {
             // Insert newline before block-level elements
             let lower = tag_name.to_lowercase();
             let block_tags = [
-                "p", "/p", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2", "/h3", "/h4",
-                "/h5", "/h6", "br", "br/", "div", "/div", "li", "/li", "tr", "/tr",
+                "p", "/p", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2", "/h3", "/h4", "/h5",
+                "/h6", "br", "br/", "div", "/div", "li", "/li", "tr", "/tr",
             ];
             if block_tags.iter().any(|t| lower == *t)
                 && !result.is_empty()
@@ -335,7 +338,9 @@ fn create_presentation_slides(
             // has to be picked from the file name here — there is no path on
             // disk for the library to look at.
             let path_str = selected_item.source_file.path.to_str().unwrap_or("");
-            if let Some(content_bytes) = crate::logic::settings::RepositoryType::web_read_file(path_str) {
+            if let Some(content_bytes) =
+                crate::logic::settings::RepositoryType::web_read_file(path_str)
+            {
                 let content =
                     crate::logic::sourcefiles::decode_source_text(path_str, content_bytes)?;
                 let slides = slides_from_song_content(
@@ -428,7 +433,7 @@ fn create_presentation_slides(
         {
             let page_count = get_pdf_page_count(&selected_item.source_file.path)?;
             for page in wanted.pages(page_count as u32) {
-                let page_path = format!("{}#page={}", path_str, page);
+                let page_path = format!("{path_str}#page={page}");
                 let picture_slide: SimplePictureSlide =
                     serde_json::from_value(serde_json::json!({"picture_path": page_path}))?;
                 presentation.push(Slide {
@@ -440,10 +445,12 @@ fn create_presentation_slides(
 
         #[cfg(target_arch = "wasm32")]
         {
-            if let Some(pdf_bytes) = crate::logic::settings::RepositoryType::web_read_file(&path_str) {
+            if let Some(pdf_bytes) =
+                crate::logic::settings::RepositoryType::web_read_file(&path_str)
+            {
                 let page_count = get_pdf_page_count_from_bytes(&pdf_bytes)?;
                 for page in wanted.pages(page_count as u32) {
-                    let page_path = format!("{}#page={}", path_str, page);
+                    let page_path = format!("{path_str}#page={page}");
                     let picture_slide: SimplePictureSlide =
                         serde_json::from_value(serde_json::json!({"picture_path": page_path}))?;
                     presentation.push(Slide {
@@ -452,7 +459,7 @@ fn create_presentation_slides(
                     });
                 }
             } else {
-                log::warn!("Could not read PDF from web VFS: {}", path_str);
+                log::warn!("Could not read PDF from web VFS: {path_str}");
             }
         }
     }
@@ -468,7 +475,9 @@ fn create_presentation_slides(
         #[cfg(target_arch = "wasm32")]
         {
             let path_str = selected_item.source_file.path.to_str().unwrap_or("");
-            if let Some(content_bytes) = crate::logic::settings::RepositoryType::web_read_file(path_str) {
+            if let Some(content_bytes) =
+                crate::logic::settings::RepositoryType::web_read_file(path_str)
+            {
                 let content = String::from_utf8_lossy(&content_bytes);
                 let slides = slides_from_markdown(&content);
                 presentation.extend(slides);
@@ -806,9 +815,7 @@ pub fn add_presentation(
         view_defaults,
         tag_mappings,
     ) {
-        running_presentations
-            .write()
-            .push(rp);
+        running_presentations.write().push(rp);
         return Some(running_presentations.len() - 1);
     }
 
@@ -903,9 +910,9 @@ fn apply_presentation_update(
 ) -> RunningPresentation {
     // Remember current position for restoration
     let old_position = old_rp.position.clone();
-    let old_chapter_id = old_position.as_ref().and_then(|pos| {
-        old_rp.presentation.get(pos.chapter()).map(|ch| ch.id)
-    });
+    let old_chapter_id = old_position
+        .as_ref()
+        .and_then(|pos| old_rp.presentation.get(pos.chapter()).map(|ch| ch.id));
     let old_chapter_slide = old_position
         .as_ref()
         .map(|pos| pos.chapter_slide())
@@ -1042,7 +1049,7 @@ fn apply_presentation_update(
         // Rebuilding the slides is not a reason to stop a video that is
         // playing: the running order is updated while the service runs, and
         // the element that is up may well be untouched by the change.
-        video: old_rp.video.clone(),
+        video: old_rp.video,
     }
 }
 
@@ -1093,17 +1100,18 @@ pub fn update_presentation(
         use super::web_storage;
 
         if let Some(rp) = running_presentations.peek().first()
-            && let Ok(json) = serde_json::to_string(rp) {
-                // The files go first: the synced tab unpacks them when it
-                // sees the new state, and a state that arrived before its
-                // files was drawn without them.
-                let files = files_for_presentation_tab(&rp.presentation);
-                if !files.is_empty() {
-                    web_storage::write(SYNC_KEY_FILES, &files);
-                }
-                web_storage::write_text(SYNC_KEY_POSITION_FROM_CONSOLE, &json);
-                web_storage::remove(SYNC_KEY_POSITION);
+            && let Ok(json) = serde_json::to_string(rp)
+        {
+            // The files go first: the synced tab unpacks them when it
+            // sees the new state, and a state that arrived before its
+            // files was drawn without them.
+            let files = files_for_presentation_tab(&rp.presentation);
+            if !files.is_empty() {
+                web_storage::write(SYNC_KEY_FILES, &files);
             }
+            web_storage::write_text(SYNC_KEY_POSITION_FROM_CONSOLE, &json);
+            web_storage::remove(SYNC_KEY_POSITION);
+        }
     }
 }
 
@@ -1157,7 +1165,7 @@ mod tests {
                     .unwrap_or_default();
                 let item = SelectedItemRepresentation::new_with_sourcefile(SourceFile {
                     name: name.clone(),
-                    path: path.clone(),
+                    path,
                     file_type: SourceFileType::Pdf,
                     md5_hash: None,
                     relative_path: None,
@@ -1167,7 +1175,10 @@ mod tests {
             .collect();
 
         found.sort_by(|(a, _), (b, _)| a.cmp(b));
-        assert!(!found.is_empty(), "there are no damaged fixtures to test with");
+        assert!(
+            !found.is_empty(),
+            "there are no damaged fixtures to test with"
+        );
         found
     }
 
@@ -1318,7 +1329,6 @@ mod tests {
         assert!(text.contains("Cherubim und Serafim"), "{text}");
     }
 
-
     /// with `cargo test dump_complex_slide -- --nocapture --ignored`.
     #[test]
     #[ignore = "diagnostic output, not an assertion"]
@@ -1343,7 +1353,8 @@ mod tests {
         };
 
         let slides =
-            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[]).unwrap();
+            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[])
+                .unwrap();
 
         for (index, slide) in slides.iter().enumerate() {
             if let SlideContent::Complex(complex) = &slide.slide_content {
@@ -1390,7 +1401,9 @@ mod tests {
             slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[])
                 .unwrap();
         assert!(
-            !serde_json::to_string(&without).unwrap().contains("John Newton"),
+            !serde_json::to_string(&without)
+                .unwrap()
+                .contains("John Newton"),
             "the song has no composer, so nothing should have been rendered"
         );
 
@@ -1403,7 +1416,9 @@ mod tests {
         )
         .unwrap();
         assert!(
-            serde_json::to_string(&with).unwrap().contains("John Newton"),
+            serde_json::to_string(&with)
+                .unwrap()
+                .contains("John Newton"),
             "the mapping did not reach the slides"
         );
 
@@ -1434,7 +1449,8 @@ mod tests {
         };
 
         let slides =
-            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[]).unwrap();
+            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[])
+                .unwrap();
 
         let carrying = slides.iter().filter(|slide| slide.has_meta_text()).count();
         assert!(carrying > 0, "no slide carries the meta information");
@@ -1451,8 +1467,12 @@ mod tests {
             ..settings
         };
         let slides =
-            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[]).unwrap();
-        assert_eq!(slides.iter().filter(|slide| slide.has_meta_text()).count(), 0);
+            slides_from_song_content(&content, "Amazing Grace.song.yml", &settings, "x", &[])
+                .unwrap();
+        assert_eq!(
+            slides.iter().filter(|slide| slide.has_meta_text()).count(),
+            0
+        );
     }
 
     /// "On every slide" reaches the slides in between, not only the ones at
@@ -1505,10 +1525,11 @@ mod tests {
 
         let simple =
             slides_from_song_content(&content, "Amazing Grace.song.yml", &base, "x", &[]).unwrap();
-        assert!(simple.iter().all(|slide| !matches!(
-            slide.slide_content,
-            SlideContent::Complex(_)
-        )));
+        assert!(
+            simple
+                .iter()
+                .all(|slide| !matches!(slide.slide_content, SlideContent::Complex(_)))
+        );
 
         let complex_settings = SlideSettings {
             language: LanguageConfiguration::Complex(vec![
@@ -1517,9 +1538,14 @@ mod tests {
             ]),
             ..base
         };
-        let complex =
-            slides_from_song_content(&content, "Amazing Grace.song.yml", &complex_settings, "x", &[])
-                .unwrap();
+        let complex = slides_from_song_content(
+            &content,
+            "Amazing Grace.song.yml",
+            &complex_settings,
+            "x",
+            &[],
+        )
+        .unwrap();
         assert!(
             complex
                 .iter()
@@ -1563,8 +1589,8 @@ mod tests {
                 design: None,
                 slide_settings: Some(stream),
             }],
-                    &[],
-)
+            &[],
+        )
         .expect("a presentation");
         let chapter = &rp.presentation[0];
 
@@ -1585,18 +1611,12 @@ mod tests {
             "every slide of the projection is mapped"
         );
         assert!(
-            view
-                .map
-                .iter()
-                .all(|&index| index < stream_slides.len()),
+            view.map.iter().all(|&index| index < stream_slides.len()),
             "and mapped to a slide that exists: {:?}",
             view.map
         );
         assert!(
-            view
-                .map
-                .windows(2)
-                .all(|pair| pair[0] <= pair[1]),
+            view.map.windows(2).all(|pair| pair[0] <= pair[1]),
             "and never backwards: {:?}",
             view.map
         );
@@ -1622,8 +1642,8 @@ mod tests {
                 design: None,
                 slide_settings: Some(settings.clone()),
             }],
-                    &[],
-)
+            &[],
+        )
         .expect("a presentation");
 
         assert!(!rp.presentation[0].differs_in(Division::View(phones())));
@@ -1655,8 +1675,8 @@ mod tests {
                     ..SlideSettings::default()
                 }),
             }],
-                    &[],
-)
+            &[],
+        )
         .expect("a presentation");
 
         let chapter = &rp.presentation[0];
@@ -1699,8 +1719,8 @@ mod tests {
                 design: None,
                 slide_settings: Some(three_lines_at_a_time),
             }],
-                    &[],
-)
+            &[],
+        )
         .expect("a presentation");
         let chapter = &rp.presentation[0];
 
@@ -1798,7 +1818,10 @@ mod tests {
 
         match &slides[0].slide_content {
             SlideContent::Video(video) => {
-                assert!(video.autostart, "a video on the wall waiting to be started is a pause");
+                assert!(
+                    video.autostart,
+                    "a video on the wall waiting to be started is a pause"
+                );
                 assert!(!video.looping);
             }
             other => panic!("expected a video slide, got {other:?}"),
@@ -1841,7 +1864,10 @@ mod tests {
         // MultiPage.pdf has 3 pages, so 3 slides
         assert_eq!(slides.len(), 3);
         for (i, slide) in slides.iter().enumerate() {
-            assert!(matches!(slide.slide_content, SlideContent::SimplePicture(_)));
+            assert!(matches!(
+                slide.slide_content,
+                SlideContent::SimplePicture(_)
+            ));
             if let SlideContent::SimplePicture(ref ps) = slide.slide_content {
                 let path = get_picture_path(ps);
                 assert!(path.ends_with(&format!("#page={}", i + 1)));
@@ -1879,8 +1905,7 @@ mod tests {
                 .filter_map(|slide| match slide.slide_content {
                     SlideContent::SimplePicture(ref picture) => {
                         let path = get_picture_path(picture);
-                        path.rsplit_once("#page=")
-                            .map(|(_, page)| page.to_string())
+                        path.rsplit_once("#page=").map(|(_, page)| page.to_string())
                     }
                     _ => None,
                 })
@@ -1971,7 +1996,7 @@ mod tests {
 
     #[test]
     fn test_get_markdown_html() {
-        let with_prefix = format!("{}<h1>Hello</h1>", MARKDOWN_HTML_PREFIX);
+        let with_prefix = format!("{MARKDOWN_HTML_PREFIX}<h1>Hello</h1>");
         assert_eq!(get_markdown_html(&with_prefix), Some("<h1>Hello</h1>"));
 
         let without_prefix = "Just plain text";
@@ -1989,7 +2014,7 @@ mod tests {
         assert!(html.contains("<hr />"));
         assert!(html.contains("<h2>World</h2>"));
 
-        let already_rendered = format!("{}<h1>Hello</h1>", MARKDOWN_HTML_PREFIX);
+        let already_rendered = format!("{MARKDOWN_HTML_PREFIX}<h1>Hello</h1>");
         assert_eq!(markdown_to_html(&already_rendered), "<h1>Hello</h1>");
     }
 
@@ -2010,10 +2035,7 @@ mod tests {
             html_to_plain_text("<ul><li>one</li><li>two</li></ul>"),
             "one\ntwo"
         );
-        assert_eq!(
-            html_to_plain_text("<p>a &amp; b &lt; c</p>"),
-            "a & b < c"
-        );
+        assert_eq!(html_to_plain_text("<p>a &amp; b &lt; c</p>"), "a & b < c");
         // &amp;lt; should decode to &lt; (not <)
         assert_eq!(html_to_plain_text("&amp;lt;"), "&lt;");
         assert_eq!(html_to_plain_text("plain text"), "plain text");
@@ -2025,11 +2047,8 @@ mod tests {
 
     fn inline_md_item(path: &str, markdown: &str) -> SelectedItemRepresentation {
         {
-            let mut item = SelectedItemRepresentation::for_test(
-                path,
-                path,
-                SourceFileType::Markdown,
-            );
+            let mut item =
+                SelectedItemRepresentation::for_test(path, path, SourceFileType::Markdown);
             item.inline_markdown = Some(markdown.to_string());
             item
         }
@@ -2039,13 +2058,7 @@ mod tests {
     fn build_rp(items: &[SelectedItemRepresentation]) -> RunningPresentation {
         let design = PresentationDesign::default();
         let settings = SlideSettings::default();
-        let rp = build_presentation(
-            &items.to_vec(),
-            &design,
-            &settings,
-            &[],
-                    &[],
-);
+        let rp = build_presentation(&items.to_vec(), &design, &settings, &[], &[]);
         rp.expect("build_presentation should succeed for inline markdown items")
     }
 
@@ -2060,7 +2073,7 @@ mod tests {
         // Chapter 0: 2 slides, Chapter 1: 3 slides
         let item_a = inline_md_item("a.md", "# S1\n\n---\n\n# S2");
         let item_b = inline_md_item("b.md", "# S1\n\n---\n\n# S2\n\n---\n\n# S3");
-        let items = [item_a.clone(), item_b.clone()];
+        let items = [item_a, item_b];
 
         let mut rp = build_rp(&items);
         // Navigate to chapter 1, slide 1  (slide_total = 2 + 1 = 3)
@@ -2074,14 +2087,24 @@ mod tests {
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
-                    &[],
-);
+            &[],
+        );
 
-        let pos = updated.position.expect("position should survive regeneration");
+        let pos = updated
+            .position
+            .expect("position should survive regeneration");
         assert_eq!(pos.chapter(), 1, "chapter index should be preserved");
-        assert_eq!(pos.chapter_slide(), 1, "slide-within-chapter should be preserved");
+        assert_eq!(
+            pos.chapter_slide(),
+            1,
+            "slide-within-chapter should be preserved"
+        );
         // slide_total = chapter-0 slides (2) + chapter_slide (1)
-        assert_eq!(pos.slide_total(), 3, "slide_total should be recomputed correctly");
+        assert_eq!(
+            pos.slide_total(),
+            3,
+            "slide_total should be recomputed correctly"
+        );
     }
 
     /// (2) When the chapter is regenerated with fewer slides than the current
@@ -2106,8 +2129,8 @@ mod tests {
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
-                    &[],
-);
+            &[],
+        );
 
         let pos = updated.position.expect("position should still exist");
         assert_eq!(pos.chapter(), 0, "still in chapter 0");
@@ -2139,14 +2162,26 @@ mod tests {
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
-                    &[],
-);
+            &[],
+        );
 
         let pos = updated.position.expect("position should survive reorder");
         // item_two is now chapter 0; user should still be on its slide 1
-        assert_eq!(pos.chapter(), 0, "position should follow item_two to its new index");
-        assert_eq!(pos.chapter_slide(), 1, "slide within item_two should be preserved");
-        assert_eq!(pos.slide_total(), 1, "slide_total = 0 slides before + slide 1");
+        assert_eq!(
+            pos.chapter(),
+            0,
+            "position should follow item_two to its new index"
+        );
+        assert_eq!(
+            pos.chapter_slide(),
+            1,
+            "slide within item_two should be preserved"
+        );
+        assert_eq!(
+            pos.slide_total(),
+            1,
+            "slide_total = 0 slides before + slide 1"
+        );
     }
 
     /// (3) When the currently active chapter is removed from the selection
@@ -2156,7 +2191,7 @@ mod tests {
         // Two chapters; user is on chapter 1
         let item_a = inline_md_item("a.md", "# SlideA");
         let item_b = inline_md_item("b.md", "# SlideB");
-        let items_initial = [item_a.clone(), item_b.clone()];
+        let items_initial = [item_a.clone(), item_b];
 
         let mut rp = build_rp(&items_initial);
         rp.jump_to(1, 0);
@@ -2171,10 +2206,12 @@ mod tests {
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
-                    &[],
-);
+            &[],
+        );
 
-        let pos = updated.position.expect("position should fall back, not be None");
+        let pos = updated
+            .position
+            .expect("position should fall back, not be None");
         assert_eq!(pos.chapter(), 0, "should fall back to first chapter");
         assert_eq!(pos.chapter_slide(), 0);
     }
@@ -2330,9 +2367,10 @@ mod tests {
         )
         .presentation
         .remove(0);
-        let third = create_amazing_grace_presentation(&PresentationDesign::default(), &slide_settings)
-            .presentation
-            .remove(0);
+        let third =
+            create_amazing_grace_presentation(&PresentationDesign::default(), &slide_settings)
+                .presentation
+                .remove(0);
 
         assert_eq!(
             paths_for_presentation_tab(&[first, second, third]),

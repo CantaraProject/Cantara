@@ -75,6 +75,9 @@ pub struct Limits {
     ///
     /// Smaller than [`total_bytes`](Self::total_bytes), because this is a
     /// compressed archive and the other is what it becomes.
+    ///
+    /// Not in the browser build: it downloads no archives of its own.
+    #[cfg(not(target_arch = "wasm32"))]
     pub download_bytes: u64,
 }
 
@@ -93,6 +96,7 @@ impl Default for Limits {
             entries: 50_000,
             // 256 MiB on the wire. A zipball of the largest song repository
             // anybody publishes is single-digit megabytes.
+            #[cfg(not(target_arch = "wasm32"))]
             download_bytes: 256 * 1024 * 1024,
         }
     }
@@ -151,7 +155,9 @@ impl std::fmt::Display for Refused {
                 "the archive contains an entry named {name}, which would be written \
                  outside the folder it is unpacked into"
             ),
-            Refused::Unreadable { why } => write!(formatter, "the archive could not be read: {why}"),
+            Refused::Unreadable { why } => {
+                write!(formatter, "the archive could not be read: {why}")
+            }
         }
     }
 }
@@ -582,7 +588,10 @@ mod tests {
         let mut zip = archive_with_a_raw_name("/etc/passwd", b"x");
 
         assert_eq!(
-            zip.by_index(0).expect("one entry").name().expect("a valid name"),
+            zip.by_index(0)
+                .expect("one entry")
+                .name()
+                .expect("a valid name"),
             "/etc/passwd",
             "the fixture normalised the name, so nothing hostile is being tested"
         );
@@ -681,7 +690,9 @@ mod tests {
     /// every one of them.
     #[test]
     fn an_archive_of_too_many_files_is_refused() {
-        let names: Vec<String> = (0..50).map(|number| format!("song-{number}.song")).collect();
+        let names: Vec<String> = (0..50)
+            .map(|number| format!("song-{number}.song"))
+            .collect();
         let entries: Vec<(&str, &[u8])> = names
             .iter()
             .map(|name| (name.as_str(), b"x" as &[u8]))

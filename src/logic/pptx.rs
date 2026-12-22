@@ -49,18 +49,12 @@ impl PptxColor {
             if hex.len() == 6
                 && let Ok(parsed) = u32::from_str_radix(hex, 16)
             {
-                return PptxColor::rgb(
-                    (parsed >> 16) as u8,
-                    (parsed >> 8) as u8,
-                    parsed as u8,
-                );
+                return PptxColor::rgb((parsed >> 16) as u8, (parsed >> 8) as u8, parsed as u8);
             }
             if hex.len() == 3 {
                 let expand = |c: char| c.to_digit(16).unwrap_or(0) as u8 * 17;
                 let mut chars = hex.chars();
-                if let (Some(r), Some(g), Some(b)) =
-                    (chars.next(), chars.next(), chars.next())
-                {
+                if let (Some(r), Some(g), Some(b)) = (chars.next(), chars.next(), chars.next()) {
                     return PptxColor::rgb(expand(r), expand(g), expand(b));
                 }
             }
@@ -204,7 +198,9 @@ pub const MAX_EMBEDDED_VIDEO_BYTES: u64 = 64 * 1024 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
 pub fn powerpoint_can_play(file_name: &str) -> bool {
     let lower = file_name.to_lowercase();
-    [".mp4", ".m4v", ".mov"].iter().any(|suffix| lower.ends_with(suffix))
+    [".mp4", ".m4v", ".mov"]
+        .iter()
+        .any(|suffix| lower.ends_with(suffix))
 }
 
 /// One slide.
@@ -271,12 +267,7 @@ impl PptxDeck {
     /// `top` and `height` are fractions of the slide height, which is how the
     /// presentation itself is laid out — that way the deck keeps the same
     /// proportions whatever the slide size.
-    pub fn full_width_text(
-        &self,
-        top: f64,
-        height: f64,
-        margin: f64,
-    ) -> PptxRect {
+    pub fn full_width_text(&self, top: f64, height: f64, margin: f64) -> PptxRect {
         PptxRect {
             x: margin,
             y: self.height * top,
@@ -692,16 +683,16 @@ fn meta_text_of_slide(content: &SlideContent) -> Option<String> {
         SlideContent::Title(title) => title.meta_text.clone(),
         SlideContent::MultiLanguageMainContent(multi) => multi.meta_text.clone(),
         SlideContent::Complex(complex) => complex.meta_text.clone(),
-        SlideContent::SingleLanguageMainContent(_) => serde_json::to_value(content)
-            .ok()
-            .and_then(|value| {
+        SlideContent::SingleLanguageMainContent(_) => {
+            serde_json::to_value(content).ok().and_then(|value| {
                 value
                     .as_object()
                     .and_then(|map| map.values().next())
                     .and_then(|inner| inner.get("meta_text"))
                     .and_then(|meta| meta.as_str())
                     .map(String::from)
-            }),
+            })
+        }
         _ => None,
     };
     text.filter(|text| !text.trim().is_empty())
@@ -927,7 +918,10 @@ mod tests {
         assert_eq!(PptxColor::from_css("#000000").as_hex(), "000000");
         assert_eq!(PptxColor::from_css("#F0A").as_hex(), "FF00AA");
         assert_eq!(PptxColor::from_css("rgb(255, 128, 0)").as_hex(), "FF8000");
-        assert_eq!(PptxColor::from_css("rgba(255, 128, 0, 0.5)").as_hex(), "FF8000");
+        assert_eq!(
+            PptxColor::from_css("rgba(255, 128, 0, 0.5)").as_hex(),
+            "FF8000"
+        );
         assert_eq!(PptxColor::from_css("  #12ab34  ").as_hex(), "12AB34");
     }
 
@@ -963,18 +957,25 @@ mod tests {
     #[test]
     fn test_json_shape() {
         let mut deck = PptxDeck::widescreen();
-        deck.push(PptxSlide::new(PptxColor::rgb(0, 0, 0)).with(PptxShape::Text(PptxText {
-            text: "Amazing Grace".to_string(),
-            rect: PptxRect { x: 0.5, y: 1.0, w: 12.0, h: 2.0 },
-            font_size: 40.0,
-            font_face: "Arial".to_string(),
-            color: PptxColor::rgb(255, 255, 255),
-            bold: true,
-            italic: false,
-            align: PptxAlign::Center,
-            valign: PptxVAlign::Middle,
-            shrink_to_fit: true,
-        })));
+        deck.push(
+            PptxSlide::new(PptxColor::rgb(0, 0, 0)).with(PptxShape::Text(PptxText {
+                text: "Amazing Grace".to_string(),
+                rect: PptxRect {
+                    x: 0.5,
+                    y: 1.0,
+                    w: 12.0,
+                    h: 2.0,
+                },
+                font_size: 40.0,
+                font_face: "Arial".to_string(),
+                color: PptxColor::rgb(255, 255, 255),
+                bold: true,
+                italic: false,
+                align: PptxAlign::Center,
+                valign: PptxVAlign::Middle,
+                shrink_to_fit: true,
+            })),
+        );
 
         let json: serde_json::Value = serde_json::from_str(&deck.to_json()).unwrap();
 
@@ -1004,9 +1005,7 @@ mod tests {
     /// a page of a PDF is a picture like any other.
     #[test]
     fn a_picture_slide_carries_its_picture() {
-        let slides = vec![
-            Slide::new_pdf_page_slide("handout.pdf".to_string(), 2),
-        ];
+        let slides = vec![Slide::new_pdf_page_slide("handout.pdf".to_string(), 2)];
         let mut pictures = HashMap::new();
         pictures.insert(
             "handout.pdf#page=2".to_string(),
@@ -1037,8 +1036,7 @@ mod tests {
     fn a_picture_that_is_not_there_is_counted() {
         let slides = vec![Slide::new_pdf_page_slide("handout.pdf".to_string(), 2)];
 
-        let conversion =
-            deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
 
         assert_eq!(conversion.deck.slides.len(), 1, "the slide is still there");
         assert_eq!(conversion.missing_pictures, 1);
@@ -1095,7 +1093,11 @@ mod tests {
         use std::collections::HashMap;
 
         let design = PresentationDesign::default();
-        let slides = vec![Slide::new_video_slide("/library/intro.mp4".to_string(), true, false)];
+        let slides = vec![Slide::new_video_slide(
+            "/library/intro.mp4".to_string(),
+            true,
+            false,
+        )];
 
         // Prepared as a film.
         let mut prepared = HashMap::new();
@@ -1130,10 +1132,13 @@ mod tests {
         use cantara_songlib::slides::Slide;
         use std::collections::HashMap;
 
-        let slides = vec![Slide::new_video_slide("/library/intro.mp4".to_string(), true, false)];
+        let slides = vec![Slide::new_video_slide(
+            "/library/intro.mp4".to_string(),
+            true,
+            false,
+        )];
 
-        let conversion =
-            deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
 
         assert_eq!(conversion.skipped_videos, 1);
         assert!(conversion.deck.is_empty(), "no slide was written for it");
@@ -1149,5 +1154,4 @@ mod tests {
             other => panic!("expected media, got {other:?}"),
         }
     }
-
 }

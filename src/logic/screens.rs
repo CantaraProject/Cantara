@@ -354,7 +354,10 @@ mod tests {
 
         assert_eq!(placed.len(), 1);
         assert_eq!(
-            placed[0].monitor.as_ref().map(|monitor| monitor.name.as_str()),
+            placed[0]
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.name.as_str()),
             Some("Beamer")
         );
     }
@@ -372,7 +375,10 @@ mod tests {
         let placed = place_screen_views(&views, &monitors);
 
         assert_eq!(
-            placed[0].monitor.as_ref().map(|monitor| monitor.name.as_str()),
+            placed[0]
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.name.as_str()),
             Some("Bühne")
         );
     }
@@ -396,7 +402,12 @@ mod tests {
 
         let names: Vec<Option<&str>> = placed
             .iter()
-            .map(|placement| placement.monitor.as_ref().map(|monitor| monitor.name.as_str()))
+            .map(|placement| {
+                placement
+                    .monitor
+                    .as_ref()
+                    .map(|monitor| monitor.name.as_str())
+            })
             .collect();
         assert_eq!(names, vec![Some("Beamer"), Some("Bühne")]);
     }
@@ -415,12 +426,18 @@ mod tests {
         let placed = place_screen_views(&views, &monitors);
 
         assert_eq!(
-            placed[1].monitor.as_ref().map(|monitor| monitor.name.as_str()),
+            placed[1]
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.name.as_str()),
             Some("Beamer"),
             "the view that asked for the beamer did not get it"
         );
         assert_ne!(
-            placed[0].monitor.as_ref().map(|monitor| monitor.name.as_str()),
+            placed[0]
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.name.as_str()),
             Some("Beamer"),
             "and the one that asked for nothing took it anyway"
         );
@@ -439,7 +456,10 @@ mod tests {
         let placed = place_screen_views(&views, &monitors);
 
         assert_eq!(
-            placed.iter().map(|placement| placement.index).collect::<Vec<_>>(),
+            placed
+                .iter()
+                .map(|placement| placement.index)
+                .collect::<Vec<_>>(),
             vec![0, 1]
         );
     }
@@ -551,7 +571,10 @@ mod tests {
         // Falls back the way an unplugged screen always has: to a screen that
         // exists, rather than to nothing at all.
         assert!(found.is_some());
-        assert_eq!(found.map(|monitor| monitor.name), Some("Beamer".to_string()));
+        assert_eq!(
+            found.map(|monitor| monitor.name),
+            Some("Beamer".to_string())
+        );
     }
 
     /// A machine with one screen still shows the presentation — on the screen
@@ -565,7 +588,10 @@ mod tests {
         let placed = place_screen_views(&views, &monitors);
 
         assert_eq!(
-            placed[0].monitor.as_ref().map(|monitor| monitor.name.as_str()),
+            placed[0]
+                .monitor
+                .as_ref()
+                .map(|monitor| monitor.name.as_str()),
             Some("Laptop")
         );
     }

@@ -1,8 +1,8 @@
 //! Asking the user something, in Cantara's own window.
 //!
-//! These used to be the web view's `alert()`, `confirm()` and `prompt()`,
-//! reached through `document::eval`. They worked, and they were wrong in four
-//! ways that all show at once on a real machine:
+//! Not the web view's `alert()`, `confirm()` and `prompt()`, reached through
+//! `document::eval`. Those work, and they are wrong in four ways that all show
+//! at once on a real machine:
 //!
 //! * They are drawn by the platform, not by Cantara, so a program that is
 //!   otherwise translated asks its most important questions — *delete this?* —
@@ -227,7 +227,6 @@ pub fn DialogHost() -> Element {
                     button {
                         r#type: "button",
                         onclick: {
-                            let initial = initial.clone();
                             move |_| {
                                 if prompting {
                                     let typed = if entered.read().is_empty() {

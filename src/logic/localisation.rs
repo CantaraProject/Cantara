@@ -72,11 +72,7 @@ pub fn format_clock(at: crate::logic::timer::Timestamp) -> (String, String) {
 /// widget on a platform monitor should show the time in the wrong order rather
 /// than nothing at all — so a pattern that will not do is replaced by one that
 /// will.
-fn strftime(
-    at: &chrono::DateTime<chrono::Local>,
-    pattern: &str,
-    fallback: &str,
-) -> String {
+fn strftime(at: &chrono::DateTime<chrono::Local>, pattern: &str, fallback: &str) -> String {
     use std::fmt::Write;
 
     let mut written = String::new();
@@ -118,11 +114,7 @@ mod tests {
 
         assert!(!date.is_empty(), "no date");
         assert!(!time.is_empty(), "no time");
-        assert_eq!(
-            time.len(),
-            5,
-            "the time should read as HH:MM, got {time:?}"
-        );
+        assert_eq!(time.len(), 5, "the time should read as HH:MM, got {time:?}");
         assert!(
             time.chars().nth(2) == Some(':'),
             "the time should read as HH:MM, got {time:?}"
@@ -176,9 +168,7 @@ mod tests {
             .expect("the locales folder is beside the sources")
             .filter_map(Result::ok)
             .map(|entry| entry.path())
-            .filter(|path| {
-                path.extension().and_then(|extension| extension.to_str()) == Some("yml")
-            })
+            .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("yml"))
             .collect();
         files.sort();
         assert!(!files.is_empty(), "no locale files at all");
@@ -208,7 +198,12 @@ mod tests {
             }
 
             let depth = line.len() - line.trim_start().len();
-            assert_eq!(depth % 2, 0, "{}: odd indentation in {line:?}", path.display());
+            assert_eq!(
+                depth % 2,
+                0,
+                "{}: odd indentation in {line:?}",
+                path.display()
+            );
             let level = depth / 2;
 
             let (name, value) = match trimmed.split_once(':') {
@@ -232,9 +227,7 @@ mod tests {
             if value.starts_with('|') || value.starts_with('>') {
                 while index < lines.len() {
                     let next = lines[index];
-                    if next.trim().is_empty()
-                        || next.len() - next.trim_start().len() > depth
-                    {
+                    if next.trim().is_empty() || next.len() - next.trim_start().len() > depth {
                         index += 1;
                     } else {
                         break;
@@ -301,7 +294,11 @@ mod tests {
             })
             .collect();
 
-        assert!(twice.is_empty(), "the same key in two files:\n{}", twice.join("\n"));
+        assert!(
+            twice.is_empty(),
+            "the same key in two files:\n{}",
+            twice.join("\n")
+        );
     }
 
     /// A key that has only English falls back to English without a word, which
@@ -313,10 +310,7 @@ mod tests {
             for (file, languages) in places {
                 for language in LANGUAGES {
                     if !languages.iter().any(|written| written == language) {
-                        incomplete.push(format!(
-                            "{key} has no {language} ({})",
-                            file.display()
-                        ));
+                        incomplete.push(format!("{key} has no {language} ({})", file.display()));
                     }
                 }
             }
@@ -362,7 +356,11 @@ mod tests {
             }
         }
 
-        assert!(found.len() > 100, "only {} keys found — the scan is broken", found.len());
+        assert!(
+            found.len() > 100,
+            "only {} keys found — the scan is broken",
+            found.len()
+        );
         found
     }
 
@@ -400,10 +398,7 @@ mod tests {
         // Why a tag mapping rule cannot be used. The settings page shows
         // whatever this returns, so an unwritten message would appear as a key
         // under the row the user is typing in.
-        for rule in [
-            TagMapping::new("", ""),
-            TagMapping::new("author", "author"),
-        ] {
+        for rule in [TagMapping::new("", ""), TagMapping::new("author", "author")] {
             keys.push(
                 rule.problem()
                     .expect("these rules are not usable")
@@ -411,12 +406,20 @@ mod tests {
             );
         }
 
-        keys.extend(ExportFormat::ALL.iter().map(|format| format.label_key().to_string()));
+        keys.extend(
+            ExportFormat::ALL
+                .iter()
+                .map(|format| format.label_key().to_string()),
+        );
         for category in ExportCategory::ALL {
             keys.push(category.label_key().to_string());
             keys.push(category.description_key().to_string());
         }
-        keys.extend(SelectionFormat::ALL.iter().map(|format| format.label_key().to_string()));
+        keys.extend(
+            SelectionFormat::ALL
+                .iter()
+                .map(|format| format.label_key().to_string()),
+        );
 
         // What the editor offers to create.
         #[cfg(not(target_arch = "wasm32"))]

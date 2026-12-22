@@ -101,7 +101,7 @@ pub fn JumpSidebar(
         aside {
             class: if collapsed() { "jump-sidebar collapsed" } else { "jump-sidebar" },
             role: "navigation",
-            aria_label: heading.clone(),
+            aria_label: heading,
 
             div { class: "jump-sidebar-head",
                 if !collapsed() {
@@ -167,8 +167,11 @@ pub fn JumpSidebar(
 pub fn scroll_to_section(id: &str) {
     // `block: "start"` rather than the default, so the heading lands at the top
     // of the scrolling area and the section is read from its beginning.
+    // Through JSON rather than quoted by hand, as in `logic::clipboard`: an id
+    // with a quote or a backslash in it must stay a string.
+    let id = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".to_string());
     let _ = document::eval(&format!(
-        r#"const target = document.getElementById("{id}");
+        r#"const target = document.getElementById({id});
            if (target) {{ target.scrollIntoView({{ behavior: "smooth", block: "start" }}); }}"#
     ));
 }
@@ -198,15 +201,13 @@ pub fn use_section_spy(ids: Vec<String>) -> Signal<Option<usize>> {
             return;
         }
 
-        let list = ids
-            .iter()
-            .map(|id| format!("\"{id}\""))
-            .collect::<Vec<String>>()
-            .join(",");
+        // A JSON array is a JavaScript array literal, with every id quoted
+        // and escaped as it has to be.
+        let list = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string());
 
         spawn(async move {
             let mut script = document::eval(&format!(
-                r#"const ids = [{list}];
+                r#"const ids = {list};
                    const seen = new Map();
                    let reported = -1;
 

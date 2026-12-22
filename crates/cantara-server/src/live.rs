@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Map, Value};
 use sqlx::PgPool;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -22,8 +22,14 @@ use crate::error::{AppError, AppResult};
 /// What every connection to a session is told.
 #[derive(Clone, Debug)]
 pub enum Event {
-    Replaced { revision: i64, state: Value },
-    Patched { revision: i64, changes: Map<String, Value> },
+    Replaced {
+        revision: i64,
+        state: Value,
+    },
+    Patched {
+        revision: i64,
+        changes: Map<String, Value>,
+    },
     Viewers(usize),
     Ended,
 }
@@ -47,11 +53,12 @@ impl LiveSessions {
         if let Some(live) = self.sessions.lock().map_err(AppError::internal)?.get(&uuid) {
             return Ok(live.clone());
         }
-        let (revision, state): (i64, Option<Value>) =
-            sqlx::query_as("SELECT revision, state FROM sessions WHERE uuid = $1 AND ended_at IS NULL")
-                .bind(uuid)
-                .fetch_one(db)
-                .await?;
+        let (revision, state): (i64, Option<Value>) = sqlx::query_as(
+            "SELECT revision, state FROM sessions WHERE uuid = $1 AND ended_at IS NULL",
+        )
+        .bind(uuid)
+        .fetch_one(db)
+        .await?;
         let (events, _) = broadcast::channel(256);
         let live = Arc::new(Live {
             uuid,
@@ -67,7 +74,11 @@ impl LiveSessions {
         self.sessions
             .lock()
             .ok()
-            .and_then(|sessions| sessions.get(&uuid).map(|live| live.viewers.load(Ordering::Relaxed)))
+            .and_then(|sessions| {
+                sessions
+                    .get(&uuid)
+                    .map(|live| live.viewers.load(Ordering::Relaxed))
+            })
             .unwrap_or(0)
     }
 
@@ -84,7 +95,11 @@ impl LiveSessions {
             .bind(uuid)
             .execute(db)
             .await?;
-        let live = self.sessions.lock().map_err(AppError::internal)?.remove(&uuid);
+        let live = self
+            .sessions
+            .lock()
+            .map_err(AppError::internal)?
+            .remove(&uuid);
         if let Some(live) = live {
             let _ = live.events.send(Event::Ended);
         }
@@ -107,13 +122,18 @@ impl Live {
     }
 
     pub fn leave(&self) {
-        let count = self.viewers.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
+        let count = self
+            .viewers
+            .fetch_sub(1, Ordering::Relaxed)
+            .saturating_sub(1);
         let _ = self.events.send(Event::Viewers(count));
     }
 
     pub async fn replace(&self, db: &PgPool, state: Value) -> AppResult<()> {
         if !state.is_object() {
-            return Err(AppError::BadRequest("the state has to be an object".to_string()));
+            return Err(AppError::BadRequest(
+                "the state has to be an object".to_string(),
+            ));
         }
         let mut current = self.current.lock().await;
         let revision = current.0 + 1;
@@ -126,7 +146,9 @@ impl Live {
     pub async fn patch(&self, db: &PgPool, changes: Map<String, Value>) -> AppResult<()> {
         let mut current = self.current.lock().await;
         let Some(mut state) = current.1.clone() else {
-            return Err(AppError::BadRequest("nothing is being presented yet".to_string()));
+            return Err(AppError::BadRequest(
+                "nothing is being presented yet".to_string(),
+            ));
         };
         if changes.is_empty() {
             return Ok(());
@@ -141,11 +163,13 @@ impl Live {
 }
 
 async fn persist(db: &PgPool, uuid: Uuid, revision: i64, state: &Value) -> AppResult<()> {
-    sqlx::query("UPDATE sessions SET state = $2, revision = $3, last_active = now() WHERE uuid = $1")
-        .bind(uuid)
-        .bind(state)
-        .bind(revision)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE sessions SET state = $2, revision = $3, last_active = now() WHERE uuid = $1",
+    )
+    .bind(uuid)
+    .bind(state)
+    .bind(revision)
+    .execute(db)
+    .await?;
     Ok(())
 }

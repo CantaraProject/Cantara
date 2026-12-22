@@ -13,9 +13,9 @@
 //! at the same moment it appears on the wall.
 
 use std::collections::HashMap;
-use uuid::Uuid;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::{Arc, RwLock};
+use uuid::Uuid;
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -148,7 +148,10 @@ impl StreamServer {
     /// Returns what went wrong rather than panicking: the port may well be
     /// taken, and that is something to tell the user about, not to fall over
     /// on in the middle of preparing a service.
-    #[cfg_attr(not(test), allow(dead_code, reason = "the helper starts it with the console's routes"))]
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "the helper starts it with the console's routes")
+    )]
     pub fn start(port: u16, password: Option<String>) -> Result<StreamServer, String> {
         Self::start_with(port, password, Router::new())
     }
@@ -174,7 +177,6 @@ impl StreamServer {
         });
 
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<u16, String>>();
-
 
         let thread_shared = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
@@ -339,7 +341,6 @@ impl StreamServer {
             );
         }
     }
-
 }
 
 impl Drop for StreamServer {
@@ -369,7 +370,6 @@ fn router(shared: Arc<Shared>) -> Router {
 
     router.with_state(shared)
 }
-
 
 /// The stylesheets of the components that draw a slide.
 ///
@@ -732,10 +732,11 @@ async fn video(
     };
 
     let mut body = vec![0u8; wanted.length() as usize];
-    if file.seek(SeekFrom::Start(wanted.start)).is_err()
-        || file.read_exact(&mut body).is_err()
-    {
-        return (StatusCode::INTERNAL_SERVER_ERROR, "the video could not be read")
+    if file.seek(SeekFrom::Start(wanted.start)).is_err() || file.read_exact(&mut body).is_err() {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the video could not be read",
+        )
             .into_response();
     }
 
@@ -752,7 +753,10 @@ async fn video(
     }
     // Without this a browser will not seek at all: it reads the absence of the
     // header as "the whole file or nothing".
-    response_headers.insert(header::ACCEPT_RANGES, header::HeaderValue::from_static("bytes"));
+    response_headers.insert(
+        header::ACCEPT_RANGES,
+        header::HeaderValue::from_static("bytes"),
+    );
     if partial
         && let Ok(value) = header::HeaderValue::from_str(&format!(
             "bytes {}-{}/{}",
@@ -958,7 +962,12 @@ fn best_address(candidates: &[IpAddr]) -> Option<IpAddr> {
         .iter()
         .filter(usable)
         .find(|address| matches!(address, IpAddr::V4(v4) if v4.is_private()))
-        .or_else(|| candidates.iter().filter(usable).find(|address| address.is_ipv4()))
+        .or_else(|| {
+            candidates
+                .iter()
+                .filter(usable)
+                .find(|address| address.is_ipv4())
+        })
         .copied()
 }
 
@@ -1054,7 +1063,10 @@ mod tests {
     fn the_address_is_reachable_as_written() {
         let address = local_address();
 
-        assert!(!address.is_unspecified(), "0.0.0.0 is not an address to type");
+        assert!(
+            !address.is_unspecified(),
+            "0.0.0.0 is not an address to type"
+        );
         assert!(!address.is_multicast());
     }
 
@@ -1148,14 +1160,17 @@ mod tests {
     #[test]
     fn what_is_published_is_what_is_served() {
         let mut server = serving("");
-        publish_one(&mut server, StreamState {
-            running: true,
-            chapters: vec![super::super::protocol::StreamChapter {
-                title: "Amazing Grace".to_string(),
-                slides: vec![],
-            }],
-            ..StreamState::default()
-        });
+        publish_one(
+            &mut server,
+            StreamState {
+                running: true,
+                chapters: vec![super::super::protocol::StreamChapter {
+                    title: "Amazing Grace".to_string(),
+                    slides: vec![],
+                }],
+                ..StreamState::default()
+            },
+        );
 
         let first: StreamState = client()
             .get(at(&server, "/state"))
@@ -1167,10 +1182,13 @@ mod tests {
         assert_eq!(first.chapters[0].title, "Amazing Grace");
         assert_eq!(first.revision, 1, "the first change is the first revision");
 
-        publish_one(&mut server, StreamState {
-            running: true,
-            ..StreamState::default()
-        });
+        publish_one(
+            &mut server,
+            StreamState {
+                running: true,
+                ..StreamState::default()
+            },
+        );
         let second: StreamState = client()
             .get(at(&server, "/state"))
             .send()
@@ -1496,17 +1514,26 @@ mod tests {
         std::fs::write(&path, &contents).expect("the file can be written");
 
         assert!(!server.has_video("a-clip"));
-        let missing = client().get(at(&server, "/video/a-clip")).send().expect("answers");
+        let missing = client()
+            .get(at(&server, "/video/a-clip"))
+            .send()
+            .expect("answers");
         assert_eq!(missing.status(), 404, "before it is registered");
 
         server.publish_video("a-clip".to_string(), path);
         assert!(server.has_video("a-clip"));
 
         // The whole thing, and the header without which no browser will seek.
-        let whole = client().get(at(&server, "/video/a-clip")).send().expect("answers");
+        let whole = client()
+            .get(at(&server, "/video/a-clip"))
+            .send()
+            .expect("answers");
         assert_eq!(whole.status(), 200);
         assert_eq!(
-            whole.headers().get("accept-ranges").and_then(|v| v.to_str().ok()),
+            whole
+                .headers()
+                .get("accept-ranges")
+                .and_then(|v| v.to_str().ok()),
             Some("bytes"),
             "without this a browser takes it as the whole file or nothing"
         );
@@ -1520,7 +1547,10 @@ mod tests {
             .expect("answers");
         assert_eq!(piece.status(), 206);
         assert_eq!(
-            piece.headers().get("content-range").and_then(|v| v.to_str().ok()),
+            piece
+                .headers()
+                .get("content-range")
+                .and_then(|v| v.to_str().ok()),
             Some("bytes 10-19/256")
         );
         assert_eq!(piece.bytes().expect("bytes").as_ref(), &contents[10..=19]);
@@ -1568,18 +1598,27 @@ mod tests {
         let server = serving("");
         let id = "a-page";
 
-        let missing = client().get(at(&server, "/media/a-page")).send().expect("answers");
+        let missing = client()
+            .get(at(&server, "/media/a-page"))
+            .send()
+            .expect("answers");
         assert_eq!(missing.status(), reqwest::StatusCode::NOT_FOUND);
 
         server.publish_media(id.to_string(), b"not really a png".to_vec(), "image/png");
 
-        let found = client().get(at(&server, "/media/a-page")).send().expect("answers");
+        let found = client()
+            .get(at(&server, "/media/a-page"))
+            .send()
+            .expect("answers");
         assert!(found.status().is_success());
         assert_eq!(
             found.headers().get(header::CONTENT_TYPE).unwrap(),
             "image/png"
         );
-        assert_eq!(found.bytes().expect("bytes"), b"not really a png".as_slice());
+        assert_eq!(
+            found.bytes().expect("bytes"),
+            b"not really a png".as_slice()
+        );
     }
 
     /// A slide with a staff on it needs the engraver, and the network Cantara
@@ -1588,7 +1627,10 @@ mod tests {
     fn the_engraver_is_served_by_cantara_itself() {
         let server = serving("");
 
-        let response = client().get(at(&server, "/abcjs.js")).send().expect("answers");
+        let response = client()
+            .get(at(&server, "/abcjs.js"))
+            .send()
+            .expect("answers");
 
         assert!(response.status().is_success());
         assert!(
@@ -1611,7 +1653,10 @@ mod tests {
     fn the_engraver_is_not_behind_the_password() {
         let server = serving("open sesame");
 
-        let response = client().get(at(&server, "/abcjs.js")).send().expect("answers");
+        let response = client()
+            .get(at(&server, "/abcjs.js"))
+            .send()
+            .expect("answers");
 
         assert!(response.status().is_success());
     }
@@ -1659,8 +1704,8 @@ mod tests {
                     ..SlideSettings::default()
                 }),
             }],
-                    &[],
-)
+            &[],
+        )
         .expect("a presentation");
 
         // Two slide changes on the wall, which is one on the phones.
@@ -1676,11 +1721,14 @@ mod tests {
             .expect("a mapped position");
 
         let mut server = serving("");
-        publish_one(&mut server, StreamState::of(
-            &presentation,
-            0,
-            crate::logic::states::Division::View(phones),
-        ));
+        publish_one(
+            &mut server,
+            StreamState::of(
+                &presentation,
+                0,
+                crate::logic::states::Division::View(phones),
+            ),
+        );
 
         let served: StreamState = client()
             .get(at(&server, "/state"))
@@ -1752,7 +1800,10 @@ mod tests {
         let server = serving("open sesame");
         server.publish_media("a-page".to_string(), b"bytes".to_vec(), "image/png");
 
-        let refused = client().get(at(&server, "/media/a-page")).send().expect("answers");
+        let refused = client()
+            .get(at(&server, "/media/a-page"))
+            .send()
+            .expect("answers");
 
         assert_eq!(refused.status(), reqwest::StatusCode::UNAUTHORIZED);
     }
@@ -1787,14 +1838,17 @@ mod tests {
         use std::io::Read;
 
         let mut server = serving("");
-        publish_one(&mut server, StreamState {
-            running: true,
-            chapters: vec![super::super::protocol::StreamChapter {
-                title: "Amazing Grace".to_string(),
-                slides: vec![],
-            }],
-            ..StreamState::default()
-        });
+        publish_one(
+            &mut server,
+            StreamState {
+                running: true,
+                chapters: vec![super::super::protocol::StreamChapter {
+                    title: "Amazing Grace".to_string(),
+                    slides: vec![],
+                }],
+                ..StreamState::default()
+            },
+        );
 
         // Connecting *after* the change, and receiving without another one.
         let mut stream = client()
@@ -1880,7 +1934,10 @@ mod tests {
         let client = client();
         server.publish_media("a-page".to_string(), b"the first one".to_vec(), "image/png");
 
-        let first = client.get(at(&server, "/media/a-page")).send().expect("answers");
+        let first = client
+            .get(at(&server, "/media/a-page"))
+            .send()
+            .expect("answers");
         assert!(first.status().is_success());
         let tag = first
             .headers()
@@ -1898,7 +1955,11 @@ mod tests {
         assert_eq!(again.status(), reqwest::StatusCode::NOT_MODIFIED);
 
         // The picture behind the name changes; the old answer must not stand.
-        server.publish_media("a-page".to_string(), b"a different one".to_vec(), "image/png");
+        server.publish_media(
+            "a-page".to_string(),
+            b"a different one".to_vec(),
+            "image/png",
+        );
         let changed = client
             .get(at(&server, "/media/a-page"))
             .header(header::IF_NONE_MATCH, &tag)
@@ -1919,7 +1980,10 @@ mod tests {
         let address = bind_address();
 
         assert!(address.is_unspecified(), "got: {address}");
-        assert!(!address.is_loopback(), "loopback would hide it from the network");
+        assert!(
+            !address.is_loopback(),
+            "loopback would hide it from the network"
+        );
     }
 
     /// Switching streaming off while somebody is watching must return at once.
@@ -1969,7 +2033,10 @@ mod tests {
 
         assert!(cookie.contains("HttpOnly"), "got: {cookie}");
         assert!(cookie.contains("SameSite=Lax"), "got: {cookie}");
-        assert!(cookie.starts_with("cantara_stream=s3cret-session;"), "got: {cookie}");
+        assert!(
+            cookie.starts_with("cantara_stream=s3cret-session;"),
+            "got: {cookie}"
+        );
     }
 
     /// Two views on one socket are two addresses showing different slides.
@@ -2061,7 +2128,11 @@ mod tests {
         )]));
 
         let body = client()
-            .get(format!("{}?view={}", at(&server, "/state"), Uuid::from_u128(99)))
+            .get(format!(
+                "{}?view={}",
+                at(&server, "/state"),
+                Uuid::from_u128(99)
+            ))
             .send()
             .expect("answers")
             .text()
@@ -2088,7 +2159,11 @@ mod tests {
         )]));
 
         let body = client()
-            .get(format!("{}?view={}", at(&server, "/state"), Uuid::from_u128(99)))
+            .get(format!(
+                "{}?view={}",
+                at(&server, "/state"),
+                Uuid::from_u128(99)
+            ))
             .send()
             .expect("answers")
             .text()
@@ -2111,10 +2186,7 @@ mod tests {
             StreamState::waiting(0),
         )]));
 
-        let response = client()
-            .get(at(&server, "/band"))
-            .send()
-            .expect("answers");
+        let response = client().get(at(&server, "/band")).send().expect("answers");
 
         assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
     }
@@ -2132,14 +2204,23 @@ mod tests {
     fn the_page_carries_the_stylesheets_of_what_it_shows() {
         let page = dressed_viewer_page();
 
-        assert!(!page.contains(STYLE_MARKER), "the stylesheets were not put in");
+        assert!(
+            !page.contains(STYLE_MARKER),
+            "the stylesheets were not put in"
+        );
         // A rule from each of the three, so that dropping one is caught.
-        assert!(page.contains(".presentation"), "presentation.css is missing");
+        assert!(
+            page.contains(".presentation"),
+            "presentation.css is missing"
+        );
         assert!(
             page.contains(".presenter-text-panel"),
             "the console's sheet is missing, so a monitor design's slide list is unstyled"
         );
-        assert!(page.contains(".monitor-view"), "the monitor sheet is missing");
+        assert!(
+            page.contains(".monitor-view"),
+            "the monitor sheet is missing"
+        );
     }
 
     /// The page carries the script that fits a slide into its box.
@@ -2166,7 +2247,11 @@ mod tests {
     /// its own looks reasonable.
     #[test]
     fn the_page_does_not_draw_slides_any_more() {
-        for gone in ["function applyDesign", "function currentSlide", "function showMeta"] {
+        for gone in [
+            "function applyDesign",
+            "function currentSlide",
+            "function showMeta",
+        ] {
             assert!(
                 !VIEWER_PAGE.contains(gone),
                 "{gone} is back: the page is drawing slides again"
@@ -2182,8 +2267,11 @@ mod tests {
     #[test]
     fn the_rendering_reaches_the_viewer() {
         let mut server = serving("");
-        publish_one(&mut server, StreamState::waiting(1)
-                .with_html("<div class=\"presentation\">Amazing grace</div>".to_string()),);
+        publish_one(
+            &mut server,
+            StreamState::waiting(1)
+                .with_html("<div class=\"presentation\">Amazing grace</div>".to_string()),
+        );
 
         let body = client()
             .get(at(&server, "/state"))
@@ -2271,10 +2359,8 @@ mod tests {
                     },
                 ),
         };
-        let html = stream_render::for_network(&stream_render::render_presentation(
-            &running,
-            Some(design),
-        ));
+        let html =
+            stream_render::for_network(&stream_render::render_presentation(&running, Some(design)));
 
         // The stylesheets the page carries, around the rendering and nothing
         // else. The page's own script is left out on purpose: without a server
@@ -2333,4 +2419,3 @@ mod tests {
         }
     }
 }
-

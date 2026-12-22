@@ -109,7 +109,11 @@ fn same_origin(state: &AppState, parts: &Parts) -> bool {
     if matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return true;
     }
-    match parts.headers.get(ORIGIN).and_then(|origin| origin.to_str().ok()) {
+    match parts
+        .headers
+        .get(ORIGIN)
+        .and_then(|origin| origin.to_str().ok())
+    {
         None => true,
         Some(origin) => origin == origin_of(&state.config.public_url),
     }
@@ -124,7 +128,10 @@ pub fn origin_of(url: &str) -> String {
 impl FromRequestParts<AppState> for MaybeUser {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         if let Some(token) = bearer(&parts.headers) {
             return Ok(MaybeUser(user_of_token(state, &token).await?));
         }
@@ -141,7 +148,10 @@ impl FromRequestParts<AppState> for MaybeUser {
 impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         MaybeUser::from_request_parts(parts, state)
             .await?
             .0
@@ -150,9 +160,15 @@ impl FromRequestParts<AppState> for CurrentUser {
 }
 
 /// Starts a browser session for `user` and returns its token.
-pub async fn create_token(state: &AppState, user: Uuid, kind: &str, name: &str) -> AppResult<String> {
+pub async fn create_token(
+    state: &AppState,
+    user: Uuid,
+    kind: &str,
+    name: &str,
+) -> AppResult<String> {
     let token = random_token()?;
-    let expires = (kind == "session").then(|| Utc::now() + Duration::days(state.config.session_days));
+    let expires =
+        (kind == "session").then(|| Utc::now() + Duration::days(state.config.session_days));
     sqlx::query(
         "INSERT INTO auth_tokens (uuid, user_uuid, token_hash, kind, name, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6)",
@@ -170,7 +186,11 @@ pub async fn create_token(state: &AppState, user: Uuid, kind: &str, name: &str) 
 
 /// The `Set-Cookie` value that keeps a browser logged in.
 pub fn session_cookie(state: &AppState, token: &str) -> HeaderValue {
-    let secure = if state.config.secure_cookies() { "; Secure" } else { "" };
+    let secure = if state.config.secure_cookies() {
+        "; Secure"
+    } else {
+        ""
+    };
     let max_age = state.config.session_days * 24 * 60 * 60;
     HeaderValue::from_str(&format!(
         "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}"
@@ -234,10 +254,11 @@ pub async fn member(state: &AppState, user: &CurrentUser, tenant: Uuid) -> AppRe
     .fetch_one(&state.db)
     .await?;
 
-    let tenant_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tenants WHERE uuid = $1)")
-        .bind(tenant)
-        .fetch_one(&state.db)
-        .await?;
+    let tenant_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tenants WHERE uuid = $1)")
+            .bind(tenant)
+            .fetch_one(&state.db)
+            .await?;
     if !tenant_exists || (!is_member && !user.is_server_admin) {
         return Err(AppError::NotFound);
     }
@@ -261,13 +282,22 @@ pub async fn member(state: &AppState, user: &CurrentUser, tenant: Uuid) -> AppRe
 
 impl Member {
     pub fn require_admin(&self) -> AppResult<()> {
-        if self.is_admin { Ok(()) } else { Err(AppError::Forbidden) }
+        if self.is_admin {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden)
+        }
     }
 
     /// The highest role this member has on a resource through grants — to
     /// them or to one of their groups — or through being an admin. Owners of
     /// selections and sessions are handled where those are.
-    pub async fn role_on(&self, state: &AppState, kind: ResourceKind, resource: Uuid) -> AppResult<Option<Role>> {
+    pub async fn role_on(
+        &self,
+        state: &AppState,
+        kind: ResourceKind,
+        resource: Uuid,
+    ) -> AppResult<Option<Role>> {
         if self.is_admin {
             return Ok(Some(Role::Manage));
         }
@@ -291,7 +321,13 @@ impl Member {
 
     /// Like [`role_on`](Self::role_on), but refuses when the role is below
     /// `needed`. Without any role the resource is reported as not found.
-    pub async fn require(&self, state: &AppState, kind: ResourceKind, resource: Uuid, needed: Role) -> AppResult<Role> {
+    pub async fn require(
+        &self,
+        state: &AppState,
+        kind: ResourceKind,
+        resource: Uuid,
+        needed: Role,
+    ) -> AppResult<Role> {
         match self.role_on(state, kind, resource).await? {
             None => Err(AppError::NotFound),
             Some(role) if role < needed => Err(AppError::Forbidden),

@@ -48,7 +48,7 @@
 //! asked before anything of theirs is written to.
 
 use crate::logic::settings::{PresentationDesign, SlideTimerSettings, SlideTransition};
-use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+use crate::logic::sourcefiles::{SourceFile, SourceFileType, SourceReadError};
 use crate::logic::states::{SelectedItemRepresentation, VideoSettings};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use cantara_songlib::slides::SlideSettings;
@@ -379,7 +379,7 @@ pub fn write_selection(
     items: &[SelectedItemRepresentation],
     format: SelectionFormat,
     name: &str,
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<SelectionFile, SelectionIoError> {
     let bytes = match format {
         SelectionFormat::CantaraZip => write_cantara_zip(items, read_asset)?,
@@ -403,7 +403,7 @@ fn songs_of(items: &[SelectedItemRepresentation]) -> Vec<&SelectedItemRepresenta
 
 fn write_songtex(
     items: &[SelectedItemRepresentation],
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<String, SelectionIoError> {
     let songs = songs_of(items);
     if songs.is_empty() {
@@ -431,7 +431,7 @@ fn write_songtex(
 
 fn write_cantara_json(
     items: &[SelectedItemRepresentation],
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<String, SelectionIoError> {
     let songs = songs_of(items);
     if songs.is_empty() {
@@ -460,7 +460,7 @@ fn write_cantara_json(
 
 fn write_cantara_zip(
     items: &[SelectedItemRepresentation],
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<Vec<u8>, SelectionIoError> {
     let (manifest, assets) = build_manifest(items, read_asset, true, &|_| None)?;
     build_zip(&manifest, &assets)
@@ -477,7 +477,7 @@ pub type ServerReference = Option<(uuid::Uuid, uuid::Uuid)>;
 /// library that has the file — by whatever route — finds it again.
 pub fn write_server_manifest(
     items: &[SelectedItemRepresentation],
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
     reference: &dyn Fn(&SourceFile) -> ServerReference,
 ) -> Result<serde_json::Value, SelectionIoError> {
     let (manifest, _) = build_manifest(items, read_asset, false, reference)?;
@@ -491,7 +491,7 @@ type Asset = (String, Vec<u8>);
 /// files it refers to.
 fn build_manifest(
     items: &[SelectedItemRepresentation],
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
     embed: bool,
     reference: &dyn Fn(&SourceFile) -> ServerReference,
 ) -> Result<(SelectionManifest, Vec<Asset>), SelectionIoError> {
@@ -535,7 +535,9 @@ fn build_manifest(
             }
         };
         let (lineage, item_version) = match reference(&item.source_file) {
-            Some((lineage, version)) if item.inline_markdown.is_none() => (Some(lineage), Some(version)),
+            Some((lineage, version)) if item.inline_markdown.is_none() => {
+                (Some(lineage), Some(version))
+            }
             _ => (None, None),
         };
 
@@ -615,14 +617,14 @@ fn unique_asset_name(assets: &[(String, Vec<u8>)], wanted: &str) -> String {
 
 fn read_item(
     item: &SelectedItemRepresentation,
-    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, String>,
+    read_asset: &dyn Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError>,
 ) -> Result<Vec<u8>, SelectionIoError> {
     if let Some(markdown) = &item.inline_markdown {
         return Ok(markdown.clone().into_bytes());
     }
-    read_asset(&item.source_file).map_err(|reason| SelectionIoError::Unreadable {
+    read_asset(&item.source_file).map_err(|error| SelectionIoError::Unreadable {
         name: item.source_file.name.clone(),
-        reason,
+        reason: error.to_string(),
     })
 }
 
@@ -820,11 +822,15 @@ fn read_cantara_zip(bytes: &[u8]) -> Result<SelectionDocument, SelectionIoError>
 /// A running order kept on a Cantara server, read the way a `.cantara.zip`
 /// is — without files to open, so every element is looked up in the library
 /// by its fingerprint and name. See [`write_server_manifest`].
-pub fn read_server_manifest(manifest: &serde_json::Value) -> Result<SelectionDocument, SelectionIoError> {
+pub fn read_server_manifest(
+    manifest: &serde_json::Value,
+) -> Result<SelectionDocument, SelectionIoError> {
     let manifest: SelectionManifest = serde_json::from_value(manifest.clone())
         .map_err(|error| SelectionIoError::Malformed(error.to_string()))?;
     document_of_manifest(manifest, &mut |path| {
-        Err(SelectionIoError::Malformed(format!("{path} is named but there is no archive")))
+        Err(SelectionIoError::Malformed(format!(
+            "{path} is named but there is no archive"
+        )))
     })
 }
 
@@ -1245,7 +1251,7 @@ mod tests {
     }
 
     /// Every element is read back with the content it was written with.
-    fn reader(content: &'static str) -> impl Fn(&SourceFile) -> Result<Vec<u8>, String> {
+    fn reader(content: &'static str) -> impl Fn(&SourceFile) -> Result<Vec<u8>, SourceReadError> {
         move |_: &SourceFile| Ok(content.as_bytes().to_vec())
     }
 
@@ -1265,7 +1271,7 @@ mod tests {
         let second = item_of("And Can It Be.song", "/songs/And Can It Be.song");
 
         let written = write_selection(
-            &[first.clone(), second.clone()],
+            &[first, second],
             SelectionFormat::CantaraZip,
             "Service",
             &reader(SONG),
@@ -1391,7 +1397,11 @@ mod tests {
             &[item],
             SelectionFormat::CantaraZip,
             "Service",
-            &|_: &SourceFile| Err("must not be read".to_string()),
+            &|_: &SourceFile| {
+                Err(SourceReadError::Io(std::io::Error::other(
+                    "must not be read",
+                )))
+            },
         )
         .expect("written");
 

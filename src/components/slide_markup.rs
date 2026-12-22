@@ -213,8 +213,14 @@ mod tests {
             )),
         );
 
-        assert!(html.contains("monitor-clock"), "the clock is missing: {html}");
-        assert!(html.contains("monitor-timer"), "the timer is missing: {html}");
+        assert!(
+            html.contains("monitor-clock"),
+            "the clock is missing: {html}"
+        );
+        assert!(
+            html.contains("monitor-timer"),
+            "the timer is missing: {html}"
+        );
         assert!(
             html.contains("monitor-widget-top-right"),
             "the clock did not reach the corner it was given: {html}"
@@ -416,7 +422,9 @@ mod tests {
             let html = render_presentation(&running, Some(design));
 
             if let Some((other, _)) = seen.iter().find(|(_, previous)| previous == &html) {
-                panic!("{name} and {other} render the same service identically, so one of them is not being applied");
+                panic!(
+                    "{name} and {other} render the same service identically, so one of them is not being applied"
+                );
             }
             seen.push((name, html));
         }
@@ -455,7 +463,10 @@ mod tests {
         for (name, design) in fixtures::every_design() {
             let html = render_presentation(&running, Some(design));
 
-            assert!(!html.is_empty(), "{name} rendered nothing before the service began");
+            assert!(
+                !html.is_empty(),
+                "{name} rendered nothing before the service began"
+            );
         }
     }
 }

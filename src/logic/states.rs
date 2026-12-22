@@ -127,7 +127,11 @@ pub fn first_sidebar_type(order: &[SelectionSidebarType]) -> SelectionSidebarTyp
     order
         .first()
         .copied()
-        .or_else(|| crate::logic::settings::default_sidebar_order().first().copied())
+        .or_else(|| {
+            crate::logic::settings::default_sidebar_order()
+                .first()
+                .copied()
+        })
         .unwrap_or(SelectionSidebarType::Songs)
 }
 
@@ -235,7 +239,11 @@ impl SelectedItemRepresentation {
     /// is the friction that keeps a field out of the place it belongs. A test
     /// that is *about* an unusual combination still says so in its own words.
     #[cfg(test)]
-    pub fn for_test(name: &str, path: &str, file_type: crate::logic::sourcefiles::SourceFileType) -> Self {
+    pub fn for_test(
+        name: &str,
+        path: &str,
+        file_type: crate::logic::sourcefiles::SourceFileType,
+    ) -> Self {
         use std::path::PathBuf;
 
         Self::new_with_sourcefile(SourceFile {
@@ -476,7 +484,7 @@ impl RunningPresentation {
         let position = RunningPresentationPosition::new(&presentation);
 
         RunningPresentation {
-            presentation: presentation.clone(),
+            presentation,
             // The first chapter is entered when the presentation starts, so
             // its clock starts here. A presentation with no slides at all has
             // no chapter and nothing to count.
@@ -529,9 +537,10 @@ impl RunningPresentation {
     pub fn next_slide(&mut self) {
         let chapter_before = self.chapter_index();
         if let Some(ref mut pos) = self.position
-            && pos.try_next(&self.presentation).is_ok() {
-                self.moved(chapter_before);
-            }
+            && pos.try_next(&self.presentation).is_ok()
+        {
+            self.moved(chapter_before);
+        }
     }
 
     /// Go to the previous slide (if any exists).
@@ -539,9 +548,10 @@ impl RunningPresentation {
     pub fn previous_slide(&mut self) {
         let chapter_before = self.chapter_index();
         if let Some(ref mut pos) = self.position
-            && pos.try_back(&self.presentation).is_ok() {
-                self.moved(chapter_before);
-            }
+            && pos.try_back(&self.presentation).is_ok()
+        {
+            self.moved(chapter_before);
+        }
     }
 
     /// Jump to a specific chapter and slide position.
@@ -566,7 +576,6 @@ impl RunningPresentation {
             }
         }
     }
-
 
     /// How many slides the whole service has in `division`.
     ///
@@ -850,7 +859,9 @@ impl RunningPresentationPosition {
             Ok(())
         } else if self.chapter > 0 {
             self.chapter -= 1;
-            self.chapter_slide = self.cur_chapter_slide_length(presentation).saturating_sub(1);
+            self.chapter_slide = self
+                .cur_chapter_slide_length(presentation)
+                .saturating_sub(1);
             self.slide_total -= 1;
             Ok(())
         } else {
@@ -1176,11 +1187,16 @@ mod tests {
 
         for expected in 1..=7 {
             assert_eq!(
-                running.counter_in(Division::Projection).map(|(slide, _)| slide),
+                running
+                    .counter_in(Division::Projection)
+                    .map(|(slide, _)| slide),
                 Some(expected)
             );
             assert_eq!(
-                running.position.as_ref().map(|position| position.slide_total() + 1),
+                running
+                    .position
+                    .as_ref()
+                    .map(|position| position.slide_total() + 1),
                 Some(expected),
                 "the position's own running number went its own way"
             );
@@ -1315,7 +1331,7 @@ mod tests {
         let further_along = VideoPlayback {
             position: 61.0,
             duration: 120.0,
-            ..playing.clone()
+            ..playing
         };
 
         assert!(playing.commands_eq(&further_along));
@@ -1327,10 +1343,22 @@ mod tests {
         let base = VideoPlayback::default();
 
         for changed in [
-            VideoPlayback { playing: !base.playing, ..base.clone() },
-            VideoPlayback { muted: !base.muted, ..base.clone() },
-            VideoPlayback { volume: 0.4, ..base.clone() },
-            VideoPlayback { seek_to: Some((12.0, 1)), ..base.clone() },
+            VideoPlayback {
+                playing: !base.playing,
+                ..base.clone()
+            },
+            VideoPlayback {
+                muted: !base.muted,
+                ..base.clone()
+            },
+            VideoPlayback {
+                volume: 0.4,
+                ..base.clone()
+            },
+            VideoPlayback {
+                seek_to: Some((12.0, 1)),
+                ..base.clone()
+            },
         ] {
             assert!(
                 !base.commands_eq(&changed),
@@ -1342,7 +1370,7 @@ mod tests {
     #[test]
     fn test_running_presentation_serialization() {
         use crate::logic::sourcefiles::{SourceFile, SourceFileType};
-        use cantara_songlib::slides::{Slide, SlideContent, EmptySlide};
+        use cantara_songlib::slides::{EmptySlide, Slide, SlideContent};
         use std::path::PathBuf;
 
         let source_file = SourceFile {
@@ -1354,16 +1382,13 @@ mod tests {
         };
 
         let slide = Slide {
-            slide_content: SlideContent::Empty(EmptySlide { black_background: false }),
+            slide_content: SlideContent::Empty(EmptySlide {
+                black_background: false,
+            }),
             linked_file: None,
         };
 
-        let chapter = SlideChapter::new(
-            vec![slide],
-            source_file,
-            None,
-            None,
-        );
+        let chapter = SlideChapter::new(vec![slide], source_file, None, None);
 
         let rp = RunningPresentation::new(vec![chapter]);
 
@@ -1372,7 +1397,8 @@ mod tests {
         assert!(!json.is_empty());
 
         // Deserialize back
-        let rp2: RunningPresentation = serde_json::from_str(&json).expect("Failed to deserialize RunningPresentation");
+        let rp2: RunningPresentation =
+            serde_json::from_str(&json).expect("Failed to deserialize RunningPresentation");
         assert!(rp == rp2, "Deserialized presentation should match original");
         assert!(rp2.presentation.len() == 1);
         assert!(rp2.presentation[0].source_file.name == "Test Song");

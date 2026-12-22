@@ -1,7 +1,9 @@
 //! This module contains the components for the Presenter Console window.
 //! The presenter console shows the current slide text, a live preview, and navigation controls.
 
+use crate::MAIN_CSS;
 use crate::logic::console_host::ConsoleHost;
+use crate::logic::contexts::use_shared_presentations;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{PresentationDesign, PresenterConsoleView, use_settings};
 use crate::logic::states::{Division, RunningPresentation, VideoCommand, VideoPlayback};
@@ -12,7 +14,6 @@ use crate::logic::sync::{
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
-use crate::MAIN_CSS;
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
 use dioxus::prelude::*;
 use dioxus_free_icons::Icon;
@@ -86,7 +87,7 @@ fn remember(
 /// child's, and a child that is left out of a rendering is dropped with them.
 #[component]
 pub fn PresenterConsolePage() -> Element {
-    let running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     // Where this console is being shown: a page in the main window, a window
     // of its own, or a browser on the network. Three things below depend on
@@ -119,7 +120,11 @@ pub fn PresenterConsolePage() -> Element {
     // Only acquire the navigator if a router is present to avoid panicking:
     // a window of its own has none, and neither has a browser at the far end
     // of a socket.
-    let nav = if is_main_window { Some(navigator()) } else { None };
+    let nav = if is_main_window {
+        Some(navigator())
+    } else {
+        None
+    };
 
     // Read rather than peeked where this is a remote console, on purpose. The
     // consoles that live in a window are told the presentation ended by a sync
@@ -163,161 +168,50 @@ pub fn PresenterConsolePage() -> Element {
 /// long as there is a presentation to drive.
 #[component]
 fn PresenterConsoleRunning() -> Element {
-    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_context();
+    let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
     let host = ConsoleHost::current();
     let is_main_window = host == ConsoleHost::MainWindow;
     // Only acquire the navigator if a router is present to avoid panicking:
     // a window of its own has none, and neither has a browser at the far end
     // of a socket.
-    let nav = if is_main_window { Some(navigator()) } else { None };
+    let nav = if is_main_window {
+        Some(navigator())
+    } else {
+        None
+    };
 
-    let mut running_presentation: Signal<RunningPresentation> =
-        use_signal(move || running_presentations.peek().first().cloned().unwrap_or_else(|| {
-            // This fallback is only hit if the list is concurrently cleared between
-            // the empty-check above and signal initialization.
-            running_presentations
-                .peek()
-                .first()
-                .cloned()
-                .unwrap_or_else(|| {
-                    // If it was cleared, the polling/effects will immediately close/navigate.
-                    // Use the first available entry if it comes back in the same tick.
-                    RunningPresentation::new(vec![])
-                })
-        }));
+    let mut running_presentation: Signal<RunningPresentation> = use_signal(move || {
+        running_presentations
+            .peek()
+            .first()
+            .cloned()
+            .unwrap_or_else(|| {
+                // This fallback is only hit if the list is concurrently cleared between
+                // the empty-check above and signal initialization.
+                running_presentations
+                    .peek()
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        // If it was cleared, the polling/effects will immediately close/navigate.
+                        // Use the first available entry if it comes back in the same tick.
+                        RunningPresentation::new(vec![])
+                    })
+            })
+    });
 
     // View mode signal, initialized from settings
     let settings = use_settings();
     let view: Signal<PresenterConsoleView> =
         use_signal(move || settings.read().presenter_console_view);
 
-    // ── Desktop: polling-based bidirectional sync ──────────────────────────
-    //
-    // Single polling loop handles ALL synchronization between the local signal
-    // and the shared context signal. Reactive use_effect hooks are NOT used on
-    // desktop to avoid race conditions (see PresentationPage for full explanation).
-    //
-    // The loop tracks `last_seen_shared` and `last_seen_local` independently so
-    // that only actual changes from each side trigger a sync. The shared-changed
-    // branch is checked first to give incoming updates from the presentation
-    // window priority over stale local state.
-    //
-    // All comparisons use `eq_ignoring_scroll` to exclude `markdown_scroll_position`,
-    // which is synced independently by `MarkdownSlideComponent`.
-    //
-    // Also monitors whether the shared signal was cleared (presentation ended)
-    // and navigates back or closes the window accordingly.
-    #[cfg(feature = "desktop")]
-    use_future(move || async move {
-        // Not for a remote console. Its "shared" signal and its own are in the
-        // one VirtualDom, so the reactive effects below do the same work
-        // without a `document::eval` twenty times a second — which over a
-        // socket is twenty round trips a second, per browser.
-        if host.is_remote() {
-            return;
-        }
-
-        let mut last_seen_shared = running_presentations.peek()
-            .first().cloned().unwrap_or_else(|| running_presentation.peek().clone());
-        let mut last_seen_local = running_presentation.peek().clone();
-
-        loop {
-            let _ = document::eval("await new Promise(r => setTimeout(r, 50))").await;
-
-            // Presentation ended (signal cleared by PresentationPage's use_drop)
-            if running_presentations.peek().is_empty() {
-                leave(host, nav.as_ref());
-                return;
-            }
-
-            let current_shared = running_presentations.peek()
-                .first().cloned();
-            let current_local = running_presentation.peek().clone();
-
-            if let Some(ref shared_rp) = current_shared {
-                // Shared changed (presentation window pushed an update) → pull into local
-                if !shared_rp.eq_ignoring_scroll(&last_seen_shared) {
-                    last_seen_shared = shared_rp.clone();
-                    if !shared_rp.eq_ignoring_scroll(&current_local) {
-                        last_seen_local = shared_rp.clone();
-                        running_presentation.set(shared_rp.clone());
-                    }
-                }
-                // Local changed (user clicked next/prev in console) → push to shared
-                else if !current_local.eq_ignoring_scroll(&last_seen_local) {
-                    last_seen_local = current_local.clone();
-                    if !current_local.eq_ignoring_scroll(shared_rp) {
-                        last_seen_shared = current_local.clone();
-                        if let Some(first) = running_presentations.write().first_mut() {
-                            // Preserve the shared scroll position to avoid clobbering
-                            // scroll-sync updates with potentially stale local state.
-                            let preserved_scroll = first.markdown_scroll_position;
-                            *first = current_local;
-                            first.markdown_scroll_position = preserved_scroll;
-                        }
-                    }
-                }
-            }
-        }
-    });
-
-    // ── One VirtualDom: reactive bidirectional sync ──────────────────────
-    //
-    // On the web, and for a remote console, both signals live in the same
-    // VirtualDom, so reactive `use_effect` hooks work correctly and no polling
-    // is needed.
-    //
-    // On the desktop the polling loop above is what runs, and these two must
-    // not: they return before reading anything, which — an effect subscribing
-    // to what it reads — is what keeps them from ever running again.
-    let reactive_sync = cfg!(not(feature = "desktop")) || host.is_remote();
-
-    // shared→local: propagate changes and handle presentation-ended navigation.
-    use_effect(move || {
-        if !reactive_sync {
-            return;
-        }
-        let current = running_presentations.read();
-        if current.is_empty() {
-            // Drop the read guard BEFORE navigating — on web (single VirtualDom),
-            // nav.replace() triggers a synchronous re-render/diff that would
-            // attempt to borrow the same RefCell, causing a panic.
-            drop(current);
-            leave(host, nav.as_ref());
-            return;
-        }
-        if let Some(rp) = current.first()
-            && !rp.eq_ignoring_scroll(&running_presentation.peek()) {
-                let rp = rp.clone();
-                drop(current);
-                running_presentation.set(rp);
-            }
-    });
-
-    // local→shared: push local changes back to the shared signal.
-    use_effect(move || {
-        if !reactive_sync {
-            return;
-        }
-        let local = running_presentation.read().clone();
-        let shared = running_presentations.peek();
-        if let Some(first) = shared.first()
-            && !first.eq_ignoring_scroll(&local) {
-                // We are about to push non-scroll changes from `local` into the
-                // shared signal. However, scroll synchronization writes directly
-                // to the shared signal, and `eq_ignoring_scroll` prevents scroll-
-                // only updates from being reflected in `running_presentation`.
-                // To avoid overwriting a newer shared scroll position with a
-                // stale local one, preserve the shared `markdown_scroll_position`
-                // when applying the update.
-                drop(shared);
-                if let Some(first) = running_presentations.write().first_mut() {
-                    let mut merged = local.clone();
-                    merged.markdown_scroll_position = first.markdown_scroll_position;
-                    *first = merged;
-                }
-            }
-    });
+    // Kept in step with the shared presentation, and left when it has ended.
+    // See [`use_kept_in_step`].
+    crate::components::presentation_components::use_kept_in_step(
+        running_presentations,
+        running_presentation,
+        move || leave(host, nav.as_ref()),
+    );
 
     // On web: detect if a synced presentation tab is active
     #[cfg(target_arch = "wasm32")]
@@ -327,7 +221,10 @@ fn PresenterConsoleRunning() -> Element {
     #[cfg(target_arch = "wasm32")]
     use_effect(move || {
         if is_sync_active {
-            web_storage::write(SYNC_KEY_POSITION_FROM_CONSOLE, &*running_presentation.read());
+            web_storage::write(
+                SYNC_KEY_POSITION_FROM_CONSOLE,
+                &*running_presentation.read(),
+            );
         }
     });
 
@@ -343,13 +240,16 @@ fn PresenterConsoleRunning() -> Element {
             loop {
                 let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
                 if let Some(json) = web_storage::text(SYNC_KEY_POSITION)
-                    && !json.is_empty() && json != *last_sync_json.peek() {
-                        last_sync_json.set(json.clone());
-                        if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
-                            && *running_presentation.peek() != rp {
-                                running_presentation.set(rp);
-                            }
+                    && !json.is_empty()
+                    && json != *last_sync_json.peek()
+                {
+                    last_sync_json.set(json.clone());
+                    if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
+                        && *running_presentation.peek() != rp
+                    {
+                        running_presentation.set(rp);
                     }
+                }
             }
         });
     }
@@ -381,9 +281,7 @@ fn PresenterConsoleRunning() -> Element {
         // [`crate::logic::remote_console`].
         #[cfg(not(target_arch = "wasm32"))]
         if host.is_remote() {
-            crate::logic::remote_console::send(
-                crate::logic::remote_console::ConsoleCommand::Quit,
-            );
+            crate::logic::remote_console::send(crate::logic::remote_console::ConsoleCommand::Quit);
         }
         leave(host, nav.as_ref());
     };
@@ -736,10 +634,10 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
     let current_slide = rp.position.as_ref().map(|p| p.chapter_slide()).unwrap_or(0);
 
     let size = *grid_size.read();
-    // Columns of exactly the thumbnail's width. They used to stretch to fill
-    // the row, which left the slide narrower than the cell it sat in and the
+    // Columns of exactly the thumbnail's width. Columns that stretch to fill
+    // the row leave the slide narrower than the cell it sits in, and the
     // scale no longer the one the column was built for.
-    let grid_style = format!("grid-template-columns: repeat(auto-fill, {}px);", size);
+    let grid_style = format!("grid-template-columns: repeat(auto-fill, {size}px);");
     // The size the presentation window is actually laid out at — not the
     // monitor's, which is in physical pixels and is two thirds larger on a
     // screen at 150% scaling. Laying the thumbnail out at a different size
@@ -894,20 +792,13 @@ fn MirroredSlide(slide: Slide, presentation_design: PresentationDesign) -> Eleme
 #[component]
 fn PdfPageTextContent(path: String, page_number: u32, page_info: String) -> Element {
     #[cfg(not(target_arch = "wasm32"))]
-    let text = crate::logic::search::extract_pdf_page_text(
-        std::path::Path::new(&path),
-        page_number,
-    );
+    let text =
+        crate::logic::search::extract_pdf_page_text(std::path::Path::new(&path), page_number);
 
     #[cfg(target_arch = "wasm32")]
-    let text = crate::logic::settings::RepositoryType::web_read_file(&path)
-        .and_then(|bytes| {
-            crate::logic::search::extract_pdf_page_text_from_bytes(
-                &bytes,
-                page_number,
-                &path,
-            )
-        });
+    let text = crate::logic::settings::RepositoryType::web_read_file(&path).and_then(|bytes| {
+        crate::logic::search::extract_pdf_page_text_from_bytes(&bytes, page_number, &path)
+    });
 
     rsx! {
         div { class: "slide-text-content",
@@ -978,7 +869,9 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
             let is_pdf = base_path.to_lowercase().ends_with(".pdf");
             if is_pdf {
                 // Extract page number from fragment (e.g. #page=2)
-                let page_number: u32 = path.split("#page=").nth(1)
+                let page_number: u32 = path
+                    .split("#page=")
+                    .nth(1)
                     .and_then(|p| p.parse().ok())
                     .unwrap_or(1);
                 let page_info = format!(" ({})", t!("general.pdf_page", page => page_number));
@@ -1024,7 +917,7 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
         // still here; it gets the same text extraction as a PDF picture slide.
         SlideContent::PdfPage(pdf_slide) => {
             let page_number = pdf_slide.page_number;
-            let path = pdf_slide.pdf_path.clone();
+            let path = pdf_slide.pdf_path;
             let page_info = format!(" ({})", t!("general.pdf_page", page => page_number));
 
             rsx! {
@@ -1252,7 +1145,6 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
                 title: format!("{} ({watch_at})", t!("presenter.stream_copy").to_string()),
                 aria_label: t!("presenter.stream_copy").to_string(),
                 onclick: {
-                    let watch_at = watch_at.clone();
                     move |_| {
                         let watch_at = watch_at.clone();
                         async move {
@@ -1298,7 +1190,7 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
                         // can see.
                         crate::components::monitor_view::DesignedPresentation {
                             running_presentation,
-                            design: design.clone(),
+                            design: design,
                             role: PresentationRole::Follower,
                             contained: true,
                         }
@@ -1356,8 +1248,7 @@ fn stream_address(_host: ConsoleHost) -> Option<String> {
 fn PresenterControlBar(
     running_presentation: Signal<RunningPresentation>,
     on_quit: EventHandler<()>,
-    #[props(default)]
-    on_edit_selection: Option<EventHandler<()>>,
+    #[props(default)] on_edit_selection: Option<EventHandler<()>>,
 ) -> Element {
     let rp = running_presentation.read();
     // The same count as the header's bar and the preview's corner. See
@@ -1391,7 +1282,7 @@ fn PresenterControlBar(
                     }
                     span { class: "desktop-only", {t!("presenter.previous").to_string()} }
                 }
-                span { class: "slide-counter", {format!("{} / {}", current_total, total_slides)} }
+                span { class: "slide-counter", {format!("{current_total} / {total_slides}")} }
                 button {
                     class: "secondary",
                     title: t!("presenter.next").to_string(),
@@ -1540,10 +1431,16 @@ mod tests {
 
         let mut dom = VirtualDom::new(Harness);
         dom.rebuild_in_place();
-        let mut switch = SWITCH.with(|held| held.get()).expect("the harness handed its switch out");
+        let mut switch = SWITCH
+            .with(|held| held.get())
+            .expect("the harness handed its switch out");
 
         assert_eq!(PREVIEW_BUILDS.load(Ordering::Relaxed), 1);
-        assert_eq!(OVERVIEW_BUILDS.load(Ordering::Relaxed), 0, "the text view is up");
+        assert_eq!(
+            OVERVIEW_BUILDS.load(Ordering::Relaxed),
+            0,
+            "the text view is up"
+        );
 
         // To the overview…
         dom.in_runtime(|| switch.set(true));
@@ -1621,7 +1518,9 @@ mod tests {
 
         let mut dom = VirtualDom::new(Harness);
         dom.rebuild_in_place();
-        let mut switch = SWITCH.with(|held| held.get()).expect("the harness handed its switch out");
+        let mut switch = SWITCH
+            .with(|held| held.get())
+            .expect("the harness handed its switch out");
         assert_eq!(PREVIEW_BUILDS.load(Ordering::Relaxed), 1);
 
         dom.in_runtime(|| switch.set(true));
@@ -1719,8 +1618,11 @@ mod tests {
     fn test_redundant_rows_are_still_readable() {
         let rows = vec![
             SlideRow::notation("X:1\nK:C\nCDEF|", 4),
-            SlideRow::lyrics(Some("de".to_string()), "Sei nicht stolz auf das, was du bist")
-                .also_shown_in_notation(),
+            SlideRow::lyrics(
+                Some("de".to_string()),
+                "Sei nicht stolz auf das, was du bist",
+            )
+            .also_shown_in_notation(),
         ];
 
         let lines = readable_rows(&rows);
@@ -1765,8 +1667,6 @@ mod tests {
 
         assert_eq!(readable_rows(&rows), vec!["Sing to the Lord"]);
     }
-
-
 
     /// The console draws the whole service: an operator wants to see what is
     /// coming, all of it.
@@ -2024,5 +1924,4 @@ pub fn PlaybackControls(
             }
         }
     }
-
 }

@@ -115,7 +115,10 @@ mod tests {
 
         let doubled = map_parallel(&items, |item| item * 2);
 
-        assert_eq!(doubled, items.iter().map(|item| item * 2).collect::<Vec<_>>());
+        assert_eq!(
+            doubled,
+            items.iter().map(|item| item * 2).collect::<Vec<_>>()
+        );
     }
 
     /// Every item is handled exactly once — no item is claimed by two threads
@@ -140,7 +143,10 @@ mod tests {
 
         let doubled = map_parallel_within(&items, 2, |item| item * 2);
 
-        assert_eq!(doubled, items.iter().map(|item| item * 2).collect::<Vec<_>>());
+        assert_eq!(
+            doubled,
+            items.iter().map(|item| item * 2).collect::<Vec<_>>()
+        );
     }
 
     /// The degenerate cases must not need a thread at all.

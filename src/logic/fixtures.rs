@@ -52,7 +52,10 @@
 // deleting fixtures that are about to be needed or annotating them one at a
 // time, and neither is worth doing to a file whose whole job is to offer more
 // than any one caller uses.
-#![allow(dead_code, reason = "a fixture library is used differently by each build")]
+#![allow(
+    dead_code,
+    reason = "a fixture library is used differently by each build"
+)]
 // The rule against `expect` outside tests is right and this is the one place
 // it should not apply. These functions build the *fixtures themselves*: a
 // failure means the song this file contains no longer parses, or the picture
@@ -69,9 +72,7 @@
     reason = "a fixture that cannot be built has no fallback worth having"
 )]
 
-use cantara_songlib::slides::{
-    Slide, SlideContent, SlideRow, SlideSettings, SimplePictureSlide,
-};
+use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow, SlideSettings};
 use uuid::Uuid;
 
 use crate::logic::settings::{
@@ -257,7 +258,10 @@ pub fn title_service() -> RunningPresentation {
 pub fn multi_language_service() -> RunningPresentation {
     service_of(
         vec![Slide::new_multi_language_content_slide(
-            vec![FIRST_LINE.to_string(), "Oh teure Gnade wunderbar".to_string()],
+            vec![
+                FIRST_LINE.to_string(),
+                "Oh teure Gnade wunderbar".to_string(),
+            ],
             Vec::new(),
             None,
         )],
@@ -352,8 +356,14 @@ pub fn every_design() -> Vec<(&'static str, PresentationDesign)> {
     vec![
         ("audience", audience_design()),
         ("slide list", slide_list_design()),
-        ("speaker, next beside", speaker_design(SpeakerNextPosition::Right)),
-        ("speaker, next below", speaker_design(SpeakerNextPosition::Below)),
+        (
+            "speaker, next beside",
+            speaker_design(SpeakerNextPosition::Right),
+        ),
+        (
+            "speaker, next below",
+            speaker_design(SpeakerNextPosition::Below),
+        ),
     ]
 }
 
@@ -389,7 +399,11 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
     vec![
         kind("words", song_service_on_the_words(), FIRST_LINE),
         kind("title", title_service(), "Amazing Grace"),
-        kind("two languages", multi_language_service(), "Oh teure Gnade wunderbar"),
+        kind(
+            "two languages",
+            multi_language_service(),
+            "Oh teure Gnade wunderbar",
+        ),
         // The tune itself, not the lyrics beside it: a notation slide that
         // rendered its words and lost its notes would otherwise pass.
         kind("notation", notation_service(), "K:F"),
@@ -414,8 +428,14 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
 pub fn designs_that_draw_slides() -> Vec<(&'static str, PresentationDesign)> {
     vec![
         ("audience", audience_design()),
-        ("speaker, next beside", speaker_design(SpeakerNextPosition::Right)),
-        ("speaker, next below", speaker_design(SpeakerNextPosition::Below)),
+        (
+            "speaker, next beside",
+            speaker_design(SpeakerNextPosition::Right),
+        ),
+        (
+            "speaker, next below",
+            speaker_design(SpeakerNextPosition::Below),
+        ),
     ]
 }
 

@@ -69,7 +69,10 @@ pub fn video_source_url(path: &str) -> String {
 
     let url = video_url(path);
 
-    #[cfg(all(feature = "desktop", not(any(target_os = "windows", target_os = "macos"))))]
+    #[cfg(all(
+        feature = "desktop",
+        not(any(target_os = "windows", target_os = "macos"))
+    ))]
     if let Some(origin) = crate::logic::video_server::origin() {
         return format!("{origin}{url}");
     }
@@ -777,12 +780,18 @@ mod tests {
         );
         assert_eq!(
             parse_byte_range("bytes=-500", length),
-            Some(ByteRange { start: 500, end: 999 }),
+            Some(ByteRange {
+                start: 500,
+                end: 999
+            }),
             "the last 500 bytes — where an MP4 keeps its index"
         );
         assert_eq!(
             parse_byte_range("bytes=200-299", length),
-            Some(ByteRange { start: 200, end: 299 }),
+            Some(ByteRange {
+                start: 200,
+                end: 299
+            }),
             "the middle, which is a seek"
         );
     }
@@ -818,8 +827,16 @@ mod tests {
     /// play the wrong thing, which is harder to notice than an error.
     #[test]
     fn test_a_range_that_cannot_be_satisfied_is_refused() {
-        assert_eq!(parse_byte_range("bytes=500-", 100), None, "starts past the end");
-        assert_eq!(parse_byte_range("bytes=100-", 100), None, "starts at the end");
+        assert_eq!(
+            parse_byte_range("bytes=500-", 100),
+            None,
+            "starts past the end"
+        );
+        assert_eq!(
+            parse_byte_range("bytes=100-", 100),
+            None,
+            "starts at the end"
+        );
         assert_eq!(parse_byte_range("bytes=-0", 100), None, "the last nothing");
         assert_eq!(parse_byte_range("bytes=0-", 0), None, "an empty file");
     }
@@ -933,7 +950,10 @@ mod tests {
 
         assert_ne!(LIVE_CLASS, MIRROR_CLASS);
         assert!(mirror.contains(MIRROR_CLASS));
-        assert!(!mirror.contains(LIVE_CLASS), "the mirror must not be commanded as the live one");
+        assert!(
+            !mirror.contains(LIVE_CLASS),
+            "the mirror must not be commanded as the live one"
+        );
         assert!(command.contains(LIVE_CLASS) && !command.contains(MIRROR_CLASS));
         assert!(report.contains(LIVE_CLASS) && !report.contains(MIRROR_CLASS));
     }
@@ -1093,7 +1113,10 @@ mod tests {
 
         claim_audio(AudioOwner::Projection);
 
-        assert!(owns_audio(AudioOwner::Console), "the console lost the sound");
+        assert!(
+            owns_audio(AudioOwner::Console),
+            "the console lost the sound"
+        );
         assert!(!owns_audio(AudioOwner::Projection));
     }
 
@@ -1209,7 +1232,10 @@ mod tests {
     fn test_a_query_string_is_not_part_of_the_path() {
         let url = format!("{}?v=2", video_url("/library/intro.mp4"));
 
-        assert_eq!(path_of_video_url(&url).as_deref(), Some("/library/intro.mp4"));
+        assert_eq!(
+            path_of_video_url(&url).as_deref(),
+            Some("/library/intro.mp4")
+        );
     }
 
     /// Half an escape is not a path. The URL is attacker-adjacent data — it

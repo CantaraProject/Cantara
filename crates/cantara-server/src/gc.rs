@@ -28,7 +28,11 @@ const SETTLE: Duration = Duration::from_secs(10);
 
 /// Collects content unused for at least `minimum_age`. Returns how many files
 /// were removed.
-pub async fn collect(state: &AppState, minimum_age: Duration, settle: Duration) -> AppResult<usize> {
+pub async fn collect(
+    state: &AppState,
+    minimum_age: Duration,
+    settle: Duration,
+) -> AppResult<usize> {
     let seconds = minimum_age.as_secs_f64();
     let gone: Vec<String> = sqlx::query_scalar(
         "DELETE FROM blobs b
@@ -48,10 +52,11 @@ pub async fn collect(state: &AppState, minimum_age: Duration, settle: Duration) 
     tokio::time::sleep(settle).await;
     let mut removed = 0;
     for sha256 in gone {
-        let back: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM blobs WHERE sha256 = $1)")
-            .bind(&sha256)
-            .fetch_one(&state.db)
-            .await?;
+        let back: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM blobs WHERE sha256 = $1)")
+                .bind(&sha256)
+                .fetch_one(&state.db)
+                .await?;
         if back {
             continue;
         }
@@ -123,7 +128,10 @@ pub fn run_periodically(state: AppState) {
         loop {
             interval.tick().await;
             match remove_sessions(&state).await {
-                Ok(SessionsRemoved { ended: 0, deleted: 0 }) => {}
+                Ok(SessionsRemoved {
+                    ended: 0,
+                    deleted: 0,
+                }) => {}
                 Ok(removed) => tracing::info!(
                     "ended {} idle presentations, deleted {} ended ones",
                     removed.ended,

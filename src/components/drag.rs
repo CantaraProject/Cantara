@@ -22,11 +22,10 @@
 //!
 //! # Why pointer events
 //!
-//! The running order used to be driven by `onmousedown` / `onmouseenter` /
-//! `onmouseup`. That works with a mouse and with nothing else: a touch produces
-//! at best a late and partial emulation of those events, so on a phone or a
-//! tablet — two of the four targets Cantara is built for — nothing could be
-//! dragged at all. Pointer events are one set of events for mouse, pen and
+//! Not `onmousedown` / `onmouseenter` / `onmouseup`. Those work with a mouse
+//! and with nothing else: a touch produces at best a late and partial
+//! emulation of them, so on a phone or a tablet — two of the four targets
+//! Cantara is built for — nothing could be dragged at all. Pointer events are one set of events for mouse, pen and
 //! touch. Three things about them shape the code below:
 //!
 //! * A touch **implicitly captures** to the element it started on, so every
@@ -250,7 +249,13 @@ impl<T: Copy + PartialEq + 'static> PointerDrag<T> {
             let area = scrolling_area(self.container_id).await;
 
             // Another press has started since — this measurement is not its.
-            if self.pending.peek().as_ref().map(|pending| pending.generation) != Some(generation) {
+            if self
+                .pending
+                .peek()
+                .as_ref()
+                .map(|pending| pending.generation)
+                != Some(generation)
+            {
                 return;
             }
             // A zone that cannot be measured gives the whole drag up: a

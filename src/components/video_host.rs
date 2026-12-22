@@ -51,13 +51,16 @@ mod desktop {
     /// stutter as it started. Answering is asynchronous by design; this uses
     /// that.
     pub(super) fn register() {
-        use_asset_handler(crate::logic::video::VIDEO_HANDLER, move |request, responder| {
-            let path = request.uri().path().to_string();
-            let range = range_header(&request);
-            std::thread::spawn(move || {
-                responder.respond(answer(&path, range));
-            });
-        });
+        use_asset_handler(
+            crate::logic::video::VIDEO_HANDLER,
+            move |request, responder| {
+                let path = request.uri().path().to_string();
+                let range = range_header(&request);
+                std::thread::spawn(move || {
+                    responder.respond(answer(&path, range));
+                });
+            },
+        );
     }
 
     /// The `Range` the request carries, if any.
@@ -84,9 +87,7 @@ mod desktop {
         for (name, value) in &answer.headers {
             builder = builder.header(*name, value);
         }
-        builder
-            .body(answer.body)
-            .unwrap_or_else(|_| status(500))
+        builder.body(answer.body).unwrap_or_else(|_| status(500))
     }
 
     /// A reply with nothing in it but its status.
@@ -115,11 +116,7 @@ mod desktop {
                 "../../secrets.txt",
             ] {
                 let response = answer(&video_url(path), None);
-                assert_eq!(
-                    response.status(),
-                    403,
-                    "{path} should not have been served"
-                );
+                assert_eq!(response.status(), 403, "{path} should not have been served");
             }
         }
 
@@ -201,7 +198,10 @@ mod desktop {
             );
 
             assert_eq!(response.status(), 416);
-            assert_eq!(response.headers().get("Content-Range").unwrap(), "bytes */100");
+            assert_eq!(
+                response.headers().get("Content-Range").unwrap(),
+                "bytes */100"
+            );
         }
     }
 }

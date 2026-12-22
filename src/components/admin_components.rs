@@ -7,17 +7,17 @@
 //! leaves out what would be refused anyway.
 
 use cantara_api::{
-    CreateGrant, CreateInvitation, GrantInfo, Grantee, GroupInfo, GroupMemberInfo, GroupRole, LibraryInfo,
-    MemberInfo, Role, SaveGroupMember, SaveLibrary,
+    CreateGrant, CreateInvitation, GrantInfo, Grantee, GroupInfo, GroupMemberInfo, GroupRole,
+    LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary,
 };
 use dioxus::prelude::*;
 use rust_i18n::t;
 use uuid::Uuid;
 
 use super::dialogs::{confirm_box, prompt_box};
-use crate::logic::server::{client_for, Client};
-use crate::logic::settings::use_settings;
 use crate::Route;
+use crate::logic::server::{Client, client_for};
+use crate::logic::settings::use_settings;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -44,7 +44,9 @@ struct Overview {
 }
 
 async fn overview(target: Target) -> Result<Overview, String> {
-    let client = target.client().ok_or_else(|| t!("settings.server_unknown").to_string())?;
+    let client = target
+        .client()
+        .ok_or_else(|| t!("settings.server_unknown").to_string())?;
     let error = |error: crate::logic::server::ClientError| error.to_string();
     Ok(Overview {
         members: client.members(target.tenant).await.map_err(error)?,
@@ -67,7 +69,12 @@ pub fn AdminPage() -> Element {
         .collect();
     let mut chosen: Signal<Option<Uuid>> = use_signal(|| None);
     let instance = chosen()
-        .and_then(|uuid| instances.iter().find(|instance| instance.uuid == uuid).cloned())
+        .and_then(|uuid| {
+            instances
+                .iter()
+                .find(|instance| instance.uuid == uuid)
+                .cloned()
+        })
         .or_else(|| instances.first().cloned());
 
     rsx! {
@@ -116,7 +123,9 @@ fn AdminContent(target: Target, name: String) -> Element {
     });
 
     // Runs a change, says how it went, and fetches everything again.
-    let act = move |change: std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<String>, String>>>>| {
+    let act = move |change: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Option<String>, String>>>,
+    >| {
         spawn(async move {
             match change.await {
                 Ok(note) => message.set(note),
@@ -128,12 +137,21 @@ fn AdminContent(target: Target, name: String) -> Element {
 
     let add_library = move |_| {
         act(Box::pin(async move {
-            let Some(name) = prompt_box(t!("admin.library_name").to_string(), String::new()).await else {
+            let Some(name) = prompt_box(t!("admin.library_name").to_string(), String::new()).await
+            else {
                 return Ok(None);
             };
-            let client = target.client().ok_or_else(|| t!("settings.server_unknown").to_string())?;
+            let client = target
+                .client()
+                .ok_or_else(|| t!("settings.server_unknown").to_string())?;
             client
-                .create_library(target.tenant, &SaveLibrary { name, description: String::new() })
+                .create_library(
+                    target.tenant,
+                    &SaveLibrary {
+                        name,
+                        description: String::new(),
+                    },
+                )
                 .await
                 .map_err(|error| error.to_string())?;
             Ok(None)
@@ -142,11 +160,17 @@ fn AdminContent(target: Target, name: String) -> Element {
 
     let add_group = move |_| {
         act(Box::pin(async move {
-            let Some(name) = prompt_box(t!("admin.group_name").to_string(), String::new()).await else {
+            let Some(name) = prompt_box(t!("admin.group_name").to_string(), String::new()).await
+            else {
                 return Ok(None);
             };
-            let client = target.client().ok_or_else(|| t!("settings.server_unknown").to_string())?;
-            client.create_group(target.tenant, &name).await.map_err(|error| error.to_string())?;
+            let client = target
+                .client()
+                .ok_or_else(|| t!("settings.server_unknown").to_string())?;
+            client
+                .create_group(target.tenant, &name)
+                .await
+                .map_err(|error| error.to_string())?;
             Ok(None)
         }));
     };
@@ -162,10 +186,16 @@ fn AdminContent(target: Target, name: String) -> Element {
         let request = CreateInvitation {
             email,
             group: invite_group(),
-            role: if invite_manager() { GroupRole::Manager } else { GroupRole::Member },
+            role: if invite_manager() {
+                GroupRole::Manager
+            } else {
+                GroupRole::Member
+            },
         };
         spawn(async move {
-            let Some(client) = target.client() else { return };
+            let Some(client) = target.client() else {
+                return;
+            };
             match client.invite(target.tenant, &request).await {
                 Ok(created) => {
                     invitation_mailed.set(created.mailed);
@@ -196,7 +226,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                         LibraryAdmin {
                             key: "{library.uuid}",
                             target,
-                            library: library.clone(),
+                            library: library,
                             members: overview.members.clone(),
                             groups: overview.groups.clone(),
                             generation,
@@ -244,7 +274,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                                             href: "#",
                                             onclick: {
                                                 let user = member.user.uuid;
-                                                let name = member.user.display_name.clone();
+                                                let name = member.user.display_name;
                                                 move |event: Event<MouseData>| {
                                                     event.prevent_default();
                                                     let name = name.clone();
@@ -347,7 +377,7 @@ fn AdminContent(target: Target, name: String) -> Element {
                 section {
                     h4 { { t!("admin.groups").to_string() } }
                     for group in overview.groups.clone() {
-                        GroupAdmin { key: "{group.uuid}", target, group: group.clone(), members: overview.members.clone(), generation, message }
+                        GroupAdmin { key: "{group.uuid}", target, group: group, members: overview.members.clone(), generation, message }
                     }
                     button { class: "smaller-buttons", onclick: add_group, { t!("admin.group_add").to_string() } }
                 }
@@ -372,11 +402,16 @@ fn GroupAdmin(
         let _ = inner();
         let _ = generation();
         match target.client() {
-            Some(client) => client.group_members(target.tenant, uuid).await.unwrap_or_default(),
+            Some(client) => client
+                .group_members(target.tenant, uuid)
+                .await
+                .unwrap_or_default(),
             None => Vec::new(),
         }
     });
-    let run = move |change: std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), crate::logic::server::ClientError>>>>| {
+    let run = move |change: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<(), crate::logic::server::ClientError>>>,
+    >| {
         spawn(async move {
             if let Err(error) = change.await {
                 message.set(Some(error.to_string()));
@@ -387,7 +422,11 @@ fn GroupAdmin(
     let in_group: Vec<GroupMemberInfo> = people.read().clone().unwrap_or_default();
     let outside: Vec<MemberInfo> = members
         .iter()
-        .filter(|member| !in_group.iter().any(|inside| inside.user.uuid == member.user.uuid))
+        .filter(|member| {
+            !in_group
+                .iter()
+                .any(|inside| inside.user.uuid == member.user.uuid)
+        })
         .cloned()
         .collect();
 
@@ -445,7 +484,7 @@ fn GroupAdmin(
                 a {
                     href: "#",
                     onclick: {
-                        let name = group.name.clone();
+                        let name = group.name;
                         let mut generation = generation;
                         move |event: Event<MouseData>| {
                             event.prevent_default();
@@ -492,7 +531,10 @@ fn LibraryAdmin(
     let grants = use_resource(move || async move {
         let _ = inner();
         match target.client() {
-            Some(client) => client.grants(target.tenant, "library", uuid).await.unwrap_or_default(),
+            Some(client) => client
+                .grants(target.tenant, "library", uuid)
+                .await
+                .unwrap_or_default(),
             None => Vec::new(),
         }
     });
@@ -505,7 +547,9 @@ fn LibraryAdmin(
         if files.is_empty() {
             return;
         }
-        let Some(client) = target.client() else { return };
+        let Some(client) = target.client() else {
+            return;
+        };
         uploading.set(true);
         let mut stored = 0;
         let mut problems = Vec::new();
@@ -513,7 +557,10 @@ fn LibraryAdmin(
             let name = file.name();
             let import = name.to_lowercase().ends_with(".zip");
             match file.read_bytes().await {
-                Ok(bytes) => match client.upload(target.tenant, uuid, &name, bytes.to_vec(), import).await {
+                Ok(bytes) => match client
+                    .upload(target.tenant, uuid, &name, bytes.to_vec(), import)
+                    .await
+                {
                     Ok(_) => stored += 1,
                     Err(error) => problems.push(format!("{name}: {error}")),
                 },
@@ -532,7 +579,10 @@ fn LibraryAdmin(
 
     let add_grant = move |_| {
         let Some(grantee) = grantee() else { return };
-        let request = CreateGrant { grantee, role: role() };
+        let request = CreateGrant {
+            grantee,
+            role: role(),
+        };
         spawn(async move {
             if let Some(client) = target.client()
                 && let Err(error) = client.grant(target.tenant, "library", uuid, &request).await
@@ -625,7 +675,7 @@ fn LibraryAdmin(
                     href: "#",
                     class: "secondary",
                     onclick: {
-                        let name = library.name.clone();
+                        let name = library.name;
                         let mut generation = generation;
                         move |event: Event<MouseData>| {
                             event.prevent_default();
@@ -661,7 +711,10 @@ fn OidcProviders(target: Target) -> Element {
     let providers = use_resource(move || async move {
         let _ = generation();
         match target.client() {
-            Some(client) => client.oidc_providers(target.tenant).await.map_err(|error| error.to_string()),
+            Some(client) => client
+                .oidc_providers(target.tenant)
+                .await
+                .map_err(|error| error.to_string()),
             None => Err(t!("settings.server_unknown").to_string()),
         }
     });
@@ -683,7 +736,9 @@ fn OidcProviders(target: Target) -> Element {
             auto_join: auto_join(),
         };
         spawn(async move {
-            let Some(client) = target.client() else { return };
+            let Some(client) = target.client() else {
+                return;
+            };
             match client.create_oidc_provider(target.tenant, &request).await {
                 Ok(_) => {
                     for mut field in [name, slug, issuer, client_id, client_secret] {
@@ -722,7 +777,7 @@ fn OidcProviders(target: Target) -> Element {
                                 href: "#",
                                 onclick: {
                                     let uuid = provider.uuid;
-                                    let provider_name = provider.name.clone();
+                                    let provider_name = provider.name;
                                     move |event: Event<MouseData>| {
                                         event.prevent_default();
                                         let provider_name = provider_name.clone();
