@@ -307,9 +307,12 @@ fn SongSlideSettingsCard(
         export_error.set(None);
         let outcome =
             match crate::logic::settings_io::write_slide_settings(&division_to_export, position) {
-                Ok((name, bytes)) => {
-                    crate::components::shared_components::save_file(&name, &bytes).map(|_| ())
-                }
+                Ok((name, bytes)) => crate::logic::outgoing_files::save_file(
+                    crate::logic::outgoing_files::OutgoingFile { name, bytes },
+                    &t!("selection.export"),
+                )
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
                 Err(error) => {
                     let (key, parameters) = error.message_key();
                     Err(translate(key, &parameters))

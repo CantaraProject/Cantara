@@ -14,6 +14,7 @@ use super::{
     SourceFileType, song_from_content,
 };
 use crate::logic::export::ExportCategory;
+use crate::logic::outgoing_files::{self, OutgoingFile};
 use crate::logic::pptx::{PptxConversion, PptxDeck, deck_from_slides};
 use crate::logic::selection_io::{
     SelectionFile, SelectionFormat, SelectionIoError, write_selection,
@@ -121,126 +122,45 @@ enum SaveOutcome {
     /// Files were written.
     Written(usize),
     /// The user closed the file dialog without choosing.
-    ///
-    /// Only a build with a file dialog can be cancelled; the others hand the
-    /// file straight to the platform, which is why this is never constructed
-    /// there — the arm that handles it is shared by all of them.
-    #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
     Cancelled,
 }
 
 /// Write the rendered files, asking the user where they should go.
 ///
-/// A format that produces one file per song asks for a directory; a single
-/// document asks for a file name.
-///
-/// Only the desktop has a native file dialog — `rfd` is a desktop-only
-/// dependency. Mobile and the web hand the file to the WebView instead, which
-/// is why the split is by feature rather than by `wasm32`: Android is neither
-/// wasm nor a desktop, and gating on the target arch alone compiled `rfd` into
-/// a build that does not have it.
-#[cfg(feature = "desktop")]
+/// A format that produces one file per song asks for a folder; a single
+/// document asks for a file name. Where a platform has no dialog, the files
+/// go wherever it puts files — see [`outgoing_files`].
 fn save_exported_files(
     files: &[ExportedFile],
     format: ExportFormat,
 ) -> Result<SaveOutcome, ExportError> {
-    let write = |path: &std::path::Path, content: &str| {
-        std::fs::write(path, content).map_err(|error| ExportError::Write {
-            path: path.display().to_string(),
-            reason: error.to_string(),
-        })
-    };
-
-    if format.one_file_per_song() && files.len() > 1 {
-        let Some(directory) = rfd::FileDialog::new()
-            .set_title(t!("selection.export_choose_folder").to_string())
-            .pick_folder()
-        else {
-            return Ok(SaveOutcome::Cancelled);
-        };
-
-        for file in files {
-            write(
-                &directory.join(format!("{}.{}", file.name, format.extension())),
-                &file.content,
-            )?;
-        }
-        return Ok(SaveOutcome::Written(files.len()));
-    }
-
-    let Some(file) = files.first() else {
-        return Ok(SaveOutcome::Written(0));
-    };
-
-    let Some(path) = rfd::FileDialog::new()
-        .set_file_name(format!("{}.{}", file.name, format.extension()))
-        .save_file()
-    else {
-        return Ok(SaveOutcome::Cancelled);
-    };
-
-    write(&path, &file.content)?;
-    Ok(SaveOutcome::Written(1))
-}
-
-/// On Android every file goes to the share sheet, from which it is saved to
-/// "Files", sent, or put on a drive — see [`crate::logic::android_share`]. The
-/// web view would drop a download without a word.
-#[cfg(target_os = "android")]
-fn save_exported_files(
-    files: &[ExportedFile],
-    format: ExportFormat,
-) -> Result<SaveOutcome, ExportError> {
-    let shared = files
+    let outgoing: Vec<OutgoingFile> = files
         .iter()
-        .map(|file| crate::logic::android_share::SharedFile {
+        .map(|file| OutgoingFile {
             name: format!("{}.{}", file.name, format.extension()),
             bytes: file.content.clone().into_bytes(),
         })
         .collect();
-    crate::logic::android_share::share(shared, &t!("selection.export")).map_err(|reason| {
-        ExportError::Write {
-            path: String::new(),
-            reason,
-        }
-    })?;
-    Ok(SaveOutcome::Written(files.len()))
-}
+    let Some(first) = outgoing.first() else {
+        return Ok(SaveOutcome::Written(0));
+    };
 
-/// Without a file dialog — the web — each file is offered to the page as a
-/// download, which is where the browser then puts it.
-#[cfg(all(not(feature = "desktop"), not(target_os = "android")))]
-fn save_exported_files(
-    files: &[ExportedFile],
-    format: ExportFormat,
-) -> Result<SaveOutcome, ExportError> {
-    for file in files {
-        let name = serde_json::to_string(&format!("{}.{}", file.name, format.extension()))
-            .map_err(|error| ExportError::Render(error.to_string()))?;
-        let content = serde_json::to_string(&file.content)
-            .map_err(|error| ExportError::Render(error.to_string()))?;
+    let destination = if format.one_file_per_song() && outgoing.len() > 1 {
+        outgoing_files::ask_for_folder(&t!("selection.export_choose_folder"))
+    } else {
+        outgoing_files::ask_for_file(&first.name)
+    };
+    let Some(destination) = destination else {
+        return Ok(SaveOutcome::Cancelled);
+    };
 
-        spawn(async move {
-            let js = format!(
-                r#"
-                (function() {{
-                    const blob = new Blob([{content}], {{ type: 'text/plain;charset=utf-8' }});
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.download = {name};
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    URL.revokeObjectURL(url);
-                }})();
-                "#
-            );
-            let _ = document::eval(&js).await;
-        });
-    }
-
-    Ok(SaveOutcome::Written(files.len()))
+    let count = outgoing_files::deliver(destination, outgoing, &t!("selection.export")).map_err(
+        |error| ExportError::Write {
+            path: error.path().to_string(),
+            reason: error.reason(),
+        },
+    )?;
+    Ok(SaveOutcome::Written(count))
 }
 
 /// Writes the current selection as a PowerPoint deck.
@@ -248,26 +168,20 @@ fn save_exported_files(
 /// The file is built by PptxGenJS from the deck description in
 /// [`crate::logic::pptx`], so no native PowerPoint library is needed.
 ///
-/// Where the bytes go differs by target, exactly as it does for the text
-/// formats: the desktop asks Rust to write the file to a path the user picked,
-/// the web lets the browser download it. Letting PptxGenJS download on the
-/// desktop does not work — the WebView drops the `<a download>` click without
-/// an error, so the export reports success and produces no file.
+/// The bytes come back to Rust and go wherever the platform puts files, as
+/// the text formats do — see [`outgoing_files`]. Not PptxGenJS's own
+/// download: the desktop WebView drops the `<a download>` click without an
+/// error, so the export reports success and produces no file.
 fn export_pptx(
     deck: &PptxDeck,
     file_name: &str,
     mut message: Signal<Option<String>>,
     mut close_dialog: Signal<bool>,
 ) {
-    // On the desktop the user picks the destination first: it is the one step
-    // that can be cancelled, and doing it before the work avoids building a
-    // deck nobody asked to keep.
-    #[cfg(feature = "desktop")]
-    let target_path = {
-        let Some(path) = rfd::FileDialog::new().set_file_name(file_name).save_file() else {
-            return;
-        };
-        path
+    // The destination first: it is the one step that can be cancelled, and
+    // doing it before the work avoids building a deck nobody asked to keep.
+    let Some(destination) = outgoing_files::ask_for_file(file_name) else {
+        return;
     };
 
     let Ok(deck_json) = serde_json::to_string(deck) else {
@@ -276,30 +190,15 @@ fn export_pptx(
         ));
         return;
     };
-    let Ok(name_json) = serde_json::to_string(file_name) else {
-        return;
-    };
     let Ok(url_json) = serde_json::to_string(&pptxgen_url()) else {
         return;
     };
 
-    // The desktop takes the bytes back into Rust to write them itself, and
-    // Android to hand them to the share sheet; the browser receives the file
-    // directly.
-    let mode = if cfg!(any(feature = "desktop", target_os = "android")) {
-        "\"base64\""
-    } else {
-        "\"download\""
-    };
-
     let script = PPTX_EXPORT_JS
         .replace("__DECK__", &deck_json)
-        .replace("__FILE_NAME__", &name_json)
-        .replace("__PPTXGEN_URL__", &url_json)
-        .replace("__MODE__", mode);
+        .replace("__PPTXGEN_URL__", &url_json);
 
-    // Android names the file it shares; the task below outlives the borrow.
-    #[cfg(target_os = "android")]
+    // The task below outlives the borrow.
     let file_name = file_name.to_string();
 
     spawn(async move {
@@ -325,10 +224,18 @@ fn export_pptx(
             Err(error) => Err(format!("{error:?}")),
         };
 
-        #[cfg(feature = "desktop")]
-        let outcome = outcome.and_then(|data| write_pptx_file(&data, &target_path));
-        #[cfg(target_os = "android")]
-        let outcome = outcome.and_then(|data| share_pptx_file(&data, &file_name));
+        let outcome = outcome.and_then(|data| {
+            let bytes = decode_deck(&data)?;
+            outgoing_files::deliver(
+                destination,
+                vec![OutgoingFile {
+                    name: file_name,
+                    bytes,
+                }],
+                &t!("selection.export"),
+            )
+            .map_err(|error| error.to_string())
+        });
 
         match outcome {
             Ok(_) => close_dialog.set(false),
@@ -342,47 +249,30 @@ fn export_pptx(
     });
 }
 
-/// Decodes the deck PptxGenJS produced and offers it in the share sheet.
-#[cfg(target_os = "android")]
-fn share_pptx_file(base64_data: &str, file_name: &str) -> Result<String, String> {
+/// The deck PptxGenJS produced, from the base64 it hands back.
+///
+/// An export that produced nothing says so: an empty file is one PowerPoint
+/// cannot open, and it would be left behind looking like a deck.
+fn decode_deck(base64_data: &str) -> Result<Vec<u8>, String> {
     use base64::Engine;
 
     if base64_data.is_empty() {
         return Err("PptxGenJS returned no data".to_string());
     }
-    let bytes = base64::engine::general_purpose::STANDARD
+    base64::engine::general_purpose::STANDARD
         .decode(base64_data)
-        .map_err(|error| error.to_string())?;
-    crate::logic::android_share::share(
-        vec![crate::logic::android_share::SharedFile {
-            name: file_name.to_string(),
-            bytes,
-        }],
-        &t!("selection.export"),
-    )?;
-    Ok(file_name.to_string())
-}
-
-/// Decodes the deck PptxGenJS produced and writes it to `path`.
-#[cfg(feature = "desktop")]
-fn write_pptx_file(base64_data: &str, path: &std::path::Path) -> Result<String, String> {
-    use base64::Engine;
-
-    if base64_data.is_empty() {
-        return Err("PptxGenJS returned no data".to_string());
-    }
-
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(base64_data)
-        .map_err(|error| error.to_string())?;
-
-    std::fs::write(path, bytes).map_err(|error| error.to_string())?;
-    Ok(path.display().to_string())
+        .map_err(|error| error.to_string())
 }
 
 /// Writes a selection file wherever the platform puts files.
 fn save_selection_file(file: &SelectionFile) -> Result<SaveOutcome, String> {
-    match crate::components::shared_components::save_file(&file.name, &file.bytes)? {
+    let outgoing = OutgoingFile {
+        name: file.name.clone(),
+        bytes: file.bytes.clone(),
+    };
+    match outgoing_files::save_file(outgoing, &t!("selection.export"))
+        .map_err(|error| error.to_string())?
+    {
         true => Ok(SaveOutcome::Written(1)),
         false => Ok(SaveOutcome::Cancelled),
     }
@@ -904,55 +794,6 @@ pub(crate) fn ExportMenu(
     }
 }
 
-#[cfg(all(test, feature = "desktop"))]
-mod tests {
-    use super::*;
-
-    fn temp_path(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("cantara-pptx-test-{name}.pptx"))
-    }
-
-    /// The bytes PptxGenJS produced have to reach the disk unchanged — a PPTX
-    /// is a ZIP, and one wrong byte makes PowerPoint refuse the whole file.
-    #[test]
-    fn test_the_decoded_deck_is_written_verbatim() {
-        // A minimal ZIP: the signature PowerPoint looks for first.
-        let content = b"PK\x03\x04hello";
-        let encoded = {
-            use base64::Engine;
-            base64::engine::general_purpose::STANDARD.encode(content)
-        };
-        let path = temp_path("verbatim");
-
-        write_pptx_file(&encoded, &path).expect("the file should be written");
-
-        let written = std::fs::read(&path).expect("the file should exist");
-        assert_eq!(written, content);
-        assert_eq!(&written[..2], b"PK", "the ZIP signature was mangled");
-
-        let _ = std::fs::remove_file(&path);
-    }
-
-    /// An export that produced nothing must say so instead of leaving a
-    /// zero-byte file behind that PowerPoint cannot open.
-
-    #[test]
-    fn test_empty_data_is_refused() {
-        let path = temp_path("empty");
-
-        assert!(write_pptx_file("", &path).is_err());
-        assert!(!path.exists(), "an empty file was left behind");
-    }
-
-    #[test]
-    fn test_damaged_data_is_refused() {
-        let path = temp_path("damaged");
-
-        assert!(write_pptx_file("not base64 !!!", &path).is_err());
-        assert!(!path.exists(), "a damaged file was left behind");
-    }
-}
-
 /// What a deck should carry for the video at `path`: the film itself, or a
 /// still of it.
 ///
@@ -990,4 +831,38 @@ async fn video_for_deck(path: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 async fn video_for_deck(_path: &str) -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bytes PptxGenJS produced have to reach the file unchanged — a PPTX
+    /// is a ZIP, and one wrong byte makes PowerPoint refuse the whole file.
+    #[test]
+    fn test_the_decoded_deck_is_kept_verbatim() {
+        // A minimal ZIP: the signature PowerPoint looks for first.
+        let content = b"PK\x03\x04hello";
+        let encoded = {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.encode(content)
+        };
+
+        let decoded = decode_deck(&encoded).expect("the deck should decode");
+
+        assert_eq!(decoded, content);
+        assert_eq!(&decoded[..2], b"PK", "the ZIP signature was mangled");
+    }
+
+    /// An export that produced nothing must say so instead of leaving a
+    /// zero-byte file behind that PowerPoint cannot open.
+    #[test]
+    fn test_empty_data_is_refused() {
+        assert!(decode_deck("").is_err());
+    }
+
+    #[test]
+    fn test_damaged_data_is_refused() {
+        assert!(decode_deck("not base64 !!!").is_err());
+    }
 }

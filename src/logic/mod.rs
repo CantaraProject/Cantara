@@ -97,6 +97,9 @@ pub mod localisation;
 pub mod element_id;
 pub mod images;
 pub mod pdf;
+
+// Files that leave Cantara, and where each platform puts them.
+pub mod outgoing_files;
 pub mod stream_view;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
