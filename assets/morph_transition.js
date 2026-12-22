@@ -97,6 +97,9 @@
         container.querySelectorAll(TEXT_SELECTOR).forEach(function (element) {
             var key = textKey(element);
             if (!key) return;
+            // A spoiler given up for lack of room is in the markup and not on
+            // the screen, so nothing can travel from it.
+            if (!element.getClientRects().length) return;
             // First occurrence wins; a repeated line has no single origin.
             if (!boxes.has(key)) boxes.set(key, element.getBoundingClientRect());
         });

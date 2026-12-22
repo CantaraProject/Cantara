@@ -137,6 +137,11 @@ const MAIN_CSS: &str = include_str!("../../assets/main.css");
 const PRESENTATION_CSS: &str = include_str!("../../assets/presentation.css");
 const CONSOLE_CSS: &str = include_str!("../../assets/presenter_console.css");
 
+/// Shortens the spoiler of a slide that is too tall for its box. In the page
+/// for the reason the stylesheets are: the console's previews have to show
+/// what the projection shows, and nobody here answers for an asset's address.
+const SLIDE_FIT_JS: &str = include_str!("../../assets/slide_fit.js");
+
 /// What the bundled `pdf.js` expects a browser to have and some browsers do
 /// not yet.
 ///
@@ -909,6 +914,7 @@ async fn page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response
         <style>{MAIN_CSS}</style>
         <style>{PRESENTATION_CSS}</style>
         <style>{CONSOLE_CSS}</style>
+        <script>{SLIDE_FIT_JS}</script>
     </head>
     <body><div id="main"></div></body>
     {glue}

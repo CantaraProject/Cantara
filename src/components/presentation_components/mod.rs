@@ -81,6 +81,10 @@ fn restore_synced_files() {
 /// each of those runs its own `VirtualDom`, in which `App` does not exist.
 pub const PRESENTATION_CSS: Asset = asset!("/assets/presentation.css");
 pub const PRESENTATION_JS: Asset = asset!("/assets/presentation_positioning.js");
+/// Shortens the spoiler of a slide that is too tall for its stage. Registered
+/// before [`MORPH_JS`], which measures where the lines of a new slide are and
+/// has to find them where they will stay.
+pub const SLIDE_FIT_JS: Asset = asset!("/assets/slide_fit.js");
 /// Installs the observer behind [`SlideTransition::Morph`].
 pub const MORPH_JS: Asset = asset!("/assets/morph_transition.js");
 
@@ -483,11 +487,10 @@ pub fn PresentationPage() -> Element {
 
 /// What a rendering of a presentation is *for*.
 ///
-/// Three things follow from it, and they do not line up with any single yes or
+/// Two things follow from it, and they do not line up with any single yes or
 /// no — which is why this is a role and not a flag. It was one, called
 /// `fire_timer`, and by the time it also decided which view publishes its
-/// layout size and which hides its scrollbar, the name had stopped describing
-/// what it did.
+/// layout size, the name had stopped describing what it did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum PresentationRole {
     /// The window the audience is looking at. Exactly one of these exists
@@ -496,8 +499,7 @@ pub enum PresentationRole {
     /// It drives the auto-advance timer, so a slide is not advanced once per
     /// window showing it; it measures and publishes the size it is laid out
     /// at, which is what everything showing the same slide beside it lays
-    /// itself out at; and it hides its scrollbar, because the audience should
-    /// not be looking at one.
+    /// itself out at.
     #[default]
     Audience,
     /// A view that follows the presentation without being it: the presenter
@@ -506,9 +508,8 @@ pub enum PresentationRole {
     Follower,
     /// A preview that runs by itself — the options panel's example of a slide
     /// timer, which has to advance in order to show what was configured. It
-    /// fires the timer as the audience view does but is not one: it keeps its
-    /// scrollbar, and the size it happens to be laid out at is nobody else's
-    /// business.
+    /// fires the timer as the audience view does but is not one: the size it
+    /// happens to be laid out at is nobody else's business.
     SelfRunning,
 }
 
@@ -584,8 +585,7 @@ mod role_tests {
     /// The reason this is a role rather than a flag: firing the timer and
     /// being the audience's screen are not the same question. The options
     /// panel's example of a slide timer has to advance to show what was
-    /// configured, and would have hidden its scrollbar and published its
-    /// layout size had the two been one boolean.
+    /// configured, and would have published its layout size had the two been one boolean.
     #[test]
     fn running_by_itself_does_not_make_a_preview_the_audience_view() {
         assert!(PresentationRole::SelfRunning.fires_timer());

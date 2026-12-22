@@ -343,6 +343,30 @@ mod tests {
         }
     }
 
+    /// Every crowded slide reaches the stage, and each that has a spoiler has
+    /// it in the one shape `slide_fit.js` and the stylesheet know.
+    #[test]
+    fn every_spoiler_can_be_given_up() {
+        for (name, running) in fixtures::crowded_slides() {
+            for (design_name, design) in fixtures::designs_that_draw_slides() {
+                let html = render_presentation(&running, Some(design));
+                let spoilers = usize::from(!matches!(name, "crowded title" | "crowded markdown"));
+
+                assert!(
+                    html.contains("Main 1") || html.contains("A title of"),
+                    "{name} in {design_name} has no words: {html}"
+                );
+                for part in ["slide-spoiler\"", "class=\"spoiler-text\""] {
+                    assert_eq!(
+                        html.matches(part).count(),
+                        spoilers,
+                        "{name} in {design_name}: {part} in {html}"
+                    );
+                }
+            }
+        }
+    }
+
     /// A slide on a stage monitor carries the size it was laid out at.
     ///
     /// A slide's type is in points, so a slide put straight into a smaller box

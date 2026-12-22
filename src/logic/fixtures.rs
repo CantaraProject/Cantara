@@ -292,6 +292,76 @@ pub fn notation_service() -> RunningPresentation {
     )
 }
 
+/// Lines enough to fill a phone, and the same for what comes next.
+fn lines(what: &str, count: usize) -> String {
+    (1..=count)
+        .map(|n| format!("{what} {n}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Every kind of text slide, with more on it than a small screen has room for.
+///
+/// A list of its own beside [`every_slide_kind`]: these are about what gives
+/// way when there is too little room, and each spoiler has several lines so
+/// that "one line" and "all of it" are two different things.
+pub fn crowded_slides() -> Vec<(&'static str, RunningPresentation)> {
+    let song = |slide| service_of(vec![slide], "Crowded.song", SourceFileType::Song);
+    let markdown = (1..=40)
+        .map(|n| format!("Main {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+
+    vec![
+        (
+            "crowded words",
+            song(Slide::new_content_slide(
+                lines("Main", 14),
+                Some(lines("Spoiler", 3)),
+                None,
+            )),
+        ),
+        (
+            "crowded languages",
+            song(Slide::new_multi_language_content_slide(
+                vec![lines("Main", 6), lines("Haupttext", 6)],
+                vec![lines("Spoiler", 2), lines("Vorschau", 2)],
+                None,
+            )),
+        ),
+        (
+            "crowded notation",
+            song(Slide::new_complex_slide(
+                vec![
+                    SlideRow::notation("X:1\nM:3/4\nL:1/4\nK:F\nC | F2 (A/F/) | A2 G |", 8),
+                    SlideRow::lyrics(Some("en".to_string()), lines("Main", 12)),
+                ],
+                vec![
+                    SlideRow::lyrics(Some("en".to_string()), "Spoiler 1"),
+                    SlideRow::lyrics(Some("de".to_string()), "Vorschau 1"),
+                ],
+                None,
+                1,
+            )),
+        ),
+        (
+            "crowded title",
+            song(Slide::new_title_slide(
+                "A title of very many words ".repeat(12),
+                Some("John Newton".to_string()),
+            )),
+        ),
+        (
+            "crowded markdown",
+            service_of(
+                crate::logic::presentation::slides_from_markdown(&markdown),
+                "Notes.md",
+                SourceFileType::Markdown,
+            ),
+        ),
+    ]
+}
+
 /// Cantara's own design: what the congregation is shown.
 pub fn audience_design() -> PresentationDesign {
     PresentationDesign::default()

@@ -68,6 +68,12 @@
     background-color: transparent;
     font-size: 2.2vh;
     font-size: 2.2cqh;
+    /* It scrolls, and shows no scrollbar — like every slide. */
+    scrollbar-width: none;
+}
+
+.monitor-view .presenter-text-panel::-webkit-scrollbar {
+    display: none;
 }
 
 .monitor-view .presenter-chapter-title {

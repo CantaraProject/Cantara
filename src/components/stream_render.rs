@@ -256,6 +256,14 @@ fn StreamRoot(presentation: RunningPresentation, design: Option<PresentationDesi
 
     let running_presentation = use_signal(|| presentation.clone());
 
+    // A Markdown slide keeps its scroll position in step with the other
+    // windows through the shared presentations, and panics where there are
+    // none — which reached a viewer as a slide with nothing on it. A viewer
+    // scrolls for themself, so this rendering is given a copy of its own.
+    use_context_provider(|| {
+        crate::logic::contexts::SharedPresentations(Signal::new(vec![presentation.clone()]))
+    });
+
     rsx! {
         DesignedPresentation {
             running_presentation,

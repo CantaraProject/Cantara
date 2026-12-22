@@ -120,6 +120,12 @@ fn service_named(name: &str) -> Option<RunningPresentation> {
     if name == "song" {
         return Some(fixtures::song_service());
     }
+    if let Some((_, running)) = fixtures::crowded_slides()
+        .into_iter()
+        .find(|(crowded, _)| *crowded == name)
+    {
+        return Some(running);
+    }
     fixtures::every_slide_kind()
         .into_iter()
         .find(|kind| kind.name == name)
@@ -642,6 +648,11 @@ mod tests {
             .into_iter()
             .map(|kind| kind.name.to_string())
             .collect();
+        names.extend(
+            fixtures::crowded_slides()
+                .into_iter()
+                .map(|(name, _)| name.to_string()),
+        );
         names.push("words".to_string());
         names.push("song".to_string());
 

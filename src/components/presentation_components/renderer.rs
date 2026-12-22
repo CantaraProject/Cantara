@@ -328,12 +328,10 @@ pub fn PresentationRendererComponent(
     rsx! {
         document::Link { rel: "stylesheet", href: PRESENTATION_CSS }
         document::Script { src: PRESENTATION_JS }
+        document::Script { src: SLIDE_FIT_JS }
         document::Script { src: MORPH_JS }
         div {
-            // The audience view says so in its class, so the stylesheet can
-            // hide the one thing only the audience should not see: its
-            // scrollbar. See `presentation.css`.
-            class: if role.is_audience_view() { "presentation presentation-live" } else { "presentation" },
+            class: "presentation",
             style: "{stage_css}",
 
             tabindex: 0,
@@ -732,6 +730,7 @@ pub fn StaticSlideRendererComponent(
     rsx! {
         document::Link { rel: "stylesheet", href: PRESENTATION_CSS }
         document::Script { src: PRESENTATION_JS }
+        document::Script { src: SLIDE_FIT_JS }
         div { class: "presentation", style: "{stage}",
             if blacked_out {
                 div { style: BLACK_SCREEN_STYLE }

@@ -38,7 +38,7 @@ use crate::components::detail_components::Detail;
 use crate::components::dialogs::DialogHost;
 use crate::components::presentation_components::PresentationPage;
 use crate::components::presentation_components::{
-    BundledFontFaces, MORPH_JS, PRESENTATION_CSS, PRESENTATION_JS,
+    BundledFontFaces, MORPH_JS, PRESENTATION_CSS, PRESENTATION_JS, SLIDE_FIT_JS,
 };
 use crate::components::presentation_design_settings_components::PresentationDesignSettingsPage;
 use crate::components::presenter_console_components::PRESENTER_CONSOLE_CSS;
@@ -402,6 +402,7 @@ fn App() -> Element {
         document::Link { rel: "stylesheet", href: PRESENTATION_CSS }
         document::Link { rel: "stylesheet", href: PRESENTER_CONSOLE_CSS }
         document::Script { src: PRESENTATION_JS }
+        document::Script { src: SLIDE_FIT_JS }
         document::Script { src: MORPH_JS }
         // The PDF viewer, loaded once per window. Registered *here*, at the
         // root, for the reason written above about the stylesheets: a

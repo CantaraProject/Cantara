@@ -25,7 +25,8 @@ html, body {
     overflow-y: hidden;
     z-index: 1;
     display: grid; /* Use Grid */
-    grid-template-rows: 1fr;
+    /* Never taller than the stage: a plain `1fr` grows with its content. */
+    grid-template-rows: minmax(0, 1fr);
 }
 
 .background {
@@ -64,9 +65,6 @@ html, body {
 
 }
 
-.spoiler {
-
-}
 
 /* Fade in Animation */
 .presentation-fade-in {
@@ -91,7 +89,13 @@ html, body {
 .slide-container {
     z-index: 2!important;
     width: 100%;
-    overflow: hidden;
+    /* A slide with more on it than the stage has room for — a phone, most of
+     * the time — is as tall as the stage and scrolls. `slide_fit.js` gives up
+     * the spoiler before it comes to that. */
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     /* Every slide sits in the same cell of the grid.
      *
      * During a slide change there are two of them: the one going out is held
@@ -100,6 +104,42 @@ html, body {
      * second one makes the grid open an implicit row and the two slides share
      * the height between them — the whole picture jumps on every change. */
     grid-area: 1 / 1;
+}
+
+/* No scrollbar on a slide, wherever it is shown. Taken away rather than made
+   transparent: the room a scrollbar occupies differs between engines, and a
+   preview has to break its lines where the projection breaks them. */
+.slide-container,
+.markdown-slide {
+    scrollbar-width: none;
+}
+
+.slide-container::-webkit-scrollbar,
+.markdown-slide::-webkit-scrollbar {
+    display: none;
+}
+
+/* A slide is as tall as what is in it, margins included. Without this a
+   margin at its edge falls outside it, and `slide_fit.js` measures too little.
+   `:where`, so that any rule about the slide itself wins. */
+:where(.slide-container > div) {
+    display: flow-root;
+}
+
+/* What is left of the spoiler when the slide is too tall for its stage.
+   `slide_fit.js` measures and sets the attribute. */
+.slide-container[data-spoiler="line"] .spoiler-text {
+    /* Not `text-overflow`: that marks a line that is too long, and says
+       nothing about the lines below it that have been left out. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+}
+
+.slide-container[data-spoiler="none"] .slide-spoiler,
+.slide-container[data-spoiler="none"] .slide-spoiler-distance {
+    display: none;
 }
 
 @keyframes presentationFadeIn {
@@ -186,17 +226,6 @@ html, body {
     max-height: 100%;
     padding: 1em 2em;
     box-sizing: border-box;
-}
-
-/* The audience is not looking at a scrollbar. It is only hidden, not taken
-   away: the console's preview does show one, and the width it occupies has to
-   be the same in both or the text would break in different places — which is
-   the very thing the rules above exist to prevent. The slide still scrolls,
-   and the console still drives that scrolling. */
-.presentation-live .markdown-slide::-webkit-scrollbar,
-.presentation-live .markdown-slide::-webkit-scrollbar-thumb,
-.presentation-live .markdown-slide::-webkit-scrollbar-track {
-    background: transparent;
 }
 
 .markdown-slide h1 { font-size: 1.6em; }

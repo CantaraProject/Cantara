@@ -77,7 +77,10 @@
     align-items: stretch;
     padding: 1.2rem;
     overflow-y: auto;
+    scrollbar-width: none;
   }
+
+  main::-webkit-scrollbar { display: none; }
 
   /* The words. Sized against the viewport so one line fills a phone held
      upright and a tablet held sideways, without either of them needing a
@@ -283,6 +286,9 @@
 </head>
 <body>
 <main id="stage"><p class="quiet">…</p></main>
+<!-- Makes room on a slide that is too tall for the screen. Cantara's own
+     script, put in by the server. -->
+<script>/*CANTARA_SLIDE_FIT*/</script>
 <div id="connection"></div>
 <button id="sound" type="button" data-sound="off"></button>
 
