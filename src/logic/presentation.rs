@@ -1087,21 +1087,16 @@ pub fn update_presentation(
         // Keep: is_black_screen, presentation_resolution, markdown_scroll_position
     }
 
-    // On web, immediately sync the updated state to localStorage so the synced
-    // presentation tab picks it up. Without this, the presenter console's
-    // use_effect might not be mounted yet (e.g. user is on the selection page),
-    // and the presentation tab would keep reading stale data from
-    // SYNC_KEY_POSITION_FROM_CONSOLE. We also clear SYNC_KEY_POSITION to
-    // prevent the presentation tab's old state from being read back by the
-    // presenter console and reverting the update.
+    // On the web the presentation is in another tab, and it is the console
+    // that tells it of a change. The console is not drawn while the selection
+    // is, so the change is sent from here, as the newest state there is.
     #[cfg(target_arch = "wasm32")]
     {
-        use super::sync::{SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE};
+        use super::sync::{SYNC_KEY_FILES, SYNC_KEY_POSITION_FROM_CONSOLE, Side, SyncedState};
         use super::web_storage;
+        use crate::components::presentation_components::newest_synced_state;
 
-        if let Some(rp) = running_presentations.peek().first()
-            && let Ok(json) = serde_json::to_string(rp)
-        {
+        if let Some(rp) = running_presentations.peek().first() {
             // The files go first: the synced tab unpacks them when it
             // sees the new state, and a state that arrived before its
             // files was drawn without them.
@@ -1109,8 +1104,9 @@ pub fn update_presentation(
             if !files.is_empty() {
                 web_storage::write(SYNC_KEY_FILES, &files);
             }
-            web_storage::write_text(SYNC_KEY_POSITION_FROM_CONSOLE, &json);
-            web_storage::remove(SYNC_KEY_POSITION);
+            let state =
+                SyncedState::after(newest_synced_state().as_ref(), Side::Console, rp.clone());
+            web_storage::write(SYNC_KEY_POSITION_FROM_CONSOLE, &state);
         }
     }
 }

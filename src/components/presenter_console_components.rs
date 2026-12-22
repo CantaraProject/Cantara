@@ -213,46 +213,12 @@ fn PresenterConsoleRunning() -> Element {
         move || leave(host, nav.as_ref()),
     );
 
-    // On web: detect if a synced presentation tab is active
     #[cfg(target_arch = "wasm32")]
-    let is_sync_active = web_storage::flag(SYNC_KEY_ACTIVE);
-
-    // On web: write position changes to localStorage for the synced presentation tab
-    #[cfg(target_arch = "wasm32")]
-    use_effect(move || {
-        if is_sync_active {
-            web_storage::write(
-                SYNC_KEY_POSITION_FROM_CONSOLE,
-                &*running_presentation.read(),
-            );
-        }
-    });
-
-    // On web: poll for position changes from the synced presentation tab
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut last_sync_json = use_signal(String::new);
-        use_future(move || async move {
-            // If sync is not active, do not poll.
-            if !is_sync_active {
-                return;
-            }
-            loop {
-                let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
-                if let Some(json) = web_storage::text(SYNC_KEY_POSITION)
-                    && !json.is_empty()
-                    && json != *last_sync_json.peek()
-                {
-                    last_sync_json.set(json.clone());
-                    if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
-                        && *running_presentation.peek() != rp
-                    {
-                        running_presentation.set(rp);
-                    }
-                }
-            }
-        });
-    }
+    crate::components::presentation_components::use_kept_in_step_across_tabs(
+        crate::logic::sync::Side::Console,
+        running_presentations,
+        running_presentation,
+    );
 
     let mut go_to_next_slide = move || {
         running_presentation.write().next_slide();
