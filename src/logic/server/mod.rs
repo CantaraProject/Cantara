@@ -353,13 +353,6 @@ impl Client {
 
     /// Hands a picture or document of a shared presentation to the server,
     /// under the path its slides name it by.
-    #[cfg_attr(
-        not(any(
-            feature = "desktop",
-            all(target_arch = "wasm32", feature = "server-client")
-        )),
-        allow(dead_code)
-    )]
     pub async fn put_session_media(
         &self,
         session: Uuid,

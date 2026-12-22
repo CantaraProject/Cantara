@@ -9,17 +9,11 @@
 //! session through a control link changes it the same way, and what they did
 //! comes back here and is put into the running presentation.
 //!
-//! Like the remote console, it is driven from the loop in `main` that polls
-//! every fifty milliseconds: [`publish`] after a change here, [`drain`] for a
+//! Like the remote console, it is driven from a loop that polls every fifty
+//! milliseconds ([`crate::app_hooks::use_server_session`]): [`publish`] after a change here, [`drain`] for a
 //! change made elsewhere. The connection itself runs beside it — a thread with
-//! a runtime of its own on the desktop, the browser's `WebSocket` in the web
+//! a runtime of its own on the desktop and on a phone, the browser's `WebSocket` in the web
 //! build.
-
-// The browser build shares only where a server serves it.
-#![cfg_attr(
-    all(target_arch = "wasm32", not(feature = "server-client")),
-    allow(dead_code)
-)]
 
 use std::sync::Mutex;
 
@@ -160,9 +154,6 @@ pub fn stop(end: bool) {
 }
 
 /// Tells the server about the presentation as it is now, if it changed.
-// Called from the desktop's poll loop only, for now — see "What is left" in
-// the spec.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn publish(now: Option<&RunningPresentation>) {
     let Ok(mut guard) = SHARED.lock() else { return };
     let Some(shared) = guard.as_mut() else { return };
@@ -255,7 +246,7 @@ pub async fn upload_media() {
         let result = if let Some(document) = document_for_sharing(&path).await {
             Some(client.put_session_media(session, &path, document).await)
         } else {
-            // On the desktop the file goes up as it is read; a video may be
+            // Outside the browser the file goes up as it is read; a video may be
             // gigabytes. The browser has it in memory anyway.
             #[cfg(not(target_arch = "wasm32"))]
             if std::path::Path::new(&path).exists() {
@@ -291,7 +282,6 @@ pub async fn upload_media() {
 
 /// Takes up a change made by somebody controlling the session. `true` if the
 /// presentation was changed.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn drain(presentations: &mut [RunningPresentation]) -> bool {
     let Ok(mut guard) = SHARED.lock() else {
         return false;
