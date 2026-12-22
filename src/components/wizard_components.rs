@@ -5,8 +5,7 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 
 use super::directory_browser::DirectoryBrowserModal;
-#[cfg(feature = "desktop")]
-use rfd::FileDialog;
+use crate::logic::file_dialogs;
 
 use crate::{LOGO, Route};
 
@@ -159,28 +158,19 @@ fn SecondStep() -> Element {
     let mut show_dir_browser: Signal<bool> = use_signal(|| false);
 
     let mut choose_directory = move || {
-        #[cfg(feature = "desktop")]
-        {
-            let path = FileDialog::new().pick_folder();
-
-            let mut settings_signal: Signal<Settings> = use_settings();
-
-            if let Some(path) = path
-                && path.is_dir()
-                && path.exists()
-            {
-                chosen_directory.set(path.to_str().unwrap_or_default().to_string());
-                let mut settings = settings_signal.write();
-                settings.add_repository_folder(chosen_directory.read().to_string());
-                settings.save();
-                // On desktop, mark the step as done after a successful directory selection.
-                wizard_status.is_done.set(true);
-            }
+        // Without a native folder picker (the web, Android) there is nothing
+        // to choose here, and the wizard moves on.
+        if !file_dialogs::has_file_dialog() {
+            wizard_status.is_done.set(true);
+            return;
         }
-        #[cfg(not(feature = "desktop"))]
+        if let Some(path) = file_dialogs::pick_folder()
+            && path.is_dir()
         {
-            // On non-desktop targets (e.g., WASM, mobile), the native folder picker is unavailable.
-            // Mark the step as done so the wizard can progress.
+            chosen_directory.set(path.to_str().unwrap_or_default().to_string());
+            let mut settings = settings_signal.write();
+            settings.add_repository_folder(chosen_directory.read().to_string());
+            settings.save();
             wizard_status.is_done.set(true);
         }
     };
@@ -195,7 +185,7 @@ fn SecondStep() -> Element {
                     dangerous_inner_html: t!("wizard.second_step.explanation").to_string()
                 }
                 div {
-                    if cfg!(feature = "desktop") {
+                    if file_dialogs::has_file_dialog() {
                         div {
                             role: "group",
                             button {

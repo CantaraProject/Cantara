@@ -17,8 +17,6 @@ use crate::logic::tag_mapping::TagMapping;
 use crate::{Route, logic::settings::*};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
-#[cfg(feature = "desktop")]
-use rfd::FileDialog;
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -443,12 +441,10 @@ fn RepositorySettings() -> Element {
         });
     });
 
-    // Only the desktop branch writes through this closure; on mobile and the
-    // web the body is compiled out.
-    #[allow(unused_mut)]
+    // Without a file dialog (the web, Android) this asks nothing and adds
+    // nothing.
     let mut select_directory = move || {
-        #[cfg(feature = "desktop")]
-        if let Some(path) = FileDialog::new().pick_folder()
+        if let Some(path) = crate::logic::file_dialogs::pick_folder()
             && path.is_dir()
             && path.exists()
         {

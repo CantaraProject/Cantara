@@ -100,6 +100,9 @@ pub mod pdf;
 
 // Files that leave Cantara, and where each platform puts them.
 pub mod outgoing_files;
+
+// Asking for a file or a folder to open, where there is a dialog to ask with.
+pub mod file_dialogs;
 pub mod stream_view;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
