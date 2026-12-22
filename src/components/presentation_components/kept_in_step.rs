@@ -6,6 +6,8 @@
 //! write what changed into the shared presentation for everyone else.
 
 use super::*;
+#[cfg(target_arch = "wasm32")]
+use crate::logic::sync::{Side, SyncedState, TabSync};
 
 /// Two effects, one for each direction, and `on_ended` when the shared
 /// presentation has been cleared.
@@ -62,6 +64,87 @@ pub(crate) fn use_kept_in_step(
                 let mut merged = changed;
                 merged.markdown_scroll_position = first.markdown_scroll_position;
                 *first = merged;
+            }
+        }
+    });
+}
+
+/// The newest state either tab of a synced presentation has sent.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn newest_synced_state() -> Option<SyncedState> {
+    [SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE]
+        .into_iter()
+        .filter_map(web_storage::read::<SyncedState>)
+        .max_by_key(|state| state.stamp)
+}
+
+/// Keeps `local` in step with the other tab of the web build: the
+/// presentation tab with the console, or the console with the presentation
+/// tab. Does nothing where no presentation is shown in two tabs.
+///
+/// What is sent and what is taken over is decided by [`TabSync`].
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn use_kept_in_step_across_tabs(
+    side: Side,
+    mut shared: Signal<Vec<RunningPresentation>>,
+    mut local: Signal<RunningPresentation>,
+) {
+    let active = use_hook(|| web_storage::flag(SYNC_KEY_ACTIVE));
+    let mut sync = use_hook(|| CopyValue::new(TabSync::new(side, local.peek().clone())));
+    let (own_key, other_key) = match side {
+        Side::Presentation => (SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE),
+        Side::Console => (SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_POSITION),
+    };
+
+    use_effect(move || {
+        let now = local.read();
+        if active && let Some(state) = sync.write().send(&now) {
+            web_storage::write(own_key, &state);
+        }
+    });
+
+    use_future(move || async move {
+        if !active {
+            return;
+        }
+        // A page that was loaded or opened again takes over where the
+        // presentation has got to, whoever took it there.
+        if let Some(state) = newest_synced_state()
+            && let Some(taken) = sync.write().receive(state)
+        {
+            local.set(taken);
+        }
+
+        let mut last_seen = String::new();
+        loop {
+            let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
+
+            if side == Side::Presentation && web_storage::flag(SYNC_KEY_QUIT) {
+                shared.write().clear();
+                let _ = document::eval("window.close()").await;
+                return;
+            }
+
+            let Some(json) = web_storage::text(other_key).filter(|json| *json != last_seen) else {
+                continue;
+            };
+            let state = serde_json::from_str::<SyncedState>(&json);
+            last_seen = json;
+            let Ok(state) = state else { continue };
+
+            // A change made a moment ago may not have been sent yet, and what
+            // has arrived must not be mistaken for newer than it.
+            let unsent = sync.write().send(&local.peek());
+            if let Some(unsent) = unsent {
+                web_storage::write(own_key, &unsent);
+            }
+            let taken = sync.write().receive(state);
+            if let Some(taken) = taken {
+                if side == Side::Presentation {
+                    // Files that were added to the presentation come with it.
+                    restore_synced_files();
+                }
+                local.set(taken);
             }
         }
     });
