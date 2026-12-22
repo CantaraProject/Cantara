@@ -398,6 +398,10 @@ const MONITOR_CSS: &str = include_str!("../../../assets/monitor_view.css");
 /// to disagree.
 const SLIDE_SCALE_JS: &str = include_str!("../../../assets/monitor_slide_scale.js");
 
+/// Shortens the spoiler of a slide that is too tall for the screen, on the page
+/// as in the window. The page has no Dioxus behind it to load the script.
+const SLIDE_FIT_JS: &str = include_str!("../../../assets/slide_fit.js");
+
 /// Where [`VIEWER_PAGE`] expects those stylesheets.
 const STYLE_MARKER: &str = "/*CANTARA_COMPONENT_STYLES*/";
 
@@ -406,6 +410,9 @@ const VIEW_MARKER: &str = "CANTARA_VIEW_ID";
 
 /// Where [`VIEWER_PAGE`] expects the slide-fitting script.
 const SCALE_MARKER: &str = "/*CANTARA_SLIDE_SCALE*/";
+
+/// Where [`VIEWER_PAGE`] expects the script that shortens the spoiler.
+const FIT_MARKER: &str = "/*CANTARA_SLIDE_FIT*/";
 
 /// The page for whichever view is served at `/`.
 async fn page(State(shared): State<Arc<Shared>>) -> Response {
@@ -467,6 +474,7 @@ fn dressed_viewer_page() -> String {
             &format!("{PRESENTATION_CSS}\n{CONSOLE_CSS}\n{MONITOR_CSS}"),
         )
         .replace(SCALE_MARKER, SLIDE_SCALE_JS)
+        .replace(FIT_MARKER, SLIDE_FIT_JS)
 }
 
 /// The engraver, asked for the first time a slide carries a staff.
@@ -2238,6 +2246,16 @@ mod tests {
             page.contains("monitor-slide-stage"),
             "the script does not look like the one that fits slides"
         );
+    }
+
+    /// The page carries the script that shortens the spoiler. A phone is where
+    /// a slide is most often too tall, and it loads nothing by itself.
+    #[test]
+    fn the_page_carries_the_script_that_shortens_the_spoiler() {
+        let page = dressed_viewer_page();
+
+        assert!(!page.contains(FIT_MARKER), "the script was not put in");
+        assert!(page.contains("__cantaraSlideFitInstalled"));
     }
 
     /// The page no longer draws a slide, so nothing in it may claim to.

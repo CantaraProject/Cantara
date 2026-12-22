@@ -105,16 +105,6 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
         css.to_string()
     };
 
-    let spoiler_css = {
-        let mut css = CssHandler::new();
-
-        css.set_important(true);
-        css.opacity(1.0);
-        css.z_index(2);
-        css.extend(&CssHandler::from(spoiler_content_font));
-        css.to_string()
-    };
-
     rsx! {
         div {
             div { class: "main-content", style: "{main_css}",
@@ -128,18 +118,9 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
                 }
             }
             if let Some(spoiler_content) = main_slide.spoiler_text() {
-                div { class: "distance", style: "{distance_css}" }
-                div {
-                    class: "spoiler-content",
-                    style: "{spoiler_css}",
-                    p { style: "{spoiler_css}",
-                        for (num , line) in spoiler_content.split("\n").enumerate() {
-                            {line}
-                            if num < spoiler_content.split("\n").count() - 1 {
-                                br {}
-                            }
-                        }
-                    }
+                div { class: "distance slide-spoiler-distance", style: "{distance_css}" }
+                div { class: "spoiler-content slide-spoiler",
+                    SpoilerText { texts: vec![spoiler_content], font: spoiler_content_font }
                 }
             }
         }
@@ -205,24 +186,11 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
                 }
             }
             if !multi_slide.spoiler_text_vector.is_empty() {
-                div { class: "distance", style: "{distance_css}" }
-                div { class: "spoiler-content",
-                    p {
-                        style: {
-                            let mut css = CssHandler::new();
-                            css.set_important(true);
-                            css.opacity(1.0);
-                            css.extend(&CssHandler::from(spoiler_content_font));
-                            css.to_string()
-                        },
-                        for text in &multi_slide.spoiler_text_vector {
-                            for (num , line) in text.split("\n").enumerate() {
-                                {line}
-                                if num < text.split("\n").count() - 1 {
-                                    br {}
-                                }
-                            }
-                        }
+                div { class: "distance slide-spoiler-distance", style: "{distance_css}" }
+                div { class: "spoiler-content slide-spoiler",
+                    SpoilerText {
+                        texts: multi_slide.spoiler_text_vector.clone(),
+                        font: spoiler_content_font,
                     }
                 }
             }
@@ -242,17 +210,6 @@ pub(super) fn ComplexSlideRenderer(
     /// notation row takes the notation settings.
     pds: PresentationDesignTemplate,
 ) -> Element {
-    let spoiler_css = {
-        let mut css = CssHandler::new();
-        css.set_important(true);
-        // The colour comes from the design's spoiler font. Pinning the opacity
-        // here — as the other slide renderers do — keeps a stylesheet rule from
-        // dimming it on top of that.
-        css.opacity(1.0);
-        css.extend(&CssHandler::from(pds.get_default_spoiler_font()));
-        css.to_string()
-    };
-
     // The rows come in the order the user configured, and that order is kept:
     // asking for "english, notation, german" puts the staff between the two
     // languages. Rows whose text the notation already prints underneath its
@@ -313,18 +270,40 @@ pub(super) fn ComplexSlideRenderer(
             }
 
             if !spoiler_rows.is_empty() {
-                div { class: "complex-slide-spoiler",
-                    for text in spoiler_rows {
-                        div { style: "{spoiler_css}",
-                            for (line_number , line) in text.lines().enumerate() {
-                                if line_number > 0 {
-                                    br {}
-                                }
-                                {line}
-                            }
-                        }
-                    }
+                div { class: "complex-slide-spoiler slide-spoiler",
+                    SpoilerText { texts: spoiler_rows, font: pds.get_default_spoiler_font() }
                 }
+            }
+        }
+    }
+}
+
+/// The words of what comes next, below the words that are up.
+///
+/// One element for every kind of slide, with nothing but lines in it. When the
+/// stage is too small, `slide_fit.js` has it cut to its first line, and only
+/// lines of the same element are counted as left out — a second element for a
+/// second language would vanish without the "…" that says so.
+#[component]
+fn SpoilerText(texts: Vec<String>, font: FontRepresentation) -> Element {
+    let style = {
+        let mut css = CssHandler::new();
+        css.set_important(true);
+        // The colour comes from the design's spoiler font. Pinning the opacity
+        // keeps a stylesheet rule from dimming it on top of that.
+        css.opacity(1.0);
+        css.z_index(2);
+        css.extend(&CssHandler::from(font));
+        css.to_string()
+    };
+
+    rsx! {
+        p { class: "spoiler-text", style: "{style}",
+            for (number , line) in texts.iter().flat_map(|text| text.lines()).enumerate() {
+                if number > 0 {
+                    br {}
+                }
+                {line}
             }
         }
     }

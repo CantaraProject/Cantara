@@ -174,6 +174,7 @@ fn head_for_this_window(with_pico: bool) {
         }
         for src in [
             crate::components::presentation_components::PRESENTATION_JS,
+            crate::components::presentation_components::SLIDE_FIT_JS,
             crate::components::presentation_components::MORPH_JS,
             crate::logic::pdf::PDF_VIEWER_JS,
         ] {
