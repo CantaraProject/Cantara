@@ -200,6 +200,11 @@ pub struct LegacyConfig {
     /// What that line says, in Cantara 2's own template language.
     pub meta_syntax: String,
 
+    /// What that line says as Handlebars, which Cantara 2 writes since it
+    /// reads its songs with cantara-songlib. The old setting stays in the file
+    /// next to it, frozen at what it said when it was converted.
+    pub meta_template: Option<String>,
+
     /// The background picture, whether or not it is switched on.
     pub background_picture_path: String,
 
@@ -261,6 +266,9 @@ impl LegacyConfig {
             meta_first_slide: ini.boolean(CONFIG_SECTION, "MetaDataFirstSlide", false),
             meta_last_slide: ini.boolean(CONFIG_SECTION, "MetaDataLastSlide", false),
             meta_syntax: ini.string(CONFIG_SECTION, "MetaDataSyntax", ""),
+            meta_template: ini
+                .get(CONFIG_SECTION, "MetaDataTemplate")
+                .map(|template| template.replace("</br>", "\n")),
             background_picture_path: ini.string(CONFIG_SECTION, "BackgroundPicture-Path", ""),
             show_background_picture: ini.boolean(CONFIG_SECTION, "BackgroundPicture", false),
             image_brightness: ini.integer(CONFIG_SECTION, "ImageBrightness", 0),
@@ -632,7 +640,10 @@ pub fn slide_settings_of(config: &LegacyConfig, name: String) -> SongSlideSettin
                 // Cantara 2 could not put the line on every slide.
                 all_slides: false,
             },
-            meta_syntax: convert_meta_syntax(&config.meta_syntax),
+            meta_syntax: config
+                .meta_template
+                .clone()
+                .unwrap_or_else(|| convert_meta_syntax(&config.meta_syntax)),
             empty_last_slide: config.empty_frame,
             // Zero is Cantara 2's "do not break a block up at all".
             max_lines: match config.auto_wrap {
@@ -1125,6 +1136,35 @@ HideCursorInPresentation=0
             converted,
             "{{#if bible}}Bibelstellen: {{bible}}{{/if}}\n\
              {{#if author}}Autor: {{author}}{{/if}}"
+        );
+    }
+
+    /// Later versions of Cantara 2 write Handlebars themselves, and leave the
+    /// old setting where it was. The new one is what the user sees and edits.
+    #[test]
+    fn a_handlebars_template_wins_over_the_old_setting() {
+        let meta_syntax_of = |text: &str| {
+            let config = LegacyConfig::read(&IniFile::parse(text));
+            slide_settings_of(&config, String::new())
+                .settings
+                .meta_syntax
+        };
+
+        assert_eq!(
+            meta_syntax_of(
+                "[Config]\nMetaDataSyntax={author}\n\
+                 MetaDataTemplate={{#if bible}}{{bible}}{{/if}}</br>{{title}}\n"
+            ),
+            "{{#if bible}}{{bible}}{{/if}}\n{{title}}"
+        );
+        // Emptied on purpose, which is not the same as never having been set.
+        assert_eq!(
+            meta_syntax_of("[Config]\nMetaDataSyntax={author}\nMetaDataTemplate=\n"),
+            ""
+        );
+        assert_eq!(
+            meta_syntax_of("[Config]\nMetaDataSyntax={author}\n"),
+            "{{author}}"
         );
     }
 
