@@ -19,7 +19,8 @@ use crate::logic::pptx::{PptxConversion, PptxDeck, deck_from_slides};
 use crate::logic::selection_io::{
     SelectionFile, SelectionFormat, SelectionIoError, write_selection,
 };
-use crate::logic::settings::use_settings;
+use crate::logic::settings::{Settings, use_settings};
+use cantara_songlib::slides::Slide;
 use dioxus::prelude::*;
 use rust_i18n::t;
 use std::collections::HashMap;
@@ -348,109 +349,8 @@ pub(crate) fn ExportMenu(
             .count()
     });
 
-    // The pictures the deck needs, rendered as they become available.
-    //
-    // A slide that is a picture — or a page of a PDF, which is one — cannot be
-    // turned into a shape: it has to be *rendered*, and for a PDF that means
-    // asking the viewer in the page, which is asynchronous. So they are
-    // collected here and handed to the deck builder, which stays a pure
-    // translation that can be tested without a browser.
-    //
-    // Nothing has to be on screen for this. The page is drawn beside whatever
-    // the window is showing and comes back as a picture, which is what lets a
-    // deck be exported without the presentation ever being started.
-    let mut pictures: Signal<HashMap<String, String>> = use_signal(HashMap::new);
-
-    let wanted_pictures: Memo<Vec<String>> = use_memo(move || {
-        if *export_format.read() != ExportFormat::Pptx {
-            return Vec::new();
-        }
-        // The same design and division a presentation would use, so what is
-        // exported is what the audience would have seen.
-        let design = settings.read().default_presentation_design();
-        let slide_settings = settings.read().default_song_slide_settings();
-        crate::logic::presentation::build_presentation(
-            &selected_items.read(),
-            &design,
-            &slide_settings,
-            // An export is the projection on paper. What the phones were shown
-            // has no bearing on it.
-            &crate::logic::stream_view::ViewDefaults::all(&settings.read()),
-            &settings.read().tag_mappings,
-        )
-        .map(|presentation| {
-            let slides: Vec<_> = presentation
-                .presentation
-                .iter()
-                .flat_map(|chapter| chapter.slides.clone())
-                .collect();
-            crate::logic::pptx::pictures_needed(&slides)
-        })
-        .unwrap_or_default()
-    });
-
-    use_effect(move || {
-        let wanted = wanted_pictures();
-        spawn(async move {
-            for key in wanted {
-                if pictures.peek().contains_key(&key) {
-                    continue;
-                }
-                // A PDF names a page; a video is carried whole or as a still;
-                // anything else is a picture file.
-                let rendered = if crate::logic::sourcefiles::SourceFileType::of(&key)
-                    == Some(crate::logic::sourcefiles::SourceFileType::Video)
-                {
-                    video_for_deck(&key).await
-                } else {
-                    match crate::logic::pdf::pdf_page_of(&key) {
-                        Some((document, page)) => {
-                            crate::logic::pdf::page_image(
-                                &document,
-                                page,
-                                crate::logic::pdf::EXPORT_WIDTH,
-                            )
-                            .await
-                        }
-                        None => crate::logic::images::image_data_url(std::path::Path::new(&key)),
-                    }
-                };
-                if let Some(data) = rendered {
-                    pictures.write().insert(key, data);
-                }
-            }
-        });
-    });
-
-    // A PowerPoint deck is built from the presentation slides rather than from
-    // the songs, so it takes its own path through the design.
-    let conversion: Memo<Option<PptxConversion>> = use_memo(move || {
-        if *export_format.read() != ExportFormat::Pptx {
-            return None;
-        }
-        // The same design and division a presentation would use, so what is
-        // exported is what the audience would have seen.
-        let design = settings.read().default_presentation_design();
-        let slide_settings = settings.read().default_song_slide_settings();
-
-        crate::logic::presentation::build_presentation(
-            &selected_items.read(),
-            &design,
-            &slide_settings,
-            // An export is the projection on paper. What the phones were shown
-            // has no bearing on it.
-            &crate::logic::stream_view::ViewDefaults::all(&settings.read()),
-            &settings.read().tag_mappings,
-        )
-        .map(|presentation| {
-            let slides: Vec<_> = presentation
-                .presentation
-                .iter()
-                .flat_map(|chapter| chapter.slides.clone())
-                .collect();
-            deck_from_slides(&slides, &design, &pictures.read())
-        })
-    });
+    // The deck and the pictures it carries, when the format is PowerPoint.
+    let conversion = use_pptx_deck(export_format, settings, selected_items);
 
     // The document is rendered as soon as the dialog opens and again whenever
     // the format or the template changes, so the preview always shows what
@@ -462,43 +362,7 @@ pub(crate) fn ExportMenu(
         if format == ExportFormat::Pptx {
             return match &*conversion.read() {
                 Some(conversion) if !conversion.deck.is_empty() => {
-                    let mut note = t!(
-                        "selection.export_pptx_note",
-                        count = conversion.deck.slides.len()
-                    )
-                    .to_string();
-                    // PowerPoint has no way to draw a staff, so a notation
-                    // layout silently loses it. Say so rather than let the user
-                    // discover it in the finished file.
-                    if conversion.skipped_notation > 0 {
-                        note.push('\n');
-                        note.push_str(&t!(
-                            "selection.export_pptx_notation_note",
-                            count = conversion.skipped_notation
-                        ));
-                    }
-                    // A picture slide whose picture is not there yet. Saying so
-                    // is the difference between waiting a moment and saving a
-                    // deck with blank slides in it without knowing why.
-                    if conversion.missing_pictures > 0 {
-                        note.push('\n');
-                        note.push_str(&t!(
-                            "selection.export_pptx_pictures_pending",
-                            count = conversion.missing_pictures
-                        ));
-                    }
-                    // A video that could not be carried at all — unreadable,
-                    // or too large for a deck and no frame of it could be
-                    // taken either. The slide is not in the deck, and silence
-                    // about that is how a service is rehearsed from a file
-                    // that is missing something.
-                    if conversion.skipped_videos > 0 {
-                        note.push('\n');
-                        note.push_str(&t!(
-                            "selection.export_pptx_videos_skipped",
-                            count = conversion.skipped_videos
-                        ));
-                    }
+                    let note = pptx_note(conversion);
                     Ok(vec![ExportedFile {
                         name: "cantara-presentation".to_string(),
                         content: format!("{}\n\n{}", note, conversion.deck.to_json()),
@@ -831,6 +695,140 @@ async fn video_for_deck(path: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 async fn video_for_deck(_path: &str) -> Option<String> {
     None
+}
+
+/// The PowerPoint deck of the running order, and the pictures it carries.
+///
+/// The presentation is built once, as a presentation of it would be: from it
+/// come the pictures the deck needs, which are rendered in the background
+/// (a PDF page, a picture file, a video or a still of it), and the deck
+/// itself, which is built again as each picture arrives. Nothing is built
+/// while another format is chosen.
+///
+/// A slide that is a picture — or a page of a PDF, which is one — cannot be
+/// turned into a shape: it has to be *rendered*, and for a PDF that means
+/// asking the viewer in the page, which is asynchronous. So the pictures are
+/// collected here and handed to the deck builder, which stays a pure
+/// translation that can be tested without a browser.
+///
+/// Nothing has to be on screen for this. The page is drawn beside whatever
+/// the window is showing and comes back as a picture, which is what lets a
+/// deck be exported without the presentation ever being started.
+fn use_pptx_deck(
+    export_format: Signal<ExportFormat>,
+    settings: Signal<Settings>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
+) -> Memo<Option<PptxConversion>> {
+    let mut pictures: Signal<HashMap<String, String>> = use_signal(HashMap::new);
+
+    let slides: Memo<Option<Vec<Slide>>> = use_memo(move || {
+        if *export_format.read() != ExportFormat::Pptx {
+            return None;
+        }
+        // The same design and division a presentation would use, so what is
+        // exported is what the audience would have seen.
+        let settings = settings.read();
+        crate::logic::presentation::build_presentation(
+            &selected_items.read(),
+            &settings.default_presentation_design(),
+            &settings.default_song_slide_settings(),
+            // An export is the projection on paper. What the phones were shown
+            // has no bearing on it.
+            &crate::logic::stream_view::ViewDefaults::all(&settings),
+            &settings.tag_mappings,
+        )
+        .map(|presentation| {
+            presentation
+                .presentation
+                .iter()
+                .flat_map(|chapter| chapter.slides.clone())
+                .collect()
+        })
+    });
+
+    use_effect(move || {
+        let wanted = slides
+            .read()
+            .as_ref()
+            .map(|slides| crate::logic::pptx::pictures_needed(slides))
+            .unwrap_or_default();
+        spawn(async move {
+            for key in wanted {
+                if pictures.peek().contains_key(&key) {
+                    continue;
+                }
+                if let Some(data) = picture_for_deck(&key).await {
+                    pictures.write().insert(key, data);
+                }
+            }
+        });
+    });
+
+    use_memo(move || {
+        let slides = slides.read();
+        let slides = slides.as_ref()?;
+        let design = settings.read().default_presentation_design();
+        Some(deck_from_slides(slides, &design, &pictures.read()))
+    })
+}
+
+/// What a deck shows for `key`: a PDF names a page, a video is carried whole
+/// or as a still, and anything else is a picture file.
+async fn picture_for_deck(key: &str) -> Option<String> {
+    if crate::logic::sourcefiles::SourceFileType::of(key)
+        == Some(crate::logic::sourcefiles::SourceFileType::Video)
+    {
+        return video_for_deck(key).await;
+    }
+    match crate::logic::pdf::pdf_page_of(key) {
+        Some((document, page)) => {
+            crate::logic::pdf::page_image(&document, page, crate::logic::pdf::EXPORT_WIDTH).await
+        }
+        None => crate::logic::images::image_data_url(std::path::Path::new(key)),
+    }
+}
+
+/// What the preview says above a deck: how many slides, and what could not
+/// go into it.
+fn pptx_note(conversion: &PptxConversion) -> String {
+    let mut note = t!(
+        "selection.export_pptx_note",
+        count = conversion.deck.slides.len()
+    )
+    .to_string();
+    // PowerPoint has no way to draw a staff, so a notation
+    // layout silently loses it. Say so rather than let the user
+    // discover it in the finished file.
+    if conversion.skipped_notation > 0 {
+        note.push('\n');
+        note.push_str(&t!(
+            "selection.export_pptx_notation_note",
+            count = conversion.skipped_notation
+        ));
+    }
+    // A picture slide whose picture is not there yet. Saying so
+    // is the difference between waiting a moment and saving a
+    // deck with blank slides in it without knowing why.
+    if conversion.missing_pictures > 0 {
+        note.push('\n');
+        note.push_str(&t!(
+            "selection.export_pptx_pictures_pending",
+            count = conversion.missing_pictures
+        ));
+    }
+    // A video that could not be carried at all — unreadable,
+    // or too large for a deck and no frame of it could be
+    // taken either. The slide is not in the deck, and silence
+    // about that is how a service is rehearsed from a file
+    // that is missing something.
+    if conversion.skipped_videos > 0 {
+        note.push('\n');
+        note.push_str(&t!(
+            "selection.export_pptx_videos_skipped",
+            count = conversion.skipped_videos
+        ));
+    }
+    note
 }
 
 #[cfg(test)]
