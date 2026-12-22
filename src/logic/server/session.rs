@@ -194,6 +194,38 @@ fn read_media(path: &str) -> Option<Vec<u8>> {
     crate::logic::settings::RepositoryType::web_read_file(path)
 }
 
+/// A document above this size goes up as it is, rather than being held in
+/// memory twice to be rearranged.
+#[cfg(not(target_arch = "wasm32"))]
+const REARRANGE_LIMIT: u64 = 512 * 1024 * 1024;
+
+/// The PDF at `path` as viewers are given it, or `None` for anything else and
+/// for one that has to go up unchanged.
+async fn document_for_sharing(path: &str) -> Option<Vec<u8>> {
+    if !path.to_lowercase().ends_with(".pdf") {
+        return None;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::logic::pdf_repack::for_sharing(&read_media(path)?)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let path = path.to_string();
+        // Reading and parsing it would hold up the window.
+        let (sender, receiver) = futures_channel::oneshot::channel();
+        std::thread::spawn(move || {
+            let small = std::fs::metadata(&path).is_ok_and(|file| file.len() <= REARRANGE_LIMIT);
+            let document = small
+                .then(|| std::fs::read(&path).ok())
+                .flatten()
+                .and_then(|bytes| crate::logic::pdf_repack::for_sharing(&bytes));
+            let _ = sender.send(document);
+        });
+        receiver.await.ok().flatten()
+    }
+}
+
 /// Hands the server the pictures, documents and videos the presentation shows
 /// that it does not have yet, so that a viewer on another device sees what the
 /// room sees.
@@ -218,18 +250,24 @@ pub async fn upload_media() {
         (client, shared.status.session.uuid, wanted)
     };
     for path in wanted {
-        // On the desktop the file goes up as it is read; a video may be
-        // gigabytes. The browser has it in memory anyway.
-        #[cfg(not(target_arch = "wasm32"))]
-        let result = if std::path::Path::new(&path).exists() {
-            Some(client.put_session_media_file(session, &path).await)
+        // A document goes up rearranged, so that a viewer need not fetch all
+        // of it to see a page — see [`crate::logic::pdf_repack`].
+        let result = if let Some(document) = document_for_sharing(&path).await {
+            Some(client.put_session_media(session, &path, document).await)
         } else {
-            None
-        };
-        #[cfg(target_arch = "wasm32")]
-        let result = match read_media(&path) {
-            Some(bytes) => Some(client.put_session_media(session, &path, bytes).await),
-            None => None,
+            // On the desktop the file goes up as it is read; a video may be
+            // gigabytes. The browser has it in memory anyway.
+            #[cfg(not(target_arch = "wasm32"))]
+            if std::path::Path::new(&path).exists() {
+                Some(client.put_session_media_file(session, &path).await)
+            } else {
+                None
+            }
+            #[cfg(target_arch = "wasm32")]
+            match read_media(&path) {
+                Some(bytes) => Some(client.put_session_media(session, &path, bytes).await),
+                None => None,
+            }
         };
         let sent = match result {
             Some(Ok(())) => true,

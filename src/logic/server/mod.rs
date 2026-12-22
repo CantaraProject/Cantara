@@ -206,6 +206,10 @@ fn http_client() -> reqwest::Client {
     builder.build().unwrap_or_default()
 }
 
+/// How much of a file is read at a time while it goes up.
+#[cfg(not(target_arch = "wasm32"))]
+const UPLOAD_PIECE: usize = 256 * 1024;
+
 impl Client {
     pub fn new(base: &str, token: Option<String>) -> Client {
         Client {
@@ -350,7 +354,10 @@ impl Client {
     /// Hands a picture or document of a shared presentation to the server,
     /// under the path its slides name it by.
     #[cfg_attr(
-        not(all(target_arch = "wasm32", feature = "server-client")),
+        not(any(
+            feature = "desktop",
+            all(target_arch = "wasm32", feature = "server-client")
+        )),
         allow(dead_code)
     )]
     pub async fn put_session_media(
@@ -380,6 +387,21 @@ impl Client {
         }
     }
 
+    /// Whether the server has a picture or document of a shared presentation
+    /// yet, without fetching it.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub async fn has_session_media(&self, session: Uuid, path: &str, link: Option<&str>) -> bool {
+        let request = self.http.head(self.session_media_url(session, path, link));
+        let request = match &self.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        };
+        request
+            .send()
+            .await
+            .is_ok_and(|response| response.status().is_success())
+    }
+
     /// Hands a file of a shared presentation to the server as it is read —
     /// a video may be gigabytes, and is not read into memory first.
     #[cfg(not(target_arch = "wasm32"))]
@@ -391,7 +413,10 @@ impl Client {
         let file = tokio::fs::File::open(path)
             .await
             .map_err(|error| ClientError::Unreadable(format!("{path}: {error}")))?;
-        let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
+        let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::with_capacity(
+            file,
+            UPLOAD_PIECE,
+        ));
         let request = self
             .http
             .put(self.session_media_url(session, path, None))

@@ -31,10 +31,14 @@ pub mod state;
 pub mod store;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::Response;
 use axum::routing::get;
 use sqlx::postgres::PgPoolOptions;
+use tower::ServiceBuilder;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
@@ -80,15 +84,80 @@ pub fn app(state: AppState) -> Router {
     let router = match web_dir {
         Some(dir) => {
             let index = dir.join("index.html");
-            router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
+            // A file that lies there compressed as well (`app.wasm.br`,
+            // `app.wasm.gz` — the Dockerfile and deploy-webserver.sh make
+            // them) goes out that way, at no cost per request.
+            let files = ServeDir::new(dir)
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(ServeFile::new(index));
+            router.fallback_service(
+                ServiceBuilder::new()
+                    .layer(axum::middleware::from_fn(cache_web_build))
+                    .service(files),
+            )
         }
         None => router,
     };
 
     router
+        // Text only, and WebAssembly. A picture or a PDF is compressed
+        // already, and a PDF is read in pieces: a viewer that is sent it
+        // compressed is not told how long it is and has to take it whole.
+        .layer(CompressionLayer::new().compress_when(is_text))
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// Whether an answer is worth compressing on its way out.
+fn is_text(
+    _: StatusCode,
+    _: axum::http::Version,
+    headers: &HeaderMap,
+    _: &axum::http::Extensions,
+) -> bool {
+    let kind = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let kind = kind.split(';').next().unwrap_or_default().trim();
+    // Not an event stream, which has to arrive as it is written.
+    (kind.starts_with("text/") && kind != "text/event-stream")
+        || matches!(
+            kind,
+            "application/json" | "application/javascript" | "application/wasm" | "image/svg+xml"
+        )
+}
+
+/// How long a browser may keep a file of the web build.
+///
+/// A file whose name carries the hash of its content (`cantara-dxh….js`) never
+/// changes, and is not asked for again. Everything else — above all the page
+/// that names those files — is asked about every time, or a browser would go
+/// on running the version before the last update.
+async fn cache_web_build(request: Request, next: Next) -> Response {
+    let hashed = request
+        .uri()
+        .path()
+        .strip_prefix("/assets/")
+        .is_some_and(|name| name.contains("-dxh"));
+    let mut response = next.run(request).await;
+    // A file that is gone is answered with the page, which must not be kept
+    // under that file's name.
+    let is_page = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(if hashed && !is_page {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        }),
+    );
+    response
 }
 
 /// Ready when the database answers.

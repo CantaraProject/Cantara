@@ -33,7 +33,8 @@ RUN cargo build --release --locked -p cantara-server
 # loaded from, and lives at the root rather than under `/Cantara` as the
 # GitHub Pages demo does.
 RUN dx build --platform web --release --locked --features server-client --base-path / \
- && cp -r target/dx/cantara/release/web/public /web
+ && cp -r target/dx/cantara/release/web/public /web \
+ && node packaging/scripts/precompress-web.mjs /web
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 FROM debian:trixie-slim

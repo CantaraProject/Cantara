@@ -277,12 +277,21 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
     // be asked for any file the user running Cantara can read, and the page
     // that asks is not necessarily one Cantara wrote — a video slide could
     // name a path that arrived in an imported running order.
-    if crate::logic::sourcefiles::SourceFileType::of(
+    //
+    // And a PDF, which the viewer in the page reads the same way: in pieces,
+    // from the file, rather than being handed all of it. See
+    // [`crate::logic::pdf`].
+    let mime = match crate::logic::sourcefiles::SourceFileType::of(
         &file_path.file_name().unwrap_or_default().to_string_lossy(),
-    ) != Some(crate::logic::sourcefiles::SourceFileType::Video)
-    {
-        return VideoAnswer::status(403);
-    }
+    ) {
+        Some(crate::logic::sourcefiles::SourceFileType::Video) => {
+            crate::logic::sourcefiles::mime_type_of_video(
+                &file_path.file_name().unwrap_or_default().to_string_lossy(),
+            )
+        }
+        Some(crate::logic::sourcefiles::SourceFileType::Pdf) => "application/pdf",
+        _ => return VideoAnswer::status(403),
+    };
 
     let Ok(mut file) = std::fs::File::open(&file_path) else {
         return VideoAnswer::status(404);
@@ -291,10 +300,6 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         return VideoAnswer::status(404);
     };
     let length = metadata.len();
-
-    let mime = crate::logic::sourcefiles::mime_type_of_video(
-        &file_path.file_name().unwrap_or_default().to_string_lossy(),
-    );
 
     // No `Range` means the whole file, and that is a `200`. A `Range` that
     // cannot be satisfied is a `416` rather than the whole file, or a player

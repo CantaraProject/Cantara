@@ -1,8 +1,8 @@
 //! Talking to the PDF viewer that lives in the page.
 //!
 //! The rendering itself is in `assets/pdf_viewer.js`, loaded once per window.
-//! What is left on this side is small on purpose: reading the file, handing it
-//! over once, and asking for a page. Everything a caller sends is a few dozen
+//! What is left on this side is small on purpose: saying where the file can be
+//! read — or handing it over once, where it cannot — and asking for a page. Everything a caller sends is a few dozen
 //! bytes — where the whole rendering program used to be re-sent as source text
 //! on every draw.
 //!
@@ -77,44 +77,113 @@ fn read_pdf(path: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Makes sure the window holds the document, reading and handing it over if it
-/// does not.
+/// How much of a document is fetched at a time from this computer, and over
+/// the internet. A page is a handful of pieces fetched side by side: large
+/// enough that their number does not add up, small enough that little is
+/// fetched that the page does not need.
+const LOCAL_CHUNK: u32 = 1024 * 1024;
+const REMOTE_CHUNK: u32 = 128 * 1024;
+
+/// Where the page can read the document itself, and in what pieces.
 ///
-/// The file crosses into the page once per window. Several callers may ask at
-/// the same time — the presenter console's overview mounts every slide of a
-/// document at once — and only the first of them pays: the rest find the
-/// document already being fetched and wait for it, rather than each sending
-/// their own copy of the same megabytes.
+/// A large document takes many seconds to cross into the page as text, and
+/// has to be read whole before its first page can be drawn. Read from an
+/// address, only what the page needs is fetched before it is drawn.
+///
+/// `None` where there is no such address: a document in the memory of the
+/// browser build, and the phone app.
+fn address_of(path: &str) -> Option<(String, u32)> {
+    // A document of a shared presentation stays on the server.
+    #[cfg(target_arch = "wasm32")]
+    {
+        crate::logic::server::media_url(path).map(|url| (url, REMOTE_CHUNK))
+    }
+    #[cfg(feature = "desktop")]
+    {
+        // The version is part of the address, so that a document exported
+        // again while Cantara is open is opened again rather than read half
+        // old and half new.
+        let metadata = std::fs::metadata(path).ok()?;
+        let changed = metadata
+            .modified()
+            .ok()
+            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|since| since.as_millis())
+            .unwrap_or_default();
+        // A browser on the network asks the server its console came from;
+        // the address on this machine's own interface is no use to it.
+        let (url, chunk) = if crate::logic::console_host::ConsoleHost::current().is_remote() {
+            (crate::logic::video::video_url(path), REMOTE_CHUNK)
+        } else {
+            (crate::logic::video::video_source_url(path), LOCAL_CHUNK)
+        };
+        Some((format!("{url}?v={changed}-{}", metadata.len()), chunk))
+    }
+    #[cfg(not(any(target_arch = "wasm32", feature = "desktop")))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// The bytes as the page is given them: put down in the page directly where
+/// this code runs in it, and as base64 inside the call where it does not.
+#[cfg(target_arch = "wasm32")]
+fn hand_over(path: &str, bytes: &[u8]) -> String {
+    use wasm_bindgen::{JsCast, JsValue};
+
+    let handed = (|| {
+        let viewer =
+            js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("cantaraPdf")).ok()?;
+        let give = js_sys::Reflect::get(&viewer, &JsValue::from_str("give"))
+            .ok()?
+            .dyn_into::<js_sys::Function>()
+            .ok()?;
+        give.call2(
+            &viewer,
+            &JsValue::from_str(path),
+            &js_sys::Uint8Array::from(bytes),
+        )
+        .ok()
+    })();
+    match handed {
+        Some(_) => "null".to_string(),
+        None => js(&BASE64.encode(bytes)),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn hand_over(_path: &str, bytes: &[u8]) -> String {
+    js(&BASE64.encode(bytes))
+}
+
+/// Makes sure the window holds the document.
+///
+/// The page reads it from [`address_of`] if it can. Otherwise the file crosses
+/// into the page once per window. Several callers may ask at the same time —
+/// the presenter console's overview mounts every slide of a document at once —
+/// and only one of them is told to hand the document over; the others wait in
+/// the page until it is there.
 pub async fn ensure_open(path: &str) -> bool {
-    let already = document::eval(&call(&format!(
-        "return {{ open: window.cantaraPdf.isOpen({0}), opening: window.cantaraPdf.isOpening({0}) }};",
-        js(path)
+    let (pdfjs, worker) = pdfjs_urls();
+    let (url, chunk) = match address_of(path) {
+        Some((url, chunk)) => (js(&url), chunk),
+        None => ("null".to_string(), LOCAL_CHUNK),
+    };
+    let acquired = document::eval(&call(&format!(
+        "return await window.cantaraPdf.acquire({}, {url}, {chunk}, {}, {});",
+        js(path),
+        js(&pdfjs),
+        js(&worker),
     )))
     .await;
 
-    match already {
+    match acquired {
+        Ok(state) if state.get("ok").and_then(|ok| ok.as_bool()) == Some(true) => return true,
+        Ok(state) if state.get("wanted").and_then(|wanted| wanted.as_bool()) == Some(true) => {}
         Ok(state) => {
-            if state.get("open").and_then(|open| open.as_bool()) == Some(true) {
-                return true;
-            }
-            // Someone else is fetching it. Wait for them and look again.
-            if state.get("opening").and_then(|opening| opening.as_bool()) == Some(true) {
-                let waited = document::eval(&call(&format!(
-                    "for (var i = 0; i < 300 && !window.cantaraPdf.isOpen({0}); i++) {{ \
-                         await new Promise(function (r) {{ setTimeout(r, 20); }}); \
-                     }}\n\
-                     return {{ open: window.cantaraPdf.isOpen({0}) }};",
-                    js(path)
-                )))
-                .await;
-                if waited
-                    .ok()
-                    .and_then(|state| state.get("open").and_then(|open| open.as_bool()))
-                    == Some(true)
-                {
-                    return true;
-                }
-            }
+            log::error!("could not open the PDF {path}: {state}");
+            return false;
         }
         Err(error) => {
             log::error!("could not reach the PDF viewer for {path}: {error:?}");
@@ -124,14 +193,18 @@ pub async fn ensure_open(path: &str) -> bool {
 
     let Some(bytes) = read_pdf(path) else {
         log::warn!("could not read the PDF {path}");
+        let _ = document::eval(&call(&format!(
+            "window.cantaraPdf.abandon({}); return {{}};",
+            js(path)
+        )))
+        .await;
         return false;
     };
 
-    let (pdfjs, worker) = pdfjs_urls();
     let handover = document::eval(&call(&format!(
         "return await window.cantaraPdf.open({}, {}, {}, {});",
         js(path),
-        js(&BASE64.encode(&bytes)),
+        hand_over(path, &bytes),
         js(&pdfjs),
         js(&worker),
     )))
@@ -154,6 +227,22 @@ pub async fn ensure_open(path: &str) -> bool {
             false
         }
     }
+}
+
+/// Whether the page reads the document from its address, rather than having
+/// been handed it. For [`crate::logic::pdf_check`].
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub async fn was_read_from_address(path: &str) -> bool {
+    document::eval(&call(&format!(
+        "return {{ address: window.cantaraPdf.addressOf({}) }};",
+        js(path)
+    )))
+    .await
+    .is_ok_and(|state| {
+        state
+            .get("address")
+            .is_some_and(|address| address.is_string())
+    })
 }
 
 /// Draws a page onto a canvas that is on screen.

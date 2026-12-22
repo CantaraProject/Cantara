@@ -106,6 +106,18 @@ pub mod file_dialogs;
 pub mod stream_view;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
+// A PDF rearranged so that a page of it can be fetched without the rest.
+#[cfg_attr(
+    not(any(
+        feature = "desktop",
+        all(target_arch = "wasm32", feature = "server-client")
+    )),
+    allow(
+        dead_code,
+        reason = "only a build that shares through a server hands documents over"
+    )
+)]
+pub mod pdf_repack;
 
 // Offering the running presentation to browsers on the local network.
 //
@@ -187,6 +199,10 @@ pub mod harness;
 // Checking the projection window itself, which no browser can reach.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod measure;
+
+// Checking, in a real window, that the page reads a PDF from its address.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod pdf_check;
 
 // Checking, in a real window, that the surfaces of a service keep in step.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]

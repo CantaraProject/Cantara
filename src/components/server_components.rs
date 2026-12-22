@@ -633,15 +633,10 @@ fn shared_session_web(token: String) -> Element {
                 if !missing.is_empty() && ticks.wrapping_sub(asked_at) >= 20 {
                     asked_at = ticks;
                     let mut arrived = false;
-                    for path in missing.iter().cloned().collect::<Vec<_>>() {
-                        if let Ok(bytes) = client
-                            .session_media(link.session, &path, Some(&token))
-                            .await
-                        {
-                            crate::logic::settings::RepositoryType::store_web_file(&path, bytes);
-                            missing.remove(&path);
-                            arrived = true;
-                        }
+                    let asked = missing.iter().cloned().collect::<Vec<_>>();
+                    for path in fetch_media(&client, link.session, &token, asked).await {
+                        missing.remove(&path);
+                        arrived = true;
                     }
                     // The slides are drawn afresh: a picture slide whose
                     // picture was not there drew an empty box, and the same
@@ -673,6 +668,7 @@ fn shared_session_web(token: String) -> Element {
                     // What the slides name is fetched before they are drawn,
                     // where the presenting computer has handed it over
                     // already; what it has not is asked for again below.
+                    let mut wanted = Vec::new();
                     for path in cantara_api::media_paths(&state) {
                         // A video plays from the server as it streams.
                         if cantara_api::is_video(&path) {
@@ -685,17 +681,15 @@ fn shared_session_web(token: String) -> Element {
                         if crate::logic::settings::RepositoryType::web_read_file(&path).is_some() {
                             continue;
                         }
-                        match client
-                            .session_media(link.session, &path, Some(&token))
-                            .await
+                        if !missing.contains(&path)
+                            && crate::logic::server::media_url(&path).is_none()
                         {
-                            Ok(bytes) => {
-                                crate::logic::settings::RepositoryType::store_web_file(&path, bytes)
-                            }
-                            Err(_) => {
-                                missing.insert(path);
-                            }
+                            wanted.push(path);
                         }
+                    }
+                    missing.extend(wanted.iter().cloned());
+                    for path in fetch_media(&client, link.session, &token, wanted).await {
+                        missing.remove(&path);
                     }
                     if let Ok(presentation) =
                         serde_json::from_value::<RunningPresentation>(state.clone())
@@ -767,6 +761,43 @@ fn shared_session_web(token: String) -> Element {
         (false, false) => rsx! { div { WatchingOnly { PresentationPage {} } } },
         (false, true) => rsx! { section { WatchingOnly { PresentationPage {} } } },
     }
+}
+
+/// Gets what the slides of a shared presentation name, all of it at once, and
+/// says which of `paths` the server had.
+///
+/// A picture is fetched. A PDF is not: the viewer in the page reads it from
+/// the server in pieces, the ones the slide on screen needs first, so that a
+/// large document does not have to arrive before anything is shown. See
+/// [`crate::logic::pdf`].
+#[cfg(target_arch = "wasm32")]
+async fn fetch_media(
+    client: &crate::logic::server::Client,
+    session: Uuid,
+    token: &str,
+    paths: Vec<String>,
+) -> Vec<String> {
+    let fetched = paths.into_iter().map(|path| async move {
+        if path.to_lowercase().ends_with(".pdf") {
+            if !client.has_session_media(session, &path, Some(token)).await {
+                return None;
+            }
+            let url = client.session_media_url(session, &path, Some(token));
+            crate::logic::server::register_media_url(&path, url);
+        } else {
+            let bytes = client
+                .session_media(session, &path, Some(token))
+                .await
+                .ok()?;
+            crate::logic::settings::RepositoryType::store_web_file(&path, bytes);
+        }
+        Some(path)
+    });
+    futures_util::future::join_all(fetched)
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// Marks what is inside it as only watching the presentation — see

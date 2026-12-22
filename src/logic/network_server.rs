@@ -260,6 +260,9 @@ pub enum ToChild {
     /// belongs here.
     Media {
         id: String,
+        /// As base64 on the wire: a list of numbers, which is what JSON makes
+        /// of bytes, is almost three times as long.
+        #[serde(with = "as_base64")]
         bytes: Vec<u8>,
         content_type: String,
     },
@@ -270,6 +273,21 @@ pub enum ToChild {
 
     /// A switch was thrown.
     Offering(Offer),
+}
+
+/// Bytes in a message that is text.
+mod as_base64 {
+    use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&BASE64.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        BASE64.decode(text).map_err(D::Error::custom)
+    }
 }
 
 /// What travels back.
@@ -805,7 +823,8 @@ impl Shared {
     }
 }
 
-/// Every video file a running presentation names.
+/// Every video file and PDF a running presentation names: what the console's
+/// page reads from this computer in pieces.
 ///
 /// Both divisions of it: the console shows the projection's slides and the
 /// viewers may be shown a division of their own, and a video that is only in
@@ -831,8 +850,22 @@ fn video_paths(presentation: Option<&RunningPresentation>) -> std::collections::
                 .flat_map(|view| view.slides.iter()),
         );
         for slide in every_division {
-            if let SlideContent::Video(video) = &slide.slide_content {
-                paths.insert(video.video_path.clone());
+            match &slide.slide_content {
+                SlideContent::Video(video) => {
+                    paths.insert(video.video_path.clone());
+                }
+                // The viewer in the console's page reads a document from its
+                // file too — see [`crate::logic::pdf`].
+                SlideContent::PdfPage(page) => {
+                    paths.insert(page.pdf_path.clone());
+                }
+                SlideContent::SimplePicture(picture) => {
+                    let path = crate::logic::presentation::get_picture_path(picture);
+                    if let Some((document, _)) = crate::logic::pdf::pdf_page_of(&path) {
+                        paths.insert(document);
+                    }
+                }
+                _ => {}
             }
         }
     }
