@@ -783,9 +783,9 @@ fn ImageViewer(file: SourceFile) -> Element {
 /// A PDF, read the way a document is read: scrolled through, one page under
 /// the next.
 ///
-/// It used to be paged with a previous/next button, which is how one moves
-/// through *slides* — but nothing here is being presented, and looking
-/// something up in a twenty-page handout that way is tedious. The pages are
+/// Not paged with a previous/next button, which is how one moves through
+/// *slides*: nothing here is being presented, and looking something up in a
+/// twenty-page handout that way is tedious. The pages are
 /// drawn as they come near the viewport, so a long document costs no more to
 /// open than a short one; the mechanics are in `cantaraPdf.setupScroll`.
 ///

@@ -103,11 +103,8 @@ pub fn Selection() -> Element {
     let input_element_signal: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
 
     // The three panels the narrow layout swipes between, and which of them is
-    // in view. Both used to live in `positioning.js`: the dots were given their
-    // `active` class from a scroll listener it attached, and a tap on one
-    // called a `scrollToPanel` it defined. The panels are held by their mounted
-    // handles so that a tap can scroll one into view without naming it in a
-    // selector.
+    // in view. The panels are held by their mounted handles so that a tap on
+    // a dot can scroll one into view without naming it in a selector.
     let mut panel_handles: Signal<Vec<Option<Rc<MountedData>>>> =
         use_signal(|| vec![None; PANEL_COUNT]);
     let mut active_panel: Signal<usize> = use_signal(|| 0);

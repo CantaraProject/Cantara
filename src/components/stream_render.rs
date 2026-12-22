@@ -3,18 +3,17 @@
 //!
 //! # Why this exists
 //!
-//! Cantara used to draw a slide twice. The window drew it with the components
-//! in [`crate::components::presentation_components`]; the page served to
-//! browsers drew it again, in JavaScript, from a description of the slide that
-//! [`crate::logic::stream::protocol`] built for it. Two renderers of the same
-//! thing, and the second one only ever knew about the features the first had
-//! when it was written — which is exactly how a monitor design came out as a
-//! plain wall of text on a phone. Its layout and its widgets were not missing
-//! from the data; the page simply had no idea such things existed.
+//! So that a slide is drawn once. The window draws it with the components in
+//! [`crate::components::presentation_components`], and the page served to
+//! browsers gets the same components' HTML rather than drawing the slide
+//! again in JavaScript. A second renderer only ever knows the features the
+//! first had when it was written: a monitor design would come out as a plain
+//! wall of text on a phone, its layout and widgets in the data and unknown to
+//! the page.
 //!
-//! So the page stops rendering. What it is given is HTML produced by *the same
-//! components the projector uses*, through [`dioxus_ssr`]. A feature added to
-//! a slide, a design, or a monitor layout reaches the network by existing.
+//! The HTML is produced by *the same components the projector uses*, through
+//! [`dioxus_ssr`]. A feature added to a slide, a design, or a monitor layout
+//! reaches the network by existing.
 //!
 //! # Why here and not in the helper
 //!

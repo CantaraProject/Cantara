@@ -63,13 +63,6 @@ const PICO_CSS: Asset = asset!("/node_modules/@picocss/pico/css/pico.min.css");
 /// Cantara's own CSS file with additions to the PicoCSS definitions
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 
-// `assets/positioning.js` used to be loaded here. It measured the bars and
-// wrote pixel heights onto the scrolling boxes, tracked which swipe panel was
-// in view, scrolled to one on request, and sent stray keystrokes to the search
-// field. The first is a column flexbox — see the note on `.wrapper` in
-// `assets/main.css` — and the rest are ordinary handlers in
-// `components::selection_components`.
-
 /// The Cantara Logo
 pub const LOGO: Asset = asset!("/assets/cantara-logo_small.png");
 

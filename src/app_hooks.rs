@@ -482,10 +482,9 @@ pub fn use_library_scan(
     mut source_files: Signal<Vec<SourceFile>>,
     library_refresh: LibraryRefresh,
 ) {
-    // Read the library here rather than in a view. It used to be loaded by the
-    // selection view, which meant the list stayed empty for anyone who never
-    // opened it — the web build starts in the detail view, so its songs never
-    // appeared at all.
+    // Read the library here rather than in a view. Loaded by the selection
+    // view, the list would stay empty for anyone who never opened it — and
+    // the web build starts in the detail view.
     //
     // Scanning is expensive: every file is read to fingerprint it and every PDF
     // is parsed for the search index, so this depends on the repositories alone

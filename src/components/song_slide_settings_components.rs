@@ -122,12 +122,11 @@ const SLIDE_SETTINGS_LIST_ID: &str = "slide-settings-list";
 
 /// The section of the settings page that lists the slide divisions.
 ///
-/// A list rather than the drop-down it used to be, so that the divisions can be
-/// put in order by dragging — see [`crate::components::reorder`]. The list
-/// works on the settings directly, as the designs do: it used to edit a copy
-/// that was mirrored back, and deleted from that copy with a plain
-/// `Vec::remove`, which left every stored choice of a later division pointing
-/// at its neighbour.
+/// A list rather than a drop-down, so that the divisions can be put in order
+/// by dragging — see [`crate::components::reorder`]. The list works on the
+/// settings directly, as the designs do, and not on a copy mirrored back: a
+/// plain `Vec::remove` on a copy leaves every stored choice of a later
+/// division pointing at its neighbour.
 #[component]
 pub fn SongSlideSettingsSection() -> Element {
     let mut settings = use_settings();

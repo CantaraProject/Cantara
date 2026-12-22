@@ -409,13 +409,11 @@ pub fn PresentationViewer(
     // Rendered at the presentation's own resolution and scaled down to the
     // width that was asked for.
     //
-    // The scaling is a `transform` and not `zoom`, which is what it used to be.
-    // `zoom` was the neater of the two: it changes an element's layout size, so
-    // the box simply became the scaled size and nothing around it had to know.
-    // But WebKitGTK — the engine behind the Linux build — re-lays-out a zoomed
+    // The scaling is a `transform` and not `zoom`. `zoom` would be the neater
+    // of the two: it changes an element's layout size, so the box simply
+    // becomes the scaled size and nothing around it has to know. But WebKitGTK — the engine behind the Linux build — re-lays-out a zoomed
     // subtree as the page scrolls, and each of these is a whole presentation.
-    // That is what made the settings pages stall and then jump while scrolling,
-    // and it is why a preview left at `zoom: 1` scrolled smoothly.
+    // That makes the settings pages stall and then jump while scrolling.
     //
     // A `transform` never touches layout, so the cost is paid once. In exchange
     // the scaled box no longer occupies the space it appears to, and the frame
@@ -671,10 +669,6 @@ pub fn translate(key: &str, parameters: &[(&str, String)]) -> String {
     message
 }
 
-// The dialogs used to be built here, as pieces of JavaScript handed to the web
-// view's `alert()`, `confirm()` and `prompt()`. They are Dioxus components now;
-// see [`crate::components::dialogs`].
-
 /// A length: a number with a stepper, and the unit it is in.
 ///
 /// The number is an ordinary `type="number"` field, which is where its up and
@@ -794,9 +788,9 @@ mod length_field_tests {
     }
 
     /// The field follows the value it is given rather than the one it was
-    /// first given. It used to copy the prop into a signal on the first
-    /// render, which froze it: editing one font block would leave every other
-    /// field showing its original number until the page was left and reopened.
+    /// first given. A field that copies the prop into a signal on the first
+    /// render is frozen: editing one font block leaves every other field
+    /// showing its original number until the page is left and reopened.
     #[test]
     fn the_field_follows_a_value_that_changes_underneath_it() {
         use std::cell::RefCell;

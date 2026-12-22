@@ -1,8 +1,8 @@
 //! The screens, drawn as they are arranged, with the windows that go on them.
 //!
-//! `docs/specs/0007-screen-map.md`. The screens used to be a list of text; this
-//! draws them in the proportions and the arrangement the platform reports, and
-//! lets a window be put on one by dragging a chip onto it.
+//! `docs/specs/0007-screen-map.md`. This draws the screens in the proportions
+//! and the arrangement the platform reports, and lets a window be put on one
+//! by dragging a chip onto it.
 //!
 //! The arithmetic — the bounding box, the transform, which screen a point is
 //! inside — is [`crate::logic::screen_map`], where it is tested without a page.
