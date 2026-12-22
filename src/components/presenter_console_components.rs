@@ -2,6 +2,9 @@
 //! The presenter console shows the current slide text, a live preview, and navigation controls.
 
 use crate::MAIN_CSS;
+use crate::components::icons::{
+    FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark, Icon,
+};
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
@@ -16,10 +19,6 @@ use crate::logic::sync::{
 use crate::logic::web_storage;
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::{
-    FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark,
-};
 use rust_i18n::t;
 
 use super::jump_sidebar::{JumpSidebar, JumpTarget};
@@ -213,46 +212,12 @@ fn PresenterConsoleRunning() -> Element {
         move || leave(host, nav.as_ref()),
     );
 
-    // On web: detect if a synced presentation tab is active
     #[cfg(target_arch = "wasm32")]
-    let is_sync_active = web_storage::flag(SYNC_KEY_ACTIVE);
-
-    // On web: write position changes to localStorage for the synced presentation tab
-    #[cfg(target_arch = "wasm32")]
-    use_effect(move || {
-        if is_sync_active {
-            web_storage::write(
-                SYNC_KEY_POSITION_FROM_CONSOLE,
-                &*running_presentation.read(),
-            );
-        }
-    });
-
-    // On web: poll for position changes from the synced presentation tab
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut last_sync_json = use_signal(String::new);
-        use_future(move || async move {
-            // If sync is not active, do not poll.
-            if !is_sync_active {
-                return;
-            }
-            loop {
-                let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
-                if let Some(json) = web_storage::text(SYNC_KEY_POSITION)
-                    && !json.is_empty()
-                    && json != *last_sync_json.peek()
-                {
-                    last_sync_json.set(json.clone());
-                    if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
-                        && *running_presentation.peek() != rp
-                    {
-                        running_presentation.set(rp);
-                    }
-                }
-            }
-        });
-    }
+    crate::components::presentation_components::use_kept_in_step_across_tabs(
+        crate::logic::sync::Side::Console,
+        running_presentations,
+        running_presentation,
+    );
 
     let mut go_to_next_slide = move || {
         running_presentation.write().next_slide();
@@ -1444,7 +1409,7 @@ mod tests {
 
         // To the overview…
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             OVERVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1459,7 +1424,7 @@ mod tests {
 
         // …and back.
         dom.in_runtime(|| switch.set(false));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1524,7 +1489,7 @@ mod tests {
         assert_eq!(PREVIEW_BUILDS.load(Ordering::Relaxed), 1);
 
         dom.in_runtime(|| switch.set(true));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         assert_eq!(
             PREVIEW_BUILDS.load(Ordering::Relaxed),
@@ -1598,7 +1563,7 @@ mod tests {
             .with(|held| held.get())
             .expect("the harness handed its signal out");
         dom.in_runtime(|| running.set(Vec::new()));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         let html = dioxus_ssr::render(&dom);
         assert!(
@@ -1771,11 +1736,10 @@ pub fn PlaybackControls(
     #[props(default)]
     footer: bool,
 ) -> Element {
-    use crate::logic::video::clock;
-    use dioxus_free_icons::Icon;
-    use dioxus_free_icons::icons::fa_solid_icons::{
-        FaPause, FaPlay, FaRotateLeft, FaRotateRight, FaVolumeHigh, FaVolumeXmark,
+    use crate::components::icons::{
+        FaPause, FaPlay, FaRotateLeft, FaRotateRight, FaVolumeHigh, FaVolumeXmark, Icon,
     };
+    use crate::logic::video::clock;
 
     let duration = playback.duration;
     // Kept inside the scrubber's own range. A video reports its position a

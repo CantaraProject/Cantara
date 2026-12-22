@@ -482,6 +482,25 @@ mod tests {
         );
     }
 
+    /// A picture saved from the web often has the wrong suffix. The web view
+    /// shows it anyway, so the list has to manage a thumbnail of it too.
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn a_picture_under_the_wrong_suffix_still_gets_a_thumbnail() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let picture = image::DynamicImage::new_rgb8(4, 4);
+        for (name, format) in [
+            ("webp.jpg", image::ImageFormat::WebP),
+            ("gif.png", image::ImageFormat::Gif),
+        ] {
+            let path = folder.path().join(name);
+            picture
+                .save_with_format(&path, format)
+                .expect("the picture can be written");
+            assert!(make_thumbnail(&path).is_some(), "no thumbnail of {name}");
+        }
+    }
+
     /// The whole point of asking for a picture ahead of time: what has not
     /// been made yet must be answered without touching the file, because the
     /// caller is a view in the middle of rendering.

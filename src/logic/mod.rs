@@ -217,7 +217,8 @@ pub mod video_server;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod parallel;
 
-#[cfg(target_arch = "wasm32")]
+// Only the web build has tabs to keep in step; the tests run everywhere.
+#[cfg(any(target_arch = "wasm32", test))]
 pub mod sync;
 
 // Where a presenter console is being shown, which a handful of its

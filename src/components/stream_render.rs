@@ -717,7 +717,7 @@ mod tests {
         assert!(!before.contains(&second_inline));
 
         dom.in_runtime(|| edited.set(designed("#654321", &second_picture)));
-        dom.render_immediate(&mut dioxus_core::NoOpMutations);
+        dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
 
         let html = dioxus_ssr::render(&dom);
         assert!(

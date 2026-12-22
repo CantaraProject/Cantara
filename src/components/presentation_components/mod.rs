@@ -39,6 +39,8 @@ mod text;
 mod video;
 
 pub(crate) use kept_in_step::use_kept_in_step;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use kept_in_step::{newest_synced_state, use_kept_in_step_across_tabs};
 pub use markdown::*;
 pub use notation::*;
 pub use picture::*;
@@ -139,7 +141,10 @@ pub fn PresentationPage() -> Element {
             // presentation renders.
             restore_synced_files();
 
-            web_storage::read(SYNC_KEY_PRESENTATION)
+            // A tab that was reloaded carries on where the presentation is.
+            newest_synced_state()
+                .map(|state| state.presentation)
+                .or_else(|| web_storage::read(SYNC_KEY_PRESENTATION))
         } else {
             None
         }
@@ -240,53 +245,12 @@ pub fn PresentationPage() -> Element {
         }
     });
 
-    // On web synced tab: write position changes to localStorage for the presenter console
     #[cfg(target_arch = "wasm32")]
-    use_effect(move || {
-        if is_synced_tab {
-            web_storage::write(SYNC_KEY_POSITION, &*running_presentation.read());
-        }
-    });
-
-    // On web synced tab: poll for position changes from the presenter console
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut last_sync_json = use_signal(String::new);
-        use_future(move || async move {
-            // If this is not a synced tab, do nothing.
-            if !is_synced_tab {
-                return;
-            }
-            loop {
-                // Wait ~150ms between polls
-                let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
-
-                // Check if the presentation was quit by the presenter console
-                if web_storage::flag(SYNC_KEY_QUIT) {
-                    running_presentations.write().clear();
-                    // Close this tab
-                    let _ = document::eval("window.close()").await;
-                    return;
-                }
-
-                // Read position updates from the presenter console
-                if let Some(json) = web_storage::text(SYNC_KEY_POSITION_FROM_CONSOLE)
-                    && !json.is_empty()
-                    && json != *last_sync_json.peek()
-                {
-                    last_sync_json.set(json.clone());
-                    if let Ok(rp) = serde_json::from_str::<RunningPresentation>(&json)
-                        && *running_presentation.peek() != rp
-                    {
-                        // Load any new VFS files (e.g. PDFs) that the
-                        // update_presentation call stored in localStorage
-                        restore_synced_files();
-                        running_presentation.set(rp);
-                    }
-                }
-            }
-        });
-    }
+    use_kept_in_step_across_tabs(
+        crate::logic::sync::Side::Presentation,
+        running_presentations,
+        running_presentation,
+    );
 
     // The monitor design this window draws, if it draws one.
     //
