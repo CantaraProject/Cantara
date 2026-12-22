@@ -12,6 +12,7 @@
 //! - [`presentation_design_settings_components`]: Components for customizing presentation appearance
 //! - [`settings_components`]: Components for application settings
 //! - [`shared_components`]: Reusable components shared across different parts of the application
+//! - [`icons`]: The icons, and the component that draws them
 //! - [`wizard_components`]: Components for the first-time setup wizard
 //! - [`route_transitions`]: The animated layout that transitions between the routes
 //! - [`font_settings`]: Components for font configuration (private module)
@@ -109,6 +110,8 @@ pub mod admin_components;
 pub mod about_components;
 
 pub mod shared_components;
+
+pub mod icons;
 
 pub mod wizard_components;
 

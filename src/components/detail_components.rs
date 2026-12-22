@@ -9,6 +9,7 @@
 //! they can be edited is decided in [`crate::logic::detail`], not here. This
 //! module only draws what that model describes.
 
+use crate::components::icons::{FaCircleInfo, FaGear, FaList, FaPencil, FaPlus, Icon};
 use crate::components::presentation_components::AbcNotationRenderer;
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
 use crate::components::selection_components::sidebar::SelectionFilterSideBar;
@@ -27,8 +28,6 @@ use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_solid_icons::{FaCircleInfo, FaGear, FaList, FaPencil, FaPlus};
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");

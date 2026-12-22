@@ -23,12 +23,6 @@ default-members = ["."]
 dioxus = { version = "=0.8.0-alpha.4", features = ["router"] }
 dirs = "6"
 
-
-dioxus-free-icons = { version = "0.10.0", features = [
-    "font-awesome-regular",
-    "font-awesome-solid",
-] }
-
 rust-i18n = "4"
 # 4.2.x gates what rust-i18n-macro 4.0.0 needs behind a feature (and its toml clashes with dioxus)
 rust-i18n-support = "=4.0.0"
@@ -273,12 +267,6 @@ chrono = "0.4"
 # `dioxus-ssr` moved up to a real dependency when the network stream started
 # rendering through it — see the note beside it there.
 [dev-dependencies]
-
-# Dioxus 0.8 alpha: the 0.7-only crate below is a local copy with the dioxus
-# requirement raised, so the whole tree resolves to one Dioxus. See
-# docs/specs/0009-dioxus-alpha-exit.md for when it can go.
-[patch.crates-io]
-dioxus-free-icons = { path = "vendor/dioxus-free-icons" }
 
 # Lints beyond Clippy's defaults, for every build of this crate. CI denies
 # warnings, so each of these fails a build that breaks it. See

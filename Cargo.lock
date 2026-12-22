@@ -757,7 +757,6 @@ dependencies = [
  "chrono",
  "dark-light",
  "dioxus",
- "dioxus-free-icons",
  "dioxus-liveview",
  "dioxus-ssr",
  "dirs 6.0.0",
@@ -2000,13 +1999,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
-]
-
-[[package]]
-name = "dioxus-free-icons"
-version = "0.10.0"
-dependencies = [
- "dioxus",
 ]
 
 [[package]]

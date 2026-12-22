@@ -1,5 +1,9 @@
 //! Shared components reusable across different parts of the program.
 
+use crate::components::icons::{
+    FaFileCode, FaFilePdf, FaFilm, FaGripVertical, FaImage, FaMusic, FaPenToSquare, FaTrashCan,
+    Icon,
+};
 use crate::components::presentation_components::{PresentationRendererComponent, PresentationRole};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
 use crate::logic::presentation::{
@@ -11,11 +15,6 @@ use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
 use cantara_songlib::slides::SlideSettings;
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_regular_icons::FaTrashCan;
-use dioxus_free_icons::icons::fa_solid_icons::{
-    FaFileCode, FaFilePdf, FaFilm, FaGripVertical, FaImage, FaMusic, FaPenToSquare,
-};
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");

@@ -847,7 +847,7 @@ pub fn ServerSelectionsButton(
             class: "outline secondary smaller-buttons",
             onclick: move |_| open.set(true),
             span { class: "mobile-only",
-                dioxus_free_icons::Icon { icon: dioxus_free_icons::icons::fa_solid_icons::FaCloud }
+                crate::components::icons::Icon { icon: crate::components::icons::FaCloud }
             }
             span { class: "desktop-only", { t!("selection.server_selections").to_string() } }
         }

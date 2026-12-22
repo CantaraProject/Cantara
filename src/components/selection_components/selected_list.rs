@@ -5,6 +5,7 @@
 //! pen anywhere on the row, with a finger by the grip — see
 //! [`crate::components::reorder`], which began here.
 
+use crate::components::icons::{FaArrowDown, FaArrowUp, FaGripVertical, FaTrashCan, Icon};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{
     ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon,
@@ -13,9 +14,6 @@ use crate::logic::reorder::{Layout, index_after_move, move_into_gap};
 use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::prelude::*;
-use dioxus_free_icons::Icon;
-use dioxus_free_icons::icons::fa_regular_icons::FaTrashCan;
-use dioxus_free_icons::icons::fa_solid_icons::{FaArrowDown, FaArrowUp, FaGripVertical};
 use rust_i18n::t;
 
 /// The `id` of the list, which the drag finds its scrolling area from.

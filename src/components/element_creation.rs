@@ -13,15 +13,13 @@
 // The web build keeps nothing of this module but the two components that say
 // so — see the stubs below — and everything the asking needs is unused there.
 #[cfg(not(target_arch = "wasm32"))]
+use crate::components::icons::{FaPlus, Icon};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::logic::settings::{Settings, use_settings};
 use crate::logic::sourcefiles::SourceFile;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::logic::states::LibraryRefresh;
 use dioxus::prelude::*;
-#[cfg(not(target_arch = "wasm32"))]
-use dioxus_free_icons::Icon;
-#[cfg(not(target_arch = "wasm32"))]
-use dioxus_free_icons::icons::fa_solid_icons::FaPlus;
 #[cfg(not(target_arch = "wasm32"))]
 use rust_i18n::t;
 

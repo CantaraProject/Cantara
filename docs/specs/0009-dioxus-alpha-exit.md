@@ -21,7 +21,6 @@ What is pinned to the alpha:
 | `dioxus-ssr` (network stream) | `Cargo.toml` | `=0.8.0-alpha.4` |
 | `dioxus-liveview` (remote console) | `Cargo.toml` | `=0.8.0-alpha.4` |
 | `dx`, the build tool | `DIOXUS_CLI_VERSION` in `.github/workflows/*.yml`, the README, the `Dockerfile` | `0.8.0-alpha.4` |
-| `dioxus-free-icons` | `vendor/dioxus-free-icons`, through `[patch.crates-io]` | a copy of 0.10.0 that accepts the alpha |
 
 The `=` pins are deliberate. An alpha is allowed to break its API between
 pre-releases, and Cargo does not treat the next one as a breaking release.
@@ -30,16 +29,13 @@ the desktop crate stopped switching on every format of the `image` crate, which
 Cantara had been relying on without saying so. Without the pin, `cargo update`
 could move Cantara to an alpha nobody has tried.
 
-The icon copy is still needed with `alpha.4`. The published
-`dioxus-free-icons` 0.10.0 asks for Dioxus 0.7; without the copy Cargo brings in
-a second Dioxus beside the first, and `Icon` is not a component of the one
-Cantara uses. `dioxus-icons`, which does follow the alphas, only has the Lucide
-icons, so moving to it would change how Cantara looks.
+Two crates were vendored at first, because their releases only accept Dioxus
+0.7, and neither is needed any more:
 
-`dioxus-motion` was vendored the same way at first. It is not used any more:
-the route transition is a CSS animation (see
-[`route_transitions`](../../src/components/route_transitions.rs)), so the copy
-and the dependency are gone.
+- `dioxus-motion`: the route transition is a CSS animation (see
+  [`route_transitions`](../../src/components/route_transitions.rs)).
+- `dioxus-free-icons`: the 29 Font Awesome icons Cantara draws are in
+  [`icons`](../../src/components/icons.rs).
 
 ## What the alpha made Cantara do
 
@@ -75,23 +71,16 @@ When Dioxus 0.8.0 (or a release candidate) is published:
    to the same version, still with `=`, and `DIOXUS_CLI_VERSION` to the
    matching `dx`. A mismatched `dx` and `dioxus` produce a binary whose
    assets do not resolve, and the error only shows at run time.
-3. **Replace the vendored icons.** If `dioxus-free-icons` has a release that
-   accepts Dioxus 0.8, remove `vendor/dioxus-free-icons` and the
-   `[patch.crates-io]` entry. If it does not, keep the copy and raise its
-   requirement to the release.
-   Cantara uses 29 Font Awesome icons. If the crate is not kept up, the
-   alternative is to keep those 29 SVG paths in a module of our own and drop
-   the 11 MB copy.
-4. **Run everything the CI runs, and the window checks:**
+3. **Run everything the CI runs, and the window checks:**
    - `cargo test`
    - Clippy for the desktop, the web build and the server
    - the Playwright suites
    - `cantara --test-harness measure`, `… slides` and `… scroll` under a
      display. These are the only tests that reach a desktop window, and
      windows are what changed most between 0.7 and 0.8.
-5. **Try the workarounds above** one at a time and remove those the release
+4. **Try the workarounds above** one at a time and remove those the release
    has made unnecessary.
-6. **Look at a real service** on a second screen before a release of
+5. **Look at a real service** on a second screen before a release of
    Cantara. The window checks measure geometry and do not show whether
    anything was painted (see [0004](0004-testing-playwright.md)).
 
