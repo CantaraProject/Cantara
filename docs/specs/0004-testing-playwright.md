@@ -394,7 +394,7 @@ Ordered by cost of failure, not by ease.
 3. ~~**Rust integration tests** for the network side.~~ Done: archive bounds
    in [`archive`](../../src/logic/archive.rs), damaged elements in
    [`presentation`](../../src/logic/presentation.rs), addresses in
-   [`settings`](../../src/logic/settings.rs), load in
+   [`settings`](../../src/logic/settings/mod.rs), load in
    [`stream::server`](../../src/logic/stream/server.rs).
 4. ~~**Playwright for the stream viewer.**~~ Done: 16 tests in
    [`tests/browser`](../../tests/browser/), driven against

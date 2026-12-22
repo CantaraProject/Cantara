@@ -95,7 +95,7 @@ touch the same code, and fixing them separately would mean touching it twice.
 
 **The "Präsentationsbildschirm" drop-down does nothing.** It writes
 `Settings::presentation_screen`, and the only place that reads that field is
-[`ensure_views`](../../src/logic/settings.rs), which runs **only when the view
+[`ensure_views`](../../src/logic/settings/mod.rs), which runs **only when the view
 list is empty** — that is, once, when a settings file written before 0003 is
 migrated. On every installation that has been started since, changing that
 drop-down has no effect whatsoever: the screen a presentation goes to comes
