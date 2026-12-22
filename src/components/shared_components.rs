@@ -192,9 +192,9 @@ fn DesignTile(
                 "presentation-design-selector-item {drag.item_class(index)}"
             },
             style: drag.item_style(index),
-            // Every tile in the order of the page. It used to be the
-            // tile's position, which made every tile after the first a
-            // *positive* tab index — reached before anything else on
+            // Every tile in the order of the page. Not the tile's
+            // position: that makes every tile after the first a
+            // *positive* tab index, reached before anything else on
             // the page.
             tabindex: 0,
             "data-reorder-index": "{index}",
@@ -224,11 +224,10 @@ fn DesignTile(
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 Icon { icon: FaGripVertical }
             }
-            // `content-visibility` used to sit here and was taken out
-            // again: this element has no size of its own, so a skipped
-            // tile collapsed and the page height changed as it scrolled
-            // into view. It now sits one level in, on the frame that
-            // states its size in pixels — see [`PresentationViewer`],
+            // Not `content-visibility` here: this element has no size of
+            // its own, so a skipped tile collapses and the page height
+            // changes as it scrolls into view. It sits one level in, on
+            // the frame that states its size in pixels — see [`PresentationViewer`],
             // where the same idea works because the box cannot
             // collapse. Do not put it back here.
             SelectablePresentationViewer {

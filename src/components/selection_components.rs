@@ -571,11 +571,9 @@ pub fn Selection() -> Element {
 
 /// Opens the window one view is shown in.
 ///
-/// The one path by which a presentation window comes into being. It used to be
-/// written out inline for the projection, which was fine while there was
-/// exactly one — a second output would have meant a second copy of the
-/// builder, the fullscreen rules and the `VirtualDom`, and the two would have
-/// drifted the first time one of them was fixed.
+/// The one path by which a presentation window comes into being, for every
+/// output. A copy per output — of the builder, the fullscreen rules and the
+/// window — would drift the first time one of them was fixed.
 ///
 /// The window is told which view it is drawing, as a root context. Nothing
 /// reads it yet: every view is an audience view at this stage, so every window

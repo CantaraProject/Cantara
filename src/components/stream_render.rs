@@ -281,10 +281,10 @@ mod tests {
     use crate::logic::settings::{MonitorLayout, SpeakerNextPosition, WidgetKind, WidgetPlacement};
 
     // The services and designs these tests render come from
-    // [`crate::logic::fixtures`]. They used to be built here, and the same two
-    // helpers were then written a second time for the markup matrix — which is
-    // how two tests come to disagree about what "a song" is and a failure in
-    // one stops saying anything about the other.
+    // [`crate::logic::fixtures`], and are not built here: helpers of their own
+    // would be written a second time for the markup matrix, the two tests
+    // would come to disagree about what "a song" is, and a failure in one
+    // would stop saying anything about the other.
 
     /// The ordinary case: an audience design renders the slide that is up.
     ///

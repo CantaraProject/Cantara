@@ -673,11 +673,9 @@ fn PresentationSettings() -> Element {
     let mut settings = use_settings();
 
     // The designs are read from — and written straight back to — the settings.
-    // They used to be edited in a copy that was only handed over when the
-    // settings page was closed, which meant a design that had just been
-    // created did not exist yet for the editor the "edit" button opens: it
-    // looks the design up by its position in the settings and found nothing
-    // there.
+    // Not a copy handed over when the page is closed: the editor the "edit"
+    // button opens looks the design up by its position in the settings, and
+    // a design just created in a copy would not be there yet.
     let presentation_designs = use_memo(move || settings.read().presentation_designs.clone());
 
     let selected_presentation_design = use_memo(move || {

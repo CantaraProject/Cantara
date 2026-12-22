@@ -176,8 +176,8 @@ fn SpecificOptions(
     let items = selected_items.read();
     let Some(item) = selected_index.and_then(|index| items.get(index).cloned()) else {
         // Everything on this half belongs to one element, so
-        // without one there is nothing to set — and saying so is
-        // better than the empty panel that used to be here.
+        // without one there is nothing to set — and an empty panel
+        // would not say why.
         return rsx! {
             p { class: "presentation-options-hint",
                 {t!("selection.presentation_options.select_item_first").to_string()}
@@ -857,8 +857,8 @@ fn ViewRow(index: usize, view: View, is_reference: bool) -> Element {
 
             }
 
-            // The same note the stream's own panel used to show, now shown for
-            // whichever view asked for a division of its own.
+            // The note on the division, for whichever view asked for one
+            // of its own.
             {wrap_note(chosen_wrap, used_wrap)}
         }
     }
@@ -1319,8 +1319,8 @@ fn RemoteConsoleSwitch() -> Element {
     // What is running now, to hand over the moment the helper is up. Switching
     // this on is not a change to the presentation, so the publisher in `App`
     // will not come round by itself — the same trap the streaming switch
-    // documents next door, and the reason a console switched on mid-service
-    // used to say that nothing was running.
+    // documents next door. Without this, a console switched on mid-service
+    // says that nothing is running.
     let running_presentations: Signal<Vec<crate::logic::states::RunningPresentation>> =
         crate::logic::contexts::use_shared_presentations();
     let mut failure: Signal<Option<String>> = use_signal(|| None);
