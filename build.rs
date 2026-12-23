@@ -60,7 +60,7 @@ fn main() -> BuildResult {
 }
 
 /// Writes the notation library to `OUT_DIR` as gzip, which is how the network
-/// stream hands it to its viewers: a quarter of the size, both in the program
+/// stream hands it to its viewers: less than a third of the size, in the program
 /// and over the wi-fi. See `ABCJS_GZIP` in `src/logic/stream/server.rs`.
 fn compress_abcjs() -> BuildResult {
     const ABCJS: &str = "node_modules/abcjs/dist/abcjs-basic-min.js";
