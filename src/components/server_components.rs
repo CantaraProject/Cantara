@@ -364,24 +364,28 @@ mod viewer {
 /// console, to control it. Only in the server's own web build, which is the
 /// page such a link leads to.
 #[component]
-pub fn SharedSession(token: String) -> Element {
+pub fn SharedSession(
+    token: String,
+    /// The id of the view to show, or nothing for what the projection shows.
+    view: String,
+) -> Element {
     #[cfg(target_arch = "wasm32")]
     {
-        shared_session_web(token)
+        shared_session_web(token, view)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = token;
+        let _ = (token, view);
         rsx! { p { { t!("selection.server_share_not_here").to_string() } } }
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-fn shared_session_web(token: String) -> Element {
+fn shared_session_web(token: String, view: String) -> Element {
     use crate::components::presentation_components::PresentationPage;
     use crate::components::presenter_console_components::PresenterConsolePage;
     use crate::logic::server::SAME_ORIGIN;
-    use crate::logic::states::RunningPresentation;
+    use crate::logic::states::{Division, RunningPresentation};
     use cantara_api::{SessionAccess, SessionClientMessage, diff_top_level};
     use viewer::VIEWER;
 
@@ -406,6 +410,9 @@ fn shared_session_web(token: String) -> Element {
 
     use_future(move || {
         let token = token.clone();
+        // A view the presentation has nothing of its own for shows what the
+        // projection shows — see [`Division`].
+        let division = Uuid::parse_str(&view).map_or(Division::Projection, Division::View);
         async move {
             let Some(client) = client_for(SAME_ORIGIN) else {
                 return;
@@ -416,9 +423,12 @@ fn shared_session_web(token: String) -> Element {
             };
             if link.login_required && client.me().await.is_err() {
                 if let Some(window) = web_sys::window() {
-                    let _ = window
-                        .location()
-                        .set_href(&format!("/login?next=/s/{token}"));
+                    // Encoded, so that the view stays part of where to go next.
+                    let next = match division {
+                        Division::Projection => format!("/s/{token}"),
+                        Division::View(id) => format!("/s/{token}%3Fview%3D{id}"),
+                    };
+                    let _ = window.location().set_href(&format!("/login?next={next}"));
                 }
                 return;
             }
@@ -516,7 +526,12 @@ fn shared_session_web(token: String) -> Element {
                     if let Ok(presentation) =
                         serde_json::from_value::<RunningPresentation>(state.clone())
                     {
-                        running_presentations.set(vec![presentation]);
+                        // Whoever controls it is sent the whole of it, and
+                        // sends it back.
+                        running_presentations.set(vec![match now_access {
+                            Some(SessionAccess::Control) => presentation,
+                            _ => presentation.seen_in(division),
+                        }]);
                     }
                     known = Some(state);
                     compared = None;

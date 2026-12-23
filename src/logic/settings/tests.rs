@@ -336,6 +336,35 @@ fn only_the_network_views_are_offered_to_the_helper() {
     assert_eq!(served[0].id, settings.views[1].id);
 }
 
+/// Sharing needs a view for the network, and makes itself one that shows what
+/// the projection shows.
+#[test]
+fn a_view_for_the_network_is_added_only_where_there_is_none() {
+    let mut settings = Settings::default();
+    settings.ensure_views();
+    assert!(
+        !settings.ensure_network_view(),
+        "the stream is there already"
+    );
+
+    settings.views[1].output = ViewOutput::Screen { monitor_name: None };
+    assert!(settings.ensure_network_view());
+    assert!(!settings.ensure_network_view(), "once is enough");
+
+    let views = settings.network_views();
+    assert_eq!(views.len(), 1);
+    let (view, path) = views[0];
+    assert_eq!(path, "/");
+    assert_eq!((view.design_index, view.slide_settings_index), (None, None));
+
+    // One at an address of its own is one the user chose.
+    settings.views.pop();
+    settings.views[1].output = ViewOutput::Network {
+        path: "/stage".to_string(),
+    };
+    assert!(!settings.ensure_network_view());
+}
+
 /// An address the editor would refuse never reaches the helper.
 ///
 /// The settings are a file, and the editor is not the only way a value
@@ -952,15 +981,14 @@ fn the_streams_design_is_read_off_its_view() {
     });
     settings.ensure_views();
 
-    let stream = settings
-        .stream_view_index()
-        .expect("there is a stream view");
+    // The projection is the first, the stream the second.
+    let stream = 1;
     settings.views[stream].design_index = Some(1);
 
     let defaults = crate::logic::stream_view::ViewDefaults::all(&settings);
     let stream_defaults = defaults
         .iter()
-        .find(|defaults| Some(defaults.id) == settings.stream_view().map(|view| view.id))
+        .find(|defaults| defaults.id == settings.views[stream].id)
         .expect("the stream view is among them");
     assert_eq!(
         stream_defaults
@@ -977,15 +1005,14 @@ fn the_streams_design_is_read_off_its_view() {
 fn a_configuration_with_no_stream_view_streams_the_projection() {
     let mut settings = Settings::default();
     settings.ensure_views();
-    let stream = settings
-        .stream_view_index()
-        .expect("there is a stream view");
+    // The projection is the first, the stream the second.
+    let stream = 1;
     settings.delete_view(stream);
 
     let defaults = crate::logic::stream_view::ViewDefaults::all(&settings);
 
     assert!(
-        settings.stream_view().is_none(),
+        settings.network_views().is_empty(),
         "the stream view was deleted"
     );
     assert!(

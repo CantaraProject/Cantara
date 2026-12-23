@@ -144,8 +144,10 @@ mod routes {
         /// A presentation shared through a Cantara server, reached by the link
         /// to watch or to control it. Only meaningful in the web build the server
         /// serves. See `docs/specs/0008-server-version.md`.
-        #[route("/s/:token")]
-        SharedSession { token: String },
+        /// `view` says which view of it to show — see
+        /// [`logic::server::session::watch_address`].
+        #[route("/s/:token?:view")]
+        SharedSession { token: String, view: String },
 
         /// Administering an organisation on a Cantara server: members, groups,
         /// invitations, libraries.
@@ -367,6 +369,7 @@ fn App() -> Element {
     #[cfg(feature = "desktop")]
     use_context_provider(|| components::window_host::OpenWindows(Signal::new(vec![])));
 
+    app_hooks::use_view_for_other_devices(settings);
     app_hooks::use_network_publishing(settings);
 
     // Where a build starts. The desktop is built around assembling a

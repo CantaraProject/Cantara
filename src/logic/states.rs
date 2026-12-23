@@ -723,6 +723,34 @@ impl RunningPresentation {
         ))
     }
 
+    /// The presentation as `division` shows it: its slides, its designs, and
+    /// the place in them that belongs to the projection's.
+    ///
+    /// For whatever draws a view without being told about views. Only for
+    /// drawing — it has forgotten what the projection shows.
+    pub fn seen_in(&self, division: Division) -> Self {
+        let mut seen = self.clone();
+        if let (Some(position), Some((chapter, slide))) =
+            (&mut seen.position, self.position_in(division))
+        {
+            let total = self.slides_before(chapter, division) + slide;
+            *position = RunningPresentationPosition::from_raw(chapter, slide, total);
+        }
+        for chapter in &mut seen.presentation {
+            chapter.presentation_design_option = chapter.design_in(division);
+            let own = match division {
+                Division::Projection => None,
+                Division::View(id) => chapter.view_slides.remove(&id),
+            };
+            if let Some(own) = own.filter(|own| !own.slides.is_empty()) {
+                chapter.languages = StatedLanguages::default().of_slides(&own.slides);
+                chapter.slides = own.slides;
+            }
+            chapter.view_slides.clear();
+        }
+        seen
+    }
+
     /// Whether the chapter that is up shows `division` something other than
     /// what the projection shows.
     pub fn current_differs_in(&self, division: Division) -> bool {
@@ -1235,6 +1263,35 @@ mod tests {
             Some((5, 5)),
             "three slides of the first song and the second of the phones' two"
         );
+    }
+
+    /// What a view shows, as a presentation of its own.
+    #[test]
+    fn a_presentation_seen_in_a_view_has_the_slides_of_that_view() {
+        let mut running = service();
+        let design = PresentationDesign {
+            name: "Phones".to_string(),
+            ..PresentationDesign::default()
+        };
+        if let Some(own) = running.presentation[1].view_slides.get_mut(&phones()) {
+            own.design = Some(design.clone());
+        }
+        running.jump_to(1, 2);
+
+        let seen = running.seen_in(Division::View(phones()));
+        assert_eq!(seen.presentation[0].slides.len(), 3, "the projection's");
+        assert_eq!(seen.presentation[1].slides.len(), 2, "its own");
+        assert_eq!(seen.presentation[1].languages.len(), 2);
+        assert_eq!(
+            seen.position,
+            Some(RunningPresentationPosition::from_raw(1, 1, 4))
+        );
+        assert_eq!(seen.get_current_presentation_design(), design);
+
+        // A view with nothing of its own shows what the projection shows.
+        let other = running.seen_in(Division::View(Uuid::from_u128(9)));
+        assert_eq!(other.position, running.position);
+        assert_eq!(other.presentation[1].slides.len(), 4);
     }
 
     /// The number a position carries and the number the counter works out are

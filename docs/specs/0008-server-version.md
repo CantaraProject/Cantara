@@ -652,6 +652,13 @@ A picture that is not there yet is asked for again every second, because the
 presenter hands them over as it gets to them. Videos still play in the room
 only.
 
+**Views in shared presentations.** Every view for the network has an address of
+its own, in the local network (`http://…:8420/stage`) as through a server
+(`…/s/{token}?view={id of the view}`). What each view shows is part of the
+presentation's state already, so the server knows nothing of views; the page
+picks its own (`RunningPresentation::seen_in`). Sharing adds a view at `/` that
+shows what the projection shows where there is none.
+
 **Sharing from the web build.** The web build a server serves shares the way
 the desktop does, with the same poll loop and the same switch in the
 presentation options. An operator can switch sharing off for the whole server

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
 use crate::logic::server::{ServerInstance, client_for, session};
-use crate::logic::settings::use_settings;
+use crate::logic::settings::{Settings, use_settings};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -49,7 +49,7 @@ pub fn SharePanel() -> Element {
 }
 
 /// Whether the presentation is being offered to another device right now.
-fn is_sharing() -> bool {
+pub fn is_sharing() -> bool {
     #[cfg(feature = "network")]
     if crate::logic::network_host::is_viewer_enabled() {
         return true;
@@ -64,7 +64,7 @@ fn is_sharing() -> bool {
 /// One of the two ways to reach other devices, in the options and in the
 /// settings.
 #[component]
-fn NetworkCard(server: bool, description: String, children: Element) -> Element {
+fn NetworkCard(server: bool, description: Option<String>, children: Element) -> Element {
     rsx! {
         article { class: "share-card",
             header {
@@ -76,10 +76,39 @@ fn NetworkCard(server: bool, description: String, children: Element) -> Element 
                     strong { { t!("settings.network_local").to_string() } }
                 }
             }
-            p { class: "muted", { description } }
+            if let Some(description) = description {
+                p { class: "muted", { description } }
+            }
             {children}
         }
     }
+}
+
+/// Called before sharing starts — see [`Settings::ensure_network_view`].
+fn ensure_network_view(mut settings: Signal<Settings>) {
+    if settings.write().ensure_network_view() {
+        settings.read().save();
+    }
+}
+
+/// What the address of each of [`Settings::network_views`] is called: by the
+/// name of the view where there are several to tell apart.
+fn watch_labels(settings: &Settings) -> Vec<String> {
+    let views = settings.network_views();
+    let several = views.len() > 1;
+    views
+        .iter()
+        .map(|(view, _)| match several {
+            true => t!("selection.share_watch_address_of", view = view.name).to_string(),
+            false => t!("selection.share_watch_address").to_string(),
+        })
+        .collect()
+}
+
+/// Where a view is watched in the local network. The bare address stays
+/// without a slash at its end.
+pub fn address_of_view(address: &str, path: &str) -> String {
+    format!("{address}{}", path.trim_end_matches('/'))
 }
 
 #[component]
@@ -255,6 +284,7 @@ fn LocalShareCard() -> Element {
             stream_generation += 1;
             return;
         }
+        ensure_network_view(settings);
         let stream = settings.read().stream.clone();
         let views = settings.read().served_views();
         starting_to_watch.set(true);
@@ -271,23 +301,30 @@ fn LocalShareCard() -> Element {
     };
 
     let shown = share();
+    // Every view at every address of this device, one view after the other.
+    let watching: Vec<(String, String)> = watch_labels(&settings.read())
+        .into_iter()
+        .zip(settings.read().served_views())
+        .flat_map(|(label, view)| {
+            shown
+                .watch_addresses
+                .iter()
+                .map(|address| (label.clone(), address_of_view(address, &view.path)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
 
     rsx! {
         NetworkCard {
             server: false,
-            description: t!("selection.share_local_description").to_string(),
             ShareSwitch {
                 label: t!("selection.share_watch").to_string(),
                 checked: shown.watching,
                 busy: starting_to_watch(),
                 onchange: watch,
             }
-            for address in shown.watch_addresses.clone() {
-                ShareAddress {
-                    key: "{address}",
-                    label: t!("selection.share_watch_address").to_string(),
-                    address,
-                }
+            for (label , address) in watching {
+                ShareAddress { key: "{address}", label, address }
             }
             LocalControlSwitch { share, failure }
             if shown.is_out_of_reach() {
@@ -430,6 +467,7 @@ fn ServerShareCard() -> Element {
         else {
             return;
         };
+        ensure_network_view(settings);
         starting.set(true);
         spawn(async move {
             let started = start_session(instance, tenant, anonymous_control()).await;
@@ -442,7 +480,6 @@ fn ServerShareCard() -> Element {
     rsx! {
         NetworkCard {
             server: true,
-            description: t!("selection.share_server_description").to_string(),
             if usable.is_empty() && sharing().is_none() {
                 p {
                     if logged_in.is_empty() {
@@ -474,8 +511,20 @@ fn ServerShareCard() -> Element {
                 }
                 match sharing() {
                     Some(current) => rsx! {
-                        if let Some(address) = current.session.watch_link.clone() {
-                            ShareAddress { label: t!("selection.share_watch_address").to_string(), address }
+                        if let Some(link) = current.session.watch_link.clone() {
+                            for (label , address) in watch_labels(&settings.read())
+                                .into_iter()
+                                .zip(
+                                    settings
+                                        .read()
+                                        .network_views()
+                                        .iter()
+                                        .map(|(view, _)| session::watch_address(&link, view.id)),
+                                )
+                                .collect::<Vec<_>>()
+                            {
+                                ShareAddress { key: "{address}", label, address }
+                            }
                         }
                         if let Some(address) = current.session.control_link.clone() {
                             ShareAddress { label: t!("selection.share_control_address").to_string(), address }
@@ -615,5 +664,32 @@ fn LocalNetworkSettings() -> Element {
             small { { t!("settings.network_port_help").to_string() } }
         }
         small { class: "muted", { t!("settings.network_unencrypted").to_string() } }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_view_is_at_its_own_address() {
+        let device = "http://192.168.1.5:8420";
+        assert_eq!(address_of_view(device, "/"), device);
+        assert_eq!(address_of_view(device, "/stage"), format!("{device}/stage"));
+    }
+
+    #[test]
+    fn addresses_carry_the_name_of_the_view_only_where_there_are_several() {
+        let mut settings = Settings::started_fresh();
+        assert_eq!(watch_labels(&settings).len(), 1);
+        assert!(!watch_labels(&settings)[0].contains(&settings.views[1].name));
+
+        let added = settings.add_view("Stage".to_string());
+        settings.views[added].output = crate::logic::settings::ViewOutput::Network {
+            path: "/stage".to_string(),
+        };
+        let labels = watch_labels(&settings);
+        assert_eq!(labels.len(), 2);
+        assert!(labels[1].contains("Stage"), "got {labels:?}");
     }
 }

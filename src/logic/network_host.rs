@@ -648,7 +648,7 @@ fn render_for_views(
                 view.id,
                 crate::components::stream_render::for_network(
                     &crate::components::stream_render::render_presentation(
-                        running,
+                        &running.seen_in(division),
                         Some(running.current_design_in(division)),
                     ),
                 ),
