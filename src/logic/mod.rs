@@ -96,6 +96,8 @@ pub mod repository_files;
 pub mod localisation;
 // The second reading of the same service: what the network stream shows.
 pub mod element_id;
+// Writing and renaming the files behind the elements of the library.
+pub mod element_files;
 // Which files of the repositories are the same element, and where it lies.
 pub mod images;
 pub mod library;

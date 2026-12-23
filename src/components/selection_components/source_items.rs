@@ -1,6 +1,7 @@
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
 use crate::logic::contexts::use_library_copies;
 use crate::logic::library::{Place, is_same_element};
+use crate::logic::settings::SelectionSidebarType;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::html::HasFileData;
@@ -54,45 +55,129 @@ pub(crate) fn SourceMark(file: SourceFile) -> Element {
     }
 }
 
+/// The elements of one kind in the library.
 #[component]
-pub(crate) fn SongSourceItems(
+pub(crate) fn SourceItems(
+    kind: SelectionSidebarType,
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     #[props(default)] click_action: ItemClickAction,
 ) -> Element {
+    let file_type = match kind {
+        SelectionSidebarType::Pictures => {
+            return rsx! {
+                ImageSourceItems { source_files, active_detailed_item_id, selected_items, click_action }
+            };
+        }
+        SelectionSidebarType::Markdown => {
+            return rsx! {
+                MarkdownSourceItems { source_files, active_detailed_item_id, selected_items, click_action }
+            };
+        }
+        SelectionSidebarType::Songs => SourceFileType::Song,
+        SelectionSidebarType::Pdfs => SourceFileType::Pdf,
+        SelectionSidebarType::Videos => SourceFileType::Video,
+    };
+
     rsx! {
         div {
+            // A list of another kind starts at its top.
+            key: "{kind:?}",
             class: "scrollable-container",
-            for (id , _) in source_files
-                .read()
-                .iter()
-                .enumerate()
-                .filter(|(_, sf)| sf.file_type == SourceFileType::Song)
-            {
-                SongSourceItem {
+            for id in positions_of(&source_files.read(), file_type) {
+                SourceItem {
+                    key: "{id}",
                     id,
                     source_files,
                     active_detailed_item_id,
                     selected_items,
-                click_action,
+                    click_action,
+                    // A plain list of names rather than a strip of preview
+                    // frames, as the pictures have. Making a still from a
+                    // video means decoding it, and Cantara decodes no video
+                    // itself — the web view does that, and only for the one
+                    // that is playing.
+                    leading: (kind == SelectionSidebarType::Videos).then(|| rsx! {
+                        span { class: "selected-item-type",
+                            crate::components::shared_components::VideoIcon {}
+                        }
+                    }),
                 }
             }
         }
     }
 }
 
+/// Where the elements of one kind are in the library.
+fn positions_of(source_files: &[SourceFile], file_type: SourceFileType) -> Vec<usize> {
+    source_files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| file.file_type == file_type)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Whether a key does to a focused element what a click does.
+fn presses(key: &Key) -> bool {
+    match key {
+        Key::Named(NamedKey::Enter) => true,
+        Key::Character(character) => character == " ",
+        _ => false,
+    }
+}
+
+/// Which way an arrow key goes in the list: the property of the focused element
+/// that holds the next one.
+fn neighbour(key: &Key) -> Option<&'static str> {
+    match key {
+        Key::Named(NamedKey::ArrowDown) => Some("nextElementSibling"),
+        Key::Named(NamedKey::ArrowUp) => Some("previousElementSibling"),
+        _ => None,
+    }
+}
+
+/// Moves the focus to the element beside the focused one, if there is one. A
+/// library has hundreds of them, too many to reach one by one with the tab key
+/// alone.
+fn focus_neighbour(neighbour: &str) {
+    let _ = document::eval(&format!(
+        "var next = document.activeElement && document.activeElement.{neighbour};
+         if (next && next.matches('.selection_item')) {{ next.focus(); }}"
+    ));
+}
+
+/// One element of the list.
+///
+/// What is drawn beside or below its name differs by kind and is handed in;
+/// everything it *does* is the same for all of them.
 #[component]
-fn SongSourceItem(
+fn SourceItem(
     source_files: Signal<Vec<SourceFile>>,
     id: usize,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)] click_action: ItemClickAction,
+    click_action: ItemClickAction,
+    /// What stands before the name.
+    leading: Option<Element>,
+    /// What stands below the name.
+    children: Element,
 ) -> Element {
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
         return rsx! {};
+    };
+
+    let mut take = move || match click_action {
+        ItemClickAction::AddToSelection => {
+            if let Some(file) = source_files.peek().get(id).cloned() {
+                selected_items
+                    .write()
+                    .push(SelectedItemRepresentation::new_with_sourcefile(file));
+            }
+        }
+        ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
     };
 
     rsx! {
@@ -104,33 +189,70 @@ fn SongSourceItem(
                 "outline secondary selection_item"
             },
             tabindex: 0,
-            onclick: move |_| {
-                match click_action {
-                    ItemClickAction::AddToSelection => {
-                        selected_items
-                            .write()
-                            .push(SelectedItemRepresentation::new_with_sourcefile(
-                                source_file.clone(),
-                            ));
-                    }
-                    ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
+            onclick: move |_| take(),
+            // A `div` is not a button to the browser, whatever its role says:
+            // it takes the focus, and no key presses it.
+            onkeydown: move |event: Event<KeyboardData>| {
+                if let Some(neighbour) = neighbour(&event.key()) {
+                    event.prevent_default();
+                    event.stop_propagation();
+                    focus_neighbour(neighbour);
+                } else if presses(&event.key()) && event.modifiers().is_empty() && !event.is_auto_repeating() {
+                    // The space bar would scroll the list as well.
+                    event.prevent_default();
+                    event.stop_propagation();
+                    take();
                 }
             },
             oncontextmenu: move |_| {
                 active_detailed_item_id.set(Some(id));
             },
+            {leading}
             SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
+            {children}
+        }
+    }
+}
+
+/// A scaled-down copy of a picture, inlined into the page — a file system path
+/// in `src` is nothing a web view can fetch, and the picture itself is far more
+/// than a list needs.
+#[component]
+fn Thumbnail(
+    name: String,
+    /// `None` until it has been made; see [`crate::logic::images`].
+    thumbnail: Option<String>,
+) -> Element {
+    rsx! {
+        br {}
+        // The box keeps its size while the thumbnail is being made, so the
+        // list does not jump about as the pictures come in.
+        if let Some(thumbnail) = thumbnail {
+            // The web view decodes a picture before it can draw it, and a
+            // library's worth of them decoded at once is a stall of its own —
+            // after all the work of not reading them on the render. `lazy`
+            // leaves the ones that are scrolled out of sight alone, `async`
+            // keeps the decoding of the rest off the thread that draws.
+            img {
+                height: "300px",
+                src: "{thumbnail}",
+                alt: "{name}",
+                loading: "lazy",
+                decoding: "async",
+            }
+        } else {
+            div { class: "picture-placeholder", aria_busy: true }
         }
     }
 }
 
 #[component]
-pub(crate) fn ImageSourceItems(
+fn ImageSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)] click_action: ItemClickAction,
+    click_action: ItemClickAction,
 ) -> Element {
     // Counts up as thumbnails arrive; reading it here is what makes the list
     // draw them. See [`crate::logic::images`] for why they are not simply read
@@ -179,21 +301,21 @@ pub(crate) fn ImageSourceItems(
             // every picture in the library re-render each time any one of them
             // arrived; this way an item is redrawn when *its* thumbnail turns
             // up and not before.
-            for (id , thumbnail) in source_files
+            for (id , name , thumbnail) in source_files
                 .read()
                 .iter()
                 .enumerate()
                 .filter(|(_, sf)| sf.file_type == SourceFileType::Image)
-                .map(|(id, sf)| (id, crate::logic::images::thumbnail(&sf.path)))
+                .map(|(id, sf)| (id, sf.name.clone(), crate::logic::images::thumbnail(&sf.path)))
             {
-                ImageSourceItem {
+                SourceItem {
                     key: "{id}",
                     id,
                     source_files,
                     active_detailed_item_id,
                     selected_items,
                     click_action,
-                    thumbnail,
+                    Thumbnail { name, thumbnail }
                 }
             }
         }
@@ -201,172 +323,25 @@ pub(crate) fn ImageSourceItems(
 }
 
 #[component]
-fn ImageSourceItem(
-    source_files: Signal<Vec<SourceFile>>,
-    id: usize,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)] click_action: ItemClickAction,
-    /// A scaled-down copy of the picture, inlined into the page — a file
-    /// system path in `src` is nothing a web view can fetch, and the picture
-    /// itself is far more than a list needs. `None` until it has been made;
-    /// see [`crate::logic::images`].
-    thumbnail: Option<String>,
-) -> Element {
-    let source_file = source_files.read().get(id).cloned();
-    let Some(source_file) = source_file else {
-        return rsx! {};
-    };
-    let image_src = thumbnail;
-
-    rsx! {
-        div {
-            role: "button",
-            class: if active_detailed_item_id() == Some(id) {
-                "outline secondary selection_item selection_item-active"
-            } else {
-                "outline secondary selection_item"
-            },
-            tabindex: 0,
-            onclick: move |_| {
-                match click_action {
-                    ItemClickAction::AddToSelection => {
-                        selected_items
-                            .write()
-                            .push(SelectedItemRepresentation::new_with_sourcefile(
-                                source_file.clone(),
-                            ));
-                    }
-                    ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
-                }
-            },
-            oncontextmenu: move |_| {
-                active_detailed_item_id.set(Some(id));
-            },
-            SourceMark { file: source_file.clone() }
-            {source_file.name.clone()}
-            br {}
-            // The box keeps its size while the thumbnail is being made, so the
-            // list does not jump about as the pictures come in.
-            match image_src {
-                Some(image_src) => rsx! {
-                    // The web view decodes a picture before it can draw it,
-                    // and a library's worth of them decoded at once is a
-                    // stall of its own — after all the work of not reading
-                    // them on the render. `lazy` leaves the ones that are
-                    // scrolled out of sight alone, `async` keeps the decoding
-                    // of the rest off the thread that draws.
-                    img {
-                        height: "300px",
-                        src: "{image_src}",
-                        alt: "{source_file.name}",
-                        loading: "lazy",
-                        decoding: "async",
-                    }
-                },
-                None => rsx! {
-                    div { class: "picture-placeholder", aria_busy: true }
-                },
-            }
-        }
-    }
-}
-
-#[component]
-pub(crate) fn PdfSourceItems(
+fn MarkdownSourceItems(
     source_files: Signal<Vec<SourceFile>>,
     active_detailed_item_id: Signal<Option<usize>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)] click_action: ItemClickAction,
-) -> Element {
-    rsx! {
-        div {
-            class: "scrollable-container",
-            for (id , _) in source_files
-                .read()
-                .iter()
-                .enumerate()
-                .filter(|(_, sf)| sf.file_type == SourceFileType::Pdf)
-            {
-                PdfSourceItem {
-                    id,
-                    source_files,
-                    active_detailed_item_id,
-                    selected_items,
-                click_action,
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn PdfSourceItem(
-    source_files: Signal<Vec<SourceFile>>,
-    id: usize,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)] click_action: ItemClickAction,
-) -> Element {
-    let source_file = source_files.read().get(id).cloned();
-    let Some(source_file) = source_file else {
-        return rsx! {};
-    };
-
-    rsx! {
-        div {
-            role: "button",
-            class: if active_detailed_item_id() == Some(id) {
-                "outline secondary selection_item selection_item-active"
-            } else {
-                "outline secondary selection_item"
-            },
-            tabindex: 0,
-            onclick: move |_| {
-                match click_action {
-                    ItemClickAction::AddToSelection => {
-                        selected_items
-                            .write()
-                            .push(SelectedItemRepresentation::new_with_sourcefile(
-                                source_file.clone(),
-                            ));
-                    }
-                    ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
-                }
-            },
-            oncontextmenu: move |_| {
-                active_detailed_item_id.set(Some(id));
-            },
-            SourceMark { file: source_file.clone() }
-            {source_file.name.clone()}
-        }
-    }
-}
-
-#[component]
-pub(crate) fn MarkdownSourceItems(
-    source_files: Signal<Vec<SourceFile>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)] click_action: ItemClickAction,
+    click_action: ItemClickAction,
 ) -> Element {
     let mut spontaneous_text: Signal<String> = use_signal(String::new);
 
     rsx! {
         div {
             class: "scrollable-container",
-            for (id , _) in source_files
-                .read()
-                .iter()
-                .enumerate()
-                .filter(|(_, sf)| sf.file_type == SourceFileType::Markdown)
-            {
-                MarkdownSourceItem {
+            for id in positions_of(&source_files.read(), SourceFileType::Markdown) {
+                SourceItem {
+                    key: "{id}",
                     id,
                     source_files,
                     active_detailed_item_id,
                     selected_items,
-                click_action,
+                    click_action,
                 }
             }
             details {
@@ -375,6 +350,8 @@ pub(crate) fn MarkdownSourceItems(
                     rows: "8",
                     placeholder: t!("selection.markdown.placeholder").to_string(),
                     value: spontaneous_text,
+                    // What is typed here is not a search.
+                    onkeydown: move |event: Event<KeyboardData>| event.stop_propagation(),
                     oninput: move |event| {
                         spontaneous_text.set(event.value());
                     },
@@ -401,131 +378,6 @@ pub(crate) fn MarkdownSourceItems(
                     {t!("selection.markdown.add_button").to_string()}
                 }
             }
-        }
-    }
-}
-
-#[component]
-fn MarkdownSourceItem(
-    source_files: Signal<Vec<SourceFile>>,
-    id: usize,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)] click_action: ItemClickAction,
-) -> Element {
-    let source_file = source_files.read().get(id).cloned();
-    let Some(source_file) = source_file else {
-        return rsx! {};
-    };
-
-    rsx! {
-        div {
-            role: "button",
-            class: if active_detailed_item_id() == Some(id) {
-                "outline secondary selection_item selection_item-active"
-            } else {
-                "outline secondary selection_item"
-            },
-            tabindex: 0,
-            onclick: move |_| {
-                match click_action {
-                    ItemClickAction::AddToSelection => {
-                        selected_items
-                            .write()
-                            .push(SelectedItemRepresentation::new_with_sourcefile(
-                                source_file.clone(),
-                            ));
-                    }
-                    ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
-                }
-            },
-            oncontextmenu: move |_| {
-                active_detailed_item_id.set(Some(id));
-            },
-            SourceMark { file: source_file.clone() }
-            {source_file.name.clone()}
-        }
-    }
-}
-
-/// The videos in the library.
-///
-/// A plain list of names rather than a strip of preview frames, as the pictures
-/// have. Making a still from a video means decoding it, and Cantara decodes no
-/// video itself — the web view does that, and only for the one that is playing.
-/// A library's worth of decoders running to fill a list is not worth the frame
-/// it would put beside each name.
-#[component]
-pub(crate) fn VideoSourceItems(
-    source_files: Signal<Vec<SourceFile>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    #[props(default)] click_action: ItemClickAction,
-) -> Element {
-    rsx! {
-        div {
-            class: "scrollable-container",
-            for (id , _) in source_files
-                .read()
-                .iter()
-                .enumerate()
-                .filter(|(_, sf)| sf.file_type == SourceFileType::Video)
-            {
-                VideoSourceItem {
-                    key: "{id}",
-                    id,
-                    source_files,
-                    active_detailed_item_id,
-                    selected_items,
-                    click_action,
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn VideoSourceItem(
-    source_files: Signal<Vec<SourceFile>>,
-    id: usize,
-    selected_items: Signal<Vec<SelectedItemRepresentation>>,
-    active_detailed_item_id: Signal<Option<usize>>,
-    #[props(default)] click_action: ItemClickAction,
-) -> Element {
-    let source_file = source_files.read().get(id).cloned();
-    let Some(source_file) = source_file else {
-        return rsx! {};
-    };
-
-    rsx! {
-        div {
-            role: "button",
-            class: if active_detailed_item_id() == Some(id) {
-                "outline secondary selection_item selection_item-active"
-            } else {
-                "outline secondary selection_item"
-            },
-            tabindex: 0,
-            onclick: move |_| {
-                match click_action {
-                    ItemClickAction::AddToSelection => {
-                        selected_items
-                            .write()
-                            .push(SelectedItemRepresentation::new_with_sourcefile(
-                                source_file.clone(),
-                            ));
-                    }
-                    ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
-                }
-            },
-            oncontextmenu: move |_| {
-                active_detailed_item_id.set(Some(id));
-            },
-            span { class: "selected-item-type",
-                crate::components::shared_components::VideoIcon {}
-            }
-            SourceMark { file: source_file.clone() }
-            {source_file.name.clone()}
         }
     }
 }
@@ -708,6 +560,16 @@ mod tests {
     #[test]
     fn test_a_click_collects_by_default() {
         assert_eq!(ItemClickAction::default(), ItemClickAction::AddToSelection);
+    }
+
+    /// What a real button does: Enter and the space bar press it, and no other
+    /// key does.
+    #[test]
+    fn test_enter_and_space_press_an_element() {
+        assert!(presses(&Key::Named(NamedKey::Enter)));
+        assert!(presses(&Key::Character(" ".to_string())));
+        assert!(!presses(&Key::Named(NamedKey::Tab)));
+        assert!(!presses(&Key::Character("a".to_string())));
     }
 
     /// The two intents must stay distinguishable; the detail view showed

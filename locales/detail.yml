@@ -78,6 +78,9 @@ detail:
   no_writable_copy:
     en: None of the places this element lies in can be changed from here.
     de: Keine der Stellen, an denen dieses Element liegt, kann von hier aus geändert werden.
+  not_written:
+    en: "It could not be written: %{reason}"
+    de: "Es konnte nicht geschrieben werden: %{reason}"
   parse_failed:
     en: This song cannot be read yet.
     de: Dieses Lied kann noch nicht gelesen werden.
