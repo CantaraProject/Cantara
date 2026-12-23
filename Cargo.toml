@@ -135,6 +135,9 @@ reqwest = { version = "0.13", features = ["blocking", "default-tls", "stream"] }
 # read into memory first. Already in the tree under axum and hyper.
 tokio-util = { version = "0.7", features = ["io"] }
 tempfile = "3"
+# Unpacks the notation library for the rare viewer that does not take gzip.
+# Already in the tree under zip. MIT OR Apache-2.0.
+flate2 = "1"
 dioxus-liveview = { version = "=0.8.0-alpha.4", features = ["axum"] }
 
 # Mobile (Android, iOS) dependencies: PDF, encoding, and TLS libraries
@@ -260,6 +263,9 @@ incremental = false
 # a dependency of the program itself, so this costs no extra crate.
 [build-dependencies]
 chrono = "0.4"
+# Compresses the notation library the network stream serves. Already in the
+# tree under zip. MIT OR Apache-2.0.
+flate2 = "1"
 
 # Renders a component to a string without a window, so that a test can assert
 # what a slide actually looks like — and, in particular, that it changes when
