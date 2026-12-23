@@ -82,6 +82,7 @@ fn read_pdf(path: &str) -> Option<Vec<u8>> {
 /// enough that their number does not add up, small enough that little is
 /// fetched that the page does not need.
 const LOCAL_CHUNK: u32 = 1024 * 1024;
+#[cfg(any(target_arch = "wasm32", feature = "desktop"))]
 const REMOTE_CHUNK: u32 = 128 * 1024;
 
 /// Where the page can read the document itself, and in what pieces.
