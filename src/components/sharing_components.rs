@@ -106,7 +106,7 @@ fn ShareAddress(label: String, address: String) -> Element {
                         copied.set(None);
                     });
                 },
-                { address }
+                "{address}"
             }
             match copied() {
                 Some(true) => rsx! { span { class: "stream-copied", { t!("selection.share_copied").to_string() } } },
