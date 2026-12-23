@@ -1,0 +1,94 @@
+name: Share from Android
+
+# Shares a presentation from Cantara on an Android emulator and watches it from
+# outside. Android stops what an app does in the background and offers more
+# than one network, neither of which any other test meets.
+#
+# On its own and only when something it is about has changed: an emulator and a
+# release build take half an hour.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    paths:
+      - .github/workflows/android-sharing.yml
+      - packaging/android/**
+      - packaging/scripts/build-android-apk.sh
+      - packaging/scripts/test-android-sharing.py
+      - src/components/sharing_components.rs
+      - src/logic/network_host.rs
+      - src/logic/network_server.rs
+      - src/logic/sharing_service.rs
+      - src/logic/stream/**
+  workflow_dispatch:
+
+concurrency:
+  group: android-sharing-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_NDK_VERSION: "27.0.12077973"
+  ANDROID_API_LEVEL: "34"
+  ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+  # The emulator's processor alone. It runs at full speed on the runner.
+  ANDROID_ABIS: x86_64
+  # Keeps dx from stopping to ask about telemetry and updates.
+  CI: "true"
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Install Android NDK and SDK components
+        run: |
+          echo "y" | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "platforms;android-${ANDROID_API_LEVEL}" \
+            "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the npm packages the build embeds
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Add the Rust target
+        run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-sharing
+      - uses: cargo-bins/cargo-binstall@v1.31.0
+      # The version Cargo.toml pins, so that there is no further place to keep
+      # in step with it.
+      - name: Install dioxus-cli
+        run: |
+          version="$(sed -n 's/^dioxus = { version = "=\([^"]*\)".*/\1/p' Cargo.toml)"
+          cargo binstall -y --locked "dioxus-cli@${version:?}"
+      - name: Build the APK
+        run: packaging/scripts/build-android-apk.sh out/cantara.apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 -u packaging/scripts/test-android-sharing.py out/cantara.apk smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-sharing
+          path: smoke/
+          if-no-files-found: ignore
