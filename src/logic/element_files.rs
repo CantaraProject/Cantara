@@ -7,19 +7,23 @@
 
 use std::path::PathBuf;
 
-use super::library::{self, LibraryCopy};
+use super::library::LibraryCopy;
 use super::sourcefiles::SourceFile;
 
 /// Why an element's file could not be changed.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ElementFileError {
     #[error("{0}")]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Io(String),
     #[error("a name cannot be empty")]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     EmptyName,
     #[error("a name cannot contain a path separator")]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     NameHasSeparator,
     #[error("there is already a file of that name")]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     NameTaken,
     /// The browser's repositories are downloads there is no way back from.
     #[error("the web build cannot write files")]
@@ -85,15 +89,15 @@ pub struct Written {
     pub failed: Vec<(String, ElementFileError)>,
 }
 
-/// Writes `content` to each of `copies` of the element open as `open`.
+/// Writes to each copy what it is to hold — not quite the same for all of
+/// them, see [`super::library::content_for`].
 ///
 /// One that fails does not keep the others from being written: they are
 /// different places, and the entry then falls apart as it does when only some
 /// are chosen.
-pub fn write_to_copies(copies: &[LibraryCopy], open: &SourceFile, content: &str) -> Written {
+pub fn write_to_copies(copies: impl IntoIterator<Item = (LibraryCopy, String)>) -> Written {
     let mut outcome = Written::default();
-    for copy in copies {
-        let content = library::content_for(copy, open, content);
+    for (copy, content) in copies {
         match write_text(&copy.file, &content) {
             Ok(()) => {
                 crate::logic::search::refresh_entry(&copy.file);

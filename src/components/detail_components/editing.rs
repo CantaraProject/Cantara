@@ -6,7 +6,7 @@
 
 use crate::components::dialogs::{Choice, choose_box, message_box};
 use crate::components::shared_components::translate;
-use crate::logic::element_files::{self, ElementFileError};
+use crate::logic::element_files::{self, ElementFileError, Written};
 use crate::logic::library::{self, CopyIndex, LibraryCopy};
 use crate::logic::sourcefiles::SourceFile;
 use dioxus::prelude::*;
@@ -75,21 +75,63 @@ impl OpenElement {
             return Ok(false);
         };
 
-        let written = element_files::write_to_copies(&chosen, file, content);
+        let written = element_files::write_to_copies(chosen.into_iter().map(|copy| {
+            let content = library::content_for(&copy, file, content);
+            (copy, content)
+        }));
+        self.settle(&written).await
+    }
+
+    /// Writes the text made out of two entries of the same name to every place
+    /// either of them lies in, which makes them one again.
+    pub(super) async fn unite(
+        self,
+        file: &SourceFile,
+        other: &SourceFile,
+        content: &str,
+    ) -> Result<bool, ElementFileError> {
+        let writable: Vec<(LibraryCopy, String)> = [self.copies_of(file), self.copies_of(other)]
+            .concat()
+            .into_iter()
+            .filter(|copy| copy.origin.writable)
+            .map(|copy| {
+                let content = library::content_with_own_uuid(&copy, content);
+                (copy, content)
+            })
+            .collect();
+        if writable.is_empty() {
+            return Err(ElementFileError::NoWritableCopy);
+        }
+        self.settle(&element_files::write_to_copies(writable)).await
+    }
+
+    /// Writes one copy, as settling a conflict with its server does.
+    pub(super) async fn write_copy(
+        self,
+        copy: LibraryCopy,
+        content: String,
+    ) -> Result<bool, ElementFileError> {
+        self.settle(&element_files::write_to_copies([(copy, content)]))
+            .await
+    }
+
+    /// Brings the library up to date with what was written, and says what
+    /// was not.
+    async fn settle(self, written: &Written) -> Result<bool, ElementFileError> {
         // Also when only some of them could be written: those have changed.
         if let Some((open, _)) = written.files.first() {
             self.change_library(open, |copies| {
                 library::with_contents(copies, &written.files)
             });
         }
-        match written.failed.into_iter().next() {
+        match written.failed.first() {
             // Said in a dialog of its own: the entry has just been split, and
             // the view is about to show what was written of it.
             Some((repository, error)) if !written.files.is_empty() => {
-                message_box(format!("{repository}: {}", said(&error))).await;
+                message_box(format!("{repository}: {}", said(error))).await;
                 Ok(true)
             }
-            Some((_, error)) => Err(error),
+            Some((_, error)) => Err(error.clone()),
             None => Ok(true),
         }
     }

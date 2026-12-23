@@ -10,11 +10,15 @@
 //! module only draws what that model describes.
 
 mod editing;
+mod history;
 mod inline_editable;
 mod song_view;
 mod text_editor;
+mod unite;
 mod viewers;
 
+// Asked for by the dialog that creates an element, which the web build lacks.
+#[cfg(not(target_arch = "wasm32"))]
 pub use song_view::tag_label;
 
 use crate::components::dialogs::message_box;
@@ -22,6 +26,7 @@ use crate::components::icons::{FaCircleInfo, FaGear, FaList, Icon};
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
 use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::source_items::{ItemClickAction, SourceItems};
+use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_source_files;
@@ -30,12 +35,15 @@ use crate::logic::library::{self, LibraryCopy};
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::states::SelectedItemRepresentation;
+use crate::logic::unsaved::UNSAVED;
 use dioxus::prelude::*;
 use editing::{OpenElement, said};
+use history::HistoryButton;
 use inline_editable::InlineEditable;
 use rust_i18n::t;
 use song_view::SongViewer;
 use text_editor::{EditorKind, TextEditor};
+use unite::UniteButtons;
 use viewers::{ImageViewer, MarkdownViewer, PdfViewer, VideoViewer};
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -157,9 +165,23 @@ pub fn Detail(element: Vec<String>) -> Element {
             })
         });
 
-        if resolved.is_some() && resolved != *active_detailed_item_id.peek() {
-            active_detailed_item_id.set(resolved);
+        if resolved.is_none() || resolved == *active_detailed_item_id.peek() {
+            return;
         }
+        if active_detailed_item_id.peek().is_none() {
+            active_detailed_item_id.set(resolved);
+            return;
+        }
+        // The address has changed under an open element, which nobody could be
+        // asked about beforehand.
+        spawn(async move {
+            if may_leave().await {
+                active_detailed_item_id.set(resolved);
+            } else if let Some(id) = written_id.peek().clone() {
+                requested_id.set(Some(id.clone()));
+                show_element_in_address(&id);
+            }
+        });
     });
 
     // ... and the other way round: opening an element writes the address, so
@@ -333,8 +355,10 @@ fn DetailFooter() -> Element {
                 button {
                     class: "outline secondary smaller-buttons",
                     title: t!("settings.settings_button").to_string(),
-                    onclick: move |_| {
-                        nav.push(crate::Route::SettingsPage {});
+                    onclick: move |_| async move {
+                        if may_leave().await {
+                            nav.push(crate::Route::SettingsPage {});
+                        }
                     },
                     // The selection view's footer says it this way too, and a
                     // button that keeps its words where the ones beside it
@@ -370,9 +394,11 @@ pub fn ViewModeToggle() -> Element {
             id: "view-mode-toggle",
             class: "outline secondary smaller-buttons",
             title: if in_detail { t!("detail.to_selection").to_string() } else { t!("detail.to_detail").to_string() },
-            onclick: move |_| {
+            onclick: move |_| async move {
                 if in_detail {
-                    nav.push(crate::Route::Selection {});
+                    if may_leave().await {
+                        nav.push(crate::Route::Selection {});
+                    }
                 } else {
                     nav.push(crate::Route::Detail { element: vec![] });
                 }
@@ -404,7 +430,19 @@ pub fn ViewModeToggle() -> Element {
 fn DetailPane(subject: DetailSubject) -> Element {
     let tabs = subject.tabs();
     let mut active_tab = use_signal(|| tabs[0]);
-    let mut mode = use_signal(DetailMode::default);
+    // Text that was left behind unsaved is come back to where it can be seen.
+    let mut mode = use_signal(|| {
+        let file = subject.source_file();
+        let left_behind = UNSAVED.peek().as_ref().is_some_and(|unsaved| {
+            crate::logic::sourcefiles::read_source_file(file)
+                .is_ok_and(|saved| unsaved.belongs_to(file, &saved))
+        });
+        if left_behind {
+            DetailMode::Edit
+        } else {
+            DetailMode::default()
+        }
+    });
 
     // A different element may not have the tab the previous one was showing.
     let current_tab = if tabs.contains(&active_tab()) {
@@ -455,16 +493,17 @@ fn DetailPane(subject: DetailSubject) -> Element {
             }
 
             div { class: "detail-header-actions",
+                UniteButtons { file: file.clone() }
+                HistoryButton { file: file.clone() }
                 if subject.is_editable() {
                     button {
                         class: if mode() == DetailMode::Edit { "smaller-buttons" } else { "outline secondary smaller-buttons" },
-                        onclick: move |_| {
-                            let next = if mode() == DetailMode::Edit {
-                                DetailMode::View
-                            } else {
-                                DetailMode::Edit
-                            };
-                            mode.set(next);
+                        onclick: move |_| async move {
+                            if mode() == DetailMode::View {
+                                mode.set(DetailMode::Edit);
+                            } else if may_leave().await {
+                                mode.set(DetailMode::View);
+                            }
                         },
                         if mode() == DetailMode::Edit {
                             {t!("detail.stop_editing").to_string()}

@@ -1,4 +1,5 @@
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
+use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
 use crate::logic::library::{Place, is_same_element};
 use crate::logic::settings::SelectionSidebarType;
@@ -109,6 +110,21 @@ pub(crate) fn SourceItems(
     }
 }
 
+/// Opens another element in the detail view, unless there is something in the
+/// editor the user does not want to lose.
+pub(crate) fn open_in_detail(mut active_detailed_item_id: Signal<Option<usize>>, id: usize) {
+    if *active_detailed_item_id.peek() == Some(id) {
+        return;
+    }
+    spawn(async move {
+        // With nothing open, what is unsaved is not in the way: it was left
+        // behind earlier, and may be what is being come back to.
+        if active_detailed_item_id.peek().is_none() || may_leave().await {
+            active_detailed_item_id.set(Some(id));
+        }
+    });
+}
+
 /// Where the elements of one kind are in the library.
 fn positions_of(source_files: &[SourceFile], file_type: SourceFileType) -> Vec<usize> {
     source_files
@@ -177,7 +193,7 @@ fn SourceItem(
                     .push(SelectedItemRepresentation::new_with_sourcefile(file));
             }
         }
-        ItemClickAction::OpenDetail => active_detailed_item_id.set(Some(id)),
+        ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
     };
 
     rsx! {
@@ -204,8 +220,10 @@ fn SourceItem(
                     take();
                 }
             },
-            oncontextmenu: move |_| {
-                active_detailed_item_id.set(Some(id));
+            oncontextmenu: move |_| match click_action {
+                // Shows what it is, in a dialog over the running order.
+                ItemClickAction::AddToSelection => active_detailed_item_id.set(Some(id)),
+                ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
             },
             {leading}
             SourceMark { file: source_file.clone() }

@@ -78,6 +78,93 @@ detail:
   no_writable_copy:
     en: None of the places this element lies in can be changed from here.
     de: Keine der Stellen, an denen dieses Element liegt, kann von hier aus geändert werden.
+  unsaved:
+    en: Not saved yet
+    de: Noch nicht gespeichert
+  discard_unsaved:
+    en: "The changes to “%{name}” are not saved. Discard them?"
+    de: "Die Änderungen an „%{name}“ sind nicht gespeichert. Verwerfen?"
+  overtaken:
+    en: This was changed somewhere else while you were writing. Saving puts your text in place of that change.
+    de: Das wurde an anderer Stelle geändert, während du geschrieben hast. Beim Speichern ersetzt dein Text diese Änderung.
+  compare:
+    en: Compare
+    de: Vergleichen
+  compare_title:
+    en: "Two versions of “%{name}”"
+    de: "Zwei Fassungen von „%{name}“"
+  compare_same:
+    en: There is no difference between the two.
+    de: Die beiden unterscheiden sich nicht.
+  compare_hidden:
+    en: "… %{count} lines that are the same …"
+    de: "… %{count} gleiche Zeilen …"
+  compare_take_left:
+    en: Take left
+    de: Links nehmen
+  compare_take_both:
+    en: Take both
+    de: Beides nehmen
+  compare_take_right:
+    en: Take right
+    de: Rechts nehmen
+  compare_all_left:
+    en: Left everywhere
+    de: Überall links
+  compare_all_right:
+    en: Right everywhere
+    de: Überall rechts
+  compare_accept:
+    en: Use this text
+    de: Diesen Text übernehmen
+  compare_no_song:
+    en: "What comes out of this cannot be read as a song: %{reason}"
+    de: "Was dabei herauskommt, ist kein lesbares Lied: %{reason}"
+  compare_mine:
+    en: My version
+    de: Meine Fassung
+  compare_theirs:
+    en: The server's version
+    de: Fassung des Servers
+  compare_draft:
+    en: What you have written
+    de: Was du geschrieben hast
+  compare_saved:
+    en: What is saved now
+    de: Was jetzt gespeichert ist
+  unite:
+    en: Bring together
+    de: Zusammenführen
+  unite_with:
+    en: "Compare with the version in %{place} and make them one again"
+    de: "Mit der Fassung in %{place} vergleichen und wieder zu einer machen"
+  unite_title:
+    en: "Bring together “%{name}”"
+    de: "„%{name}“ zusammenführen"
+  history:
+    en: Versions
+    de: Versionen
+  history_of:
+    en: "Versions of “%{name}”"
+    de: "Versionen von „%{name}“"
+  history_place:
+    en: Library
+    de: Bibliothek
+  history_current:
+    en: current version
+    de: aktuelle Fassung
+  history_restore:
+    en: Restore
+    de: Wiederherstellen
+  history_restore_question:
+    en: "Make the version from %{when} the current one again, for everybody? The one there is now stays among the versions."
+    de: "Die Fassung vom %{when} für alle wieder zur aktuellen machen? Die jetzige bleibt unter den Versionen erhalten."
+  history_pending:
+    en: A change to this is still on its way to the server. It has to arrive, or its conflict be settled, first.
+    de: Eine Änderung hieran ist noch auf dem Weg zum Server. Sie muss zuerst ankommen oder ihr Konflikt gelöst sein.
+  history_unreachable:
+    en: The server is not known to this program any more.
+    de: Der Server ist diesem Programm nicht mehr bekannt.
   not_written:
     en: "It could not be written: %{reason}"
     de: "Es konnte nicht geschrieben werden: %{reason}"

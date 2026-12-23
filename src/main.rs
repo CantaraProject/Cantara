@@ -437,6 +437,9 @@ fn App() -> Element {
         // [`components::dialogs`].
         DialogHost {}
 
+        // Closing the window, or the tab, with something unsaved in the editor.
+        components::unsaved_text::UnsavedTextGuard {}
+
         // And, on the one start where it happened, what was taken over from a
         // Cantara 2 installation on this machine. See
         // [`logic::legacy_import`].

@@ -47,6 +47,8 @@ rgb = { version = "0.8", features = ["serde"] }
 # direct one costs no compilation. Default features include `clock` (the local
 # offset) and `wasmbind`, which is what makes `Local` work in the browser too.
 chrono = "0.4"
+# What two versions of a song have in common, line by line.
+similar = "3"
 
 # Renders Cantara's own components to HTML, so that what a phone on the network
 # is shown comes out of the same components as what the projector shows. It was

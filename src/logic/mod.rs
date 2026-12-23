@@ -70,6 +70,10 @@ pub mod server;
 pub mod states;
 // The signals the whole program shares, each under a type of its own.
 pub mod contexts;
+// Two versions of a text side by side, and one made out of both.
+pub mod compare;
+// What has been typed into the editor and not saved.
+pub mod unsaved;
 
 pub mod sourcefiles;
 

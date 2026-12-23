@@ -41,6 +41,40 @@ export async function seedLibrary() {
   return { api, tenant, library: library.uuid };
 }
 
+/// A library with nothing in it but the given files, by name and text.
+export async function libraryWith(name, files) {
+  const api = await adminApi();
+  const tenant = (await (await api.get('/api/v1/me')).json()).tenants[0].tenant.uuid;
+  const base = `/api/v1/tenants/${tenant}/libraries`;
+  const known = (await (await api.get(base)).json()).find((library) => library.name === name);
+  const library = (known ?? (await (await api.post(base, { data: { name } })).json())).uuid;
+  const entries = async () => (await (await api.get(`${base}/${library}/index`)).json()).entries;
+  // Whatever an earlier run left there goes.
+  for (const entry of await entries()) {
+    await api.delete(`${base}/${library}/items/${entry.lineage}`);
+  }
+  for (const [file, text] of Object.entries(files)) {
+    const stored = await api.post(`${base}/${library}/items`, {
+      multipart: { file: { name: file, mimeType: 'text/plain', buffer: Buffer.from(text) } },
+    });
+    expect(stored.ok(), await stored.text()).toBeTruthy();
+  }
+  const entryOf = async (file) => (await entries()).find((entry) => entry.file_name === file);
+  return {
+    library,
+    entryOf,
+    textOf: async (file) => (await api.get(`/api/v1/tenants/${tenant}/versions/${(await entryOf(file)).version}/content`)).text(),
+    /// Somebody else changes a file on the server.
+    change: async (file, text) => {
+      const stored = await api.put(`${base}/${library}/items/${(await entryOf(file)).lineage}`, {
+        multipart: { file: { name: file, mimeType: 'text/plain', buffer: Buffer.from(text) } },
+      });
+      expect(stored.ok(), await stored.text()).toBeTruthy();
+    },
+    versionsOf: async (file) => (await api.get(`${base}/${library}/items/${(await entryOf(file)).lineage}/versions`)).json(),
+  };
+}
+
 /// Logs the page in through the server's own login page.
 export async function logIn(page, next = '/') {
   await page.goto(`/login?next=${encodeURIComponent(next)}`);

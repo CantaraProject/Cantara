@@ -2,8 +2,13 @@
 
 use super::editing::{OpenElement, said};
 use super::song_view::{SongNotation, SongText};
+use crate::components::compare_dialog::{CompareDialog, Version};
+use crate::components::dialogs::message_box;
+use crate::components::unsaved_text::may_leave;
+use crate::logic::library::LibraryCopy;
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
+use crate::logic::unsaved::{UNSAVED, Unsaved};
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -26,11 +31,16 @@ pub(super) enum EditorKind {
 /// something to maintain by hand; it is what the words and voices *mean*.
 #[component]
 pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
-    let mut draft = use_signal(|| read_source_file(&file).unwrap_or_default());
+    let mut draft = use_signal(String::new);
     let mut status: Signal<Option<String>> = use_signal(|| None);
     let open_element: OpenElement = use_context();
     // The name and the text the draft was made from.
     let mut basis: Signal<Option<(String, String)>> = use_signal(|| None);
+    // Whether the unsaved text there is was typed into this editor.
+    let mut mine = use_signal(|| false);
+    // The file as it is now, if it is no longer what the typing began with.
+    let mut overtaken_by: Signal<Option<String>> = use_signal(|| None);
+    let mut comparing = use_signal(|| false);
 
     // Re-read when the user opens a different element — but not when it is the
     // same one from somewhere else, as after a change has reached a server:
@@ -43,10 +53,44 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
         if basis.peek().as_ref() == Some(&read) {
             return;
         }
-        draft.set(read.1.clone());
+        // Another element is only opened once the user has let go of what was
+        // typed. So whatever is still there belongs to this one, whether it
+        // was changed somewhere else, renamed or moved — or left without
+        // asking, and come back to.
+        let kept = UNSAVED
+            .peek()
+            .clone()
+            .filter(|unsaved| *mine.peek() || unsaved.belongs_to(&file, &read.1));
+        if let Some(unsaved) = kept {
+            overtaken_by.set(unsaved.is_overtaken_by(&read.1).then(|| read.1.clone()));
+            draft.set(unsaved.text);
+            mine.set(true);
+        } else {
+            overtaken_by.set(None);
+            draft.set(read.1.clone());
+            status.set(None);
+        }
         basis.set(Some(read));
-        status.set(None);
     }));
+
+    let typed = {
+        let file = file.clone();
+        move |text: String| {
+            let saved = basis.peek().as_ref().map(|(_, text)| text.clone());
+            // Measured against what the typing began with, not against what
+            // somebody else has made of the file since.
+            if overtaken_by.peek().is_some() {
+                if let Some(unsaved) = UNSAVED.write().as_mut() {
+                    unsaved.text.clone_from(&text);
+                }
+            } else {
+                *UNSAVED.write() = Unsaved::of(&file, &saved.unwrap_or_default(), &text);
+            }
+            mine.set(UNSAVED.peek().is_some());
+            draft.set(text);
+        }
+    };
+    let unsaved = mine() && UNSAVED.read().is_some();
 
     // Any of the copies may be on its way to a server.
     let copies = open_element.library_copies.read().of(&file);
@@ -59,13 +103,16 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                     spellcheck: false,
                     wrap: "off",
                     value: "{draft}",
-                    oninput: move |event| draft.set(event.value()),
+                    oninput: {
+                        let mut typed = typed.clone();
+                        move |event: Event<FormData>| typed(event.value())
+                    },
                 }
 
                 div { class: "detail-editor-actions",
                     button {
                         onclick: {
-                            let file = file;
+                            let file = file.clone();
                             move |_| {
                                 let file = file.clone();
                                 async move {
@@ -73,6 +120,9 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                                     match open_element.write(&file, &content).await {
                                         Ok(true) => {
                                             basis.set(Some((file.file_name().to_string(), content)));
+                                            *UNSAVED.write() = None;
+                                            mine.set(false);
+                                            overtaken_by.set(None);
                                             status.set(Some(t!("detail.saved").to_string()));
                                         }
                                         Ok(false) => {}
@@ -83,11 +133,46 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                         },
                         {t!("detail.save").to_string()}
                     }
-                    if let Some(message) = status() {
+                    if unsaved {
+                        span { class: "detail-editor-status", {t!("detail.unsaved").to_string()} }
+                    } else if let Some(message) = status() {
                         span { class: "detail-editor-status", "{message}" }
                     }
-                    for path in copies.iter().map(|copy| copy.file.path.to_string_lossy().to_string()) {
-                        SyncStatus { key: "{path}", path }
+                    for copy in copies {
+                        SyncStatus { key: "{copy.file.path.display()}", copy }
+                    }
+                }
+
+                if let (true, Some(now)) = (unsaved, overtaken_by()) {
+                    div { class: "detail-sync-conflict", role: "alert",
+                        p { {t!("detail.overtaken").to_string()} }
+                        button { class: "smaller-buttons", onclick: move |_| comparing.set(true),
+                            {t!("detail.compare").to_string()}
+                        }
+                    }
+                    if comparing() {
+                        CompareDialog {
+                            title: t!("detail.compare_title", name = file.name).to_string(),
+                            file_name: file.file_name().to_string(),
+                            left: Version {
+                                label: t!("detail.compare_draft").to_string(),
+                                text: draft(),
+                            },
+                            right: Version {
+                                label: t!("detail.compare_saved").to_string(),
+                                text: now,
+                            },
+                            on_merged: {
+                                let mut typed = typed.clone();
+                                move |text: String| {
+                                comparing.set(false);
+                                // Settled: from here on it is a change to the
+                                // file as it is now.
+                                overtaken_by.set(None);
+                                typed(text);
+                            }},
+                            on_close: move |()| comparing.set(false),
+                        }
                     }
                 }
             }
@@ -141,8 +226,12 @@ fn SongDraftPreview(file_name: String, source: String) -> Element {
 /// refused, or in conflict with somebody else's — with the two ways out of a
 /// conflict.
 #[component]
-fn SyncStatus(path: String) -> Element {
+fn SyncStatus(copy: LibraryCopy) -> Element {
     use crate::logic::server::pending::{self, SyncState};
+
+    let open_element: OpenElement = use_context();
+    let path = copy.file.path.to_string_lossy().to_string();
+    let mut comparing: Signal<Option<(Version, Version)>> = use_signal(|| None);
 
     let mut state = use_signal(|| pending::state_of(&path));
     let mut library_refresh: crate::logic::states::LibraryRefresh = use_context();
@@ -168,21 +257,37 @@ fn SyncStatus(path: String) -> Element {
             span { class: "detail-editor-status", { t!("detail.sync_waiting").to_string() } }
         },
         Some(SyncState::Refused) => {
-            let reason = pending::all()
-                .into_iter()
-                .find(|change| change.path == path)
+            let reason = pending::change_of(&path)
                 .and_then(|change| change.refused)
                 .unwrap_or_default();
             rsx! { span { class: "detail-editor-status", role: "alert", { reason } } }
         }
         Some(SyncState::Conflict) => {
             let mine = path.clone();
-            let theirs = path;
+            let theirs = path.clone();
+            let compared = path.clone();
+            let settled = path;
             rsx! {
                 div { class: "detail-sync-conflict", role: "alert",
                     p { { t!("detail.sync_conflict").to_string() } }
                     button {
                         class: "smaller-buttons",
+                        onclick: {
+                            let path = compared.clone();
+                            move |_| {
+                                let path = path.clone();
+                                async move {
+                                    match versions_in_conflict(&path).await {
+                                        Ok(versions) => comparing.set(versions),
+                                        Err(error) => message_box(error).await,
+                                    }
+                                }
+                            }
+                        },
+                        { t!("detail.compare").to_string() }
+                    }
+                    button {
+                        class: "smaller-buttons secondary",
                         onclick: move |_| {
                             pending::keep_mine(&mine);
                             state.set(pending::state_of(&mine));
@@ -192,16 +297,76 @@ fn SyncStatus(path: String) -> Element {
                     button {
                         class: "smaller-buttons secondary",
                         onclick: move |_| {
-                            pending::take_theirs(&theirs);
-                            state.set(None);
-                            library_refresh.request();
+                            let theirs = theirs.clone();
+                            async move {
+                                // What is typed here goes with the version it
+                                // was typed into.
+                                if !may_leave().await {
+                                    return;
+                                }
+                                pending::take_theirs(&theirs);
+                                state.set(None);
+                                library_refresh.request();
+                            }
                         },
                         { t!("detail.sync_take_theirs").to_string() }
+                    }
+                }
+                if let Some((left, right)) = comparing() {
+                    CompareDialog {
+                        title: t!("detail.compare_title", name = copy.file.name).to_string(),
+                        file_name: copy.file.file_name().to_string(),
+                        left,
+                        right,
+                        on_merged: move |text: String| {
+                            let path = settled.clone();
+                            let copy = copy.clone();
+                            async move {
+                                comparing.set(None);
+                                if !may_leave().await {
+                                    return;
+                                }
+                                // On top of what the server has, so that it is
+                                // no conflict any more.
+                                pending::keep_mine(&path);
+                                if let Err(error) = open_element.write_copy(copy, text).await {
+                                    message_box(said(&error)).await;
+                                }
+                                state.set(pending::state_of(&path));
+                            }
+                        },
+                        on_close: move |()| comparing.set(None),
                     }
                 }
             }
         }
     }
+}
+
+/// The two versions of a change in conflict: what was written here, and what
+/// the server has. `None` if it is not in conflict any more.
+async fn versions_in_conflict(path: &str) -> Result<Option<(Version, Version)>, String> {
+    let Some((change, theirs)) = crate::logic::server::pending::change_of(path)
+        .and_then(|change| change.conflict.map(|theirs| (change, theirs)))
+    else {
+        return Ok(None);
+    };
+    let client = crate::logic::server::client_for(change.instance)
+        .ok_or_else(|| t!("detail.history_unreachable").to_string())?;
+    let text = client
+        .content_text(change.tenant, theirs)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(Some((
+        Version {
+            label: t!("detail.compare_mine").to_string(),
+            text: change.content,
+        },
+        Version {
+            label: t!("detail.compare_theirs").to_string(),
+            text,
+        },
+    )))
 }
 
 #[cfg(test)]

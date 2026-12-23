@@ -161,6 +161,23 @@ impl CopyIndex {
         self.namesakes.contains(&entry.path).then_some(place)
     }
 
+    /// The other entries that are called the same as this one, and differ from
+    /// it.
+    pub fn namesakes_of(&self, entry: &SourceFile, entries: &[SourceFile]) -> Vec<SourceFile> {
+        if !self.namesakes.contains(&entry.path) {
+            return Vec::new();
+        }
+        entries
+            .iter()
+            .filter(|other| {
+                other.path != entry.path
+                    && other.file_type == entry.file_type
+                    && other.file_name() == entry.file_name()
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Every copy of every entry.
     pub fn all_of(&self, entries: &[SourceFile]) -> Vec<LibraryCopy> {
         entries.iter().flat_map(|entry| self.of(entry)).collect()
@@ -216,10 +233,15 @@ pub fn identify(copies: &mut [LibraryCopy]) {
 /// `content`: the same, but that a song keeps the `uuid` tag it has there. Two
 /// servers know the same song by two of them.
 pub fn content_for(copy: &LibraryCopy, open: &SourceFile, content: &str) -> String {
-    let name = copy.file.file_name();
     if copy.file.path == open.path {
         return content.to_string();
     }
+    content_with_own_uuid(copy, content)
+}
+
+/// `content` with the `uuid` tag the song at `copy` has, if it has one.
+pub fn content_with_own_uuid(copy: &LibraryCopy, content: &str) -> String {
+    let name = copy.file.file_name();
     let Some((rest, _)) = song_identity::split(name, content) else {
         return content.to_string();
     };
