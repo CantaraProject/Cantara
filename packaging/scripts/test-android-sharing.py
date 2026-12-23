@@ -146,10 +146,7 @@ def test(apk):
     tap("Next")
 
     # The options are the last of three panels, and sharing is at their end.
-    wait_for(r"Search.*|Settings.*|Start presentation.*", 60)
-    for _ in range(2):
-        swipe(0.85, 0.5, 0.1, 0.5)
-        time.sleep(1)
+    tap("Section 3")
     tap("For watching", 60, between=scroll_down)
 
     adb("forward", f"tcp:{FORWARDED}", f"tcp:{PORT}")
