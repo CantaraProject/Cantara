@@ -132,6 +132,16 @@ fn positions_of(source_files: &[SourceFile], file_type: SourceFileType) -> Vec<u
         .collect()
 }
 
+/// Keeps the keys that press a control with that control.
+///
+/// The view sends every key that can be typed to the search field, the space
+/// bar included, which would take the focus away before the press counted.
+pub(crate) fn keep_key_press(event: Event<KeyboardData>) {
+    if presses(&event.key()) {
+        event.stop_propagation();
+    }
+}
+
 /// Whether a key does to a focused element what a click does.
 fn presses(key: &Key) -> bool {
     match key {

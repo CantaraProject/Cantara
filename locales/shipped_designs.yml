@@ -1,0 +1,45 @@
+# The designs a new installation comes with — see `logic::settings::shipped_designs`.
+_version: 2
+shipped_designs:
+  midnight:
+    name:
+      en: Midnight blue
+      de: Nachtblau
+    description:
+      en: Light text on deep blue with a touch of gold. Suits every service.
+      de: Helle Schrift auf tiefem Blau mit etwas Gold. Passt zu jedem Gottesdienst.
+  candlelight:
+    name:
+      en: Candlelight
+      de: Kerzenschein
+    description:
+      en: Cream serif type on warm brown, for quiet evenings and Christmas.
+      de: Cremefarbene Serifenschrift auf warmem Braun, für stille Abende und Weihnachten.
+  forest:
+    name:
+      en: Forest green
+      de: Waldgrün
+    description:
+      en: Serif type on dark green, calm and festive. Suits hymns.
+      de: Serifenschrift auf dunklem Grün, ruhig und festlich. Passt zu Chorälen.
+  burgundy:
+    name:
+      en: Burgundy
+      de: Weinrot
+    description:
+      en: Serif type on dark red, for the Lord's Supper, Passiontide and feast days.
+      de: Serifenschrift auf dunklem Rot, für Abendmahl, Passionszeit und Festtage.
+  daylight:
+    name:
+      en: Daylight
+      de: Tageslicht
+    description:
+      en: Dark text on a light background, readable in bright rooms.
+      de: Dunkle Schrift auf hellem Grund, auch in hellen Räumen gut lesbar.
+  large_print:
+    name:
+      en: Large print
+      de: Große Schrift
+    description:
+      en: Large bold type on black with the strongest contrast, for large rooms and weak eyes.
+      de: Große, fette Schrift auf Schwarz mit stärkstem Kontrast, für große Räume und schwache Augen.

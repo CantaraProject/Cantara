@@ -472,7 +472,6 @@ fn SpecificOptions(
                 }
             }
             div {
-                label { {t!("selection.presentation_options.timer.label").to_string()} }
                 div { role: "group",
                     input {
                         r#type: "checkbox",
@@ -498,12 +497,17 @@ fn SpecificOptions(
                     }
                 }
                 if timer_enabled {
+                    label {
+                        r#for: "timer-seconds-{item_index}",
+                        style: "margin-top: 8px;",
+                        {t!("selection.presentation_options.timer.seconds").to_string()}
+                    }
                     input {
+                        id: "timer-seconds-{item_index}",
                         r#type: "number",
                         min: "1",
                         max: "{SlideTimerSettings::MAX_SECONDS}",
                         value: "{timer_seconds}",
-                        style: "margin-top: 8px;",
                         // As with the field above: what is typed into a field
                         // stays in it.
                         onkeydown: move |event: Event<KeyboardData>| event.stop_propagation(),

@@ -116,6 +116,15 @@ selection:
   export:
     en: Export...
     de: Exportieren...
+  empty_running_order:
+    en: Select content to add it to the running order.
+    de: Inhalte auswählen, um sie zum Ablauf hinzuzufügen.
+  remove_all:
+    en: Remove all
+    de: Alle entfernen
+  remove_all_confirm:
+    en: "Remove every item from the running order? The files themselves are kept."
+    de: "Alle Einträge aus dem Ablauf entfernen? Die Dateien selbst bleiben erhalten."
   drag_drop_hint:
     en: "Drag & drop supported files here to add them temporarily"
     de: "Unterstützte Dateien hier hineinziehen, um sie temporär hinzuzufügen"
@@ -213,8 +222,8 @@ selection:
         en: "This address is already used by Cantara itself."
         de: "Diese Adresse verwendet Cantara bereits selbst."
       network_note:
-        en: "Switch the stream on below to show this view on the network."
-        de: "Die Übertragung unten einschalten, um diese Darstellung im Netzwerk anzuzeigen."
+        en: "To show this view on the network, switch on “For watching” under “Show on other devices”."
+        de: "Um diese Darstellung im Netzwerk anzuzeigen, unter „Auf anderen Geräten zeigen“ den Schalter „Zum Ansehen“ einschalten."
     stream_view:
       headline:
         en: Network stream
@@ -239,8 +248,11 @@ selection:
         de: "Die Präsentation zeigt ganze Strophen, daher tut es die Übertragung auch — es gibt nichts, wovon ihr Zeilenumbruch ein Vielfaches sein könnte."
     timer:
       label:
-        en: Auto-Advance Timer (seconds)
-        de: Automatischer Weiter-Timer (Sekunden)
+        en: Advance automatically
+        de: Automatisch weiterblättern
+      seconds:
+        en: Seconds per slide
+        de: Sekunden je Folie
       disabled:
         en: Disabled
         de: Deaktiviert
@@ -528,8 +540,8 @@ selection:
       en: Begins again when it reaches the end — for background scenes and countdowns.
       de: Beginnt am Ende von vorn – für Hintergrundszenen und Countdowns.
   share_headline:
-    en: "Share the presentation"
-    de: "Präsentation teilen"
+    en: "Show on other devices"
+    de: "Auf anderen Geräten zeigen"
   share_local_description:
     en: "For devices in the same wi-fi or wired network."
     de: "Für Geräte im selben WLAN oder Kabelnetz."

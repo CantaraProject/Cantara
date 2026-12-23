@@ -24,20 +24,41 @@ rust_i18n::i18n!("locales", fallback = "en");
 const HAS_SERVERS: bool = cfg!(any(not(target_arch = "wasm32"), feature = "server-client"));
 
 /// The part of the presentation options that is about other devices.
+///
+/// Folded away, because most services need none of it — unless something is
+/// being shared, which nobody should have to go looking for.
 #[component]
 pub fn SharePanel() -> Element {
+    let open_at_first = use_hook(is_sharing);
     if !HAS_SERVERS {
         return rsx! {};
     }
     rsx! {
-        section { class: "share-panel",
-            h6 { { t!("selection.share_headline").to_string() } }
+        details {
+            id: "other-devices",
+            class: "share-panel",
+            open: open_at_first,
+            onkeydown: super::selection_components::keep_key_press,
+            summary { { t!("selection.share_headline").to_string() } }
             div { class: "share-columns",
                 LocalShareCard {}
                 ServerShareCard {}
             }
         }
     }
+}
+
+/// Whether the presentation is being offered to another device right now.
+fn is_sharing() -> bool {
+    #[cfg(feature = "network")]
+    if crate::logic::network_host::is_viewer_enabled() {
+        return true;
+    }
+    #[cfg(feature = "desktop")]
+    if crate::logic::network_host::is_console_enabled() {
+        return true;
+    }
+    session::status().is_some()
 }
 
 /// One of the two ways to reach other devices, in the options and in the
