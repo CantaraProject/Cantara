@@ -193,6 +193,11 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("measure") {
                 logic::measure::run();
             }
+            // With `pdf`, how a document gets into the window — see
+            // [`logic::pdf_check`].
+            if arguments.get(2).map(String::as_str) == Some("pdf") {
+                logic::pdf_check::run();
+            }
             // With `scroll` or `slides`, the surfaces of a service are
             // checked for keeping in step — see [`logic::sync_check`].
             if let Some(check) = arguments

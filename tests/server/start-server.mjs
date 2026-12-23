@@ -13,10 +13,11 @@
 //     npx playwright test -c playwright.server.config.js
 
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const PORT = 8095;
@@ -41,6 +42,12 @@ run('dx', ['build', '--platform', 'web', '--features', 'server-client', '--base-
 const web = join(root, 'target', 'server-web');
 rmSync(web, { recursive: true, force: true });
 cpSync(join(root, 'target/dx/cantara/debug/web/public'), web, { recursive: true });
+// The server compresses what does not lie there compressed. That is quick for
+// a release, but this is a server without optimisations and some 90 MB of
+// WebAssembly with its debug symbols, over and over: every test opens a new
+// browser that has nothing cached.
+const wasm = join(web, 'wasm/cantara_bg.wasm');
+writeFileSync(`${wasm}.gz`, gzipSync(readFileSync(wasm), { level: 1 }));
 
 const blobs = mkdtempSync(join(tmpdir(), 'cantara-blobs-'));
 const server = spawn(join(root, 'target/debug/cantara-server'), [], {

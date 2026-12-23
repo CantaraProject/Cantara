@@ -1290,6 +1290,34 @@ async fn the_pictures_of_a_shared_presentation_travel_with_it() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, b"\x89PNG fake");
     assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "image/png");
+
+    // A document is read in pieces. For that a viewer has to be told that it
+    // may be, and how long it is — also by a browser that takes compressed
+    // answers — and may ask whether it is there without fetching it.
+    let document = media.replace("Banner.png", "Predigt.pdf");
+    let request = server
+        .request("PUT", &document, &admin)
+        .body(Body::from("0123456789".repeat(100)))
+        .unwrap();
+    assert_eq!(server.send(request).await.0, StatusCode::NO_CONTENT);
+    let watched = format!("{document}&link={watch}");
+    for (method, range, status, length) in [
+        ("HEAD", None, StatusCode::OK, "1000"),
+        ("GET", None, StatusCode::OK, "1000"),
+        ("GET", Some("bytes=10-14"), StatusCode::PARTIAL_CONTENT, "5"),
+    ] {
+        let mut request = server
+            .request(method, &watched, &As::Nobody)
+            .header(header::ACCEPT_ENCODING, "gzip, br");
+        if let Some(range) = range {
+            request = request.header(header::RANGE, range);
+        }
+        let (answered, _, headers) = server.send(request.body(Body::empty()).unwrap()).await;
+        assert_eq!(answered, status);
+        assert_eq!(headers.get(header::ACCEPT_RANGES).unwrap(), "bytes");
+        assert_eq!(headers.get(header::CONTENT_LENGTH).unwrap(), length);
+        assert!(headers.get(header::CONTENT_ENCODING).is_none());
+    }
 }
 
 #[tokio::test]
@@ -1667,4 +1695,62 @@ fn the_published_openapi_document_is_current() {
         committed == generated,
         "the API changed: run `UPDATE_OPENAPI=1 cargo test -p cantara-server` and commit openapi.json"
     );
+}
+
+/// The web build is several megabytes, and is what a viewer waits for first:
+/// it goes out compressed, and is asked for once per version.
+#[tokio::test]
+async fn the_web_build_is_sent_compressed_and_kept_by_the_browser() {
+    let Some(server) = server().await else { return };
+    let web = tempfile::tempdir().expect("a temporary directory");
+    let assets = web.path().join("assets");
+    std::fs::create_dir(&assets).expect("a directory");
+    let write = |name: &str, content: &str| {
+        std::fs::write(assets.join(name), content).expect("written");
+    };
+    std::fs::write(web.path().join("index.html"), "<html></html>".repeat(100)).expect("written");
+    write("app-dxh1.wasm", "the program");
+    write("app-dxh1.wasm.br", "the program, small");
+    write("app-dxh1.js", &"let a;".repeat(100));
+    write("photo-dxh1.png", &"pixels".repeat(100));
+
+    let mut config = server.state.config.clone();
+    config.web_dir = Some(web.path().to_path_buf());
+    let (db, blobs) = (server.state.db.clone(), server.state.blobs.clone());
+    let app = cantara_server::app(cantara_server::state::AppState::new(config, db, blobs));
+    let get = async |path: &str| {
+        let request = Request::get(path)
+            .header(header::ACCEPT_ENCODING, "gzip, br")
+            .body(Body::empty())
+            .expect("a request");
+        let response = app.clone().oneshot(request).await.expect("an answer");
+        let header = |name| {
+            response
+                .headers()
+                .get(name)
+                .map(|value| value.to_str().expect("text").to_string())
+                .unwrap_or_default()
+        };
+        (
+            header(header::CONTENT_ENCODING),
+            header(header::CACHE_CONTROL),
+        )
+    };
+    let kept = "public, max-age=31536000, immutable".to_string();
+    let asked = "no-cache".to_string();
+
+    // As it was compressed beforehand, and on the way out where it was not.
+    assert_eq!(
+        get("/assets/app-dxh1.wasm").await,
+        ("br".into(), kept.clone())
+    );
+    assert_eq!(
+        get("/assets/app-dxh1.js").await,
+        ("gzip".into(), kept.clone())
+    );
+    assert_eq!(get("/assets/photo-dxh1.png").await, (String::new(), kept));
+    // The page names the files, so it is never taken from the cache unasked —
+    // nor when it stands in for a file that is gone.
+    assert_eq!(get("/s/a-link").await, ("gzip".into(), asked.clone()));
+    assert_eq!(get("/assets/old-dxh0.js").await, ("gzip".into(), asked));
 }

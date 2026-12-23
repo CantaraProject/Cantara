@@ -137,6 +137,23 @@ async fn serve(State(token): State<Arc<String>>, request: Request) -> Response {
         return (axum::http::StatusCode::NOT_FOUND, "no such video").into_response();
     }
 
+    // A page on another origin asks first whether it may name a range.
+    if request.method() == axum::http::Method::OPTIONS {
+        return (
+            axum::http::StatusCode::NO_CONTENT,
+            [
+                (axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                (
+                    axum::http::header::ACCESS_CONTROL_ALLOW_METHODS,
+                    "GET, HEAD",
+                ),
+                (axum::http::header::ACCESS_CONTROL_ALLOW_HEADERS, "Range"),
+                (axum::http::header::ACCESS_CONTROL_MAX_AGE, "86400"),
+            ],
+        )
+            .into_response();
+    }
+
     let range = request
         .headers()
         .get(axum::http::header::RANGE)
@@ -184,6 +201,11 @@ async fn serve(State(token): State<Arc<String>>, request: Request) -> Response {
     headers.insert(
         axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
         axum::http::HeaderValue::from_static("*"),
+    );
+    // What the PDF viewer has to see to know that it may ask for pieces.
+    headers.insert(
+        axum::http::header::ACCESS_CONTROL_EXPOSE_HEADERS,
+        axum::http::HeaderValue::from_static("Accept-Ranges, Content-Length, Content-Range"),
     );
 
     response

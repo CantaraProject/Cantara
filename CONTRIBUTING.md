@@ -19,7 +19,7 @@ The Playwright suites (`npx playwright test`, and
 `npx playwright test -c playwright.server.config.js` against a PostgreSQL) are
 described in [0004](docs/specs/0004-testing-playwright.md).
 
-Playwright reaches no desktop window. Three checks open one, under a display
+Playwright reaches no desktop window. Four checks open one, under a display
 (`xvfb-run` on Linux), from a build with `--features test-harness`:
 
 ```sh
@@ -27,6 +27,7 @@ cargo build --features test-harness
 ./target/debug/cantara --test-harness measure   # the projection's geometry
 ./target/debug/cantara --test-harness slides    # console ⇄ presentation
 ./target/debug/cantara --test-harness scroll    # a Markdown slide's scroll position
+./target/debug/cantara --test-harness pdf       # how a PDF gets into the window (needs `dx build`)
 ```
 
 Run them whenever you touch a window, the presentation page, the presenter

@@ -56,6 +56,25 @@ test('a shared presentation shows its picture on another device', async ({ brows
   await context.close();
 });
 
+test('a shared document is read from the server in pieces on another device', async ({ browser, request }) => {
+  const link = await harness(request, '/server-share?service=pdf%20page');
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const fetched = page.waitForRequest((asked) => /\/media\?path=.*\.pdf/.test(asked.url()) && asked.method() === 'GET');
+  await page.goto(link);
+  await fetched;
+  // Drawn: the canvas is shown once a page is on it.
+  await expect(page.locator('canvas[data-page="1"]').first()).toBeVisible({ timeout: 30000 });
+  // By the viewer in the page, from the server's address.
+  const address = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas[data-pdf]');
+    return window.cantaraPdf.addressOf(canvas.dataset.pdf);
+  });
+  expect(address).toContain('/media?path=');
+  await context.close();
+});
+
 test('a shared video plays from the server on another device', async ({ browser, request }) => {
   const link = await harness(request, '/server-share?service=video');
 

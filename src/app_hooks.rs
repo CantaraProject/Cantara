@@ -230,7 +230,10 @@ pub fn use_server_session(mut shared_presentations: Signal<Vec<RunningPresentati
                 shared_presentations.set(presentations);
             }
             logic::server::session::publish(shared_presentations.peek().first());
-            logic::server::session::upload_media().await;
+            // Beside this loop, not in it: a large document takes a while to
+            // go up, and the slide changes have to go on reaching the viewers
+            // meanwhile.
+            spawn(logic::server::session::upload_media());
         }
     });
 }
@@ -345,12 +348,14 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
                         logic::stream::protocol::media_sources(&presentations, &divisions);
                     spawn(async move {
                         for id in wanted {
-                            let Some(source) = sources.get(&id) else {
-                                continue;
+                            let rendered = match sources.get(&id) {
+                                Some(source) => render_for_stream(source).await,
+                                None => None,
                             };
-                            if let Some((bytes, content_type)) = render_for_stream(source).await {
-                                logic::network_host::publish_media(id, bytes, content_type);
+                            if let Some((bytes, content_type)) = rendered {
+                                logic::network_host::publish_media(id.clone(), bytes, content_type);
                             }
+                            logic::network_host::media_rendered(&id);
                         }
                     });
                 }

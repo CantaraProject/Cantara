@@ -232,6 +232,11 @@ done
 [ -n "$WEB" ] || die "The web build is not where it should be."
 # The JavaScript the new index.html loads; compared with the live page below.
 js="$(grep -oE 'cantara-dxh[0-9a-f]+\.js' "$WEB/index.html" | head -1)"
+# Compressed copies for the server to send. Not there in older versions.
+if [ -f "$WT/packaging/scripts/precompress-web.mjs" ]; then
+    say "Compressing the web app"
+    node "$WT/packaging/scripts/precompress-web.mjs" "$WEB"
+fi
 
 # ── Upload and install ───────────────────────────────────────────────────────
 say "Uploading to $DEPLOY_HOST:~/$REMOTE_DIR"

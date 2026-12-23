@@ -60,6 +60,9 @@ struct Helper {
     /// A picture is named after its content, so a name it has seen is a
     /// picture it has.
     sent_media: std::collections::HashSet<String>,
+    /// Pictures somebody is already rendering, so that a slide change in the
+    /// meantime does not render every one of them again.
+    rendering_media: std::collections::HashSet<String>,
     /// What it is offering. Kept here so that throwing one switch does not
     /// disturb the other.
     offer: Offer,
@@ -289,6 +292,7 @@ fn start(
         address: address.clone(),
         last_sent: None,
         sent_media: std::collections::HashSet::new(),
+        rendering_media: std::collections::HashSet::new(),
         offer: wanted,
     };
 
@@ -673,22 +677,35 @@ pub fn refresh_time_widgets() {
     }
 }
 
-/// Which pictures the helper has not been given yet.
+/// Which pictures the helper has not been given yet, and nobody is rendering.
+///
+/// Whoever is told about a picture here has it to render, and says
+/// [`media_rendered`] when that is over, whatever came of it.
 ///
 /// Asked before rendering rather than after, because rendering a PDF page is
 /// the expensive part and doing it twice for the same picture is the thing
 /// worth avoiding.
 pub fn media_wanted(ids: impl IntoIterator<Item = String>) -> Vec<String> {
-    let Ok(held) = helper().lock() else {
+    let Ok(mut held) = helper().lock() else {
         return Vec::new();
     };
-    let Some(helper) = held.as_ref() else {
+    let Some(helper) = held.as_mut() else {
         return Vec::new();
     };
 
     ids.into_iter()
-        .filter(|id| !helper.sent_media.contains(id))
+        .filter(|id| !helper.sent_media.contains(id) && helper.rendering_media.insert(id.clone()))
         .collect()
+}
+
+/// A picture handed out by [`media_wanted`] is no longer being rendered. One
+/// that was not sent will be wanted again.
+pub fn media_rendered(id: &str) {
+    if let Ok(mut held) = helper().lock()
+        && let Some(helper) = held.as_mut()
+    {
+        helper.rendering_media.remove(id);
+    }
 }
 
 /// Hands over a picture, under the name the state gives it.

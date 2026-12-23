@@ -628,6 +628,21 @@ server's version* (mine is dropped). A library the user may only read gets the
 refusal shown. A file from a server cannot be renamed here, because its name is
 the server's.
 
+**Large documents.** A viewer does not fetch a PDF: pdf.js reads it from the
+server in pieces (range requests), the ones the page on screen needs first and
+the rest while nothing else is wanted. For that to help, the presenting program
+hands over a rearranged copy (`logic::pdf_repack`): exporters give every page
+one list naming *all* pictures, which would make the first page need the whole
+file, and they carry attached videos along that no slide shows. Pictures, fonts
+and page contents are copied unchanged. The web build itself is sent compressed
+(`packaging/scripts/precompress-web.mjs`), and its hashed files are kept by the
+browser for good.
+
+The reverse proxy in front should speak HTTP/2 (nginx: `http2 on;`), or a
+browser has only six pieces on their way at a time, and must pass `Range`,
+`Accept-Encoding` and `Content-Encoding` through, which is what it does unless
+told otherwise.
+
 **Pictures and PDFs in shared presentations.** The presenting program hands the
 server every picture and document its slides name
 (`PUT /sessions/{s}/media?path=…`), under the path the slides use. A viewer

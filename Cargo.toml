@@ -175,6 +175,8 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 # chapter timer needs a wall clock on every target. `Date.now()` is what the
 # page itself uses; js-sys is already in the tree under web-sys.
 js-sys = "0.3"
+# Fetches what a shared presentation shows side by side. Already in the tree.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 # The callbacks of the browser's `WebSocket`, for a presentation shared through
 # a server. Already in the tree under web-sys.
 wasm-bindgen = "0.2"

@@ -15,12 +15,17 @@
 //   __docs    the parsed documents, one per file
 //   __pages   pages already drawn, keyed by document, page and width
 //   __opening documents currently being fetched, so twenty thumbnails of one
-//             file ask Rust for it once between them
+//             file fetch it once between them
 //
 // The API is deliberately small:
 //
 //   isOpen(key)                  — is the document here?
+//   acquire(key, url, chunk, …)  — open it from an address, fetching only the
+//                                  pieces a page needs; says `wanted` when the
+//                                  bytes have to be handed over instead
+//   give(key, bytes)             — put bytes down for `open`, without base64
 //   open(key, base64, urls)      — hand it over; safe to call concurrently
+//   abandon(key)                 — the bytes `acquire` asked for cannot be had
 //   pageCount(key)
 //   show(canvasId, key, page)    — draw onto a canvas that is on screen
 //   pageImage(key, page, width)  — draw a page and give back a `data:` URL,
@@ -85,6 +90,18 @@
     var docs = {};
     /** Documents being fetched, by key: a promise that settles when they are. */
     var opening = {};
+    /** The address each document was opened from. A file that was changed has
+     *  another address, and is opened again rather than shown as it was. */
+    var addresses = {};
+    /** Who has been asked for a document's bytes, by key. Everybody else who
+     *  wants the document waits for them instead of sending the same
+     *  megabytes again. */
+    var claims = {};
+    /** Bytes put down by `give`, until `open` takes them up. */
+    var given = {};
+    /** How long one caller is waited for. It may have been a slide that was
+     *  taken down before it answered. */
+    var CLAIM_PATIENCE = 120000;
     /** PDF.js itself, once it has been imported. */
     var lib = null;
     var libLoading = null;
@@ -187,6 +204,40 @@
         var bytes = new Uint8Array(raw.length);
         for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
         return bytes;
+    }
+
+    /** Puts a parsed document in place, and lets go of the one it replaces. */
+    function adopt(key, doc, address) {
+        var replaced = docs[key];
+        docs[key] = doc;
+        addresses[key] = address;
+        if (!replaced) return;
+        Array.from(pages.keys()).forEach(function (drawn) {
+            if (drawn.indexOf(key + '#') === 0) pages.delete(drawn);
+        });
+        // A page of it may still be being drawn.
+        setTimeout(function () { replaced.destroy(); }, 10000);
+    }
+
+    function settleClaim(key) {
+        var claim = claims[key];
+        if (!claim) return;
+        delete claims[key];
+        clearTimeout(claim.timer);
+        claim.settle();
+    }
+
+    /** Opens a document, once however many ask for it at the same time.
+     *
+     *  @param source what `getDocument` is given; called only if needed. */
+    async function openOnce(key, address, pdfjsUrl, workerUrl, source) {
+        if (!opening[key]) {
+            opening[key] = (async function () {
+                var pdfjs = await loadLib(pdfjsUrl, workerUrl);
+                adopt(key, await pdfjs.getDocument(source()).promise, address);
+            })().finally(function () { delete opening[key]; });
+        }
+        await opening[key];
     }
 
     // ── Drawing ──────────────────────────────────────────────────────────────
@@ -348,39 +399,86 @@
             return docs[key] ? docs[key].numPages : 0;
         },
 
-        /** Whether someone is already fetching this document.
+        /** Makes sure the document is here, however many ask at once.
          *
-         *  The Rust side asks before reading a file off disk and encoding it:
-         *  the overview mounts every slide of a document at once, and without
-         *  this each of them would hand the page its own copy of the same
-         *  megabytes. */
-        isOpening: function (key) {
-            return !!opening[key];
+         *  With a `url`, it is read from there in pieces of `chunk` bytes:
+         *  what the page being drawn needs first, and the rest of the file
+         *  piece by piece while nothing else is wanted. The first page is up
+         *  long before a large file has arrived, and nothing is copied
+         *  through a script as text.
+         *
+         *  Where there is no address, or nothing answers at it, exactly one
+         *  caller is told `{ wanted: true }` and hands the bytes over with
+         *  `open` — or says with `abandon` that it cannot. The others wait. */
+        acquire: async function (key, url, chunk, pdfjsUrl, workerUrl) {
+            if (docs[key] && (!url || addresses[key] === url || !addresses[key])) {
+                return { ok: true };
+            }
+            if (url) {
+                try {
+                    await openOnce(key, url, pdfjsUrl, workerUrl, function () {
+                        return {
+                            url: url,
+                            rangeChunkSize: chunk,
+                            // One long answer from the start of the file would
+                            // compete with the pieces the page is waiting for.
+                            disableStream: true,
+                        };
+                    });
+                    return { ok: true };
+                } catch (e) {
+                    console.warn('cantaraPdf: ' + key + ' cannot be read from its address: ' + e);
+                }
+            }
+            while (!docs[key]) {
+                if (opening[key]) {
+                    try { await opening[key]; } catch (e) { /* ask for it below */ }
+                    continue;
+                }
+                if (!claims[key]) {
+                    var claim = {};
+                    claim.done = new Promise(function (resolve) { claim.settle = resolve; });
+                    claim.timer = setTimeout(function () { settleClaim(key); }, CLAIM_PATIENCE);
+                    claims[key] = claim;
+                    return { wanted: true };
+                }
+                await claims[key].done;
+            }
+            return { ok: true };
         },
 
-        /** Hands a document over. Safe to call while another call for the same
+        /** Where the document is read from; `null` if it was handed over. */
+        addressOf: function (key) {
+            return addresses[key] || null;
+        },
+
+        /** Bytes for the next `open` of this document, as they are. */
+        give: function (key, bytes) {
+            given[key] = bytes;
+        },
+
+        abandon: function (key) {
+            settleClaim(key);
+        },
+
+        /** Hands a document over, as base64 or — with `null` — as the bytes
+         *  put down with `give`. Safe to call while another call for the same
          *  document is still running — the second one waits for the first
          *  rather than parsing it again. */
         open: async function (key, base64, pdfjsUrl, workerUrl) {
-            if (docs[key]) return { ok: true, pages: docs[key].numPages };
-            if (opening[key]) {
-                try { await opening[key]; } catch (e) { /* fall through and try */ }
-                if (docs[key]) return { ok: true, pages: docs[key].numPages };
-            }
-
-            opening[key] = (async function () {
-                var pdfjs = await loadLib(pdfjsUrl, workerUrl);
-                docs[key] = await pdfjs.getDocument({ data: bytesOf(base64) }).promise;
-            })();
-
             try {
-                await opening[key];
+                if (!docs[key]) {
+                    await openOnce(key, null, pdfjsUrl, workerUrl, function () {
+                        return { data: base64 === null ? given[key] : bytesOf(base64) };
+                    });
+                }
                 return { ok: true, pages: docs[key].numPages };
             } catch (e) {
                 console.error('cantaraPdf.open: ' + e);
                 return { ok: false, error: String(e && e.message ? e.message : e) };
             } finally {
-                delete opening[key];
+                delete given[key];
+                settleClaim(key);
             }
         },
 
