@@ -57,12 +57,26 @@ def size():
     return tuple(map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]))
 
 
+def dismiss_foreign_dialog(elements):
+    """A slow emulator reports its own launcher as not responding, over
+    whatever is on the screen. Not so if it is Cantara that is reported."""
+    titles = [text for text, _, _ in elements if "isn't responding" in text]
+    if not titles or any(name in titles[0] for name in ("Cantara", "Dioxus")):
+        return
+    for text, x, y in elements:
+        if text == "Wait":
+            print(f"dismissed: {titles[0]}")
+            adb("shell", "input", "tap", str(x), str(y))
+
+
 def wait_for(wanted, seconds=60, between=lambda: None):
     """Waits until an element's text is `wanted`, and says where it is."""
     width, height = size()
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        for text, x, y in on_screen():
+        elements = on_screen()
+        dismiss_foreign_dialog(elements)
+        for text, x, y in elements:
             if re.fullmatch(wanted, text) and 0 < x < width and 0 < y < height:
                 return text, x, y
         between()

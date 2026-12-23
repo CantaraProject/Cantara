@@ -85,6 +85,8 @@ jobs:
           target: google_apis
           # A phone's size. The default is a screen of 320 by 640.
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 -u packaging/scripts/test-android-sharing.py out/cantara.apk smoke
