@@ -84,6 +84,10 @@ def swipe(from_x, from_y, to_x, to_y):
     adb("shell", "input", "swipe", *(str(int(point)) for point in points), "300")
 
 
+def scroll_down():
+    swipe(0.5, 0.7, 0.5, 0.35)
+
+
 def answers():
     """Whether a viewer gets an answer now. A frozen app accepts the
     connection and never says anything."""
@@ -112,6 +116,9 @@ def shown_address():
 def test(apk):
     adb("wait-for-device")
     adb("install", "-r", apk)
+    # Access to the songs is asked for on a page of Android's own, and nothing
+    # here is about it.
+    adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
     adb("logcat", "-c")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
@@ -120,7 +127,7 @@ def test(apk):
     # The first start, without choosing a folder.
     tap("Next", 120)
     tap("Choose a folder")
-    tap("Cancel")
+    tap("Cancel", between=scroll_down)
     tap("Next")
     tap("Next")
 
@@ -129,7 +136,7 @@ def test(apk):
     for _ in range(2):
         swipe(0.85, 0.5, 0.1, 0.5)
         time.sleep(1)
-    tap("For watching", 60, between=lambda: swipe(0.5, 0.7, 0.5, 0.35))
+    tap("For watching", 60, between=scroll_down)
 
     adb("forward", f"tcp:{FORWARDED}", f"tcp:{PORT}")
     wait_until(answers, "the presentation is shared")
