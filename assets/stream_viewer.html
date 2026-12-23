@@ -569,8 +569,23 @@
     }
   }
 
+  // Pictures fetched before the slide that shows them. The elements are kept,
+  // so that the browser keeps the pictures.
+  var fetchedAhead = [];
+
+  function fetchAhead(names) {
+    names.forEach(function (name) {
+      if (fetchedAhead.some(function (known) { return known.name === name; })) return;
+      var picture = new Image();
+      picture.src = 'media/' + name;
+      fetchedAhead.push({ name: name, picture: picture });
+    });
+    fetchedAhead = fetchedAhead.slice(-12);
+  }
+
   function draw(state) {
     drawStage(state);
+    fetchAhead(state.upcoming || []);
 
     // What is on the stage is what says whether a video is up: every branch of
     // `drawStage` replaces the stage's contents, so an element that is no
@@ -743,6 +758,9 @@
     source = new EventSource('events' + viewQuery);
 
     source.addEventListener('open', function () {
+      // The numbers are the server's own count. After a restart it begins
+      // again at one, and a slide with a number seen before would be skipped.
+      drawnRevision = null;
       setConnection('open');
     });
 
@@ -764,7 +782,7 @@
       // exception is a password: the stream is refused outright, and no amount
       // of retrying will help.
       setConnection('lost');
-      fetch('state' + viewQuery).then(function (response) {
+      fetch('state' + viewQuery, { method: 'HEAD' }).then(function (response) {
         if (response.status === 401) {
           source.close();
           source = null;
@@ -777,17 +795,23 @@
 
   // Find out whether a password is wanted before opening the stream, so a
   // protected presentation asks once rather than flickering through an error.
-  fetch('state' + viewQuery)
-    .then(function (response) {
-      if (response.status === 401) {
-        askForPassword();
-        return;
-      }
-      start();
-    })
-    .catch(function () {
-      show([text('p', 'quiet', 'Cantara cannot be reached.')]);
-    });
+  function open() {
+    fetch('state' + viewQuery, { method: 'HEAD' })
+      .then(function (response) {
+        if (response.status === 401) {
+          askForPassword();
+          return;
+        }
+        start();
+      })
+      .catch(function () {
+        // The page may have come from the browser's memory while the phone was
+        // still joining the wi-fi.
+        show([text('p', 'quiet', 'Cantara cannot be reached.')]);
+        setTimeout(open, 3000);
+      });
+  }
+  open();
 })();
 </script>
 </body>

@@ -261,69 +261,14 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # In a workflow of its own, which also runs when the packaging changes.
   flatpak:
     name: Flatpak
     needs: version
-    runs-on: ubuntu-24.04
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder xvfb dbus-x11
-          # Ubuntu 24.04 keeps unprivileged programs from making user
-          # namespaces, which is what bubblewrap builds in.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: cargo-bins/cargo-binstall@v1.31.0
-      - name: Install dioxus-cli
-        run: cargo binstall -y --locked "dioxus-cli@${DIOXUS_CLI_VERSION}"
-      - name: Stamp the version
-        run: packaging/scripts/set-version.sh "$TAG"
-      - name: Put the build's downloads next to the sources
-        run: packaging/scripts/prepare-flatpak-sources.sh
-      - uses: actions/cache@v4
-        with:
-          path: .flatpak-builder
-          key: flatpak-builder-${{ hashFiles('packaging/flatpak/app.cantara.Cantara.yml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: flatpak-builder-${{ hashFiles('packaging/flatpak/app.cantara.Cantara.yml') }}-
-      - name: Build
-        run: |
-          flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
-            --repo=.flatpak/repo .flatpak/build packaging/flatpak/app.cantara.Cantara.yml
-      # With `--runtime-repo`, installing the bundle fetches the GNOME runtime
-      # from Flathub by itself.
-      - name: Bundle
-        run: |
-          mkdir -p out
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            .flatpak/repo "out/Cantara-${VERSION}-x86_64.flatpak" app.cantara.Cantara
-          ls -la out
-      # System-wide, because the smoke test starts Cantara with a fresh HOME,
-      # where a `--user` installation is not to be found.
-      - name: Start it
-        run: |
-          sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install --system -y --noninteractive "out/Cantara-${VERSION}-x86_64.flatpak"
-          packaging/scripts/smoke-test-linux.sh smoke/flatpak flatpak run app.cantara.Cantara
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-flatpak
-          path: smoke/
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-flatpak
-          path: out/*
-          if-no-files-found: error
+    uses: ./.github/workflows/flatpak.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      version: ${{ needs.version.outputs.version }}
 
   macos:
     name: macOS (${{ matrix.arch }})

@@ -42,8 +42,8 @@ test('one entry, changed everywhere stays one and changed in one place becomes t
   await logIn(page);
   const entries = page.locator('.selection_item', { hasText: NAME });
   await expect(entries).toHaveCount(1);
-  // Two servers' libraries are both in the cloud, which goes without saying.
-  await expect(entries.getByRole('img')).toHaveCount(0);
+  // Two servers' libraries are both in the cloud, and nothing is on the device.
+  await expect(entries.locator('.source-mark')).toHaveAttribute('title', 'In the cloud');
   await entries.click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.locator('.detail-editor-textarea');

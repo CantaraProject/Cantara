@@ -2,7 +2,9 @@
 
 Everything Cantara is distributed as is built by
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a
-release is published on GitHub, and attached to that release:
+release is published on GitHub, and attached to that release. The Flatpak has a
+workflow of its own, [`flatpak.yml`](../.github/workflows/flatpak.yml), which
+also builds and starts it whenever the packaging or the dependencies change:
 
 | File | For |
 |---|---|

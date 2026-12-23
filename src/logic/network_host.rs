@@ -51,9 +51,9 @@ struct Helper {
     process: Option<Child>,
     /// The writing half. The reading half belongs to the thread that pumps it.
     to_child: TcpStream,
-    /// Where it is being served: the address a browser is given, without a
-    /// path.
-    address: String,
+    /// The port it is served on. The address is not kept, because it changes
+    /// when the device moves to another network — see [`viewer_addresses`].
+    port: u16,
     /// What the helper was last told, so that the same news is not sent twice.
     last_sent: Option<RunningPresentation>,
     /// The pictures it already has, so that none is rendered or sent twice.
@@ -68,8 +68,17 @@ struct Helper {
     offer: Offer,
 }
 
+impl Helper {
+    /// The likeliest address for a browser to open, without a path.
+    fn address(&self) -> String {
+        super::stream::address_at(super::stream::local_address(), self.port)
+    }
+}
+
 impl Drop for Helper {
     fn drop(&mut self) {
+        #[cfg(target_os = "android")]
+        super::sharing_service::stop();
         // Closing the socket is how the helper is asked to go; killing it is
         // how it is made to. Both, in that order, because a helper waiting on
         // a browser that will not close its tab would otherwise keep the port.
@@ -195,7 +204,7 @@ fn offer(port: u16, change: impl FnOnce(&mut Offer)) -> Result<String, String> {
         }
 
         let offer = running.offer.clone();
-        let address = running.address.clone();
+        let address = running.address();
         if !tell(running, ToChild::Offering(offer)) {
             held.take();
             return Err("the network server stopped listening".to_string());
@@ -233,6 +242,10 @@ fn start(
     let mut spawned = spawn_helper(ipc_port, &token)?;
 
     let mut to_child = accept_helper(&listener, &token)?;
+
+    if let Err(error) = to_child.set_nodelay(true) {
+        log::debug!("the network server's socket could not be set to send at once: {error}");
+    }
 
     let configuration = Configuration {
         port,
@@ -278,8 +291,6 @@ fn start(
         .set_read_timeout(None)
         .map_err(|error| format!("the console helper could not be read: {error}"))?;
 
-    let address = format!("http://{}:{}", super::stream::local_address(), port);
-
     std::thread::Builder::new()
         .name("cantara-console-host".to_string())
         .spawn(move || pump(reader))
@@ -289,14 +300,17 @@ fn start(
         // `None` for a helper that is a thread — see [`Helper`].
         process: spawned.0.take(),
         to_child,
-        address: address.clone(),
+        port,
         last_sent: None,
         sent_media: std::collections::HashSet::new(),
         rendering_media: std::collections::HashSet::new(),
         offer: wanted,
     };
 
+    let address = helper.address();
     *held = Some(helper);
+    #[cfg(target_os = "android")]
+    super::sharing_service::start();
     Ok(address)
 }
 
@@ -480,28 +494,38 @@ pub fn is_console_enabled() -> bool {
 
 /// The address a viewer types, if there is one to type.
 pub fn viewer_address() -> Option<String> {
-    with_helper(|helper| {
-        helper
-            .offer
-            .viewer
-            .is_some()
-            .then(|| helper.address.clone())
-    })
-    .flatten()
+    with_helper(|helper| helper.offer.viewer.is_some().then(|| helper.address())).flatten()
 }
 
-/// The address the console is at, if it is being offered.
+/// Every address a viewer may type, the likeliest first: a phone that is in a
+/// wi-fi and offers a hotspot is in two networks. Empty when the stream is off,
+/// and also when this device is in no network anybody else could be in.
+///
+/// Asked anew each time. A phone that joins the wi-fi after the switch was
+/// thrown has an address then that it did not have before.
+pub fn viewer_addresses() -> Vec<String> {
+    let port = with_helper(|helper| helper.offer.viewer.is_some().then_some(helper.port)).flatten();
+    port.map(addresses_at).unwrap_or_default()
+}
+
+/// Every address the console is at — see [`viewer_addresses`].
 // The remote console is the desktop's alone — see [`Helper`].
 #[cfg(feature = "desktop")]
-pub fn console_address() -> Option<String> {
-    with_helper(|helper| {
-        helper
-            .offer
-            .console
-            .is_some()
-            .then(|| format!("{}/console", helper.address))
-    })
-    .flatten()
+pub fn console_addresses() -> Vec<String> {
+    let port =
+        with_helper(|helper| helper.offer.console.is_some().then_some(helper.port)).flatten();
+    port.map(addresses_at)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|address| format!("{address}/console"))
+        .collect()
+}
+
+fn addresses_at(port: u16) -> Vec<String> {
+    super::stream::addresses()
+        .into_iter()
+        .map(|address| super::stream::address_at(address, port))
+        .collect()
 }
 
 fn with_helper<T>(read: impl FnOnce(&Helper) -> T) -> Option<T> {
@@ -513,12 +537,15 @@ fn with_helper<T>(read: impl FnOnce(&Helper) -> T) -> Option<T> {
 
 /// Says one thing to the helper, reporting whether it got there.
 fn tell(helper: &mut Helper, message: ToChild) -> bool {
-    let Ok(encoded) = serde_json::to_string(&message) else {
+    let Ok(mut encoded) = serde_json::to_string(&message) else {
         log::warn!("something could not be encoded for the network server");
         // Not the helper's fault, and not a reason to take it down.
         return true;
     };
-    writeln!(helper.to_child, "{encoded}").is_ok()
+    // In one piece: a line whose end is written separately waits for the
+    // beginning to be acknowledged.
+    encoded.push('\n');
+    helper.to_child.write_all(encoded.as_bytes()).is_ok()
 }
 
 /// How many browsers have it open.
@@ -553,7 +580,17 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
     if unchanged {
         return;
     }
-    helper.last_sent = presentation.cloned();
+    // Moving on is by far the most frequent change, and sends no slides.
+    let same_chapters = match (&mut helper.last_sent, presentation) {
+        (Some(sent), Some(now)) if sent.presentation == now.presentation => {
+            sent.follow(now);
+            true
+        }
+        (sent, now) => {
+            *sent = now.cloned();
+            false
+        }
+    };
 
     // The slide as HTML, drawn by the very same components the projector
     // uses — see [`crate::components::stream_render`]. Rendered *here*,
@@ -575,8 +612,13 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
     if !tell(
         helper,
         ToChild::Presentation {
-            presentation: Box::new(presentation.cloned()),
+            presentation: Box::new(if same_chapters {
+                presentation.map(RunningPresentation::without_chapters)
+            } else {
+                presentation.cloned()
+            }),
             rendered,
+            same_chapters,
         },
     ) {
         log::warn!("the network server stopped listening; it is off");
@@ -668,8 +710,9 @@ pub fn refresh_time_widgets() {
     if !tell(
         helper,
         ToChild::Presentation {
-            presentation: Box::new(Some(running)),
+            presentation: Box::new(Some(running.without_chapters())),
             rendered,
+            same_chapters: true,
         },
     ) {
         log::warn!("the network server stopped listening; it is off");

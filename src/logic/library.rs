@@ -147,18 +147,16 @@ impl CopyIndex {
             .unwrap_or_else(|| vec![LibraryCopy::new(entry.clone(), Origin::single_file())])
     }
 
-    /// Where an entry lies, if the list should say so: because it is in the
-    /// cloud as well as on this device, or because there is another entry of
-    /// the same name to tell it from.
-    pub fn place_of(&self, entry: &SourceFile) -> Option<Place> {
-        let copies = self.by_entry.get(&entry.path)?;
+    /// Where an entry lies: on this device, in the cloud, or both.
+    pub fn place_of(&self, entry: &SourceFile) -> Place {
+        let copies = self.of(entry);
         let cloud = copies.iter().any(|copy| copy.origin.cloud);
         let local = copies.iter().any(|copy| !copy.origin.cloud);
-        if cloud && local {
-            return Some(Place::Both);
+        match (cloud, local) {
+            (true, true) => Place::Both,
+            (true, false) => Place::Cloud,
+            _ => Place::Local,
         }
-        let place = if cloud { Place::Cloud } else { Place::Local };
-        self.namesakes.contains(&entry.path).then_some(place)
     }
 
     /// The other entries that are called the same as this one, and differ from
@@ -415,7 +413,7 @@ mod tests {
         // Represented by the copy that is there without a network.
         assert_eq!(entries[0].path, PathBuf::from("/folder/Lieder/A.song"));
         assert_eq!(index.of(&entries[0]).len(), 2);
-        assert_eq!(index.place_of(&entries[0]), Some(Place::Both));
+        assert_eq!(index.place_of(&entries[0]), Place::Both);
     }
 
     #[test]
@@ -438,7 +436,26 @@ mod tests {
         ]);
 
         assert_eq!(entries.len(), 1);
-        assert_eq!(index.place_of(&entries[0]), None);
+        assert_eq!(index.place_of(&entries[0]), Place::Local);
+    }
+
+    #[test]
+    fn an_entry_without_a_namesake_says_where_it_lies_too() {
+        let (entries, index) = group(vec![
+            copy("cloud", true, "A.song", "la"),
+            copy("folder", false, "B.song", "lo"),
+        ]);
+
+        let place = |name: &str| {
+            let entry = entries.iter().find(|entry| entry.file_name() == name);
+            index.place_of(entry.expect("the entry is there"))
+        };
+        assert_eq!(place("A.song"), Place::Cloud);
+        assert_eq!(place("B.song"), Place::Local);
+
+        // A file that was dropped onto the window is in no repository.
+        let dropped = copy("nowhere", false, "C.song", "li").file;
+        assert_eq!(index.place_of(&dropped), Place::Local);
     }
 
     /// Two long videos of the same name may be anything.
@@ -480,8 +497,8 @@ mod tests {
         assert_eq!(entries.len(), 2);
         // Now that there are two of the name, each says where it is.
         let mut places: Vec<_> = entries.iter().map(|entry| index.place_of(entry)).collect();
-        places.sort_by_key(|place| *place == Some(Place::Local));
-        assert_eq!(places, [Some(Place::Cloud), Some(Place::Local)]);
+        places.sort_by_key(|place| *place == Place::Local);
+        assert_eq!(places, [Place::Cloud, Place::Local]);
 
         // The changed copy is what stays open, although the entry was
         // represented by the other.

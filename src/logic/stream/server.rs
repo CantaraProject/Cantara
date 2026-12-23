@@ -13,14 +13,16 @@
 //! at the same moment it appears on the wall.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::serve::ListenerExt;
 use axum::{Json, Router};
 use tokio::sync::watch;
 
@@ -49,12 +51,34 @@ const SESSION_COOKIE: &str = "cantara_stream";
 /// A picture a slide refers to, ready to be served.
 #[derive(Clone)]
 pub struct Media {
-    pub bytes: Vec<u8>,
+    /// Shared between all requests for it, not copied for each.
+    pub bytes: Bytes,
     pub content_type: &'static str,
     /// What these particular bytes are, so a viewer can be told "still the
     /// same" without them being sent again — and, more importantly, told that
     /// they are *not* the same when the picture behind them has changed.
     pub etag: String,
+}
+
+/// What one view shows, ready to be sent.
+///
+/// Written out once, however many are watching: each viewer's connection sends
+/// these same bytes.
+struct Published {
+    state: StreamState,
+    /// The complete server-sent event.
+    event: Bytes,
+}
+
+impl Published {
+    fn new(mut state: StreamState, revision: u64) -> Self {
+        state.revision = revision;
+        let update = serde_json::to_string(&state.update(revision)).unwrap_or_default();
+        Published {
+            event: Bytes::from(format!("data: {update}\n\n")),
+            state,
+        }
+    }
 }
 
 /// What the server and the program both reach into.
@@ -66,7 +90,7 @@ struct Shared {
     /// then looks at its own and sends nothing when its own has not moved. A
     /// hall's worth of phones is a hall's worth of sleeping tasks either way,
     /// and one channel is one thing to keep in step.
-    states: watch::Sender<Arc<HashMap<Uuid, StreamState>>>,
+    states: watch::Sender<Arc<HashMap<Uuid, Arc<Published>>>>,
 
     /// Which view each address serves.
     ///
@@ -78,6 +102,8 @@ struct Shared {
     /// The pictures the running order refers to, by the name the state gives
     /// them.
     media: RwLock<HashMap<String, Media>>,
+    /// Changes whenever a picture has been added to them.
+    media_arrived: watch::Sender<()>,
     /// Where the videos are, by the same kind of id the pictures use.
     ///
     /// A path rather than the bytes, which every other kind of media is held
@@ -173,6 +199,7 @@ impl StreamServer {
             states: watch::channel(Arc::new(HashMap::new())).0,
             paths: RwLock::new(HashMap::new()),
             media: RwLock::new(HashMap::new()),
+            media_arrived: watch::channel(()).0,
             videos: RwLock::new(HashMap::new()),
             password: RwLock::new(password),
             session: new_session_token(),
@@ -199,7 +226,7 @@ impl StreamServer {
 
                 runtime.block_on(async move {
                     let address = SocketAddr::new(bind_address(), port);
-                    let listener = match tokio::net::TcpListener::bind(address).await {
+                    let listener = match bind(address).await {
                         Ok(listener) => listener,
                         Err(error) => {
                             let _ = ready_tx.send(Err(describe_bind_failure(port, &error)));
@@ -240,7 +267,7 @@ impl StreamServer {
 
                     let app = router(thread_shared).merge(alongside);
                     tokio::select! {
-                        served = axum::serve(listener, app)
+                        served = axum::serve(listener.tap_io(send_at_once), app)
                             .with_graceful_shutdown(graceful) => {
                             if let Err(error) = served {
                                 log::error!("the streaming server stopped: {error}");
@@ -299,13 +326,34 @@ impl StreamServer {
     /// the intermediate states and is woken with the latest, which is the only
     /// one that was ever worth having.
     pub fn publish(&mut self, states: HashMap<Uuid, StreamState>) {
-        self.revision += 1;
-        let revision = self.revision;
-        let states: HashMap<Uuid, StreamState> = states
+        let before = Arc::clone(&self.shared.states.borrow());
+        let states: HashMap<Uuid, Arc<Published>> = states
             .into_iter()
-            .map(|(id, mut state)| {
-                state.revision = revision;
-                (id, state)
+            .map(|(id, state)| {
+                // A view that shows the same as before is left as it is, and
+                // its viewers sleep on. The clock on a stage monitor ticks
+                // every second, and is nothing to a hall full of phones.
+                if let Some(known) = before.get(&id)
+                    && known.state.update(0) == state.update(0)
+                {
+                    let known = if known.state.chapters == state.chapters
+                        && known.state.design == state.design
+                        && known.state.position == state.position
+                    {
+                        Arc::clone(known)
+                    } else {
+                        Arc::new(Published {
+                            event: known.event.clone(),
+                            state: StreamState {
+                                revision: known.state.revision,
+                                ..state
+                            },
+                        })
+                    };
+                    return (id, known);
+                }
+                self.revision += 1;
+                (id, Arc::new(Published::new(state, self.revision)))
             })
             .collect();
 
@@ -337,12 +385,13 @@ impl StreamServer {
             media.insert(
                 id,
                 Media {
-                    bytes,
+                    bytes: bytes.into(),
                     content_type,
                     etag,
                 },
             );
         }
+        self.shared.media_arrived.send_replace(());
     }
 }
 
@@ -550,7 +599,7 @@ impl Shared {
         if let Some(id) = wanted
             && let Some(state) = states.get(&id)
         {
-            return state.clone();
+            return state.state.clone();
         }
 
         // Not "whatever happens to be first": a `HashMap`'s first value is an
@@ -568,7 +617,8 @@ impl Shared {
             .read()
             .ok()
             .and_then(|paths| paths.get("/").copied())
-            .and_then(|id| states.get(&id).cloned())
+            .and_then(|id| states.get(&id))
+            .map(|published| published.state.clone())
             .unwrap_or_else(|| StreamState::waiting(0))
     }
 }
@@ -584,6 +634,9 @@ async fn state(
     Json(shared.state_for(viewing.view)).into_response()
 }
 
+/// How long a viewer's connection is silent before it says it is still there.
+const KEEP_ALIVE: std::time::Duration = std::time::Duration::from_secs(15);
+
 /// The state, and every state after it, as server-sent events.
 ///
 /// One long-lived response per viewer. It sleeps on the channel and writes
@@ -594,7 +647,6 @@ async fn events(
     axum::extract::Query(viewing): axum::extract::Query<Viewing>,
     headers: HeaderMap,
 ) -> Response {
-    use axum::response::sse::{Event, KeepAlive, Sse};
     use futures_util::{StreamExt, stream};
 
     if !shared.may_watch(&headers) {
@@ -635,33 +687,44 @@ async fn events(
         (receiver, true, None::<u64>),
         move |(mut receiver, first, last)| async move {
             loop {
-                if !first && receiver.changed().await.is_err() {
-                    // The program has gone; the stream ends and the page
-                    // reconnects.
-                    return None;
+                if !first {
+                    tokio::select! {
+                        changed = receiver.changed() => {
+                            // The program has gone; the stream ends and the
+                            // page reconnects.
+                            changed.ok()?;
+                        }
+                        // A comment, which the page does not see. It keeps a
+                        // router from closing a connection that is silent for
+                        // the length of a sermon.
+                        () = tokio::time::sleep(KEEP_ALIVE) => {
+                            return Some((
+                                Ok::<Bytes, std::convert::Infallible>(Bytes::from_static(b":\n\n")),
+                                (receiver, false, last),
+                            ));
+                        }
+                    }
                 }
 
-                let state = {
+                let published = {
                     let held = receiver.borrow_and_update();
-                    match wanted.and_then(|id| held.get(&id)) {
-                        Some(state) => state.clone(),
-                        // The same rule as `state_for`: never somebody else's
-                        // view chosen at random.
-                        None => default_view
-                            .and_then(|id| held.get(&id).cloned())
-                            .unwrap_or_else(|| StreamState::waiting(0)),
-                    }
+                    // The same rule as `state_for`: never somebody else's view
+                    // chosen at random.
+                    wanted
+                        .and_then(|id| held.get(&id))
+                        .or_else(|| default_view.and_then(|id| held.get(&id)))
+                        .cloned()
                 };
+                let published = published
+                    .unwrap_or_else(|| Arc::new(Published::new(StreamState::waiting(0), 0)));
 
-                if !first && Some(state.revision) == last {
+                let revision = published.state.revision;
+                if !first && Some(revision) == last {
                     // Somebody else's view moved. Back to sleep.
                     continue;
                 }
-
-                let revision = state.revision;
-                let event = Event::default().json_data(&state).unwrap_or_default();
                 return Some((
-                    Ok::<Event, std::convert::Infallible>(event),
+                    Ok(published.event.clone()),
                     (receiver, false, Some(revision)),
                 ));
             }
@@ -669,8 +732,13 @@ async fn events(
     )
     .take_until(Box::pin(stop));
 
-    Sse::new(updates)
-        .keep_alive(KeepAlive::default())
+    (
+        [
+            (header::CONTENT_TYPE, "text/event-stream"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        Body::from_stream(updates),
+    )
         .into_response()
 }
 
@@ -811,6 +879,46 @@ async fn video(
     response
 }
 
+/// How long a request for a picture that is still being drawn is kept waiting.
+const PICTURE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
+
+impl Shared {
+    /// The picture of that name, waiting for one that is on its way.
+    ///
+    /// A slide reaches a viewer before its picture is drawn: a page of a large
+    /// PDF takes a phone a while. Answered with "not found", the viewer kept an
+    /// empty slide until the next one.
+    async fn picture(&self, id: &str) -> Option<Media> {
+        let mut arrived = self.media_arrived.subscribe();
+        let mut stopping = self.stopping.subscribe();
+        let deadline = tokio::time::sleep(PICTURE_PATIENCE);
+        tokio::pin!(deadline);
+
+        loop {
+            arrived.mark_unchanged();
+            if let Some(picture) = self.media.read().ok()?.get(id).cloned() {
+                return Some(picture);
+            }
+            if !self.expects(id) {
+                return None;
+            }
+            tokio::select! {
+                _ = arrived.changed() => {}
+                _ = stopping.wait_for(|stopping| *stopping) => return None,
+                () = &mut deadline => return None,
+            }
+        }
+    }
+
+    /// Whether any view shows a picture of that name.
+    fn expects(&self, id: &str) -> bool {
+        self.states.borrow().values().any(|published| {
+            let state = &published.state;
+            state.html.contains(id) || state.media().iter().any(|name| name == id)
+        })
+    }
+}
+
 async fn media(
     State(shared): State<Arc<Shared>>,
     headers: HeaderMap,
@@ -819,13 +927,7 @@ async fn media(
     if !shared.may_watch(&headers) {
         return locked();
     }
-    let found = shared
-        .media
-        .read()
-        .ok()
-        .and_then(|media| media.get(&id).cloned());
-
-    let Some(picture) = found else {
+    let Some(picture) = shared.picture(&id).await else {
         return (StatusCode::NOT_FOUND, "no such picture").into_response();
     };
 
@@ -926,6 +1028,37 @@ fn bind_address() -> IpAddr {
     IpAddr::V4(Ipv4Addr::UNSPECIFIED)
 }
 
+/// How long a port that is taken is waited for.
+const PORT_PATIENCE: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Takes the port, waiting a moment for one that is still in use.
+///
+/// Switching streaming off and on again starts a second server while the first
+/// is still letting go of its port. Going by the first answer gave the second
+/// one another port, and the address the viewers already had stopped working.
+async fn bind(address: SocketAddr) -> std::io::Result<tokio::net::TcpListener> {
+    let deadline = tokio::time::Instant::now() + PORT_PATIENCE;
+    loop {
+        match tokio::net::TcpListener::bind(address).await {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AddrInUse
+                    && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            answer => return answer,
+        }
+    }
+}
+
+/// A slide change is one small message with nothing after it, which TCP
+/// otherwise holds back for a moment in case more is coming.
+fn send_at_once(connection: &mut tokio::net::TcpStream) {
+    if let Err(error) = connection.set_nodelay(true) {
+        log::debug!("a viewer's connection could not be set to send at once: {error}");
+    }
+}
+
 /// A token nobody can guess, for the session cookie.
 fn new_session_token() -> String {
     uuid::Uuid::new_v4().as_simple().to_string()
@@ -944,75 +1077,6 @@ fn describe_bind_failure(port: u16, error: &std::io::Error) -> String {
     }
 }
 
-/// This machine's address on the network it is actually attached to.
-///
-/// Two ways of asking, because neither is enough on its own.
-///
-/// The routing table is asked first: which interface *would* be used to reach
-/// the outside world. No packet is sent — a UDP socket that has never been
-/// written to sends nothing — and no name server is consulted. That is the
-/// right answer on an ordinary network, and it picks the sensible interface on
-/// a machine that has several.
-///
-/// But a hall network with no route to the internet answers "nowhere", and the
-/// fallback was then `localhost` — an address that works on the machine
-/// showing it and nowhere else, which is precisely the network a church is
-/// most likely to be on. So the interfaces are then listed and a private
-/// address taken from them.
-pub fn local_address() -> IpAddr {
-    if let Some(routed) = address_by_route() {
-        return routed;
-    }
-    if let Ok(addresses) = local_ip_address::list_afinet_netifas() {
-        let candidates: Vec<IpAddr> = addresses.into_iter().map(|(_name, ip)| ip).collect();
-        if let Some(found) = best_address(&candidates) {
-            return found;
-        }
-    }
-    // No network at all. `localhost` is at least true, and says plainly that
-    // nobody else is going to reach it.
-    IpAddr::V4(Ipv4Addr::LOCALHOST)
-}
-
-/// Which address the operating system would use to reach the outside world.
-fn address_by_route() -> Option<IpAddr> {
-    let address = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
-        .and_then(|socket| {
-            // Reserved for documentation, so it is never a real host, and no
-            // packet is sent to it either way.
-            socket.connect((Ipv4Addr::new(203, 0, 113, 1), 80))?;
-            socket.local_addr()
-        })
-        .ok()?
-        .ip();
-
-    (!address.is_unspecified() && !address.is_loopback()).then_some(address)
-}
-
-/// The address most likely to be the one another device on the same network
-/// can reach.
-///
-/// A private IPv4 address is preferred above everything: that is what a home
-/// or church network hands out, and it is what a phone on the same wi-fi will
-/// be able to reach. Anything else is a guess, and loopback is not an answer
-/// at all — a page that can only be opened on the machine already showing the
-/// presentation is no use to anyone.
-fn best_address(candidates: &[IpAddr]) -> Option<IpAddr> {
-    let usable = |address: &&IpAddr| !address.is_loopback() && !address.is_unspecified();
-
-    candidates
-        .iter()
-        .filter(usable)
-        .find(|address| matches!(address, IpAddr::V4(v4) if v4.is_private()))
-        .or_else(|| {
-            candidates
-                .iter()
-                .filter(usable)
-                .find(|address| address.is_ipv4())
-        })
-        .copied()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1022,6 +1086,7 @@ mod tests {
             states: watch::channel(Arc::new(HashMap::new())).0,
             paths: RwLock::new(HashMap::new()),
             media: RwLock::new(HashMap::new()),
+            media_arrived: watch::channel(()).0,
             videos: RwLock::new(HashMap::new()),
             password: RwLock::new(Some(password.to_string())),
             session: "s3cret-session".to_string(),
@@ -1098,18 +1163,6 @@ mod tests {
         assert!(message.contains("8420"), "got: {message}");
         assert!(message.contains("already in use"), "got: {message}");
         assert!(message.contains("settings"), "it says where to change it");
-    }
-
-    /// The address is what a user types into a phone, so it has to be one.
-    #[test]
-    fn the_address_is_reachable_as_written() {
-        let address = local_address();
-
-        assert!(
-            !address.is_unspecified(),
-            "0.0.0.0 is not an address to type"
-        );
-        assert!(!address.is_multicast());
     }
 
     // ── The server as a viewer meets it ─────────────────────────────────────
@@ -1206,10 +1259,10 @@ mod tests {
             &mut server,
             StreamState {
                 running: true,
-                chapters: vec![super::super::protocol::StreamChapter {
+                chapters: Arc::new(vec![super::super::protocol::StreamChapter {
                     title: "Amazing Grace".to_string(),
                     slides: vec![],
-                }],
+                }]),
                 ..StreamState::default()
             },
         );
@@ -1228,6 +1281,7 @@ mod tests {
             &mut server,
             StreamState {
                 running: true,
+                html: "the next slide".to_string(),
                 ..StreamState::default()
             },
         );
@@ -1264,10 +1318,10 @@ mod tests {
     fn a_named_service(title: &str) -> StreamState {
         StreamState {
             running: true,
-            chapters: vec![super::super::protocol::StreamChapter {
+            chapters: Arc::new(vec![super::super::protocol::StreamChapter {
                 title: title.to_string(),
                 slides: vec![],
-            }],
+            }]),
             ..StreamState::default()
         }
     }
@@ -1913,10 +1967,7 @@ mod tests {
             &mut server,
             StreamState {
                 running: true,
-                chapters: vec![super::super::protocol::StreamChapter {
-                    title: "Amazing Grace".to_string(),
-                    slides: vec![],
-                }],
+                html: "Amazing Grace".to_string(),
                 ..StreamState::default()
             },
         );
@@ -1940,60 +1991,152 @@ mod tests {
         );
     }
 
-    /// A private address is what a phone on the same wi-fi can reach, so it
-    /// wins over anything else on the machine.
-    #[test]
-    fn a_private_address_is_preferred() {
-        let candidates = vec![
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V4(Ipv4Addr::new(169, 254, 3, 4)),
-            IpAddr::V4(Ipv4Addr::new(192, 168, 0, 52)),
-        ];
-
-        assert_eq!(
-            best_address(&candidates),
-            Some(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 52)))
-        );
-    }
-
-    /// Loopback is never the answer: a page that opens only on the machine
-    /// already showing the presentation is no use to anyone.
-    #[test]
-    fn loopback_is_never_offered() {
-        let only_loopback = vec![IpAddr::V4(Ipv4Addr::LOCALHOST)];
-
-        assert_eq!(best_address(&only_loopback), None);
-        assert_eq!(best_address(&[]), None);
-    }
-
-    /// With nothing private on offer, any real address beats none — a machine
-    /// on a network that hands out public addresses still has to be reachable.
-    #[test]
-    fn something_reachable_beats_nothing() {
-        let candidates = vec![
-            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)),
-        ];
-
-        assert_eq!(
-            best_address(&candidates),
-            Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)))
-        );
-    }
-
-    /// Every private range counts, not just the one this machine happens to be
-    /// on — 10.x and 172.16–31.x are as common in halls as 192.168.x.
-    #[test]
-    fn every_private_range_is_recognised() {
-        for private in [
-            Ipv4Addr::new(10, 0, 0, 5),
-            Ipv4Addr::new(172, 20, 1, 2),
-            Ipv4Addr::new(192, 168, 178, 30),
-        ] {
-            let candidates = vec![IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V4(private)];
-            assert_eq!(best_address(&candidates), Some(IpAddr::V4(private)));
+    fn showing(html: &str) -> StreamState {
+        StreamState {
+            running: true,
+            html: html.to_string(),
+            ..StreamState::default()
         }
+    }
+
+    /// Reads events until one contains `wanted`, and returns that one.
+    fn event_with(stream: &mut impl std::io::BufRead, wanted: &str) -> String {
+        loop {
+            let mut line = String::new();
+            let read = stream.read_line(&mut line).expect("the stream goes on");
+            assert!(read > 0, "the stream ended before {wanted}");
+            if line.contains(wanted) {
+                return line;
+            }
+        }
+    }
+
+    /// A hall full of phones: everybody has the next slide at once, and a
+    /// change costs the server the same however many they are.
+    #[test]
+    fn a_slide_reaches_many_viewers_at_once() {
+        const VIEWERS: usize = 150;
+        let mut server = serving("");
+        let view = Uuid::nil();
+        server.set_paths(HashMap::from([("/".to_string(), view)]));
+        server.publish(HashMap::from([(view, showing("first"))]));
+
+        let (tell, told) = std::sync::mpsc::channel();
+        let viewers: Vec<_> = (0..VIEWERS)
+            .map(|_| {
+                let address = at(&server, "/events");
+                let tell = tell.clone();
+                std::thread::spawn(move || {
+                    let answer = client().get(address).send().expect("the stream opens");
+                    let mut stream = std::io::BufReader::new(answer);
+                    event_with(&mut stream, "first");
+                    tell.send(()).expect("somebody listens");
+                    event_with(&mut stream, "second");
+                    std::time::Instant::now()
+                })
+            })
+            .collect();
+        for _ in 0..VIEWERS {
+            told.recv().expect("everybody is connected");
+        }
+
+        let sent = std::time::Instant::now();
+        server.publish(HashMap::from([(view, showing("second"))]));
+        let slowest = viewers
+            .into_iter()
+            .map(|viewer| viewer.join().expect("a viewer").duration_since(sent))
+            .max()
+            .expect("there are viewers");
+        eprintln!("{VIEWERS} viewers, the slowest after {slowest:?}");
+
+        // Far above what it takes, for the sake of a busy build server.
+        assert!(slowest < std::time::Duration::from_secs(2), "{slowest:?}");
+    }
+
+    /// The clock of a stage monitor ticks once a second. Nobody in the hall is
+    /// sent anything for it.
+    #[test]
+    fn a_view_that_did_not_change_sends_nothing() {
+        let mut server = serving("");
+        let (hall, stage) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let publish = |server: &mut StreamServer, song: &str, clock: &str| {
+            server.publish(HashMap::from([
+                (hall, showing(song)),
+                (stage, showing(clock)),
+            ]));
+        };
+        publish(&mut server, "a verse", "10:00");
+
+        let answer = client()
+            .get(format!("{}?view={hall}", at(&server, "/events")))
+            .send()
+            .expect("the stream opens");
+        let mut stream = std::io::BufReader::new(answer);
+        event_with(&mut stream, "a verse");
+        publish(&mut server, "a verse", "10:01");
+        publish(&mut server, "a verse", "10:02");
+        publish(&mut server, "the chorus", "10:03");
+
+        let mut line = String::new();
+        while line.trim().is_empty() {
+            line.clear();
+            std::io::BufRead::read_line(&mut stream, &mut line).expect("the stream goes on");
+        }
+        assert!(line.contains("the chorus"), "got {line}");
+    }
+
+    /// What travels on a slide change is that slide.
+    #[test]
+    fn an_update_leaves_out_the_running_order() {
+        let mut state = showing("<p>the slide</p>");
+        state.chapters = Arc::new(vec![super::super::protocol::StreamChapter {
+            title: "Another song".to_string(),
+            slides: vec![],
+        }]);
+
+        let event = Published::new(state, 7).event;
+        let event = String::from_utf8_lossy(&event);
+
+        assert!(event.starts_with("data: {") && event.ends_with("\n\n"));
+        assert!(event.contains("the slide"));
+        assert!(!event.contains("Another song"), "got {event}");
+    }
+
+    /// The slide is there before its picture is drawn.
+    #[test]
+    fn a_picture_on_its_way_is_waited_for() {
+        let mut server = serving("");
+        server.publish(HashMap::from([(
+            Uuid::nil(),
+            showing(r#"<img src="media/a-page"/>"#),
+        )]));
+        let address = at(&server, "/media/a-page");
+        let viewer = std::thread::spawn(move || client().get(address).send().expect("an answer"));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!viewer.is_finished(), "it is waited for");
+
+        server.publish_media("a-page".to_string(), vec![1, 2, 3], "image/png");
+
+        let answer = viewer.join().expect("the viewer");
+        assert_eq!(answer.status(), reqwest::StatusCode::OK);
+        assert_eq!(answer.bytes().expect("the picture").as_ref(), [1, 2, 3]);
+    }
+
+    /// The port is given back a moment late when the server before is still
+    /// stopping. The address must not change because of that.
+    #[test]
+    fn a_port_that_is_about_to_be_free_is_waited_for() {
+        let held = std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a free port");
+        let port = held.local_addr().expect("its address").port();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+
+        let server = StreamServer::start(port, Some(String::new())).expect("the port comes free");
+
+        assert_eq!(server.port(), port);
+        release.join().expect("released");
     }
 
     /// A picture is named after where it came from, not after what is in it.

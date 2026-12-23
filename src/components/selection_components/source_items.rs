@@ -25,14 +25,11 @@ pub(crate) enum ItemClickAction {
     OpenDetail,
 }
 
-/// The mark at the right of an element that says where it lies. Nothing for
-/// most — see [`CopyIndex::place_of`](crate::logic::library::CopyIndex::place_of).
+/// The mark at the right of an element that says where it lies.
 #[component]
 pub(crate) fn SourceMark(file: SourceFile) -> Element {
     let library_copies = use_library_copies();
-    let Some(place) = library_copies.read().place_of(&file) else {
-        return rsx! {};
-    };
+    let place = library_copies.read().place_of(&file);
     let meaning = match place {
         Place::Both => t!("selection.local_and_cloud"),
         Place::Local => t!("selection.only_local"),
