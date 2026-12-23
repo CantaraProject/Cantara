@@ -16,8 +16,13 @@ repository = "https://github.com/CantaraProject/Cantara"
 # see `docs/specs/0008-server-version.md`. A plain `cargo build` or `cargo test`
 # at the root still means the program alone; `--workspace` means all three.
 [workspace]
-members = [".", "crates/cantara-api", "crates/cantara-server"]
+members = ["crates/cantara-api", "crates/cantara-server"]
 default-members = ["."]
+# The crates the Flatpak build finds next to the sources. cbindgen runs `cargo
+# metadata` in one of them, which refuses a crate that lies inside a workspace
+# and is not part of it. For this to work "." must not be listed as a member
+# above: it would claim everything below it. The package here is one anyway.
+exclude = [".flatpak"]
 
 [dependencies]
 dioxus = { version = "=0.8.0-alpha.4", features = ["router"] }

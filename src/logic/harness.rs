@@ -618,7 +618,7 @@ mod library {
                 serde_json::json!({
                     "name": file.name,
                     "text": read_source_file(file).unwrap_or_default(),
-                    "mark": copies.place_of(file).map(|place| format!("{place:?}")),
+                    "mark": format!("{:?}", copies.place_of(file)),
                     "places": places,
                 })
             })

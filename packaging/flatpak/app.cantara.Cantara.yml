@@ -19,7 +19,7 @@
 #       --repo=.flatpak/repo .flatpak/build packaging/flatpak/app.cantara.Cantara.yml
 app-id: app.cantara.Cantara
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '50'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -62,8 +62,6 @@ modules:
     build-commands:
       - mkdir -p "$CARGO_HOME"
       - cp .flatpak/cargo-config.toml "$CARGO_HOME/config.toml"
-      # cbindgen runs cargo metadata in vendored crates; keep them outside the workspace.
-      - mv .flatpak/cargo-vendor /tmp/cantara-cargo-vendor
       - .flatpak/dx build --release --platform linux --offline --locked
       # The layout Dioxus looks for its assets in: `<prefix>/bin/<exe>` next
       # to `<prefix>/lib/<product name>/assets`.
