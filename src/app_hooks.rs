@@ -225,9 +225,11 @@ pub fn use_server_session(mut shared_presentations: Signal<Vec<RunningPresentati
             if logic::server::session::status().is_none() {
                 continue;
             }
-            let mut presentations = shared_presentations.peek().clone();
-            if logic::server::session::drain(&mut presentations) {
-                shared_presentations.set(presentations);
+            if let Some(theirs) = logic::server::session::drain() {
+                let running = !shared_presentations.peek().is_empty();
+                if running {
+                    shared_presentations.write()[0] = theirs;
+                }
             }
             logic::server::session::publish(shared_presentations.peek().first());
             // Beside this loop, not in it: a large document takes a while to
@@ -297,7 +299,7 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
             logic::network_host::serve_views(settings.read().served_views());
 
             #[cfg(feature = "network")]
-            logic::network_host::publish(presentations.first().cloned());
+            logic::network_host::publish(presentations.first());
 
             #[cfg(feature = "network")]
             if logic::network_host::is_viewer_enabled() {
@@ -403,15 +405,14 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
                 logic::timer::sleep(std::time::Duration::from_millis(50)).await;
 
                 #[cfg(feature = "desktop")]
-                {
+                if logic::remote_console::has_commands() {
                     let mut presentations = running_presentations.peek().clone();
                     if logic::remote_console::drain(&mut presentations) {
                         running_presentations.set(presentations);
                     }
                 }
 
-                let now = running_presentations.peek().first().cloned();
-                logic::network_host::publish(now);
+                logic::network_host::publish(running_presentations.peek().first());
             }
         });
 

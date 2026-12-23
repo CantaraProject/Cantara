@@ -1410,7 +1410,7 @@ fn RemoteConsoleSwitch() -> Element {
                                 enabled.set(true);
                                 address.set(Some(reachable_at));
                                 crate::logic::network_host::publish(
-                                    running_presentations.read().first().cloned(),
+                                    running_presentations.read().first(),
                                 );
                             }
                             Err(reason) => {

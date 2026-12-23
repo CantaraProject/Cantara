@@ -41,6 +41,12 @@ struct Shared {
     status: Sharing,
     /// What this program last told the server the presentation is.
     published: Option<Value>,
+    /// The presentation `published` was made from. The poll loop asks twenty
+    /// times a second whether anything changed, and comparing two
+    /// presentations is far cheaper than turning one into JSON to compare that.
+    seen: Option<RunningPresentation>,
+    /// The pictures, documents and videos `published` names.
+    media: Vec<String>,
     /// What the server says it is, as of the last message from it.
     remote: Option<Value>,
     /// Messages sent and not yet reflected back. While any are on their way,
@@ -130,6 +136,8 @@ pub fn start(instance: Uuid, tenant: Uuid, session: SessionInfo) -> Result<(), S
                 error: None,
             },
             published: None,
+            seen: None,
+            media: Vec::new(),
             remote: None,
             in_flight: 0,
             remote_changed: false,
@@ -158,10 +166,18 @@ pub fn publish(now: Option<&RunningPresentation>) {
     let Ok(mut guard) = SHARED.lock() else { return };
     let Some(shared) = guard.as_mut() else { return };
     let Some(now) = now else { return };
+    tell(shared, now);
+}
+
+fn tell(shared: &mut Shared, now: &RunningPresentation) {
+    if shared.seen.as_ref() == Some(now) {
+        return;
+    }
     let Ok(value) = serde_json::to_value(now) else {
         return;
     };
     if shared.published.as_ref() == Some(&value) {
+        shared.seen = Some(now.clone());
         return;
     }
     let message = match &shared.published {
@@ -174,7 +190,9 @@ pub fn publish(now: Option<&RunningPresentation>) {
     };
     if shared.outgoing.send(&message) {
         shared.in_flight += 1;
+        shared.media = cantara_api::media_paths(&value);
         shared.published = Some(value);
+        shared.seen = Some(now.clone());
     }
 }
 
@@ -224,12 +242,11 @@ pub async fn upload_media() {
     let (client, session, wanted) = {
         let Ok(mut guard) = SHARED.lock() else { return };
         let Some(shared) = guard.as_mut() else { return };
-        let Some(published) = &shared.published else {
-            return;
-        };
-        let wanted: Vec<String> = cantara_api::media_paths(published)
-            .into_iter()
-            .filter(|path| !shared.uploaded.contains(path) && !shared.uploading.contains(path))
+        let wanted: Vec<String> = shared
+            .media
+            .iter()
+            .filter(|path| !shared.uploaded.contains(*path) && !shared.uploading.contains(*path))
+            .cloned()
             .collect();
         if wanted.is_empty() {
             return;
@@ -280,33 +297,23 @@ pub async fn upload_media() {
     }
 }
 
-/// Takes up a change made by somebody controlling the session. `true` if the
-/// presentation was changed.
-pub fn drain(presentations: &mut [RunningPresentation]) -> bool {
-    let Ok(mut guard) = SHARED.lock() else {
-        return false;
-    };
-    let Some(shared) = guard.as_mut() else {
-        return false;
-    };
-    if !shared.remote_changed {
-        return false;
+/// The presentation as somebody controlling the session has changed it, if
+/// they have since this was last asked.
+pub fn drain() -> Option<RunningPresentation> {
+    let mut guard = SHARED.lock().ok()?;
+    take_up(guard.as_mut()?)
+}
+
+fn take_up(shared: &mut Shared) -> Option<RunningPresentation> {
+    if !std::mem::take(&mut shared.remote_changed) {
+        return None;
     }
-    shared.remote_changed = false;
-    let Some(remote) = shared.remote.clone() else {
-        return false;
-    };
-    let Ok(presentation) = serde_json::from_value::<RunningPresentation>(remote.clone()) else {
-        return false;
-    };
+    let remote = shared.remote.clone()?;
+    let presentation = serde_json::from_value(remote.clone()).ok()?;
+    shared.media = cantara_api::media_paths(&remote);
     shared.published = Some(remote);
-    match presentations.first_mut() {
-        Some(first) => {
-            *first = presentation;
-            true
-        }
-        None => false,
-    }
+    shared.seen = None;
+    Some(presentation)
 }
 
 // ── The connection ───────────────────────────────────────────────────────────
@@ -465,10 +472,16 @@ pub fn open_socket(
 mod tests {
     use super::*;
     use serde_json::json;
+    use tokio::sync::mpsc::UnboundedReceiver;
 
     fn shared() -> Shared {
-        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        Shared {
+        listened_to().0
+    }
+
+    /// The session, and what it sends.
+    fn listened_to() -> (Shared, UnboundedReceiver<Option<String>>) {
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let shared = Shared {
             status: Sharing {
                 instance: Uuid::nil(),
                 tenant: Uuid::nil(),
@@ -493,13 +506,46 @@ mod tests {
                 error: None,
             },
             published: None,
+            seen: None,
+            media: Vec::new(),
             remote: None,
             in_flight: 0,
             remote_changed: false,
             uploaded: Default::default(),
             uploading: Default::default(),
             outgoing: Outgoing(sender),
-        }
+        };
+        (shared, receiver)
+    }
+
+    /// The loop offers the presentation twenty times a second. It goes out
+    /// when it has changed — also when it changes back to what it was before a
+    /// controller moved it.
+    #[test]
+    fn a_presentation_is_sent_when_it_has_changed() {
+        let (mut shared, mut sent) = listened_to();
+        let mut sent = move || sent.try_recv().ok().flatten();
+        let first = crate::logic::fixtures::picture_service();
+
+        tell(&mut shared, &first);
+        assert!(sent().is_some(), "the whole of it, to begin with");
+        assert_eq!(shared.media.len(), 1, "and the picture is to go up");
+        tell(&mut shared, &first);
+        assert!(sent().is_none(), "nothing happened");
+
+        let mut black = first.clone();
+        black.is_black_screen = true;
+        shared.remote = serde_json::to_value(&black).ok();
+        shared.in_flight = 0;
+        settle(&mut shared);
+        let theirs = take_up(&mut shared).expect("a controller's change");
+        assert!(theirs.is_black_screen);
+        assert!(take_up(&mut shared).is_none(), "taken up once");
+        tell(&mut shared, &theirs);
+        assert!(sent().is_none(), "the server knows it already");
+
+        tell(&mut shared, &first);
+        assert!(sent().is_some_and(|message| message.contains("is_black_screen")));
     }
 
     #[test]

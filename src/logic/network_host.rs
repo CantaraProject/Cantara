@@ -534,7 +534,7 @@ pub fn connected() -> usize {
 /// from the switch — because it sends only what is new. Everything that can
 /// notice a change calls this, and the ones that notice the same change twice
 /// cost a comparison.
-pub fn publish(presentation: Option<RunningPresentation>) {
+pub fn publish(presentation: Option<&RunningPresentation>) {
     let Ok(mut held) = helper().lock() else {
         return;
     };
@@ -545,7 +545,7 @@ pub fn publish(presentation: Option<RunningPresentation>) {
     // Only what is new. The scroll position is excluded for the reason
     // [`RunningPresentation::eq_ignoring_scroll`] gives — it is reported
     // several times a second by whoever is scrolling and is not news.
-    let unchanged = match (&helper.last_sent, &presentation) {
+    let unchanged = match (&helper.last_sent, presentation) {
         (Some(sent), Some(now)) => sent.eq_ignoring_scroll(now),
         (None, None) => true,
         _ => false,
@@ -553,7 +553,7 @@ pub fn publish(presentation: Option<RunningPresentation>) {
     if unchanged {
         return;
     }
-    helper.last_sent = presentation.clone();
+    helper.last_sent = presentation.cloned();
 
     // The slide as HTML, drawn by the very same components the projector
     // uses — see [`crate::components::stream_render`]. Rendered *here*,
@@ -565,7 +565,7 @@ pub fn publish(presentation: Option<RunningPresentation>) {
     // `get_current_stream_design` is what `StreamState::of` already reads,
     // so the rendering and the rest of the payload cannot disagree about
     // what the phones are being shown.
-    let rendered = match presentation.as_ref() {
+    let rendered = match presentation {
         Some(running) => render_for_views(running, &helper.offer.views),
         None => std::collections::HashMap::new(),
     };
@@ -575,7 +575,7 @@ pub fn publish(presentation: Option<RunningPresentation>) {
     if !tell(
         helper,
         ToChild::Presentation {
-            presentation: Box::new(presentation),
+            presentation: Box::new(presentation.cloned()),
             rendered,
         },
     ) {
@@ -1134,7 +1134,7 @@ mod tests {
         .expect("a presentation");
         running.jump_to(0, 0);
 
-        publish(Some(running));
+        publish(Some(&running));
 
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(5))

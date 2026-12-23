@@ -138,6 +138,9 @@ pub fn take_commands() -> Option<mpsc::UnboundedReceiver<ConsoleCommand>> {
 /// A burst — somebody pressing *next* three times while the projection catches
 /// up — is drained in one go, so it costs one write to the signal rather than
 /// three.
+///
+/// Ask [`has_commands`] first: it says whether there is anything to apply
+/// without the caller having to copy the presentation to find out.
 pub fn drain(presentations: &mut Vec<RunningPresentation>) -> bool {
     let Ok(mut held) = commands().1.lock() else {
         return false;
@@ -153,6 +156,16 @@ pub fn drain(presentations: &mut Vec<RunningPresentation>) -> bool {
         changed |= apply(command, presentations);
     }
     changed
+}
+
+/// Whether a remote console has done something that is still to be applied.
+///
+/// The poll asks twenty times a second, and the answer is nearly always no.
+pub fn has_commands() -> bool {
+    commands()
+        .1
+        .lock()
+        .is_ok_and(|held| held.as_ref().is_some_and(|receiver| !receiver.is_empty()))
 }
 
 /// Applies what a remote console did to the running presentations.
