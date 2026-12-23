@@ -324,6 +324,8 @@ fn App() -> Element {
     // The source files and selected items should live here because they should stay persistent in the different routes.
     let source_files: Signal<Vec<SourceFile>> =
         use_context_provider(|| logic::contexts::SourceFiles(Signal::new(vec![]))).0;
+    let library_copies =
+        use_context_provider(|| logic::contexts::LibraryCopies(Signal::default())).0;
     let selected_items: Signal<Vec<SelectedItemRepresentation>> =
         use_context_provider(|| logic::contexts::SelectedItems(Signal::new(vec![]))).0;
 
@@ -380,7 +382,7 @@ fn App() -> Element {
         from_inside: Signal::new(false),
     });
 
-    app_hooks::use_library_scan(settings, source_files, library_refresh);
+    app_hooks::use_library_scan(settings, source_files, library_copies, library_refresh);
 
     rsx! {
         document::Link { rel: "stylesheet", href: PICO_CSS }

@@ -45,6 +45,39 @@ detail:
   saved:
     en: Saved
     de: Gespeichert
+  where_to_save:
+    en: |-
+      This element lies in several places. Where should the change be saved?
+
+      If not everywhere, there will be two separate entries from then on.
+    de: |-
+      Dieses Element liegt an mehreren Stellen. Wo soll die Änderung gespeichert werden?
+
+      Wenn nicht überall, gibt es danach zwei getrennte Einträge.
+  where_to_rename:
+    en: |-
+      This element lies in several places. Where should it be renamed?
+
+      If not everywhere, there will be two separate entries from then on.
+    de: |-
+      Dieses Element liegt an mehreren Stellen. Wo soll es umbenannt werden?
+
+      Wenn nicht überall, gibt es danach zwei getrennte Einträge.
+  rename:
+    en: Rename
+    de: Umbenennen
+  place_local:
+    en: on this device
+    de: auf diesem Gerät
+  place_cloud:
+    en: in the cloud
+    de: in der Cloud
+  place_read_only:
+    en: cannot be changed from here
+    de: kann von hier aus nicht geändert werden
+  no_writable_copy:
+    en: None of the places this element lies in can be changed from here.
+    de: Keine der Stellen, an denen dieses Element liegt, kann von hier aus geändert werden.
   parse_failed:
     en: This song cannot be read yet.
     de: Dieses Lied kann noch nicht gelesen werden.

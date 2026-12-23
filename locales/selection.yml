@@ -7,6 +7,15 @@
 # stops working.
 _version: 2
 selection:
+  local_and_cloud:
+    en: On this device and in the cloud
+    de: Auf diesem Gerät und in der Cloud
+  only_local:
+    en: On this device
+    de: Auf diesem Gerät
+  only_cloud:
+    en: In the cloud
+    de: In der Cloud
   pdf_pages_label:
     en: Pages
     de: Seiten

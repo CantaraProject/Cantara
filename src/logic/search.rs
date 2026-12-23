@@ -393,6 +393,20 @@ pub fn refresh_search_cache(source_files: &[SourceFile]) {
     drop(pages);
 }
 
+/// Indexes a song or a document again after it has been changed here, without
+/// waiting for the next scan.
+pub fn refresh_entry(file: &SourceFile) {
+    let Some((text, file_sections)) = index_text(file) else {
+        return;
+    };
+    if let Ok(mut map) = cache().lock() {
+        map.insert(file.path.clone(), text);
+    }
+    if let Ok(mut map) = section_cache().lock() {
+        map.insert(file.path.clone(), file_sections);
+    }
+}
+
 /// The indexed text of a file, from the index if it is there.
 ///
 /// A file that has not been indexed yet is read on the spot — except for a

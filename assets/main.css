@@ -246,6 +246,19 @@ body {
     border: var(--pico-border-width) solid var(--pico-primary-hover-border);
 }
 
+/* At the right of an element: whether it lies on this device, in the cloud or
+   both. */
+.source-mark {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: 0.5rem;
+    line-height: inherit;
+    height: 1lh;
+    color: var(--pico-muted-color);
+}
+
 /* Drag and drop zone styling */
 .drop-zone {
     position: relative;
@@ -2490,6 +2503,24 @@ div.inline-div {
 
 .cantara-dialog-input {
     width: 100%;
+}
+
+/* What can be ticked, one under the other. */
+.cantara-dialog-choices label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.cantara-dialog-choices input {
+    flex: none;
+    margin-top: 0.2rem;
+}
+
+.cantara-dialog-choices small {
+    display: block;
+    color: var(--pico-muted-color);
 }
 
 /* The confirming button last, where the platform puts it. */

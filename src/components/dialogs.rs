@@ -41,6 +41,23 @@ enum DialogKind {
     Confirm,
     /// A line of text, with what the field starts out holding.
     Prompt { initial: String },
+    /// A list to tick, everything that can be ticked being so at first.
+    Choose {
+        choices: Vec<Choice>,
+        /// What the confirming button says.
+        confirm: String,
+    },
+}
+
+/// One line of the list [`choose_box`] shows.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Choice {
+    pub label: String,
+    /// What tells it apart from the others, in smaller print.
+    pub note: String,
+    /// Whether it can be ticked at all. One that cannot is shown all the same,
+    /// so that the user sees it was not forgotten.
+    pub available: bool,
 }
 
 /// What the user did with a dialog.
@@ -52,6 +69,8 @@ pub enum DialogAnswer {
     Dismissed,
     /// Typed something and confirmed it.
     Entered(String),
+    /// Ticked these, by their position in the list.
+    Chosen(Vec<usize>),
 }
 
 /// A dialog waiting to be shown, and where to send the answer.
@@ -131,6 +150,20 @@ pub async fn prompt_box(question: String, initial: String) -> Option<String> {
     }
 }
 
+/// Shows a list to tick, and returns the positions of what was — or `None` if
+/// the user thought better of it. Never an empty list: with nothing ticked,
+/// there is nothing to confirm.
+pub async fn choose_box(
+    question: String,
+    choices: Vec<Choice>,
+    confirm: String,
+) -> Option<Vec<usize>> {
+    match ask(DialogKind::Choose { choices, confirm }, question).await {
+        DialogAnswer::Chosen(chosen) if !chosen.is_empty() => Some(chosen),
+        _ => None,
+    }
+}
+
 /// Draws whichever dialog is open.
 ///
 /// Mounted once, at the root of the app. Renders nothing at all the rest of the
@@ -141,6 +174,9 @@ pub fn DialogHost() -> Element {
     // opens, so that a second prompt does not start out holding the answer to
     // the first.
     let mut entered = use_signal(String::new);
+    // What has been *un*ticked in a list, for the same reason: with every
+    // dialog, nothing is.
+    let mut unticked: Signal<Vec<usize>> = use_signal(Vec::new);
 
     let Some((kind, text)) = OPEN_DIALOG
         .read()
@@ -159,6 +195,7 @@ pub fn DialogHost() -> Element {
             let _ = sender.send(answer);
         }
         entered.set(String::new());
+        unticked.set(Vec::new());
     };
 
     let confirming = matches!(kind, DialogKind::Confirm);
@@ -166,6 +203,14 @@ pub fn DialogHost() -> Element {
     // What the field started out holding, so that confirming without typing
     // keeps it. Taken once, because each handler below needs its own copy.
     let initial = initial_of(&kind);
+    let choosing = match &kind {
+        DialogKind::Choose { choices, confirm } => Some((choices.clone(), confirm.clone())),
+        _ => None,
+    };
+    let ticked = choosing
+        .as_ref()
+        .map(|(choices, _)| ticked_of(choices, &unticked.read()));
+    let nothing_ticked = ticked.as_ref().is_some_and(Vec::is_empty);
 
     rsx! {
         dialog {
@@ -213,10 +258,35 @@ pub fn DialogHost() -> Element {
                     }
                 }
 
+                if let Some((choices, _)) = &choosing {
+                    fieldset { class: "cantara-dialog-choices",
+                        for (index , choice) in choices.iter().enumerate() {
+                            label { key: "{index}",
+                                input {
+                                    r#type: "checkbox",
+                                    disabled: !choice.available,
+                                    checked: choice.available && !unticked.read().contains(&index),
+                                    onchange: move |event| {
+                                        let mut unticked = unticked.write();
+                                        unticked.retain(|other| *other != index);
+                                        if !event.checked() {
+                                            unticked.push(index);
+                                        }
+                                    },
+                                }
+                                span {
+                                    "{choice.label}"
+                                    small { "{choice.note}" }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 footer { class: "cantara-dialog-actions",
                     // A question that can be answered no has a way of saying
                     // it; a message that only needs acknowledging does not.
-                    if confirming || prompting {
+                    if confirming || prompting || choosing.is_some() {
                         button {
                             r#type: "button",
                             class: "secondary",
@@ -226,9 +296,12 @@ pub fn DialogHost() -> Element {
                     }
                     button {
                         r#type: "button",
+                        disabled: nothing_ticked,
                         onclick: {
                             move |_| {
-                                if prompting {
+                                if let Some(ticked) = &ticked {
+                                    answer(DialogAnswer::Chosen(ticked.clone()));
+                                } else if prompting {
                                     let typed = if entered.read().is_empty() {
                                         initial.clone()
                                     } else {
@@ -240,7 +313,9 @@ pub fn DialogHost() -> Element {
                                 }
                             }
                         },
-                        if confirming {
+                        if let Some((_, confirm)) = &choosing {
+                            "{confirm}"
+                        } else if confirming {
                             { t!("general.yes").to_string() }
                         } else {
                             { t!("general.ok").to_string() }
@@ -261,9 +336,34 @@ fn initial_of(kind: &DialogKind) -> String {
     }
 }
 
+/// What is ticked in a list, given what the user has unticked.
+fn ticked_of(choices: &[Choice], unticked: &[usize]) -> Vec<usize> {
+    choices
+        .iter()
+        .enumerate()
+        .filter(|(index, choice)| choice.available && !unticked.contains(index))
+        .map(|(index, _)| index)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list starts out with everything ticked that can be, and what cannot
+    /// is never part of the answer.
+    #[test]
+    fn test_what_is_not_available_is_never_chosen() {
+        let choice = |available| Choice {
+            label: String::new(),
+            note: String::new(),
+            available,
+        };
+        let choices = [choice(true), choice(false), choice(true)];
+
+        assert_eq!(ticked_of(&choices, &[]), vec![0, 2]);
+        assert_eq!(ticked_of(&choices, &[0]), vec![2]);
+    }
 
     /// Every question these ask is one where doing nothing is the harmless
     /// answer, so a dialog that is closed without being answered must read as

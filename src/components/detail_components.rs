@@ -9,6 +9,7 @@
 //! they can be edited is decided in [`crate::logic::detail`], not here. This
 //! module only draws what that model describes.
 
+use crate::components::dialogs::{Choice, choose_box, message_box};
 use crate::components::icons::{FaCircleInfo, FaGear, FaList, FaPencil, FaPlus, Icon};
 use crate::components::presentation_components::AbcNotationRenderer;
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
@@ -17,9 +18,11 @@ use crate::components::selection_components::source_items::{
     ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
     VideoSourceItems,
 };
+use crate::logic::contexts::use_library_copies;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_source_files;
 use crate::logic::detail::{DetailMode, DetailSubject, DetailTab};
+use crate::logic::library::{self, CopyIndex, LibraryCopy};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
@@ -61,12 +64,188 @@ fn write_text(file: &SourceFile, content: &str) -> Result<(), String> {
     }
 }
 
-/// Renames an element's file, keeping its suffix.
+/// What is open in the detail view, and the library it is from.
+///
+/// Whatever changes an element goes through here, so that the library is
+/// brought up to date with it at once: whether two files are the same element
+/// depends on what is in them.
+#[derive(Clone, Copy)]
+struct OpenElement {
+    source_files: Signal<Vec<SourceFile>>,
+    library_copies: Signal<CopyIndex>,
+    active: Signal<Option<usize>>,
+    /// The copy that is open, which is how it is found again once the library
+    /// has changed.
+    copy: Signal<Option<LibraryCopy>>,
+}
+
+impl OpenElement {
+    /// The copies of an element, the one that represents it first.
+    fn copies_of(&self, file: &SourceFile) -> Vec<LibraryCopy> {
+        self.library_copies.peek().of(file)
+    }
+
+    /// Changes the library as `change` says, and keeps the copy at `open`
+    /// open, in whichever entry it ends up.
+    fn change_library(
+        mut self,
+        open: &std::path::Path,
+        change: impl FnOnce(Vec<LibraryCopy>) -> Vec<LibraryCopy>,
+    ) {
+        let mut copies = change(self.library_copies.peek().all_of(&self.source_files.peek()));
+        library::identify(&mut copies);
+        let still_open = copies.iter().find(|copy| copy.file.path == open).cloned();
+        let (files, mut index) = library::group(copies);
+        index.edits = self.library_copies.peek().edits + 1;
+
+        if let Some(copy) = still_open {
+            self.active.set(library::find_again(&files, &index, &copy));
+            self.copy.set(Some(copy));
+        }
+        self.library_copies.set(index);
+        self.source_files.set(files);
+    }
+
+    /// Writes `content` to an element, asking where if it lies in several
+    /// places. `Ok(false)` if the user thought better of it.
+    async fn write(self, file: &SourceFile, content: &str) -> Result<bool, String> {
+        let copies = self.copies_of(file);
+        let Some(chosen) = ask_where(
+            &copies,
+            t!("detail.where_to_save").to_string(),
+            t!("detail.save").to_string(),
+            |copy| copy.origin.writable,
+        )
+        .await?
+        else {
+            return Ok(false);
+        };
+
+        let mut written = Vec::new();
+        let mut failed = None;
+        for copy in &chosen {
+            let content = library::content_for(copy, file, content);
+            match write_text(&copy.file, &content) {
+                Ok(()) => {
+                    crate::logic::search::refresh_entry(&copy.file);
+                    written.push((copy.file.path.clone(), content));
+                }
+                Err(error) if copies.len() > 1 => {
+                    failed = Some(format!("{}: {error}", copy.origin.repository));
+                }
+                Err(error) => failed = Some(error),
+            }
+        }
+        // Also when only some of them could be written: those have changed.
+        if let Some((open, _)) = written.first() {
+            self.change_library(open, |copies| library::with_contents(copies, &written));
+        }
+        match failed {
+            // Said in a dialog of its own: the entry has just been split, and
+            // the view is about to show what was written of it.
+            Some(error) if !written.is_empty() => {
+                message_box(error).await;
+                Ok(true)
+            }
+            Some(error) => Err(error),
+            None => Ok(true),
+        }
+    }
+
+    /// Renames an element, asking where if it lies in several places.
+    async fn rename(self, file: &SourceFile, new_display_name: &str) -> Result<(), String> {
+        let copies = self.copies_of(file);
+        let Some(chosen) = ask_where(
+            &copies,
+            t!("detail.where_to_rename").to_string(),
+            t!("detail.rename").to_string(),
+            // What lies on a server is named there.
+            |copy| copy.origin.writable && !copy.origin.cloud,
+        )
+        .await?
+        else {
+            return Ok(());
+        };
+
+        let mut renamed = Vec::new();
+        let mut failed = None;
+        for copy in &chosen {
+            match rename_element(&copy.file, new_display_name) {
+                Ok(target) => renamed.push((copy.file.path.clone(), target)),
+                Err(error) => failed = Some(error),
+            }
+        }
+        if let Some((_, open)) = renamed.first().cloned() {
+            self.change_library(&open, |copies| {
+                renamed.iter().fold(copies, |copies, (from, to)| {
+                    library::with_renamed(copies, from, to)
+                })
+            });
+        }
+        failed.map_or(Ok(()), Err)
+    }
+}
+
+/// Which copies of an element a change is for. There is nothing to ask about
+/// an element that lies in one place only. `Ok(None)` if the user thought
+/// better of it.
+async fn ask_where(
+    copies: &[LibraryCopy],
+    question: String,
+    confirm: String,
+    possible: impl Fn(&LibraryCopy) -> bool,
+) -> Result<Option<Vec<LibraryCopy>>, String> {
+    if copies.len() < 2 {
+        return Ok(Some(copies.to_vec()));
+    }
+    if !copies.iter().any(&possible) {
+        return Err(t!("detail.no_writable_copy").to_string());
+    }
+
+    let choices = copies
+        .iter()
+        .map(|copy| {
+            let place = if copy.origin.cloud {
+                t!("detail.place_cloud")
+            } else {
+                t!("detail.place_local")
+            };
+            let path = copy
+                .file
+                .relative_path
+                .clone()
+                .unwrap_or_else(|| copy.file.path.to_string_lossy().to_string());
+            let mut note = format!("{place} · {path}");
+            if !possible(copy) {
+                note = format!("{note} · {}", t!("detail.place_read_only"));
+            }
+            Choice {
+                label: if copy.origin.repository.is_empty() {
+                    copy.file.file_name().to_string()
+                } else {
+                    copy.origin.repository.clone()
+                },
+                note,
+                available: possible(copy),
+            }
+        })
+        .collect();
+
+    let chosen = choose_box(question, choices, confirm).await;
+    Ok(chosen.map(|chosen| {
+        chosen
+            .into_iter()
+            .filter_map(|index| copies.get(index).cloned())
+            .collect()
+    }))
+}
+
+/// Renames an element's file, keeping its suffix, and returns where it is now.
 ///
 /// The list shows the display name, so that is what the user edits; the suffix
 /// decides the format and must survive untouched.
 #[cfg(not(target_arch = "wasm32"))]
-fn rename_element(file: &SourceFile, new_display_name: &str) -> Result<(), String> {
+fn rename_element(file: &SourceFile, new_display_name: &str) -> Result<std::path::PathBuf, String> {
     let trimmed = new_display_name.trim();
     if trimmed.is_empty() {
         return Err(t!("detail.empty_name").to_string());
@@ -82,17 +261,21 @@ fn rename_element(file: &SourceFile, new_display_name: &str) -> Result<(), Strin
 
     let target = file.path.with_file_name(format!("{trimmed}{suffix}"));
     if target == file.path {
-        return Ok(());
+        return Ok(target);
     }
     if target.exists() {
         return Err(t!("detail.name_taken").to_string());
     }
 
-    std::fs::rename(&file.path, &target).map_err(|error| error.to_string())
+    std::fs::rename(&file.path, &target).map_err(|error| error.to_string())?;
+    Ok(target)
 }
 
 #[cfg(target_arch = "wasm32")]
-fn rename_element(_file: &SourceFile, _new_display_name: &str) -> Result<(), String> {
+fn rename_element(
+    _file: &SourceFile,
+    _new_display_name: &str,
+) -> Result<std::path::PathBuf, String> {
     Err(t!("detail.no_write_on_web").to_string())
 }
 
@@ -105,12 +288,6 @@ fn rename_element(_file: &SourceFile, _new_display_name: &str) -> Result<(), Str
 fn is_editable_in_place(file: &SourceFile) -> bool {
     let name = file.file_name().to_lowercase();
     name.ends_with(".song.yml") || name.ends_with(".song.yaml")
-}
-
-/// Writes a song back to its file as YAML.
-fn save_song(file: &SourceFile, song: &Song) -> Result<(), String> {
-    let yml = song_yml_from_song(song)?;
-    write_text(file, &yml)
 }
 
 /// Where a change to a file from a server stands: waiting for the server,
@@ -351,7 +528,18 @@ fn show_element_in_address(id: &str) {
 pub fn Detail(element: Vec<String>) -> Element {
     let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
+    let library_copies = use_library_copies();
     let mut active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
+    let mut open_copy: Signal<Option<LibraryCopy>> = use_signal(|| None);
+    // The identifier last written to the address from here. As long as that is
+    // what is asked for, nobody has asked for anything else.
+    let mut written_id: Signal<Option<String>> = use_signal(|| None);
+    use_context_provider(|| OpenElement {
+        source_files,
+        library_copies,
+        active: active_detailed_item_id,
+        copy: open_copy,
+    });
     // Not a signal of this view's own: opening an element replaces the address,
     // which re-mounts this component, and a fresh signal would send the list
     // back to the songs every time a picture or a PDF was opened. See
@@ -382,8 +570,34 @@ pub fn Detail(element: Vec<String>) -> Element {
     // been removed should do.
     use_effect(move || {
         let library = source_files.read();
-        let resolved =
-            requested_id().and_then(|id| crate::logic::element_id::resolve(&library, &id));
+        let copies = library_copies.read();
+
+        // What is open stays open when the library changes around it. It is
+        // looked for by where it lies and not by its identifier, which two
+        // copies of a song have in common: once they differ, it would lead to
+        // whichever comes first.
+        if let Some(open) = open_copy.peek().as_ref()
+            && *written_id.peek() == requested_id()
+        {
+            let now = library::find_again(&library, &copies, open).or_else(|| {
+                requested_id().and_then(|id| crate::logic::element_id::resolve(&library, &id))
+            });
+            if now != *active_detailed_item_id.peek() {
+                active_detailed_item_id.set(now);
+            }
+            return;
+        }
+
+        let resolved = requested_id().and_then(|id| {
+            crate::logic::element_id::resolve(&library, &id).or_else(|| {
+                // A link made where another copy stood for the element.
+                let everywhere: Vec<LibraryCopy> = copies.all_of(&library);
+                let files: Vec<SourceFile> =
+                    everywhere.iter().map(|copy| copy.file.clone()).collect();
+                crate::logic::element_id::resolve(&files, &id)
+                    .and_then(|index| library::find_again(&library, &copies, &everywhere[index]))
+            })
+        });
 
         if resolved.is_some() && resolved != *active_detailed_item_id.peek() {
             active_detailed_item_id.set(resolved);
@@ -398,9 +612,20 @@ pub fn Detail(element: Vec<String>) -> Element {
     // address that it writes itself.
     use_effect(move || {
         let library = source_files.read();
-        let open_id = active_detailed_item_id()
-            .and_then(|index| library.get(index))
-            .map(|file| crate::logic::element_id::of(file, &library));
+        let open_file = active_detailed_item_id().and_then(|index| library.get(index));
+        let open_id = open_file.map(|file| crate::logic::element_id::of(file, &library));
+
+        if let Some(file) = open_file {
+            // Of an element in several places, the copy that is open already
+            // stays the one that is followed.
+            let copies = library_copies.read().of(file);
+            let followed = open_copy
+                .peek()
+                .as_ref()
+                .and_then(|open| copies.iter().find(|copy| copy.is_same_place(open)).cloned());
+            open_copy.set(followed.or_else(|| copies.into_iter().next()));
+            written_id.set(open_id.clone());
+        }
 
         // While the library is still being scanned there is nothing to derive
         // an identifier from; writing the address then would throw away the
@@ -664,6 +889,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
     };
 
     let file = subject.source_file().clone();
+    let open_element: OpenElement = use_context();
 
     // A file from a server library that is not kept whole is fetched when it
     // is opened; until it is here, there is nothing to show of it.
@@ -691,8 +917,12 @@ fn DetailPane(subject: DetailSubject) -> Element {
                     on_commit: {
                         let file = file.clone();
                         move |new_name: String| {
-                            if let Err(error) = rename_element(&file, &new_name) {
-                                log::error!("could not rename {}: {error}", file.name);
+                            let file = file.clone();
+                            async move {
+                                if let Err(error) = open_element.rename(&file, &new_name).await {
+                                    log::error!("could not rename {}: {error}", file.name);
+                                    message_box(error).await;
+                                }
                             }
                         }
                     },
@@ -976,6 +1206,7 @@ fn MarkdownViewer(file: SourceFile) -> Element {
 fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
     let mut song: Signal<Result<Song, String>> = use_signal(|| Err(String::new()));
     let mut status: Signal<Option<String>> = use_signal(|| None);
+    let open_element: OpenElement = use_context();
 
     // Re-read whenever a different song is opened.
     use_effect(use_reactive!(|file| {
@@ -997,11 +1228,20 @@ fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
     let on_changed = {
         let file = file;
         move |updated: Song| {
-            match save_song(&file, &updated) {
-                Ok(()) => status.set(None),
-                Err(error) => status.set(Some(error)),
+            let file = file.clone();
+            async move {
+                let written = match song_yml_from_song(&updated) {
+                    Ok(yml) => open_element.write(&file, &yml).await,
+                    Err(error) => Err(error),
+                };
+                match written {
+                    // Nothing was written, so nothing has changed.
+                    Ok(false) => return,
+                    Ok(true) => status.set(None),
+                    Err(error) => status.set(Some(error)),
+                }
+                song.set(Ok(updated));
             }
-            song.set(Ok(updated));
         }
     };
 
@@ -1509,12 +1749,28 @@ enum EditorKind {
 fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
     let mut draft = use_signal(|| read_source_file(&file).unwrap_or_default());
     let mut status: Signal<Option<String>> = use_signal(|| None);
+    let open_element: OpenElement = use_context();
+    // The name and the text the draft was made from.
+    let mut basis: Signal<Option<(String, String)>> = use_signal(|| None);
 
-    // Re-read when the user opens a different element.
+    // Re-read when the user opens a different element — but not when it is the
+    // same one from somewhere else, as after a change has reached a server:
+    // what has been typed since would be lost.
     use_effect(use_reactive!(|file| {
-        draft.set(read_source_file(&file).unwrap_or_default());
+        let read = (
+            file.file_name().to_string(),
+            read_source_file(&file).unwrap_or_default(),
+        );
+        if basis.peek().as_ref() == Some(&read) {
+            return;
+        }
+        draft.set(read.1.clone());
+        basis.set(Some(read));
         status.set(None);
     }));
+
+    // Any of the copies may be on its way to a server.
+    let copies = open_element.library_copies.read().of(&file);
 
     rsx! {
         div { class: "detail-editor",
@@ -1532,9 +1788,17 @@ fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                         onclick: {
                             let file = file;
                             move |_| {
-                                match write_text(&file, &draft.read()) {
-                                    Ok(()) => status.set(Some(t!("detail.saved").to_string())),
-                                    Err(error) => status.set(Some(error)),
+                                let file = file.clone();
+                                async move {
+                                    let content = draft.peek().clone();
+                                    match open_element.write(&file, &content).await {
+                                        Ok(true) => {
+                                            basis.set(Some((file.file_name().to_string(), content)));
+                                            status.set(Some(t!("detail.saved").to_string()));
+                                        }
+                                        Ok(false) => {}
+                                        Err(error) => status.set(Some(error)),
+                                    }
                                 }
                             }
                         },
@@ -1543,7 +1807,9 @@ fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                     if let Some(message) = status() {
                         span { class: "detail-editor-status", "{message}" }
                     }
-                    SyncStatus { path: file.path.to_string_lossy().to_string() }
+                    for path in copies.iter().map(|copy| copy.file.path.to_string_lossy().to_string()) {
+                        SyncStatus { key: "{path}", path }
+                    }
                 }
             }
 

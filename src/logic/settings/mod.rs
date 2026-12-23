@@ -1,8 +1,9 @@
 //! This module contains the logic and structures for managing, loading and saving the program's settings.
 
 use crate::logic::css::{CssFontFamily, CssString};
+use crate::logic::library::{LibraryCopy, Origin};
 use crate::logic::reorder;
-use crate::logic::sourcefiles::{ImageSourceFile, SourceFile};
+use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, read_source_file};
 use crate::logic::tag_mapping::TagMapping;
 // The directory scan and the paths it works on exist on the desktop only; the
 // web build reads its repositories from an in-memory VFS instead.
@@ -601,24 +602,38 @@ impl Settings {
             .push(Repository::new_github(owner, repo, token));
     }
 
-    /// The files of the given repositories.
+    /// The files of the given repositories, each with where it is from. What
+    /// is the same element in several of them is put together by
+    /// [`crate::logic::library::group`].
     ///
     /// Taking the repositories rather than the whole settings lets a caller
     /// depend on just those: the scan reads every file to fingerprint it and
     /// parses every PDF for the search cache, so it must not be triggered by an
     /// unrelated setting.
-    pub async fn sourcefiles_of_async(repositories: &[Repository]) -> Vec<SourceFile> {
-        let mut source_files: Vec<SourceFile> = vec![];
+    pub async fn library_of_async(repositories: &[Repository]) -> Vec<LibraryCopy> {
+        let mut copies: Vec<LibraryCopy> = vec![];
 
-        for repo in repositories {
-            let files = repo.repository_type.get_files_async().await;
-            source_files.extend(files);
+        for repository in repositories {
+            let mut files = repository.repository_type.get_files_async().await;
+            // In a fixed order: the web build keeps its files in a hash map.
+            files.sort();
+            let origin = Origin::of(repository);
+            copies.extend(files.into_iter().map(|mut file| {
+                // The index of a server says what the server has. A change
+                // that has not arrived there yet makes the file here differ
+                // from that.
+                let path = file.path.to_string_lossy();
+                if crate::logic::server::pending::state_of(&path).is_some()
+                    && let Ok(content) = read_source_file(&file)
+                {
+                    file.md5_hash = Some(format!("{:x}", md5::compute(content.as_bytes())));
+                }
+                LibraryCopy::new(file, origin.clone())
+            }));
         }
+        crate::logic::library::identify(&mut copies);
 
-        source_files.sort();
-        source_files.dedup();
-
-        source_files
+        copies
     }
 
     /// Ensures that at least one presentation design exists.

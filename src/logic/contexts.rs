@@ -13,6 +13,7 @@
 
 use dioxus::prelude::*;
 
+use super::library::CopyIndex;
 use super::sourcefiles::SourceFile;
 use super::states::{RunningPresentation, SelectedItemRepresentation};
 
@@ -30,7 +31,8 @@ pub fn use_shared_presentations() -> Signal<Vec<RunningPresentation>> {
     use_context::<SharedPresentations>().0
 }
 
-/// Every element of every repository, as the last scan found it.
+/// Every element of every repository, as the last scan found it. An element
+/// that lies in several is in here once — see [`crate::logic::library`].
 #[derive(Clone, Copy)]
 pub struct SourceFiles(pub Signal<Vec<SourceFile>>);
 
@@ -38,6 +40,15 @@ pub struct SourceFiles(pub Signal<Vec<SourceFile>>);
 /// of route.
 pub fn use_source_files() -> Signal<Vec<SourceFile>> {
     use_context::<SourceFiles>().0
+}
+
+/// Where each element of [`SourceFiles`] lies.
+#[derive(Clone, Copy)]
+pub struct LibraryCopies(pub Signal<CopyIndex>);
+
+/// The copies behind the entries of the library.
+pub fn use_library_copies() -> Signal<CopyIndex> {
+    use_context::<LibraryCopies>().0
 }
 
 /// The running order: what has been chosen for the next presentation.

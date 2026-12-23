@@ -132,66 +132,13 @@ pub fn metadata(file_name: &str, kind: ItemKind, content: &[u8]) -> Metadata {
 /// read back — in that case the file is stored as it came, which costs
 /// nothing but the identity travelling with the file.
 pub fn with_uuid_tag(file_name: &str, content: &str, lineage: Uuid) -> Option<String> {
-    let lower = file_name.to_lowercase();
-    let tagged = if lower.ends_with(".song.yml") || lower.ends_with(".song.yaml") {
-        yaml_with_tag(content, lineage)?
-    } else if lower.ends_with(".song") {
-        classic_with_tag(content, lineage)
-    } else {
-        return None;
-    };
+    let tagged = cantara_api::song_identity::insert(file_name, content, lineage)?;
 
     // Whatever was written has to read back as this very tag, and the song
     // has to read as it did before.
     let read_back = metadata(file_name, ItemKind::Song, tagged.as_bytes());
     let before = metadata(file_name, ItemKind::Song, content.as_bytes());
     (read_back.uuid == Some(lineage) && read_back.title == before.title).then_some(tagged)
-}
-
-/// A classic song keeps its tags in a block of `#tag: value` lines. If the
-/// file opens with such a block the tag joins it; otherwise it gets one.
-fn classic_with_tag(content: &str, lineage: Uuid) -> String {
-    let opens_with_tags = content
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .is_some_and(|line| line.trim_start().starts_with('#'));
-    let leading = content.len() - content.trim_start().len();
-    let rest = &content[leading..];
-    if opens_with_tags {
-        format!("#uuid: {lineage}\n{rest}")
-    } else {
-        format!("#uuid: {lineage}\n\n{rest}")
-    }
-}
-
-/// A YAML song keeps its tags in a `tags:` mapping. The tag is put on the line
-/// after `tags:` with the indentation of the line that follows; a file without
-/// the mapping gets one at its end.
-fn yaml_with_tag(content: &str, lineage: Uuid) -> Option<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let Some(position) = lines.iter().position(|line| line.trim_end() == "tags:") else {
-        if lines.iter().any(|line| line.starts_with("tags:")) {
-            // `tags: {…}` written inline. Rewriting flow style by hand is not
-            // worth the risk.
-            return None;
-        }
-        let separator = if content.ends_with('\n') { "" } else { "\n" };
-        return Some(format!("{content}{separator}tags:\n  uuid: {lineage}\n"));
-    };
-
-    let indent = lines
-        .get(position + 1)
-        .map(|line| &line[..line.len() - line.trim_start().len()])
-        .filter(|indent| !indent.is_empty())
-        .unwrap_or("  ");
-
-    let mut out: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
-    out.insert(position + 1, format!("{indent}uuid: {lineage}"));
-    let mut text = out.join("\n");
-    if content.ends_with('\n') {
-        text.push('\n');
-    }
-    Some(text)
 }
 
 #[cfg(test)]

@@ -8,6 +8,8 @@
 //! publishes is generated from these types as well (feature `openapi`).
 //!
 //! Nothing here *does* anything: no I/O, no validation beyond what serde does.
+//! The one exception is [`song_identity`], the text of a tag both sides have to
+//! agree on to the letter.
 //! See `docs/specs/0008-server-version.md` for what the API is for.
 
 use std::collections::BTreeMap;
@@ -15,6 +17,8 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+pub mod song_identity;
 
 /// Where the API lives on a server. Every path below is relative to this.
 pub const API_PREFIX: &str = "/api/v1";
