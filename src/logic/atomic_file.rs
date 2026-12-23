@@ -35,6 +35,41 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
     sync_folder(folder)
 }
 
+/// Replaces a document of the user's, like [`write`], but as if it had been
+/// written in place.
+///
+/// The settings are Cantara's own file; a song lies in a folder that other
+/// people and programs use as well. So it keeps its permissions — a temporary
+/// file is readable by its owner alone — and a link to it stays a link. In a
+/// folder that takes no new files, the text is written the plain way: better
+/// that than not at all.
+pub fn write_document(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = match target.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let mut temporary = match tempfile::NamedTempFile::new_in(folder) {
+        Ok(temporary) => temporary,
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            return std::fs::write(&target, contents);
+        }
+        Err(error) => return Err(error),
+    };
+    temporary.write_all(contents.as_ref())?;
+    // Not every file system knows permissions, and none of them is a reason
+    // not to save.
+    if let Ok(metadata) = std::fs::metadata(&target) {
+        if metadata.permissions().readonly() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let _ = temporary.as_file().set_permissions(metadata.permissions());
+    }
+    temporary.as_file().sync_all()?;
+    temporary.persist(&target).map_err(|error| error.error)?;
+    sync_folder(folder)
+}
+
 /// Makes the move itself durable.
 ///
 /// On Unix the new name is an entry in the folder, and a power cut before the
@@ -55,6 +90,42 @@ fn sync_folder(_folder: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_document_keeps_its_permissions_and_its_link() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join("A.song");
+        let link = folder.path().join("link.song");
+        std::fs::write(&file, "old").expect("written");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o664)).expect("set");
+        std::os::unix::fs::symlink(&file, &link).expect("linked");
+
+        write_document(&link, "new").expect("saved");
+
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "new");
+        let mode = std::fs::metadata(&file)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o664);
+    }
+
+    #[test]
+    fn a_write_protected_document_stays_as_it_is() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join("A.song");
+        std::fs::write(&file, "old").expect("written");
+        let mut permissions = std::fs::metadata(&file).expect("there").permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&file, permissions).expect("set");
+
+        assert!(write_document(&file, "new").is_err());
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "old");
+    }
 
     #[test]
     fn writes_a_new_file() {
