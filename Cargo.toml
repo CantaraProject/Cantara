@@ -164,7 +164,9 @@ ndk-context = "0.1"
 
 # Web (WASM) specific dependencies
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "WebSocket", "MessageEvent", "BinaryType", "CloseEvent"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "WebSocket", "MessageEvent", "BinaryType", "CloseEvent",
+    # The browser's database, where the library is kept between two visits.
+    "Event", "EventTarget", "IdbDatabase", "IdbFactory", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode"] }
 lopdf = { version = "0.44", default-features = false }
 # getrandom needs wasm_js feature to use browser's crypto API on WASM
 # Both v0.3 and v0.4 are needed because transitive deps use different major versions:

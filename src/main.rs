@@ -291,6 +291,14 @@ fn WindowHost() -> Element {
     VNode::empty()
 }
 
+/// Only a browser has to be told to keep the program.
+fn offline_app() -> Element {
+    #[cfg(target_arch = "wasm32")]
+    return rsx! { components::offline_app::OfflineApp {} };
+    #[cfg(not(target_arch = "wasm32"))]
+    rsx! {}
+}
+
 #[component]
 fn App() -> Element {
     let locale = get_locale().unwrap_or_else(|| String::from("en-US"));
@@ -436,6 +444,8 @@ fn App() -> Element {
         // navigating away still has somewhere to appear. See
         // [`components::dialogs`].
         DialogHost {}
+
+        {offline_app()}
 
         // Closing the window, or the tab, with something unsaved in the editor.
         components::unsaved_text::UnsavedTextGuard {}

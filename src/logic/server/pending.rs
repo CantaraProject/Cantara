@@ -197,6 +197,8 @@ pub fn take_theirs(path: &str) {
     // what that version is.
     #[cfg(not(target_arch = "wasm32"))]
     let _ = std::fs::remove_file(path);
+    #[cfg(target_arch = "wasm32")]
+    super::web::let_go(path);
 }
 
 /// Sends what is waiting. `true` if anything reached the server, so that the

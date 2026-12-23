@@ -498,6 +498,8 @@ fn RepositorySettings() -> Element {
                                     // Clean up the repository before removing it
                                     let repo = settings.read().repositories[index].clone();
                                     repo.cleanup();
+                                    #[cfg(target_arch = "wasm32")]
+                                    spawn(async move { repo.repository_type.forget_download().await });
 
                                     settings.write().repositories.remove(index);
                                 },

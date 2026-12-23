@@ -27,6 +27,9 @@ export default defineConfig({
     baseURL: SERVER,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    // The service worker answers in place of the network, where no test can
+    // see it. The one that is about it switches it on.
+    serviceWorkers: 'block',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [

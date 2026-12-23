@@ -53,6 +53,9 @@
 
 pub mod selection_components;
 
+// Starting the web build without a network.
+#[cfg(target_arch = "wasm32")]
+pub mod offline_app;
 // Two versions of an element side by side.
 pub mod compare_dialog;
 pub mod detail_components;

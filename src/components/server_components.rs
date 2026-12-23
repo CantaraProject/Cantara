@@ -1406,6 +1406,8 @@ pub fn ServerAccount() -> Element {
         if let Some(client) = client_for(crate::logic::server::SAME_ORIGIN) {
             let _ = client.logout().await;
         }
+        #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
+        crate::logic::server::web::forget_everything().await;
         #[cfg(target_arch = "wasm32")]
         if let Some(window) = web_sys::window() {
             let _ = window.location().set_href("/login");

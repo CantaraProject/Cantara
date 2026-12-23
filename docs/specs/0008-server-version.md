@@ -774,12 +774,23 @@ installation that ran on 17 needs a `pg_upgrade` (or a dump and restore)
 before it starts on 18. The image does not migrate data between major
 versions.
 
+**Versions, conflicts and the web build offline.** The detail view shows the
+versions a server has of an element, compares two of them line by line
+(`logic::compare`, `components::compare_dialog`) and restores one. The same
+comparison settles a conflict and brings two entries of one name together again.
+Nothing is merged without somebody saying which side is right.
+The web build keeps its libraries in the browser's database
+(`logic::web_database`) and fetches only versions it does not have; logging out
+empties it. `public/service-worker.js` keeps the program itself, so that it
+starts without a network — over HTTPS, which browsers require for that.
+The desktop's scan, saving and queue of changes run against a server in
+`tests/server/local-and-cloud.spec.js`.
+
 ## What is left
 
-- **The web build fetches a library's content again on every load.** Its VFS
-  lives in memory. Videos are streamed, and the other answers are marked
-  `immutable`, so the browser's own cache usually serves them.
-- **The queue of changes is tested in the browser only.**
+- **A deleted item is brought back through the API only.** The versions of an
+  element are in the detail view, with a way to compare and restore them. An
+  element that is gone has no detail view to show them in.
 - **S3 against a real bucket is tested in CI only** (Versity S3 Gateway). On the machine
   this was written on there was no Docker to run one.
 
@@ -802,7 +813,7 @@ versions.
   console. A Cantara without a server works exactly as before.
 * Not a sync of a user's personal settings between devices (Q9).
 * Not collaborative editing of a song. Two people saving the same song get a
-  conflict, not a merge.
+  conflict, which one of them settles line by line; nothing is merged unasked.
 * Not server-side rendering of slides. The server stores, authorises and
   relays; slides are made where they are shown, by the code that makes them
   today.

@@ -274,6 +274,9 @@ pub mod network_server;
 // The browser's local storage. Only the web build has one.
 #[cfg(target_arch = "wasm32")]
 pub mod web_storage;
+// The browser's database, which keeps the library between two visits.
+#[cfg(target_arch = "wasm32")]
+pub mod web_database;
 
 #[cfg(feature = "screens")]
 pub mod screens;
