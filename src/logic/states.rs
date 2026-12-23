@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
+    language::{SlideLanguages, StatedLanguages},
     settings::{PresentationDesign, SelectionSidebarType, SlideTimerSettings, SlideTransition},
     sourcefiles::SourceFile,
     timer::Timestamp,
@@ -638,7 +639,22 @@ impl RunningPresentation {
         })
     }
 
-    /// The slide that comes after the one that is up, without going there.
+    /// The languages of the slide that is up.
+    pub fn get_current_languages(&self) -> SlideLanguages {
+        self.position
+            .as_ref()
+            .and_then(|position| {
+                self.presentation
+                    .get(position.chapter())?
+                    .languages
+                    .get(position.chapter_slide())
+                    .cloned()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The slide that comes after the one that is up, without going there,
+    /// and the languages of its texts.
     ///
     /// Crosses into the next chapter, because "what is next" for somebody
     /// about to speak does not stop at the end of a song — the slide after the
@@ -646,12 +662,19 @@ impl RunningPresentation {
     /// speaker monitor has to show.
     ///
     /// `None` at the end of the service, and before it has started.
-    pub fn peek_next_slide(&self) -> Option<Slide> {
+    pub fn peek_next_slide(&self) -> Option<(Slide, SlideLanguages)> {
         let position = self.position.as_ref()?;
         let chapter = self.presentation.get(position.chapter())?;
+        let at = |chapter: &SlideChapter, index: usize| {
+            let slide = chapter.slides.get(index)?.clone();
+            Some((
+                slide,
+                chapter.languages.get(index).cloned().unwrap_or_default(),
+            ))
+        };
 
-        match chapter.slides.get(position.chapter_slide() + 1) {
-            Some(slide) => Some(slide.clone()),
+        match at(chapter, position.chapter_slide() + 1) {
+            Some(next) => Some(next),
             // Past the end of this chapter, so the next slide is the first one
             // of the next chapter that actually has any. A chapter with no
             // slides is skipped rather than answered as "nothing follows".
@@ -659,8 +682,7 @@ impl RunningPresentation {
                 .presentation
                 .iter()
                 .skip(position.chapter() + 1)
-                .find_map(|chapter| chapter.slides.first())
-                .cloned(),
+                .find_map(|chapter| at(chapter, 0)),
         }
     }
 
@@ -935,6 +957,12 @@ pub struct SlideChapter {
     /// but have different content (e.g. two inline-text items).
     #[serde(default)]
     pub inline_markdown: Option<String>,
+    /// What language the texts of each slide are in, slide by slide.
+    ///
+    /// Beside the slides rather than on them: the slides are the song
+    /// library's, and one of its text slides does not say.
+    #[serde(default)]
+    pub languages: Vec<SlideLanguages>,
 }
 
 impl SlideChapter {
@@ -946,6 +974,7 @@ impl SlideChapter {
     ) -> Self {
         SlideChapter {
             id: Uuid::new_v4(),
+            languages: StatedLanguages::default().of_slides(&slides),
             slides,
             source_file,
             presentation_design_option: presentation_design,
@@ -1617,7 +1646,7 @@ mod tests {
         running.jump_to(0, 0);
 
         assert_eq!(
-            running.peek_next_slide(),
+            running.peek_next_slide().map(|(slide, _)| slide),
             running.presentation[0].slides.get(1).cloned()
         );
     }
@@ -1633,7 +1662,7 @@ mod tests {
         running.jump_to(0, 2);
 
         assert_eq!(
-            running.peek_next_slide(),
+            running.peek_next_slide().map(|(slide, _)| slide),
             running.presentation[1].slides.first().cloned(),
             "the next slide should be the second song's first"
         );

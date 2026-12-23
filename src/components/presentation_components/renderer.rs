@@ -94,13 +94,15 @@ pub fn PresentationRendererComponent(
     // between two pages, whatever the effect. The effect itself is started by
     // `pdf_viewer.js` at the moment the new page appears, so the container
     // carries none — see [`crate::logic::pdf::show`].
-    let stage: Memo<Option<(String, Slide, &'static str)>> = use_memo(move || {
+    let stage: Memo<Option<(String, Slide, SlideLanguages, &'static str)>> = use_memo(move || {
         let slide = current_slide.read().clone()?;
+        let languages = running_presentation.read().get_current_languages();
         match pdf_document_of(&slide.slide_content) {
-            Some(document) => Some((format!("pdf:{document}"), slide, "")),
+            Some(document) => Some((format!("pdf:{document}"), slide, languages, "")),
             None => Some((
                 format!("slide:{}", current_slide_number()),
                 slide,
+                languages,
                 transition_class(),
             )),
         }
@@ -365,7 +367,7 @@ pub fn PresentationRendererComponent(
             // and key handlers, and therefore not at all when the slide was
             // changed from the presenter console.
             if presentation_is_visible() {
-                for (identity , slide , transition) in stage() {
+                for (identity , slide , languages , transition) in stage() {
                     {
                         let slide_content = slide.slide_content;
                         let container_style = slide_container_style(&slide_content);
@@ -377,6 +379,7 @@ pub fn PresentationRendererComponent(
                                 style: "{container_style}",
                                 SlideContentRenderer {
                                     slide_content,
+                                    languages,
                                     pds: current_pds(),
                                     running_presentation: Some(running_presentation),
                                     transition: transition_class(),
@@ -583,6 +586,7 @@ fn MetaTextCorner(text: String, meta_font: FontRepresentation) -> Element {
 #[component]
 fn SlideContentRenderer(
     slide_content: SlideContent,
+    languages: SlideLanguages,
     pds: PresentationDesignTemplate,
     running_presentation: Option<Signal<RunningPresentation>>,
     /// The effect a PDF page should arrive with. Every other slide gets its
@@ -599,8 +603,19 @@ fn SlideContentRenderer(
     // in the bottom corner.
     let is_title_slide = matches!(slide_content, SlideContent::Title(_));
 
+    let content_box = pds
+        .content_box
+        .as_ref()
+        .and_then(|content_box| content_box_of(content_box, &slide_content, &pds));
+
     rsx! {
-        {slide_body(slide_content, pds, running_presentation, transition)}
+        if let Some((class, style)) = content_box {
+            div { class, style,
+                {slide_body(slide_content, languages, pds, running_presentation, transition)}
+            }
+        } else {
+            {slide_body(slide_content, languages, pds, running_presentation, transition)}
+        }
         if let Some(text) = meta_text {
             if !is_title_slide {
                 MetaTextCorner { text, meta_font }
@@ -609,9 +624,74 @@ fn SlideContentRenderer(
     }
 }
 
+/// The box behind the words of a slide, as the class and the style of the
+/// element around them. `None` for a slide without words: a picture has
+/// nothing that needs one.
+fn content_box_of(
+    content_box: &ContentBox,
+    slide_content: &SlideContent,
+    pds: &PresentationDesignTemplate,
+) -> Option<(&'static str, String)> {
+    let mut full_width = content_box.full_width;
+    let mut class = "slide-content-box";
+    // The room a staff of limited width needs.
+    let mut staff_width = None;
+    match slide_content {
+        SlideContent::Title(_) | SlideContent::MultiLanguageMainContent(_) => {}
+        SlideContent::SingleLanguageMainContent(main) => {
+            // A Markdown slide scrolls inside the box.
+            if get_markdown_html(&main.clone().main_text()).is_some() {
+                class = "slide-content-box slide-content-box-scrolling";
+            }
+        }
+        SlideContent::Complex(complex) => {
+            if complex.rows.iter().any(|row| row.is_notation()) {
+                match pds.notation.widest_staff() {
+                    Some(widest) if pds.notation.width_percent >= 100.0 => {
+                        staff_width = Some(widest);
+                    }
+                    // A staff is as wide as what it is in, so there is no
+                    // width of its own for the box to take.
+                    _ => full_width = true,
+                }
+            }
+        }
+        SlideContent::Empty(_)
+        | SlideContent::SimplePicture(_)
+        | SlideContent::Video(_)
+        | SlideContent::PdfPage(_) => return None,
+    }
+
+    let place = if full_width {
+        "width: 100%;"
+    } else {
+        // Where the words themselves stand.
+        let font = match slide_content {
+            SlideContent::Title(_) => pds.get_default_headline_font(),
+            _ => pds.get_default_font(),
+        };
+        match font.horizontal_alignment {
+            HorizontalAlign::Centered => "width: fit-content; margin: 0 auto;",
+            HorizontalAlign::Right => "width: fit-content; margin: 0 0 0 auto;",
+            _ => "width: fit-content; margin: 0 auto 0 0;",
+        }
+    };
+    let padding = content_box.padding.max(0.0);
+    let room = staff_width
+        .map(|staff| format!(" min-width: min(100%, {}px);", staff + 2.0 * padding))
+        .unwrap_or_default();
+    let style = format!(
+        "{place}{room} background-color: {}; border-radius: {}px; padding: {padding}px;",
+        CssValue::Rgba(content_box.color),
+        content_box.corner_radius.max(0.0),
+    );
+    Some((class, style))
+}
+
 /// The slide itself, without the meta information line.
 fn slide_body(
     slide_content: SlideContent,
+    languages: SlideLanguages,
     pds: PresentationDesignTemplate,
     running_presentation: Option<Signal<RunningPresentation>>,
     transition: String,
@@ -623,6 +703,7 @@ fn slide_body(
                 title_font_representation: pds.get_default_headline_font(),
                 meta_font: pds.get_default_meta_font(),
                 bold: pds.title_bold,
+                balanced: pds.balance_lines,
                 meta_distance: pds.main_content_spoiler_content_padding,
             }
         },
@@ -635,6 +716,7 @@ fn slide_body(
                         html_content: html_owned,
                         running_presentation,
                         main_content_font: pds.get_default_font(),
+                        language: languages.of(0).map(String::from),
                     }
                 }
             } else {
@@ -644,6 +726,8 @@ fn slide_body(
                         main_content_font: pds.get_default_font(),
                         spoiler_content_font: pds.get_default_spoiler_font(),
                         distance: pds.main_content_spoiler_content_padding,
+                        languages,
+                        balanced: pds.balance_lines,
                     }
                 }
             }
@@ -654,12 +738,15 @@ fn slide_body(
                 main_content_font: pds.get_default_font(),
                 spoiler_content_font: pds.get_default_spoiler_font(),
                 distance: pds.main_content_spoiler_content_padding,
+                languages,
+                balanced: pds.balance_lines,
             }
         },
         SlideContent::Complex(complex_slide) => rsx! {
             ComplexSlideRenderer {
                 complex_slide: complex_slide,
                 pds: pds,
+                languages,
             }
         },
         SlideContent::Empty(_) => rsx! {
@@ -691,6 +778,10 @@ fn slide_body(
 #[component]
 pub fn StaticSlideRendererComponent(
     slide: Slide,
+    /// The languages of the slide's texts, so that its words are divided here
+    /// where the presentation divides them.
+    #[props(default)]
+    languages: SlideLanguages,
     presentation_design: PresentationDesign,
     /// Whether the projection is blacked out.
     ///
@@ -737,7 +828,7 @@ pub fn StaticSlideRendererComponent(
             }
             div { class: "background", style: "{background_css}" }
             div { class: "slide-container", style: "{container_style}",
-                SlideContentRenderer { slide_content, pds }
+                SlideContentRenderer { slide_content, languages, pds }
             }
         }
     }

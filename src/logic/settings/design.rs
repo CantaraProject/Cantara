@@ -310,6 +310,52 @@ pub struct PresentationDesignTemplate {
     /// not also thicken the body text — by default both are the same block.
     #[serde(default)]
     pub title_bold: bool,
+
+    /// The box behind the words, if the design has one.
+    #[serde(default)]
+    pub content_box: Option<ContentBox>,
+
+    /// Whether a line that has to wrap is divided into parts of about the
+    /// same length, instead of leaving one word alone on the second.
+    #[serde(default)]
+    pub balance_lines: bool,
+}
+
+/// A box behind the words, which keeps them readable on a restless picture
+/// without darkening all of it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct ContentBox {
+    /// Its colour, and in the alpha channel how much of the picture it hides.
+    pub color: RGBA8,
+    /// How round its corners are, in pixels of the presentation.
+    pub corner_radius: f64,
+    /// The room between its edge and the words, in pixels of the presentation.
+    pub padding: f64,
+    /// Whether it always spans the whole content width. If not, it is as wide
+    /// as the words, and a different width on every slide.
+    pub full_width: bool,
+}
+
+impl Default for ContentBox {
+    fn default() -> Self {
+        ContentBox {
+            color: Rgba::new(0, 0, 0, 140),
+            corner_radius: 24.0,
+            padding: 32.0,
+            full_width: false,
+        }
+    }
+}
+
+impl ContentBox {
+    /// How much of the picture it hides, in percent.
+    pub fn opacity_percent(&self) -> f64 {
+        (f64::from(self.color.a) / 2.55).round()
+    }
+
+    pub fn set_opacity_percent(&mut self, percent: f64) {
+        self.color.a = (percent.clamp(0.0, 100.0) * 2.55).round() as u8;
+    }
 }
 
 /// How the notation block of a complex slide is drawn.
@@ -332,6 +378,45 @@ pub struct NotationSettings {
 
     /// The size of the words printed under the notes.
     pub font_size: CssSize,
+
+    /// How large the notes are, as a multiple of the engraver's own size.
+    ///
+    /// The engraver draws them at one size whatever the screen, and fills a
+    /// wide one by pulling them apart.
+    #[serde(default = "engraved_size")]
+    pub scale: f64,
+
+    /// Whether the staff stops growing at the width up to which its notes
+    /// still read as one line — see
+    /// [`READABLE_STAFF_WIDTH`](Self::READABLE_STAFF_WIDTH).
+    #[serde(default)]
+    pub limit_width: bool,
+}
+
+fn engraved_size() -> f64 {
+    1.0
+}
+
+impl NotationSettings {
+    /// The width in pixels up to which notes of the engraver's own size stay
+    /// close enough together: a phrase of three or four bars.
+    pub const READABLE_STAFF_WIDTH: f64 = 900.0;
+
+    /// The width in pixels at which a staff stops growing, if it does. Larger
+    /// notes may take more room before they are too far apart.
+    pub fn widest_staff(&self) -> Option<f64> {
+        self.limit_width
+            .then(|| Self::READABLE_STAFF_WIDTH * self.usable_scale())
+    }
+
+    /// [`scale`](Self::scale), within what can be drawn.
+    pub fn usable_scale(&self) -> f64 {
+        if self.scale.is_finite() {
+            self.scale.clamp(0.5, 4.0)
+        } else {
+            1.0
+        }
+    }
 }
 
 impl Default for NotationSettings {
@@ -343,6 +428,8 @@ impl Default for NotationSettings {
             // Matches the default spoiler size, which is what the notation
             // lyrics were drawn at before this became configurable.
             font_size: CssSize::Pt(22.4),
+            scale: engraved_size(),
+            limit_width: false,
         }
     }
 }
@@ -470,6 +557,8 @@ impl Default for PresentationDesignTemplate {
             background_image: None,
             main_content_spoiler_content_padding: CssSize::Px(20.0),
             notation: NotationSettings::default(),
+            content_box: None,
+            balance_lines: false,
             title_bold: false,
         }
     }

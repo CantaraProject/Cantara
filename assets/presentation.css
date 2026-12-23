@@ -219,6 +219,44 @@ html, body {
     color: #fff;
 }
 
+/* The box a design may put behind the words. Its colour, its corners and its
+   width come from the design, inline. */
+.slide-content-box {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+:where(.slide-content-box > div) {
+    display: flow-root;
+}
+
+/* A Markdown slide scrolls, and has to do it inside the box. */
+.slide-content-box-scrolling {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+}
+
+.slide-content-box-scrolling > .markdown-slide {
+    min-height: 0;
+}
+
+/* The outgoing slide lies over the incoming one, and two boxes on top of each
+   other are darker than either. */
+.presentation-morph-ghost .slide-content-box {
+    background-color: transparent !important;
+}
+
+/* One line of a song, in a design that divides long lines evenly. */
+.verse-line {
+    display: block;
+    text-wrap: balance;
+}
+
+.verse-line:empty::before {
+    content: "\200b";
+}
+
 /* Markdown slide styles */
 .markdown-slide {
     z-index: 2;

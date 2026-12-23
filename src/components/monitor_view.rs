@@ -18,6 +18,7 @@ use rust_i18n::t;
 
 use crate::components::presentation_components::StaticSlideRendererComponent;
 use crate::components::presenter_console_components::SlideList;
+use crate::logic::language::SlideLanguages;
 use crate::logic::settings::{
     MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign, SpeakerNextPosition,
     WidgetKind, WidgetPlacement,
@@ -186,6 +187,7 @@ fn SpeakerLayout(
     next_position: SpeakerNextPosition,
 ) -> Element {
     let current = running_presentation.read().get_current_slide();
+    let current_languages = running_presentation.read().get_current_languages();
     let next = running_presentation.read().peek_next_slide();
     // What the presentation is actually laid out at, so the slides here break
     // their lines where the wall breaks them.
@@ -219,7 +221,12 @@ fn SpeakerLayout(
 
             div { class: "monitor-speaker-current", style: "{current_size}",
                 if let Some(slide) = current {
-                    SlideAtSlideSize { slide, design: slide_design.clone(), slide_size }
+                    SlideAtSlideSize {
+                        slide,
+                        languages: current_languages,
+                        design: slide_design.clone(),
+                        slide_size,
+                    }
                 }
             }
             div { class: "monitor-speaker-next", style: "{next_size}",
@@ -229,8 +236,8 @@ fn SpeakerLayout(
                 span { class: "monitor-speaker-next-label",
                     {t!("presentation.monitor_next").to_string()}
                 }
-                if let Some(slide) = next {
-                    SlideAtSlideSize { slide, design: slide_design, slide_size }
+                if let Some((slide , languages)) = next {
+                    SlideAtSlideSize { slide, languages, design: slide_design, slide_size }
                 } else {
                     span { class: "monitor-speaker-next-end",
                         {t!("presentation.monitor_end").to_string()}
@@ -269,6 +276,7 @@ fn SpeakerLayout(
 #[component]
 fn SlideAtSlideSize(
     slide: Slide,
+    languages: SlideLanguages,
     design: PresentationDesign,
     /// The size the presentation is laid out at, in CSS pixels.
     ///
@@ -312,7 +320,7 @@ fn SlideAtSlideSize(
                 });
             },
             div { class: "monitor-slide-stage",
-                StaticSlideRendererComponent { slide, presentation_design: design }
+                StaticSlideRendererComponent { slide, languages, presentation_design: design }
             }
         }
     }

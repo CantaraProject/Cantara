@@ -112,6 +112,8 @@ pub(super) fn MarkdownSlideComponent(
     html_content: String,
     running_presentation: Option<Signal<RunningPresentation>>,
     main_content_font: FontRepresentation,
+    /// The language of the text, if it is known.
+    language: Option<String>,
 ) -> Element {
     // Access the shared context signal directly — both windows (presentation
     // and presenter console) share the exact same Signal handle, so writes
@@ -137,6 +139,12 @@ pub(super) fn MarkdownSlideComponent(
     html_content_css.color(main_content_font.color);
 
     let html_content = inject_css_into_html_elements(&html_content, &html_content_css);
+    let html_content =
+        if main_content_font.horizontal_alignment == HorizontalAlign::JustifyWithHyphenation {
+            crate::logic::language::hyphenate_html(&html_content, language.as_deref())
+        } else {
+            html_content
+        };
 
     // This window → the shared signal.
     {
@@ -190,6 +198,7 @@ pub(super) fn MarkdownSlideComponent(
         div {
             id: "{element_id}",
             class: "markdown-slide",
+            lang: crate::logic::language::as_html_lang(language.as_deref()),
             style: format!(
                 "overflow-y: auto; max-height: 100%; padding: 1em 2em; box-sizing: border-box; {font_css}",
             )

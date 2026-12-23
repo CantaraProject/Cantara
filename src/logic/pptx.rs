@@ -160,10 +160,23 @@ pub struct PptxMedia {
     pub rect: PptxRect,
 }
 
+/// The box a design puts behind the words.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct PptxBox {
+    #[serde(flatten)]
+    pub rect: PptxRect,
+    pub color: PptxColor,
+    /// How much shows through it, in percent, which is how PowerPoint counts.
+    pub transparency: f64,
+    /// How round its corners are, in inches.
+    pub corner_radius: f64,
+}
+
 /// Anything that can sit on a slide.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PptxShape {
+    Box(PptxBox),
     Text(PptxText),
     /// A picture slide, and a page of a PDF. Engraved notation is the
     /// remaining candidate, once it can be rasterised.
@@ -345,6 +358,7 @@ pub fn deck_from_slides(
                 }
             },
             SlideContent::Title(title) => {
+                pptx_slide = with_content_box(pptx_slide, &deck, &template, 0.26, 0.76);
                 pptx_slide = pptx_slide.with(text_shape(
                     &deck,
                     &title.title_text,
@@ -365,6 +379,8 @@ pub fn deck_from_slides(
 
             SlideContent::SingleLanguageMainContent(main) => {
                 let main_text = main.clone().main_text();
+                let has_spoiler = non_empty(&main.clone().spoiler_text()).is_some();
+                pptx_slide = with_words_box(pptx_slide, &deck, &template, has_spoiler);
                 pptx_slide = pptx_slide.with(text_shape(
                     &deck,
                     &main_text,
@@ -384,6 +400,8 @@ pub fn deck_from_slides(
             }
 
             SlideContent::MultiLanguageMainContent(multi) => {
+                let has_spoiler = !multi.spoiler_text_vector.is_empty();
+                pptx_slide = with_words_box(pptx_slide, &deck, &template, has_spoiler);
                 pptx_slide = pptx_slide.with(text_shape(
                     &deck,
                     &multi.main_text_list.join("\n"),
@@ -416,7 +434,9 @@ pub fn deck_from_slides(
                     .map(|row| row.content.clone())
                     .collect();
 
+                let has_spoiler = complex.spoiler.iter().any(|row| !row.is_notation());
                 if !lyrics.is_empty() {
+                    pptx_slide = with_words_box(pptx_slide, &deck, &template, has_spoiler);
                     pptx_slide = pptx_slide.with(text_shape(
                         &deck,
                         &lyrics.join("\n"),
@@ -598,6 +618,46 @@ fn title_font(template: &PresentationDesignTemplate) -> FontRepresentation {
 }
 
 /// A text box spanning the slide width at the given vertical band.
+/// Puts the design's box behind the words, from `top` to `bottom` as fractions
+/// of the slide.
+///
+/// Across the whole width, whatever the design says: how wide the words come
+/// out is PowerPoint's to decide, and nothing here can measure it.
+fn with_content_box(
+    slide: PptxSlide,
+    deck: &PptxDeck,
+    template: &PresentationDesignTemplate,
+    top: f64,
+    bottom: f64,
+) -> PptxSlide {
+    // A presentation is 1920 pixels wide.
+    let inches_per_pixel = deck.width / 1920.0;
+    match &template.content_box {
+        Some(content_box) => slide.with(PptxShape::Box(PptxBox {
+            rect: deck.full_width_text(top, bottom - top, 0.3),
+            color: PptxColor::rgb(
+                content_box.color.r,
+                content_box.color.g,
+                content_box.color.b,
+            ),
+            transparency: 100.0 - content_box.opacity_percent(),
+            corner_radius: content_box.corner_radius.max(0.0) * inches_per_pixel,
+        })),
+        None => slide,
+    }
+}
+
+/// [`with_content_box`] around the words and the lines shown ahead.
+fn with_words_box(
+    slide: PptxSlide,
+    deck: &PptxDeck,
+    template: &PresentationDesignTemplate,
+    has_spoiler: bool,
+) -> PptxSlide {
+    let bottom = if has_spoiler { 0.90 } else { 0.70 };
+    with_content_box(slide, deck, template, 0.09, bottom)
+}
+
 fn text_shape(
     deck: &PptxDeck,
     text: &str,
@@ -762,11 +822,19 @@ mod tests {
             "testfiles/Amazing Grace.song.yml",
             &SlideSettings::default(),
         );
-        let deck = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new()).deck;
+        let mut template = PresentationDesignTemplate::default();
+        template.content_box = Some(crate::logic::settings::ContentBox::default());
+        let design = PresentationDesign {
+            presentation_design_settings:
+                crate::logic::settings::PresentationDesignSettings::Template(template),
+            ..PresentationDesign::default()
+        };
+        let deck = deck_from_slides(&slides, &design, &HashMap::new()).deck;
 
         for (index, slide) in deck.slides.iter().enumerate() {
             for shape in &slide.shapes {
                 let rect = match shape {
+                    PptxShape::Box(content_box) => content_box.rect,
                     PptxShape::Text(text) => text.rect,
                     PptxShape::Image(image) => image.rect,
                     PptxShape::Media(media) => media.rect,
@@ -880,6 +948,27 @@ mod tests {
             title.bold,
             "the title slide's bold switch was dropped on the way out"
         );
+    }
+
+    #[test]
+    fn test_the_box_of_a_design_lies_under_the_words() {
+        let mut template = PresentationDesignTemplate::default();
+        template.content_box = Some(crate::logic::settings::ContentBox::default());
+        let design = PresentationDesign {
+            presentation_design_settings:
+                crate::logic::settings::PresentationDesignSettings::Template(template),
+            ..PresentationDesign::default()
+        };
+        let slides = [
+            Slide::new_content_slide("Words".to_string(), None, None),
+            Slide::new_empty_slide(false),
+        ];
+
+        let deck = deck_from_slides(&slides, &design, &std::collections::HashMap::new()).deck;
+        let shapes = &deck.slides[0].shapes;
+        assert!(matches!(shapes[0], PptxShape::Box(_)));
+        assert!(matches!(shapes[1], PptxShape::Text(_)));
+        assert!(deck.slides[1].shapes.is_empty());
     }
 
     /// Notation cannot become a PowerPoint shape. The slide keeps its words and

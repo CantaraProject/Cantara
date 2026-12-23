@@ -7,6 +7,7 @@ use crate::components::icons::{
 };
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
+use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{PresentationDesign, PresenterConsoleView, use_settings};
 use crate::logic::states::{Division, RunningPresentation, VideoCommand, VideoPlayback};
@@ -697,11 +698,13 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
                                                         if is_active {
                                                             MirroredSlide {
                                                                 slide: slide.clone(),
+                                                                languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
                                                                 presentation_design: design.clone(),
                                                             }
                                                         } else {
                                                             StaticSlideRendererComponent {
                                                                 slide: slide.clone(),
+                                                                languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
                                                                 presentation_design: design.clone(),
                                                             }
                                                         }
@@ -736,11 +739,15 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
 /// mirrored video does differently, is in
 /// [`VideoSlideComponent`](crate::components::presentation_components).
 #[component]
-fn MirroredSlide(slide: Slide, presentation_design: PresentationDesign) -> Element {
+fn MirroredSlide(
+    slide: Slide,
+    languages: SlideLanguages,
+    presentation_design: PresentationDesign,
+) -> Element {
     use_context_provider(|| crate::components::presentation_components::MirrorsTheVideo);
 
     rsx! {
-        StaticSlideRendererComponent { slide, presentation_design }
+        StaticSlideRendererComponent { slide, languages, presentation_design }
     }
 }
 

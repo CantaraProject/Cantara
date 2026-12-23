@@ -527,10 +527,42 @@ settings:
     bold:
       en: Set the title in bold
       de: Titel fett setzen
+  content_box:
+    title:
+      en: Box behind the text
+      de: Kasten hinter dem Text
+    show:
+      en: Show a box behind the text
+      de: Kasten hinter dem Text anzeigen
+    opacity:
+      en: Opacity
+      de: Deckkraft
+    corner_radius:
+      en: Rounding of the corners
+      de: Abrundung der Ecken
+    padding:
+      en: Distance between edge and text
+      de: Abstand zwischen Rand und Text
+    full_width:
+      en: Same width on every slide
+      de: Auf jeder Folie gleich breit
+  line_breaks:
+    title:
+      en: Line breaks
+      de: Zeilenumbrüche
+    balance:
+      en: Divide long lines evenly
+      de: Lange Zeilen gleichmäßig umbrechen
   notation:
     title:
       en: Notation
       de: Notensatz
+    scale:
+      en: Size of the notes
+      de: Größe der Noten
+    limit_width:
+      en: Limit the width, so that the notes stay close together
+      de: Breite begrenzen, damit die Noten nicht zu weit auseinanderstehen
     width:
       en: Width of the staff
       de: Breite des Notensatzes

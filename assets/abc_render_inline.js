@@ -68,7 +68,9 @@
             paddingbottom: 0,
             paddingleft: 0,
             paddingright: 0,
-            staffwidth: element.clientWidth > 0 ? element.clientWidth : 700,
+            // Engraved for a narrower page and shown across the whole width:
+            // that is what makes the notes larger rather than further apart.
+            staffwidth: (element.clientWidth > 0 ? element.clientWidth : 700) / __SCALE__,
             format: {
                 // abcjs only honours this as a "family size" string; an object
                 // is silently ignored and the words stay at its small default.

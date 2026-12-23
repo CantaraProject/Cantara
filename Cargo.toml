@@ -49,6 +49,10 @@ rgb = { version = "0.8", features = ["serde"] }
 chrono = "0.4"
 # What two versions of a song have in common, line by line.
 similar = "3"
+# Where the words on a slide may be divided, and which language they are in
+# when a song does not say. See `logic::language`.
+hypher = "0.1"
+whatlang = "0.18"
 
 # Renders Cantara's own components to HTML, so that what a phone on the network
 # is shown comes out of the same components as what the projector shows. It was

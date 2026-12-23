@@ -42,7 +42,12 @@ pub(crate) fn notation_block_style(notation: &NotationSettings) -> String {
         _ => "margin-left: auto; margin-right: auto;",
     };
 
-    format!("width: {width}%; {margin}")
+    let limit = notation
+        .widest_staff()
+        .map(|widest| format!(" max-width: min(100%, {widest}px);"))
+        .unwrap_or_default();
+
+    format!("width: {width}%; {margin}{limit}")
 }
 
 /// The `vocalfont` string abcjs expects for the words under the staff.
@@ -54,7 +59,10 @@ pub(crate) fn notation_block_style(notation: &NotationSettings) -> String {
 ///
 /// The size follows the configured spoiler text, so the words under the notes
 /// are never smaller than the preview line on the same slide.
-pub(crate) fn abcjs_vocal_font(font: &FontRepresentation, size: &CssSize) -> String {
+///
+/// `scale` is how far the finished staff is enlarged. The words are enlarged
+/// with it, so they are asked for smaller by as much.
+pub(crate) fn abcjs_vocal_font(font: &FontRepresentation, size: &CssSize, scale: f64) -> String {
     let points = match size {
         CssSize::Px(value) => value * 0.75,
         CssSize::Pt(value) => *value,
@@ -74,7 +82,8 @@ pub(crate) fn abcjs_vocal_font(font: &FontRepresentation, size: &CssSize) -> Str
 
     // abcjs reads the last whitespace-separated token as the size, so a family
     // name of several words still works.
-    format!("{} {}", family.replace(['"', '\''], ""), points.round())
+    let points = (f64::from(points) / scale).round().max(1.0);
+    format!("{} {points}", family.replace(['"', '\''], ""))
 }
 
 /// A number that is the same for the same tree and different for each scope
@@ -108,6 +117,9 @@ pub(crate) fn AbcNotationRenderer(
     lyrics_font_size: CssSize,
     /// The height of one staff line, as a multiple of the engraver's default.
     staff_line_height: f64,
+    /// How large the notes are, as a multiple of the engraver's own size.
+    #[props(default = 1.0)]
+    scale: f64,
 
     /// Take the surrounding text colour instead of the font's own.
     ///
@@ -151,7 +163,7 @@ pub(crate) fn AbcNotationRenderer(
         css.to_string()
     };
 
-    let vocal_font = abcjs_vocal_font(&notation_font, &lyrics_font_size);
+    let vocal_font = abcjs_vocal_font(&notation_font, &lyrics_font_size, scale);
     // The gap between systems only reacts to the `%%staffsep` directive in the
     // ABC source; the same value passed as a render option is ignored, exactly
     // as `vocalfont` is unless it sits inside `format`.
@@ -178,6 +190,7 @@ pub(crate) fn AbcNotationRenderer(
             // whoever displays it can engrave it with the same library.
             "data-abc": "{abc_notation}",
             "data-vocal-font": "{vocal_font}",
+            "data-scale": "{scale}",
             onmounted: move |_| {
                 // Every value is passed through serde so that quotes and
                 // newlines in the notation cannot break out of the script.
@@ -197,6 +210,10 @@ pub(crate) fn AbcNotationRenderer(
                     .replace(
                         "__VOCAL_FONT__",
                         &serde_json::to_string(&vocal_font).unwrap_or_default(),
+                    )
+                    .replace(
+                        "__SCALE__",
+                        &serde_json::to_string(&scale).unwrap_or_default(),
                     );
                 spawn(async move {
                     if let Err(error) = document::eval(&script).await {
@@ -289,5 +306,23 @@ mod notation_tests {
             ..NotationSettings::default()
         };
         assert!(notation_block_style(&huge).contains("width: 100%"));
+    }
+
+    /// Larger notes may take more room before they are too far apart, and the
+    /// words under them keep the size the design gives them.
+    #[test]
+    fn test_the_size_of_the_notes_moves_the_limit_and_not_the_words() {
+        let limited = NotationSettings {
+            limit_width: true,
+            scale: 1.5,
+            ..NotationSettings::default()
+        };
+        assert!(notation_block_style(&limited).contains("max-width: min(100%, 1350px)"));
+        assert!(!notation_block_style(&NotationSettings::default()).contains("max-width"));
+
+        let font = FontRepresentation::default();
+        let size = CssSize::Pt(30.0);
+        assert!(abcjs_vocal_font(&font, &size, 1.0).ends_with(" 30"));
+        assert!(abcjs_vocal_font(&font, &size, 1.5).ends_with(" 20"));
     }
 }

@@ -7,9 +7,10 @@ use crate::components::shared_components::{
     use_after_first_paint,
 };
 use crate::logic::contexts::use_source_files;
+use crate::logic::conversions::*;
 use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
 use crate::logic::settings::{
-    CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
+    ContentBox, CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
     PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate,
     SpeakerNextPosition, TopBottomLeftRight, VerticalAlign, WidgetKind, WidgetPlacement,
     use_settings,
@@ -814,6 +815,40 @@ fn DesignTemplateSettings(
             },
         }
 
+        ContentBoxSettings {
+            content_box: pdt.content_box.clone(),
+            onchange: {
+                let base = pdt.clone();
+                move |content_box| {
+                    let mut updated = base.clone();
+                    updated.content_box = content_box;
+                    onchange.call(updated);
+                }
+            },
+        }
+
+        h4 { {t!("settings.line_breaks.title").to_string()} }
+        form {
+            fieldset {
+                label {
+                    input {
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: pdt.balance_lines,
+                        onchange: {
+                        let base = pdt.clone();
+                        move |event: Event<FormData>| {
+                            let mut updated = base.clone();
+                            updated.balance_lines = event.checked();
+                            onchange.call(updated);
+                        }
+                    },
+                    }
+                    {t!("settings.line_breaks.balance").to_string()}
+                }
+            }
+        }
+
         // Distance between the main content and spoiler content
         h4 { {t!("settings.main_spoiler_content_distance").to_string()} }
         fieldset { role: "group",
@@ -857,7 +892,7 @@ fn DesignTemplateSettings(
                         role: "switch",
                         checked: pdt.title_bold,
                         onchange: {
-                            let base = pdt;
+                            let base = pdt.clone();
                             move |event: Event<FormData>| {
                                 let mut updated = base.clone();
                                 updated.title_bold = event.checked();
@@ -874,6 +909,40 @@ fn DesignTemplateSettings(
         h4 { {t!("settings.notation.title").to_string()} }
         form {
             fieldset {
+                RangeInput {
+                    label: t!("settings.notation.scale").to_string(),
+                    unit: " %",
+                    min: 50.0,
+                    max: 300.0,
+                    step: 10.0,
+                    value: (pdt.notation.usable_scale() * 100.0).round(),
+                    onchange: {
+                        let base = pdt.clone();
+                        move |percent: f64| {
+                            let mut updated = base.clone();
+                            updated.notation.scale = percent / 100.0;
+                            onchange.call(updated);
+                        }
+                    },
+                }
+
+                label {
+                    input {
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: pdt.notation.limit_width,
+                        onchange: {
+                        let base = pdt.clone();
+                        move |event: Event<FormData>| {
+                            let mut updated = base.clone();
+                            updated.notation.limit_width = event.checked();
+                            onchange.call(updated);
+                        }
+                    },
+                    }
+                    {t!("settings.notation.limit_width").to_string()}
+                }
+
                 RangeInput {
                     label: t!("settings.notation.width").to_string(),
                     unit: " %",
@@ -1516,6 +1585,7 @@ mod tests {
                         StaticSlideRendererComponent,
                         StaticSlideRendererComponentProps {
                             slide,
+                            languages: Default::default(),
                             presentation_design: design.clone(),
                             // A design being edited is never blacked out: what
                             // is being looked at is the design.
@@ -1594,6 +1664,117 @@ mod tests {
         let slides = amazing_grace_slides(&settings);
         // Whatever comes out, asking for it must not panic and must be usable.
         assert!(slides.len() < 100);
+    }
+}
+
+/// The box behind the words: whether there is one, and what it looks like.
+#[component]
+fn ContentBoxSettings(
+    content_box: Option<ContentBox>,
+    onchange: EventHandler<Option<ContentBox>>,
+) -> Element {
+    // A box switched off and on again is the one it was.
+    let mut last = use_signal(ContentBox::default);
+    if let Some(content_box) = &content_box
+        && *last.peek() != *content_box
+    {
+        last.set(content_box.clone());
+    }
+
+    // Changes one thing about the box that is there.
+    let change = move |edit: &dyn Fn(&mut ContentBox)| {
+        let mut updated = last.peek().clone();
+        edit(&mut updated);
+        onchange.call(Some(updated));
+    };
+
+    rsx! {
+        h4 { {t!("settings.content_box.title").to_string()} }
+        form {
+            fieldset {
+                label {
+                    input {
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: content_box.is_some(),
+                        onchange: move |event: Event<FormData>| {
+                            onchange.call(event.checked().then(|| last.peek().clone()));
+                        },
+                    }
+                    {t!("settings.content_box.show").to_string()}
+                }
+
+                if let Some(content_box) = &content_box {
+                    label {
+                        {t!("settings.color").to_string()}
+                        input {
+                            r#type: "color",
+                            value: format!(
+                                "#{:02x}{:02x}{:02x}",
+                                content_box.color.r,
+                                content_box.color.g,
+                                content_box.color.b,
+                            ),
+                            // As with the background: the preview follows while
+                            // the colour is being chosen.
+                            oninput: move |event: Event<FormData>| {
+                                if let Some(color) = event.value().to_rgb8() {
+                                    change(&|content_box| {
+                                        content_box.color.r = color.r;
+                                        content_box.color.g = color.g;
+                                        content_box.color.b = color.b;
+                                    });
+                                }
+                            },
+                        }
+                    }
+                    RangeInput {
+                        label: t!("settings.content_box.opacity").to_string(),
+                        unit: " %",
+                        min: 0.0,
+                        max: 100.0,
+                        step: 5.0,
+                        value: content_box.opacity_percent(),
+                        onchange: move |percent: f64| {
+                            change(&|content_box| content_box.set_opacity_percent(percent));
+                        },
+                    }
+                    RangeInput {
+                        label: t!("settings.content_box.corner_radius").to_string(),
+                        unit: " px",
+                        min: 0.0,
+                        max: 100.0,
+                        step: 2.0,
+                        value: content_box.corner_radius,
+                        onchange: move |radius: f64| {
+                            change(&|content_box| content_box.corner_radius = radius);
+                        },
+                    }
+                    RangeInput {
+                        label: t!("settings.content_box.padding").to_string(),
+                        unit: " px",
+                        min: 0.0,
+                        max: 150.0,
+                        step: 2.0,
+                        value: content_box.padding,
+                        onchange: move |padding: f64| {
+                            change(&|content_box| content_box.padding = padding);
+                        },
+                    }
+                    label {
+                        input {
+                            r#type: "checkbox",
+                            role: "switch",
+                            checked: content_box.full_width,
+                            onchange: move |event: Event<FormData>| {
+                                change(&|content_box| content_box.full_width = event.checked());
+                            },
+                        }
+                        {t!("settings.content_box.full_width").to_string()}
+                    }
+                }
+            }
+        }
     }
 }
 

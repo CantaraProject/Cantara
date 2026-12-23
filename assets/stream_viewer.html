@@ -370,6 +370,7 @@
       block.setAttribute('data-engraved', 'yes');
       var abc = block.getAttribute('data-abc');
       var vocalFont = block.getAttribute('data-vocal-font') || '';
+      var scale = parseFloat(block.getAttribute('data-scale')) || 1;
 
       engraver().then(function (ABCJS) {
         // Two frames, so the browser has laid the block out: abcjs sizes the
@@ -389,7 +390,7 @@
           paddingbottom: 0,
           paddingleft: 0,
           paddingright: 0,
-          staffwidth: block.clientWidth > 0 ? block.clientWidth : 700,
+          staffwidth: (block.clientWidth > 0 ? block.clientWidth : 700) / scale,
           format: {
             // abcjs only honours this as a "family size" string; an object is
             // silently ignored and the words stay at its unreadable default.
