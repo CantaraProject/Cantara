@@ -52,7 +52,16 @@ try {
         slide.background = { color: slideSpec.background };
 
         slideSpec.shapes.forEach(function (shape) {
-            if (shape.kind === 'text') {
+            if (shape.kind === 'box') {
+                slide.addShape('roundRect', {
+                    x: shape.x,
+                    y: shape.y,
+                    w: shape.w,
+                    h: shape.h,
+                    fill: { color: shape.color, transparency: shape.transparency },
+                    rectRadius: shape.corner_radius
+                });
+            } else if (shape.kind === 'text') {
                 slide.addText(shape.text, {
                     x: shape.x,
                     y: shape.y,

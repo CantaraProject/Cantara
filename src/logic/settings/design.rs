@@ -310,6 +310,52 @@ pub struct PresentationDesignTemplate {
     /// not also thicken the body text — by default both are the same block.
     #[serde(default)]
     pub title_bold: bool,
+
+    /// The box behind the words, if the design has one.
+    #[serde(default)]
+    pub content_box: Option<ContentBox>,
+
+    /// Whether a line that has to wrap is divided into parts of about the
+    /// same length, instead of leaving one word alone on the second.
+    #[serde(default)]
+    pub balance_lines: bool,
+}
+
+/// A box behind the words, which keeps them readable on a restless picture
+/// without darkening all of it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct ContentBox {
+    /// Its colour, and in the alpha channel how much of the picture it hides.
+    pub color: RGBA8,
+    /// How round its corners are, in pixels of the presentation.
+    pub corner_radius: f64,
+    /// The room between its edge and the words, in pixels of the presentation.
+    pub padding: f64,
+    /// Whether it always spans the whole content width. If not, it is as wide
+    /// as the words, and a different width on every slide.
+    pub full_width: bool,
+}
+
+impl Default for ContentBox {
+    fn default() -> Self {
+        ContentBox {
+            color: Rgba::new(0, 0, 0, 140),
+            corner_radius: 24.0,
+            padding: 32.0,
+            full_width: false,
+        }
+    }
+}
+
+impl ContentBox {
+    /// How much of the picture it hides, in percent.
+    pub fn opacity_percent(&self) -> f64 {
+        (f64::from(self.color.a) / 2.55).round()
+    }
+
+    pub fn set_opacity_percent(&mut self, percent: f64) {
+        self.color.a = (percent.clamp(0.0, 100.0) * 2.55).round() as u8;
+    }
 }
 
 /// How the notation block of a complex slide is drawn.
@@ -470,6 +516,8 @@ impl Default for PresentationDesignTemplate {
             background_image: None,
             main_content_spoiler_content_padding: CssSize::Px(20.0),
             notation: NotationSettings::default(),
+            content_box: None,
+            balance_lines: false,
             title_bold: false,
         }
     }

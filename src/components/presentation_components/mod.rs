@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 use uuid::Uuid;
 
-use crate::logic::css::{CssHandler, PlaceItems};
+use crate::logic::css::{CssHandler, CssValue, PlaceItems};
 use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path};
 use crate::logic::settings::{CssSize, HorizontalAlign, VerticalAlign};
@@ -24,7 +24,7 @@ use crate::{
     MAIN_CSS,
     logic::{
         settings::{
-            AfterLastSlide, FontRepresentation, NotationSettings, PresentationDesign,
+            AfterLastSlide, ContentBox, FontRepresentation, NotationSettings, PresentationDesign,
             PresentationDesignSettings, PresentationDesignTemplate, SlideTransition,
         },
         states::RunningPresentation,

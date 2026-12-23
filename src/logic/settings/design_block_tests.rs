@@ -137,12 +137,25 @@ fn test_an_old_template_gets_default_notation_settings() {
     let mut value = serde_json::to_value(&template).unwrap();
     value.as_object_mut().unwrap().remove("notation");
     value.as_object_mut().unwrap().remove("title_bold");
+    value.as_object_mut().unwrap().remove("content_box");
+    value.as_object_mut().unwrap().remove("balance_lines");
 
     let loaded: PresentationDesignTemplate =
         serde_json::from_value(value).expect("old settings must load");
 
     assert_eq!(loaded.notation.width_percent, 100.0);
     assert!(!loaded.title_bold);
+    assert_eq!(loaded.content_box, None);
+    assert!(!loaded.balance_lines);
+}
+
+#[test]
+fn test_the_opacity_of_the_box_survives_being_set() {
+    let mut content_box = ContentBox::default();
+    for percent in [0.0, 1.0, 55.0, 99.0, 100.0] {
+        content_box.set_opacity_percent(percent);
+        assert_eq!(content_box.opacity_percent(), percent);
+    }
 }
 
 /// A design deleted from the middle must not drag every later choice onto

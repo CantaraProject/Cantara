@@ -260,7 +260,9 @@ impl Display for CssValue {
             CssValue::String(s) => write!(f, "{s}"),
             CssValue::Rgb(rgb) => write!(f, "rgb({}, {}, {})", rgb.r, rgb.g, rgb.b),
             CssValue::Rgba(rgba) => {
-                write!(f, "rgba({}, {}, {}, {})", rgba.r, rgba.g, rgba.b, rgba.a)
+                // CSS counts the opacity from 0 to 1.
+                let alpha = f32::from(rgba.a) / 255.0;
+                write!(f, "rgba({}, {}, {}, {alpha})", rgba.r, rgba.g, rgba.b)
             }
             CssValue::Url(s) => write!(f, "url('{s}')"),
             CssValue::Int(i) => write!(f, "{i}"),
@@ -440,7 +442,7 @@ mod tests {
 
         assert_eq!(
             handler.to_string().as_str(),
-            "background-color:rgb(100, 100, 100);color:rgba(255, 255, 255, 255)!important;padding-left:20px;padding-right:20px;padding-top:20px;padding-bottom:20px;"
+            "background-color:rgb(100, 100, 100);color:rgba(255, 255, 255, 1)!important;padding-left:20px;padding-right:20px;padding-top:20px;padding-bottom:20px;"
         );
     }
 

@@ -6,13 +6,27 @@ use crate::logic::language::{as_html_lang, hyphenate};
 
 /// The lines of a text as a slide shows them: divided where they are divided
 /// in the song, and their words where the design asks for that.
-fn verse_lines(text: &str, language: Option<&str>, alignment: HorizontalAlign) -> Element {
+fn verse_lines(
+    text: &str,
+    language: Option<&str>,
+    alignment: HorizontalAlign,
+    balanced: bool,
+) -> Element {
     let text = if alignment == HorizontalAlign::JustifyWithHyphenation {
         hyphenate(text, language)
     } else {
         text.to_string()
     };
 
+    if balanced {
+        // A block for each: balanced together, the lines of a verse would
+        // count as one text, and a long one is not balanced at all.
+        return rsx! {
+            for line in text.split('\n') {
+                span { class: "verse-line", {line} }
+            }
+        };
+    }
     rsx! {
         for (number , line) in text.split('\n').enumerate() {
             if number > 0 {
@@ -31,6 +45,8 @@ pub(super) fn TitleSlideComponent(
     meta_font: FontRepresentation,
     /// Whether the title is set in bold.
     bold: bool,
+    /// Whether a title that wraps is divided evenly.
+    balanced: bool,
     /// The gap between the title and its meta line. The same distance the
     /// design uses between main content and spoiler, so a slide has one
     /// consistent rhythm and needs no setting of its own for this.
@@ -73,6 +89,7 @@ pub(super) fn TitleSlideComponent(
     rsx! {
         div { class: "headline", style: "{css_handler_string}",
             p {
+                class: if balanced { "verse-line" },
                 style: "{css_handler_string}",
                 {title_slide.title_text}
             }
@@ -101,6 +118,9 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
 
     /// The language of the text.
     languages: SlideLanguages,
+
+    /// Whether a line that wraps is divided evenly.
+    balanced: bool,
 ) -> Element {
     let alignment = main_content_font.horizontal_alignment;
     let language = languages.of(0);
@@ -132,7 +152,7 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
         div {
             div { class: "main-content", style: "{main_css}",
                 p { style: "{main_css}", lang: as_html_lang(language),
-                    {verse_lines(&main_text, language, alignment)}
+                    {verse_lines(&main_text, language, alignment, balanced)}
                 }
             }
             if let Some(spoiler_content) = main_slide.spoiler_text() {
@@ -162,6 +182,9 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
 
     /// The languages of the texts.
     languages: SlideLanguages,
+
+    /// Whether a line that wraps is divided evenly.
+    balanced: bool,
 ) -> Element {
     let alignment = main_content_font.horizontal_alignment;
     // Built on every render rather than memoised — see the note in
@@ -187,7 +210,7 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
             for (lang_idx , text) in multi_slide.main_text_list.iter().enumerate() {
                 div { class: "language-section",
                     p { style: "{main_css}", lang: as_html_lang(languages.of(lang_idx)),
-                        {verse_lines(text, languages.of(lang_idx), alignment)}
+                        {verse_lines(text, languages.of(lang_idx), alignment, balanced)}
                     }
                 }
                 if lang_idx < multi_slide.main_text_list.len() - 1 {
@@ -286,6 +309,7 @@ pub(super) fn ComplexSlideRenderer(
                                         row.content.trim_end_matches('\n'),
                                         language.as_deref(),
                                         alignment,
+                                        pds.balance_lines,
                                     )
                                 }
                             }

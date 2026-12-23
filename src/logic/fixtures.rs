@@ -76,7 +76,7 @@ use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow,
 use uuid::Uuid;
 
 use crate::logic::settings::{
-    HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign,
+    ContentBox, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign,
     PresentationDesignSettings, PresentationDesignTemplate, SpeakerNextPosition, WidgetKind,
     WidgetPlacement,
 };
@@ -301,7 +301,8 @@ fn lines(what: &str, count: usize) -> String {
         .join("\n")
 }
 
-/// Slides in designs that say how text is set.
+/// Slides in designs that say how text is set: the box behind the words, how
+/// lines divide.
 pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
     const VERSE: &str = "Barmherzigkeit und Gerechtigkeit begleiten uns auf allen unseren Wegen\n\
          Amen";
@@ -323,12 +324,43 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
             Slide::new_content_slide(VERSE.to_string(), None, None),
         ]
     };
-    vec![(
-        "justified verse",
-        set(words(), &|template| {
-            template.fonts[0].horizontal_alignment = HorizontalAlign::JustifyWithHyphenation;
-        }),
-    )]
+    let markdown = (1..=60)
+        .map(|n| format!("Paragraph {n}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+
+    vec![
+        ("plain verse", set(words(), &|_| {})),
+        (
+            "boxed verse",
+            set(words(), &|template| {
+                template.content_box = Some(ContentBox::default());
+                template.balance_lines = true;
+            }),
+        ),
+        (
+            "wide boxed verse",
+            set(words(), &|template| {
+                template.content_box = Some(ContentBox {
+                    full_width: true,
+                    ..ContentBox::default()
+                });
+            }),
+        ),
+        (
+            "justified verse",
+            set(words(), &|template| {
+                template.fonts[0].horizontal_alignment = HorizontalAlign::JustifyWithHyphenation;
+            }),
+        ),
+        (
+            "boxed document",
+            set(
+                crate::logic::presentation::slides_from_markdown(&markdown),
+                &|template| template.content_box = Some(ContentBox::default()),
+            ),
+        ),
+    ]
 }
 
 /// Every kind of text slide, with more on it than a small screen has room for.

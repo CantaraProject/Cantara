@@ -285,7 +285,8 @@ mod tests {
 
     use crate::logic::fixtures;
     use crate::logic::settings::{
-        HorizontalAlign, MonitorWidget, PresentationDesignSettings, PresentationDesignTemplate,
+        ContentBox, HorizontalAlign, MonitorWidget, PresentationDesignSettings,
+        PresentationDesignTemplate,
     };
     use crate::logic::settings::{MonitorLayout, SpeakerNextPosition, WidgetKind, WidgetPlacement};
 
@@ -1157,12 +1158,14 @@ mod tests {
     }
 
     #[test]
-    fn words_that_are_not_justified_are_drawn_as_written() {
+    fn a_design_without_the_new_settings_draws_what_it_always_drew() {
         let html = german_words(|_| {});
         assert!(
             html.contains("Barmherzigkeit und Gerechtigkeit<br/>"),
             "{html}"
         );
+        assert!(!html.contains("slide-content-box"));
+        assert!(!html.contains("verse-line"));
     }
 
     #[test]
@@ -1177,6 +1180,50 @@ mod tests {
             template.fonts[0].horizontal_alignment = HorizontalAlign::Justify;
         });
         assert!(!unjustified.contains('\u{ad}'));
+    }
+
+    #[test]
+    fn the_box_of_a_design_is_around_the_words() {
+        let html = german_words(|template| {
+            template.content_box = Some(ContentBox::default());
+            template.balance_lines = true;
+        });
+        let at = |needle: &str| {
+            html.find(needle)
+                .unwrap_or_else(|| panic!("no {needle}: {html}"))
+        };
+        assert!(at("slide-content-box") < at("Barmherzigkeit"));
+        assert!(html.contains("width: fit-content"));
+        assert!(
+            html.contains("background-color: rgba(0, 0, 0, 0.5"),
+            "{html}"
+        );
+        assert_eq!(html.matches("verse-line").count(), 2);
+
+        let full = german_words(|template| {
+            template.content_box = Some(ContentBox {
+                full_width: true,
+                ..ContentBox::default()
+            });
+        });
+        assert!(!full.contains("fit-content"));
+    }
+
+    #[test]
+    fn a_picture_gets_no_box() {
+        let mut template = PresentationDesignTemplate::default();
+        template.content_box = Some(ContentBox::default());
+        template.balance_lines = true;
+        let design = PresentationDesign {
+            presentation_design_settings: PresentationDesignSettings::Template(template),
+            ..PresentationDesign::default()
+        };
+        let html = render_presentation(&fixtures::pdf_service(), Some(design.clone()));
+        assert!(!html.contains("slide-content-box"));
+        // A staff has no width of its own for the box to take.
+        let html = render_presentation(&fixtures::notation_service(), Some(design));
+        assert!(html.contains("slide-content-box"));
+        assert!(!html.contains("fit-content"));
     }
 
     #[test]
