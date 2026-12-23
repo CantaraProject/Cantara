@@ -60,8 +60,7 @@ pub fn AboutPage() -> Element {
 
                         // Decoration beside the name it repeats, so it is
                         // hidden from a screen reader rather than read out
-                        // twice. The drawing and not the small PNG: this is
-                        // shown far larger than that one has pixels for.
+                        // twice.
                         img {
                             class: "about-logo",
                             src: crate::LOGO_SVG,

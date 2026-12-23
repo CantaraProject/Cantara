@@ -7,7 +7,7 @@ use rust_i18n::t;
 use super::directory_browser::DirectoryBrowserModal;
 use crate::logic::file_dialogs;
 
-use crate::{LOGO, Route};
+use crate::{LOGO_SVG, Route};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -133,7 +133,7 @@ fn FirstStep() -> Element {
                 }
                 div {
                     img {
-                        src: LOGO,
+                        src: LOGO_SVG,
                         class: "logo center",
                         alt: "Cantara Logo"
                     }
