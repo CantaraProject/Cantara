@@ -39,6 +39,7 @@ mod monitor;
 mod platform;
 mod presenter;
 mod repository;
+mod shipped_designs;
 mod stream;
 #[cfg(target_arch = "wasm32")]
 mod web_downloads;
@@ -496,8 +497,14 @@ impl Settings {
     /// The defaults *plus the fixups* — not the bare defaults. A default
     /// `Settings` has no views in it at all, so a first start that skipped
     /// this would come up with nothing to project onto.
+    ///
+    /// The designs Cantara ships with are added here and nowhere else, so that
+    /// one the user has deleted stays deleted.
     pub(crate) fn started_fresh() -> Self {
         let mut settings = Self::default();
+        settings
+            .presentation_designs
+            .extend(shipped_designs::shipped_designs());
         settings.bring_up_to_date();
         settings
     }

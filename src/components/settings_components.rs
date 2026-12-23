@@ -720,7 +720,7 @@ fn PresentationSettings() -> Element {
             class: "presentation-design-layout",
             PresentationDesignSelector {
                 presentation_designs,
-                viewer_width: 400,
+                viewer_width: 260,
                 active_item: selected_presentation_design_index,
                 on_move: move |(from, to): (usize, usize)| {
                     // Through the settings, which renumber every stored

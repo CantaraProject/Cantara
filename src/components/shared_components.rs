@@ -490,7 +490,12 @@ pub fn PresentationViewer(
             if let Some(title) = title {
                 div {
                     class: "presentation-title",
-                    style: "position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: 30pt; background-color: black; color: white; z-index: 99;",
+                    // Undoes the scaling, so that the name is as large on a
+                    // small preview as the text around it.
+                    style: format!(
+                        "position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: {:.1}px; line-height: 1.4; padding: 0.1em 0.5em; background-color: black; color: white; z-index: 99;",
+                        13.0 / scale,
+                    ),
                     { title }
                 }
             }
