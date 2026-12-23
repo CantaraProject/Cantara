@@ -6,9 +6,7 @@
 //! list of what the program keeps running.
 
 use crate::logic;
-#[cfg(feature = "network")]
-use crate::logic::states::RunningPresentation;
-use crate::logic::states::{LibraryRefresh, SelectedItemRepresentation};
+use crate::logic::states::{LibraryRefresh, RunningPresentation, SelectedItemRepresentation};
 use crate::logic::{settings::Settings, sourcefiles::SourceFile};
 use dioxus::prelude::*;
 
@@ -210,49 +208,31 @@ pub fn use_pending_server_changes(mut library_refresh: LibraryRefresh) {
     }
 }
 
-/// Keeps a presentation shared through a Cantara server in step.
-#[cfg_attr(
-    not(any(
-        feature = "desktop",
-        all(target_arch = "wasm32", feature = "server-client")
-    )),
-    allow(
-        unused_variables,
-        reason = "only a build that shares through a server has a session"
-    )
-)]
-pub fn use_server_session(
-    shared_presentations: Signal<Vec<crate::logic::states::RunningPresentation>>,
-) {
-    // A presentation shared through a Cantara server: told what changed here,
-    // and given what a controller changed there, with the pictures and
-    // documents its slides show. The same polling loop as the remote
-    // console's, for the same reasons — on the desktop, and in the web build a
-    // server serves. See [`logic::server::session`].
-    #[cfg(any(
-        feature = "desktop",
-        all(target_arch = "wasm32", feature = "server-client")
-    ))]
+/// Keeps a presentation shared through a Cantara server in step: told what
+/// changed here, and given what a controller changed there, with the pictures
+/// and documents its slides show. The same polling loop as the remote
+/// console's, for the same reasons. See [`logic::server::session`].
+///
+/// In every build, without a `cfg` of its own. The switch that starts a share
+/// is offered wherever somebody can be logged in to a server, and a build that
+/// offers it without this opens a session nothing is ever sent to: its
+/// viewers wait for a presentation that is already running. That is what
+/// Android did. While nothing is shared, a round is one look at a lock.
+pub fn use_server_session(mut shared_presentations: Signal<Vec<RunningPresentation>>) {
     use_future(move || async move {
-        let mut running_presentations = shared_presentations;
         loop {
             logic::timer::sleep(std::time::Duration::from_millis(50)).await;
             if logic::server::session::status().is_none() {
                 continue;
             }
-            let mut presentations = running_presentations.peek().clone();
+            let mut presentations = shared_presentations.peek().clone();
             if logic::server::session::drain(&mut presentations) {
-                running_presentations.set(presentations);
+                shared_presentations.set(presentations);
             }
-            logic::server::session::publish(running_presentations.peek().first());
+            logic::server::session::publish(shared_presentations.peek().first());
             logic::server::session::upload_media().await;
         }
     });
-    #[cfg(not(any(
-        feature = "desktop",
-        all(target_arch = "wasm32", feature = "server-client")
-    )))]
-    let _ = shared_presentations;
 }
 
 /// Keeps every browser watching over the network in step with the
