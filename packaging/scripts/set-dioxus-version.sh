@@ -21,7 +21,7 @@ known=$(sed -n 's/^dioxus = { version = "=\([^"]*\)".*/\1/p' Cargo.toml)
 
 # `-i.bak` is the one spelling GNU's and macOS's sed both understand.
 sed -i.bak "s/${known//./\\.}/$version/g" \
-    Cargo.toml Dockerfile README.md .github/workflows/dioxus.yml .github/workflows/release.yml
-rm -f Cargo.toml.bak Dockerfile.bak README.md.bak .github/workflows/{dioxus,release}.yml.bak
+    Cargo.toml Dockerfile README.md .github/workflows/dioxus.yml .github/workflows/release.yml .github/workflows/flatpak.yml
+rm -f Cargo.toml.bak Dockerfile.bak README.md.bak .github/workflows/{dioxus,release,flatpak}.yml.bak
 
 echo "Dioxus $known -> $version. Now: cargo update -p dioxus -p dioxus-ssr -p dioxus-liveview"
