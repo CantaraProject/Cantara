@@ -171,6 +171,8 @@ pub mod system_theme;
 // instead of a file dialog.
 #[cfg(target_os = "android")]
 pub mod android_share;
+#[cfg(target_os = "android")]
+pub mod sharing_service;
 
 // Where a dragged item lands, and what moving it does to a list.
 pub mod reorder;

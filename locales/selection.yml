@@ -44,39 +44,6 @@ selection:
     en: Start Presentation...
     de: Präsentation starten...
   # Sharing through a Cantara server — see `components::server_components`.
-  server_share_headline:
-    en: Share through a server
-    de: Über einen Server teilen
-  server_share_description:
-    en: Watch and control the running presentation from anywhere, through a Cantara server you are logged in to.
-    de: Die laufende Präsentation von überall ansehen und steuern – über einen Cantara-Server, bei dem du angemeldet bist.
-  server_share_session_name:
-    en: Presentation
-    de: Präsentation
-  server_share_start:
-    en: Share
-    de: Teilen
-  server_share_stop:
-    en: Stop sharing
-    de: Teilen beenden
-  server_share_anonymous_control:
-    en: The control link works without logging in
-    de: Der Steuerungslink funktioniert ohne Anmeldung
-  server_share_watch:
-    en: "Link to watch:"
-    de: "Link zum Ansehen:"
-  server_share_control:
-    en: "Link to control:"
-    de: "Link zum Steuern:"
-  server_share_running:
-    en: "Shared — %{viewers} connected."
-    de: "Geteilt – %{viewers} verbunden."
-  server_share_connecting:
-    en: Connecting …
-    de: Verbinde …
-  server_share_broken:
-    en: "The connection to the server is gone (%{reason})."
-    de: "Die Verbindung zum Server ist weg (%{reason})."
   server_selections:
     en: Server
     de: Server
@@ -125,54 +92,6 @@ selection:
   server_share_ended:
     en: The presentation has ended.
     de: Die Präsentation ist beendet.
-  server_share_failed:
-    en: "Sharing did not start: %{reason}"
-    de: "Teilen hat nicht begonnen: %{reason}"
-  stream_headline:
-    en: Stream to the network
-    de: Ins Netzwerk übertragen
-  stream_description:
-    en: "Stream the running presentation over the local network"
-    de: "Die laufende Präsentation über das lokale Netzwerk übertragen"
-  stream_enable:
-    en: Stream this presentation
-    de: Diese Präsentation übertragen
-  stream_address_hint:
-    en: "Open this address in a browser on the local network:"
-    de: "Diese Adresse in einem Browser im lokalen Netzwerk öffnen:"
-  stream_failed:
-    en: "Streaming could not be started: %{reason}"
-    de: "Die Übertragung konnte nicht gestartet werden: %{reason}"
-  remote_headline:
-    en: Remote control
-    de: Fernsteuerung
-  remote_description:
-    en: "Drive this presentation from a browser on the local network"
-    de: "Diese Präsentation aus einem Browser im lokalen Netzwerk steuern"
-  remote_enable:
-    en: Remote-control this presentation
-    de: Diese Präsentation fernsteuern
-  remote_no_password:
-    en: "No password is set for remote presentation control."
-    de: "Es ist kein Passwort für die Fernsteuerung der Präsentation gesetzt."
-  remote_address_hint:
-    en: "Address for presenter console in the local network:"
-    de: "Adresse für die Präsentationssteuerung im lokalen Netzwerk:"
-  remote_connected:
-    en: "Consoles connected: %{count}"
-    de: "Verbundene Präsentationssteuerungen: %{count}"
-  remote_failed:
-    en: "Remote control could not be started: %{reason}"
-    de: "Die Fernsteuerung konnte nicht gestartet werden: %{reason}"
-  stream_copy_hint:
-    en: Click to copy
-    de: Zum Kopieren klicken
-  stream_copied:
-    en: Copied
-    de: Kopiert
-  stream_copy_failed:
-    en: Could not copy — please select the address by hand.
-    de: Konnte nicht kopiert werden — bitte die Adresse von Hand markieren.
   move_up:
     en: Move up
     de: Nach oben verschieben
@@ -608,6 +527,78 @@ selection:
     loop_hint:
       en: Begins again when it reaches the end — for background scenes and countdowns.
       de: Beginnt am Ende von vorn – für Hintergrundszenen und Countdowns.
+  share_headline:
+    en: "Share the presentation"
+    de: "Präsentation teilen"
+  share_local_description:
+    en: "For devices in the same wi-fi or wired network."
+    de: "Für Geräte im selben WLAN oder Kabelnetz."
+  share_server_description:
+    en: "For devices with internet access."
+    de: "Für Geräte mit Internetzugang."
+  share_watch:
+    en: "For watching"
+    de: "Zum Ansehen"
+  share_control:
+    en: "For controlling"
+    de: "Zum Steuern"
+  share_watch_and_control:
+    en: "For watching and controlling"
+    de: "Zum Ansehen und Steuern"
+  share_watch_address:
+    en: "Address for watching"
+    de: "Adresse zum Ansehen"
+  share_control_address:
+    en: "Address for controlling"
+    de: "Adresse zum Steuern"
+  share_control_without_password:
+    en: "No password is set. Every device in the network can control the presentation."
+    de: "Es ist kein Passwort festgelegt. Jedes Gerät im Netzwerk kann die Präsentation steuern."
+  share_control_without_login:
+    en: "Control without logging in"
+    de: "Steuern ohne Anmeldung"
+  share_connected_devices:
+    en: "Connected devices: %{count}"
+    de: "Verbundene Geräte: %{count}"
+  share_controlling_devices:
+    en: "Connected devices for controlling: %{count}"
+    de: "Verbundene Geräte zum Steuern: %{count}"
+  share_connecting:
+    en: "Connecting …"
+    de: "Verbindung wird hergestellt …"
+  share_connection_lost:
+    en: "No connection to the server: %{reason}"
+    de: "Keine Verbindung zum Server: %{reason}"
+  share_no_network:
+    en: "This device is not connected to a wi-fi or wired network. Other devices cannot reach the presentation."
+    de: "Dieses Gerät ist mit keinem WLAN oder Kabelnetz verbunden. Andere Geräte erreichen die Präsentation nicht."
+  share_server_not_logged_in:
+    en: "Not logged in to a server."
+    de: "Bei keinem Server angemeldet."
+  share_server_switched_off:
+    en: "Sharing presentations is switched off on the server."
+    de: "Das Teilen von Präsentationen ist auf dem Server abgeschaltet."
+  share_server_open_settings:
+    en: "Open the settings"
+    de: "Einstellungen öffnen"
+  share_failed:
+    en: "Sharing could not be started: %{reason}"
+    de: "Das Teilen konnte nicht gestartet werden: %{reason}"
+  share_copy_hint:
+    en: "Click to copy"
+    de: "Zum Kopieren klicken"
+  share_copied:
+    en: "Copied"
+    de: "Kopiert"
+  share_copy_failed:
+    en: "Copying failed. The address can be selected and copied by hand."
+    de: "Kopieren fehlgeschlagen. Die Adresse lässt sich markieren und von Hand kopieren."
+  share_session_name:
+    en: "Presentation"
+    de: "Präsentation"
+  share_local_notification:
+    en: "Presentation is shared in the local network"
+    de: "Präsentation wird im lokalen Netzwerk geteilt"
 search:
   en: Search...
   de: Suchen...

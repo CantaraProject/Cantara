@@ -292,6 +292,13 @@ pub fn PresentationRendererComponent(
         });
     });
 
+    // A viewer's screen is filled by the picture, whatever this renderer's role
+    // says about it, so it gets the full one.
+    #[cfg(feature = "network")]
+    let pictures_by_name =
+        use_hook(|| try_consume_context::<crate::logic::contexts::PicturesByName>().is_some());
+    #[cfg(not(feature = "network"))]
+    let pictures_by_name = false;
     let background_css: Memo<String> = use_memo(move || {
         // Read so that this is rebuilt when the scaled copy arrives.
         let _ = thumbnails_ready();
@@ -317,11 +324,12 @@ pub fn PresentationRendererComponent(
         let source = pds.background_image.as_ref().and_then(|image| {
             let path = &image.as_source().path;
             if !role.is_audience_view()
+                && !pictures_by_name
                 && let Some(small) = crate::logic::images::thumbnail(path)
             {
                 return Some(small);
             }
-            crate::logic::images::image_data_url(path)
+            crate::logic::contexts::picture_address(&path.to_string_lossy())
         });
 
         stage_background_style(&pds, source.as_deref())

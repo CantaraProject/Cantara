@@ -29,8 +29,9 @@ pub(super) fn SimplePictureSlideComponent(
 
     // The picture goes to the page inline. A file system path in `src` is not
     // something a web view can fetch, which is why every picture slide showed
-    // the broken-image placeholder — see [`crate::logic::images`].
-    let Some(source) = crate::logic::images::image_data_url_str(&path) else {
+    // the broken-image placeholder — see [`crate::logic::images`]. A viewer in
+    // the network is given a name to fetch it by instead.
+    let Some(source) = crate::logic::contexts::picture_address(&path) else {
         log::warn!("could not read the picture {path}");
         return rsx! {
             div { style: "width: 100%; height: 100%; z-index: 2;" }

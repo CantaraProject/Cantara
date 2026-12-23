@@ -1685,6 +1685,74 @@ div.inline-div {
     padding: 0.05rem 0.4rem;
 }
 
+/* The local network and the Cantara server, side by side: in the presentation
+   options and in the settings. One below the other where two do not fit. */
+.share-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.share-panel {
+    margin-top: 1.5rem;
+}
+
+.share-card {
+    margin: 0;
+    min-width: 0;
+    padding: 0.75rem;
+}
+
+.share-card > header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: -0.75rem -0.75rem 0.75rem;
+    padding: 0.75rem;
+}
+
+.share-card > small {
+    display: block;
+    margin-bottom: 0.75rem;
+}
+
+.share-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.share-switch > input {
+    flex: none;
+    margin-block: 0;
+}
+
+.share-address > code {
+    font-size: 0.8rem;
+}
+
+.share-address {
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.share-address > small {
+    display: block;
+}
+
+.share-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.share-buttons > button {
+    flex: 1 1 auto;
+    width: auto;
+    margin: 0;
+}
+
 /* The streaming address is a thing to be taken elsewhere — onto a phone, into
    a chat message — so it invites a click that copies it, and still allows the
    selection of anyone who would rather do it by hand. */

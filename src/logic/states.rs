@@ -756,6 +756,41 @@ impl RunningPresentation {
             && self.video.commands_eq(&other.video)
     }
 
+    /// Everything but the slides: where the presentation stands. What there is
+    /// to send when it has only moved on.
+    #[cfg(feature = "network")]
+    pub fn without_chapters(&self) -> Self {
+        // Named one by one, so that a field added later cannot be forgotten.
+        let RunningPresentation {
+            presentation: _,
+            position,
+            is_black_screen,
+            presentation_resolution,
+            markdown_scroll_position,
+            presentation_layout,
+            video,
+            chapter_entered_at,
+        } = self;
+        RunningPresentation {
+            presentation: Vec::new(),
+            position: position.clone(),
+            is_black_screen: *is_black_screen,
+            presentation_resolution: *presentation_resolution,
+            markdown_scroll_position: *markdown_scroll_position,
+            presentation_layout: *presentation_layout,
+            video: video.clone(),
+            chapter_entered_at: *chapter_entered_at,
+        }
+    }
+
+    /// Moves to where `other` stands and keeps the slides that are here.
+    #[cfg(feature = "network")]
+    pub fn follow(&mut self, other: &Self) {
+        let presentation = std::mem::take(&mut self.presentation);
+        *self = other.without_chapters();
+        self.presentation = presentation;
+    }
+
     /// Returns the transition for the current chapter.
     pub fn get_current_transition(&self) -> SlideTransition {
         match self.position.clone() {

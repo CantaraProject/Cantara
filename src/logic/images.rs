@@ -50,6 +50,74 @@ fn media_type(path: &str) -> &'static str {
     }
 }
 
+/// The longest edge of a picture sent to the network's viewers. More than a
+/// phone or a tablet shows, because a television may be among them.
+///
+/// Only pictures have a size of their own. The slide itself travels as markup
+/// and is laid out by each device for its own screen.
+#[cfg(feature = "network")]
+const VIEWER_MAX_EDGE: u32 = 2560;
+
+/// A picture smaller than this is sent as it is. Reading it once more would
+/// save nothing worth having.
+#[cfg(feature = "network")]
+const VIEWER_SMALL_ENOUGH: usize = 400 * 1024;
+
+/// A picture for the network's viewers: its bytes and what they are.
+///
+/// A photo from a camera is several megabytes, and every viewer fetches it over
+/// the same wi-fi. Scaled to a screen's size it is a few hundred kilobytes.
+/// Takes a while for a large one, so not for the thread that draws.
+#[cfg(feature = "network")]
+pub fn picture_for_viewers(path: &Path) -> Option<(Vec<u8>, &'static str)> {
+    let original = read_image(&path.to_string_lossy())?;
+    let as_it_is = media_type(&path.to_string_lossy());
+    if original.len() <= VIEWER_SMALL_ENOUGH {
+        return Some((original, as_it_is));
+    }
+    match scaled_for_viewers(&original) {
+        Some((scaled, media_type)) if scaled.len() < original.len() => Some((scaled, media_type)),
+        // Not readable here is not unreadable for a browser.
+        _ => Some((original, as_it_is)),
+    }
+}
+
+#[cfg(feature = "network")]
+fn scaled_for_viewers(original: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    use image::ImageDecoder;
+
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(original))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    // A camera held upright says so beside the picture, where it is lost when
+    // the picture is written anew.
+    let orientation = decoder.orientation().ok()?;
+    let mut picture = image::DynamicImage::from_decoder(decoder).ok()?;
+    if picture.width().max(picture.height()) > VIEWER_MAX_EDGE {
+        picture = picture.thumbnail(VIEWER_MAX_EDGE, VIEWER_MAX_EDGE);
+    }
+    picture.apply_orientation(orientation);
+
+    let mut encoded: Vec<u8> = Vec::new();
+    let mut target = std::io::Cursor::new(&mut encoded);
+    if picture.color().has_alpha() {
+        picture
+            .write_to(&mut target, image::ImageFormat::Png)
+            .ok()?;
+        return Some((encoded, "image/png"));
+    }
+    picture
+        .into_rgb8()
+        .write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
+            &mut target,
+            85,
+        ))
+        .ok()?;
+    Some((encoded, "image/jpeg"))
+}
+
 /// The bytes of a picture, wherever the build keeps them.
 fn read_image(path: &str) -> Option<Vec<u8>> {
     #[cfg(target_arch = "wasm32")]
@@ -216,7 +284,7 @@ static THUMBNAILS_OUTSTANDING: AtomicUsize = AtomicUsize::new(0);
 /// The list draws them 300 pixels tall. Everything past that is data the
 /// window has to carry through the IPC and pixels it has to decode before it
 /// can draw the list, for a difference nobody can see at that size.
-#[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "network", not(target_arch = "wasm32")))]
 const THUMBNAIL_MAX_EDGE: u32 = 400;
 
 /// How many pictures are scaled down at once.
@@ -345,7 +413,7 @@ fn finish_thumbnail(path: PathBuf, made: Option<String>) {
 /// Only where the image library is compiled in. Everywhere else the picture is
 /// inlined whole — still off the render, which is what made the list
 /// unresponsive, just larger than it needs to be.
-#[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "network", not(target_arch = "wasm32")))]
 fn make_thumbnail(path: &Path) -> Option<String> {
     let picture = image::ImageReader::open(path)
         .ok()?
@@ -381,7 +449,7 @@ fn make_thumbnail(path: &Path) -> Option<String> {
     ))
 }
 
-#[cfg(all(not(feature = "desktop"), not(target_arch = "wasm32")))]
+#[cfg(all(not(feature = "network"), not(target_arch = "wasm32")))]
 fn make_thumbnail(path: &Path) -> Option<String> {
     image_data_url(path)
 }
@@ -429,7 +497,12 @@ mod tests {
     /// responding.
     #[test]
     fn a_thumbnail_that_is_not_ready_is_not_waited_for() {
-        assert_eq!(thumbnail(Path::new("assets/favicon.png")), None);
+        // A copy of its own, because another test has one made of the original.
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let picture = folder.path().join("picture.png");
+        std::fs::copy("assets/favicon.png", &picture).expect("copied");
+
+        assert_eq!(thumbnail(&picture), None);
     }
 
     /// The list gets a small copy rather than the picture itself, made off the
@@ -558,5 +631,53 @@ mod tests {
             &url[..40.min(url.len())]
         );
         assert_eq!(image_data_url(logo).as_deref(), Some(url.as_str()));
+    }
+
+    /// A photo is sent to every viewer over one wi-fi.
+    #[cfg(feature = "network")]
+    #[test]
+    fn a_large_photo_is_scaled_for_the_viewers() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        // Noise, because an even colour is small in any size.
+        let mut seed = 1u32;
+        let photo = image::RgbImage::from_fn(4000, 3000, |_, _| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            image::Rgb([(seed >> 24) as u8, (seed >> 16) as u8, 90])
+        });
+        let path = folder.path().join("photo.jpg");
+        photo.save(&path).expect("written");
+        let original = std::fs::metadata(&path).expect("there").len() as usize;
+
+        let (scaled, media_type) = picture_for_viewers(&path).expect("a picture");
+
+        assert_eq!(media_type, "image/jpeg");
+        assert!(
+            scaled.len() < original / 2,
+            "{} of {original}",
+            scaled.len()
+        );
+        let picture = image::load_from_memory(&scaled).expect("readable");
+        assert_eq!((picture.width(), picture.height()), (2560, 1920));
+    }
+
+    /// A small one is left alone, and so is what cannot be read here.
+    #[cfg(feature = "network")]
+    #[test]
+    fn a_small_picture_reaches_the_viewers_as_it_is() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let small = folder.path().join("small.png");
+        std::fs::write(&small, b"not looked at").expect("written");
+        let odd = folder.path().join("odd.png");
+        std::fs::write(&odd, vec![7; VIEWER_SMALL_ENOUGH + 1]).expect("written");
+
+        assert_eq!(
+            picture_for_viewers(&small),
+            Some((b"not looked at".to_vec(), "image/png"))
+        );
+        assert_eq!(
+            picture_for_viewers(&odd).map(|(bytes, _)| bytes.len()),
+            Some(VIEWER_SMALL_ENOUGH + 1)
+        );
+        assert_eq!(picture_for_viewers(&folder.path().join("none.png")), None);
     }
 }

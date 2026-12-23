@@ -119,12 +119,8 @@ pub fn ServerSettings() -> Element {
     };
 
     rsx! {
-        hgroup {
-            h3 { { t!("settings.servers_headline").to_string() } }
-            p { { t!("settings.servers_description").to_string() } }
-        }
         if instances().is_empty() {
-            p { class: "muted", { t!("settings.servers_none").to_string() } }
+            p { { t!("settings.servers_none").to_string() } }
         }
         for instance in instances() {
             ServerInstanceCard { key: "{instance.uuid}", instance: instance }
@@ -136,7 +132,7 @@ pub fn ServerSettings() -> Element {
                 p { class: "server-device-code-value", strong { { code.user_code.clone() } } }
             }
         }
-        div { class: "grid",
+        div { class: "share-buttons",
             button {
                 class: "smaller-buttons",
                 disabled: busy(),
@@ -304,183 +300,6 @@ fn human_size(bytes: i64) -> String {
         format!("{size:.0} {}", UNITS[unit])
     } else {
         format!("{size:.1} {}", UNITS[unit])
-    }
-}
-
-/// Shares the running presentation through a server: a link to watch and a
-/// link to control, from anywhere the server is reached. Beside the LAN
-/// stream, not instead of it.
-#[component]
-pub fn ServerShareSwitch() -> Element {
-    use crate::logic::server::session;
-
-    let settings = use_settings();
-    let mut sharing = use_signal(session::status);
-    let mut failure: Signal<Option<String>> = use_signal(|| None);
-    let mut starting = use_signal(|| false);
-    let mut anonymous_control = use_signal(|| false);
-    let mut chosen: Signal<Option<Uuid>> = use_signal(|| None);
-
-    // The connection lives outside this panel; this keeps what the panel shows
-    // in step with it.
-    use_future(move || async move {
-        loop {
-            crate::logic::timer::sleep(std::time::Duration::from_millis(1000)).await;
-            let now = session::status();
-            if *sharing.peek() != now {
-                sharing.set(now);
-            }
-        }
-    });
-
-    let instances: Vec<ServerInstance> = settings
-        .read()
-        .server_instances
-        .iter()
-        .filter(|instance| instance.tenant.is_some() && instance.sharing)
-        .cloned()
-        .collect();
-    if instances.is_empty() && sharing().is_none() {
-        return rsx! {};
-    }
-    let instance = chosen()
-        .and_then(|uuid| {
-            instances
-                .iter()
-                .find(|instance| instance.uuid == uuid)
-                .cloned()
-        })
-        .or_else(|| instances.first().cloned());
-
-    let share = move |_| {
-        let Some(instance) = instance.clone() else {
-            return;
-        };
-        let Some(tenant) = instance.tenant else {
-            return;
-        };
-        failure.set(None);
-        starting.set(true);
-        spawn(async move {
-            let result = async {
-                let client = client_for(instance.uuid)
-                    .ok_or_else(|| t!("settings.server_unknown").to_string())?;
-                let name = format!(
-                    "{} {}",
-                    t!("selection.server_share_session_name"),
-                    chrono::Local::now().format("%d.%m.%Y %H:%M")
-                );
-                let created = client
-                    .create_session(
-                        tenant,
-                        &cantara_api::CreateSession {
-                            name,
-                            anonymous_control: anonymous_control(),
-                        },
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-                session::start(instance.uuid, tenant, created)
-            }
-            .await;
-            starting.set(false);
-            match result {
-                Ok(()) => sharing.set(session::status()),
-                Err(reason) => failure.set(Some(reason)),
-            }
-        });
-    };
-
-    rsx! {
-        hgroup {
-            h6 { { t!("selection.server_share_headline").to_string() } }
-            p { { t!("selection.server_share_description").to_string() } }
-        }
-        match sharing() {
-            Some(current) => rsx! {
-                p {
-                    if current.connected {
-                        { t!("selection.server_share_running", viewers = current.viewers).to_string() }
-                    } else if let Some(error) = current.error.clone() {
-                        { t!("selection.server_share_broken", reason = error).to_string() }
-                    } else {
-                        span { aria_busy: "true", { t!("selection.server_share_connecting").to_string() } }
-                    }
-                }
-                if let Some(link) = current.session.watch_link.clone() {
-                    ShareLink { label: t!("selection.server_share_watch").to_string(), link }
-                }
-                if let Some(link) = current.session.control_link {
-                    ShareLink { label: t!("selection.server_share_control").to_string(), link }
-                }
-                button {
-                    class: "smaller-buttons secondary",
-                    onclick: move |_| {
-                        session::stop(true);
-                        sharing.set(None);
-                    },
-                    { t!("selection.server_share_stop").to_string() }
-                }
-            },
-            None => rsx! {
-                if instances.len() > 1 {
-                    select {
-                        onchange: move |event| chosen.set(Uuid::parse_str(&event.value()).ok()),
-                        for option in instances.clone() {
-                            option { value: "{option.uuid}", { format!("{} — {}", option.name, option.tenant_name) } }
-                        }
-                    }
-                }
-                label {
-                    input {
-                        r#type: "checkbox",
-                        checked: anonymous_control(),
-                        onchange: move |event| anonymous_control.set(event.checked()),
-                    }
-                    { t!("selection.server_share_anonymous_control").to_string() }
-                }
-                button {
-                    class: "smaller-buttons",
-                    disabled: starting(),
-                    aria_busy: if starting() { "true" } else { "false" },
-                    onclick: share,
-                    { t!("selection.server_share_start").to_string() }
-                }
-            },
-        }
-        if let Some(reason) = failure() {
-            p { class: "stream-copy-failed", { t!("selection.server_share_failed", reason = reason).to_string() } }
-        }
-    }
-}
-
-#[component]
-fn ShareLink(label: String, link: String) -> Element {
-    let mut copied: Signal<Option<bool>> = use_signal(|| None);
-    let for_copy = link.clone();
-    rsx! {
-        p { style: "margin: 0.3rem 0;",
-            small { { label } }
-            br {}
-            code {
-                class: "stream-address",
-                title: t!("selection.stream_copy_hint").to_string(),
-                onclick: move |_| {
-                    let link = for_copy.clone();
-                    spawn(async move {
-                        copied.set(Some(crate::logic::clipboard::copy(&link).await));
-                        crate::logic::timer::sleep(std::time::Duration::from_millis(3000)).await;
-                        copied.set(None);
-                    });
-                },
-                { link }
-            }
-            match copied() {
-                Some(true) => rsx! { span { class: "stream-copied", { t!("selection.stream_copied").to_string() } } },
-                Some(false) => rsx! { span { class: "stream-copy-failed", { t!("selection.stream_copy_failed").to_string() } } },
-                None => rsx! {},
-            }
-        }
     }
 }
 
