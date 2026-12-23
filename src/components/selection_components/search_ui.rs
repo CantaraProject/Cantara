@@ -4,7 +4,7 @@
 //! presentation, the detail view opens it. What is searched and how is decided
 //! in [`crate::logic::search`]; this module only shows the result.
 
-use crate::components::selection_components::source_items::ItemClickAction;
+use crate::components::selection_components::source_items::{ItemClickAction, SourceMark};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
@@ -151,6 +151,7 @@ pub(crate) fn SearchResults(
                                     }
                                 }
                             }
+                            SourceMark { file: source_file.clone() }
                             div {
                                 class: "search-result-title",
                                 onclick: move |_| picker.take(index),

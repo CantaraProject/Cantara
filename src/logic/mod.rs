@@ -53,7 +53,8 @@
 //! let settings = Settings::load();
 //!
 //! // Read the library of every configured repository
-//! let source_files = Settings::sourcefiles_of_async(&settings.repositories).await;
+//! let copies = Settings::library_of_async(&settings.repositories).await;
+//! let (source_files, _) = library::group(copies);
 //! ```
 
 pub mod settings;
@@ -95,7 +96,9 @@ pub mod repository_files;
 pub mod localisation;
 // The second reading of the same service: what the network stream shows.
 pub mod element_id;
+// Which files of the repositories are the same element, and where it lies.
 pub mod images;
+pub mod library;
 pub mod pdf;
 
 // Files that leave Cantara, and where each platform puts them.

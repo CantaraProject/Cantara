@@ -1,3 +1,6 @@
+use crate::components::icons::{FaCloud, FaLaptop, Icon};
+use crate::logic::contexts::use_library_copies;
+use crate::logic::library::{Place, is_same_element};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::html::HasFileData;
@@ -18,6 +21,37 @@ pub(crate) enum ItemClickAction {
     AddToSelection,
     /// Open the element in the detail view.
     OpenDetail,
+}
+
+/// The mark at the right of an element that says where it lies. Nothing for
+/// most — see [`CopyIndex::place_of`](crate::logic::library::CopyIndex::place_of).
+#[component]
+pub(crate) fn SourceMark(file: SourceFile) -> Element {
+    let library_copies = use_library_copies();
+    let Some(place) = library_copies.read().place_of(&file) else {
+        return rsx! {};
+    };
+    let meaning = match place {
+        Place::Both => t!("selection.local_and_cloud"),
+        Place::Local => t!("selection.only_local"),
+        Place::Cloud => t!("selection.only_cloud"),
+    }
+    .to_string();
+
+    rsx! {
+        span {
+            class: "source-mark",
+            role: "img",
+            title: "{meaning}",
+            aria_label: "{meaning}",
+            if place != Place::Cloud {
+                Icon { icon: FaLaptop, width: 16, height: 16 }
+            }
+            if place != Place::Local {
+                Icon { icon: FaCloud, width: 16, height: 16 }
+            }
+        }
+    }
 }
 
 #[component]
@@ -85,6 +119,7 @@ fn SongSourceItem(
             oncontextmenu: move |_| {
                 active_detailed_item_id.set(Some(id));
             },
+            SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
         }
     }
@@ -208,6 +243,7 @@ fn ImageSourceItem(
             oncontextmenu: move |_| {
                 active_detailed_item_id.set(Some(id));
             },
+            SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
             br {}
             // The box keeps its size while the thumbnail is being made, so the
@@ -301,6 +337,7 @@ fn PdfSourceItem(
             oncontextmenu: move |_| {
                 active_detailed_item_id.set(Some(id));
             },
+            SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
         }
     }
@@ -405,6 +442,7 @@ fn MarkdownSourceItem(
             oncontextmenu: move |_| {
                 active_detailed_item_id.set(Some(id));
             },
+            SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
         }
     }
@@ -486,6 +524,7 @@ fn VideoSourceItem(
             span { class: "selected-item-type",
                 crate::components::shared_components::VideoIcon {}
             }
+            SourceMark { file: source_file.clone() }
             {source_file.name.clone()}
         }
     }
@@ -569,7 +608,7 @@ pub(crate) async fn process_dropped_files(
         #[cfg(target_arch = "wasm32")]
         {
             use crate::logic::settings::RepositoryType;
-            let (mut source_files, mut selected_items) = (source_files, selected_items);
+            let mut selected_items = selected_items;
 
             // The same classifier the directory scan uses, so a file that can be
             // opened from a repository can also be dropped onto the window.
@@ -602,8 +641,19 @@ pub(crate) async fn process_dropped_files(
             selected_items
                 .write()
                 .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
-            source_files.write().push(sf);
+            add_to_library(source_files, sf);
         }
+    }
+}
+
+/// Lists a file that was dropped, unless the library has it already.
+fn add_to_library(mut source_files: Signal<Vec<SourceFile>>, file: SourceFile) {
+    let known = source_files
+        .peek()
+        .iter()
+        .any(|entry| is_same_element(entry, &file));
+    if !known {
+        source_files.write().push(file);
     }
 }
 
@@ -618,7 +668,7 @@ pub(crate) async fn process_dropped_files(
 pub(crate) fn add_file_at_path(
     file_path: std::path::PathBuf,
     file_name: &str,
-    mut source_files: Signal<Vec<SourceFile>>,
+    source_files: Signal<Vec<SourceFile>>,
     mut selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) -> bool {
     let Some(file_type) = SourceFileType::of(file_name) else {
@@ -644,7 +694,7 @@ pub(crate) fn add_file_at_path(
     selected_items
         .write()
         .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
-    source_files.write().push(sf);
+    add_to_library(source_files, sf);
     true
 }
 

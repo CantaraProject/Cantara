@@ -6,6 +6,7 @@
 //! list of what the program keeps running.
 
 use crate::logic;
+use crate::logic::library::{self, CopyIndex};
 use crate::logic::states::{LibraryRefresh, RunningPresentation, SelectedItemRepresentation};
 use crate::logic::{settings::Settings, sourcefiles::SourceFile};
 use dioxus::prelude::*;
@@ -466,6 +467,7 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
 pub fn use_library_scan(
     settings: Signal<Settings>,
     mut source_files: Signal<Vec<SourceFile>>,
+    mut library_copies: Signal<CopyIndex>,
     library_refresh: LibraryRefresh,
 ) {
     // Read the library here rather than in a view. Loaded by the selection
@@ -497,10 +499,21 @@ pub fn use_library_scan(
         scan_generation.set(generation);
 
         spawn(async move {
-            let files = Settings::sourcefiles_of_async(&repositories).await;
-            if *scan_generation.peek() != generation {
-                return;
-            }
+            let (files, mut copies) = loop {
+                let edits = library_copies.peek().edits;
+                let found = Settings::library_of_async(&repositories).await;
+                if *scan_generation.peek() != generation {
+                    return;
+                }
+                // A file that was changed in the editor meanwhile may have
+                // been read before the change, and what is the same element
+                // would be decided by what is no longer in it.
+                if library_copies.peek().edits == edits {
+                    break library::group(found);
+                }
+            };
+            copies.edits = library_copies.peek().edits;
+            library_copies.set(copies);
             source_files.set(files.clone());
 
             // The list of pictures shows scaled-down copies, which are made on
