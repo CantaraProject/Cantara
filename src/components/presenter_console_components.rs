@@ -1029,6 +1029,8 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
     // it tells this component to draw itself again. The operator can throw the
     // switch in the middle of a service, and this is what notices.
     let mut address: Signal<Option<String>> = use_signal(move || stream_address(host));
+    // The other road to a screen elsewhere, asked in the same round.
+    let mut shared = use_signal(is_shared_through_server);
     use_future(move || async move {
         loop {
             crate::logic::timer::sleep(std::time::Duration::from_secs(1)).await;
@@ -1036,16 +1038,23 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
             if now != *address.peek() {
                 address.set(now);
             }
+            let now = is_shared_through_server();
+            if now != *shared.peek() {
+                shared.set(now);
+            }
         }
     });
     let mut copied: Signal<Option<bool>> = use_signal(|| None);
 
     let Some(watch_at) = address() else {
         // On a phone the console *is* the screen: there is no window for the
-        // slides beside it, and the stream is the only way they reach a
-        // projector. Without it they are shown nowhere, which is worth saying
-        // rather than leaving the operator to wonder.
-        if cfg!(all(feature = "network", not(feature = "desktop"))) && !host.is_remote() {
+        // slides beside it, and the stream and a server are the only ways they
+        // reach a projector. Without either they are shown nowhere, which is
+        // worth saying rather than leaving the operator to wonder.
+        if cfg!(all(feature = "network", not(feature = "desktop")))
+            && !host.is_remote()
+            && !shared()
+        {
             return rsx! {
                 p { class: "presenter-stream-needed",
                     {t!("presenter.stream_needed_on_mobile").to_string()}
@@ -1180,6 +1189,12 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
             }
         }
     }
+}
+
+/// Whether the presentation is being shared through a Cantara server, and the
+/// server can be reached. A share that is not connected shows nobody anything.
+fn is_shared_through_server() -> bool {
+    crate::logic::server::session::status().is_some_and(|sharing| sharing.connected)
 }
 
 /// Where the stream can be watched, or `None` when none is being served.

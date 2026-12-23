@@ -55,6 +55,22 @@ fn main() -> BuildResult {
     generate_bundled_repos_data()?;
     generate_bundled_fonts_data()?;
     generate_about_data()?;
+    compress_abcjs()?;
+    Ok(())
+}
+
+/// Writes the notation library to `OUT_DIR` as gzip, which is how the network
+/// stream hands it to its viewers: less than a third of the size, in the program
+/// and over the wi-fi. See `ABCJS_GZIP` in `src/logic/stream/server.rs`.
+fn compress_abcjs() -> BuildResult {
+    const ABCJS: &str = "node_modules/abcjs/dist/abcjs-basic-min.js";
+    println!("cargo:rerun-if-changed={ABCJS}");
+
+    let out_dir = std::env::var("OUT_DIR").map_err(|_| "OUT_DIR is not set")?;
+    let file = fs::File::create(Path::new(&out_dir).join("abcjs.js.gz"))?;
+    let mut encoder = flate2::write::GzEncoder::new(file, flate2::Compression::best());
+    encoder.write_all(&fs::read(ABCJS)?)?;
+    encoder.finish()?;
     Ok(())
 }
 

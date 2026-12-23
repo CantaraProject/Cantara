@@ -387,7 +387,7 @@ fn show(name: &str, widgets: bool) -> Result<(), String> {
     // Registering first cannot race the other way: a picture nothing refers to
     // is simply unused.
     hand_over_media(&running);
-    crate::logic::network_host::publish(Some(running));
+    crate::logic::network_host::publish(Some(&running));
     Ok(())
 }
 
@@ -614,7 +614,7 @@ fn advance(by: i32) -> Result<usize, String> {
     // Media first, then the slide — the same ordering `show` explains. Moving
     // to another slide is moving to other pictures.
     hand_over_media(&moved);
-    crate::logic::network_host::publish(Some(moved));
+    crate::logic::network_host::publish(Some(&moved));
     Ok(position)
 }
 

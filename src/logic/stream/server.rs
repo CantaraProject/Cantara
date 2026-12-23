@@ -37,7 +37,10 @@ const VIEWER_PAGE: &str = include_str!("../../../assets/stream_viewer.html");
 /// services have no notation in them at all. Served *by Cantara* rather than
 /// fetched from a CDN, because the network this runs on frequently has no way
 /// out: the same reason the presentation window loads it from `node_modules`.
-const ABCJS_LIB: &[u8] = include_bytes!("../../../node_modules/abcjs/dist/abcjs-basic-min.js");
+///
+/// Compressed by `build.rs`, and sent that way: every phone in the hall may be
+/// asking for it at once, over one wi-fi.
+const ABCJS_GZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/abcjs.js.gz"));
 
 /// The name of the cookie a viewer is given once they have proved they know
 /// the password.
@@ -483,16 +486,47 @@ fn dressed_viewer_page() -> String {
 /// download from npm, and nothing about the service is in it. Behind the
 /// password it would also have to be fetched again by every viewer who has not
 /// logged in yet, which is the one case where the half megabyte hurts.
-async fn abcjs() -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
-            // The bytes only change when Cantara does, and a viewer's browser
-            // should not fetch half a megabyte once per slide.
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        ABCJS_LIB,
-    )
+async fn abcjs(headers: HeaderMap) -> Response {
+    let headers_of_script = [
+        (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+        // The bytes only change when Cantara does, and a viewer's browser
+        // should not fetch the library once per slide.
+        (header::CACHE_CONTROL, "public, max-age=86400"),
+        (header::VARY, "accept-encoding"),
+    ];
+    if takes_gzip(&headers) {
+        let encoding = [(header::CONTENT_ENCODING, "gzip")];
+        return (headers_of_script, encoding, ABCJS_GZIP).into_response();
+    }
+
+    let mut script = Vec::new();
+    match std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(ABCJS_GZIP), &mut script) {
+        Ok(_) => (headers_of_script, script).into_response(),
+        Err(error) => {
+            log::error!("the notation library cannot be unpacked: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+/// Whether a request says it takes gzip. Every browser does; `q=0` is how a
+/// client says that it does not.
+fn takes_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|offer| {
+            let mut parts = offer.split(';').map(str::trim);
+            let is_gzip = parts
+                .next()
+                .is_some_and(|name| name.eq_ignore_ascii_case("gzip"));
+            let refused = parts
+                .filter_map(|part| part.strip_prefix("q="))
+                .any(|weight| weight.parse() == Ok(0.0_f32));
+            is_gzip && !refused
+        })
 }
 
 /// The state as it stands. What the page asks for once, on opening.
@@ -1652,6 +1686,35 @@ mod tests {
         );
         let body = response.text().expect("a script");
         assert!(body.contains("ABCJS"), "and it is the engraver");
+    }
+
+    /// Sent compressed to a browser that takes it, and it is the same script.
+    /// The test above is the client that does not ask for it.
+    #[test]
+    fn the_engraver_is_sent_compressed_where_that_is_taken() {
+        let server = serving("");
+        let fetch = |accepts: &str| {
+            client()
+                .get(at(&server, "/abcjs.js"))
+                .header(header::ACCEPT_ENCODING, accepts)
+                .send()
+                .expect("answers")
+        };
+
+        let packed = fetch("gzip, deflate");
+        assert_eq!(
+            packed.headers().get(header::CONTENT_ENCODING),
+            Some(&HeaderValue::from_static("gzip"))
+        );
+        let packed = packed.bytes().expect("a body");
+        let mut script = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&packed[..]), &mut script)
+            .expect("gzip");
+
+        let refused = fetch("gzip;q=0");
+        assert!(refused.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(refused.text().expect("a script"), script);
+        assert!(packed.len() * 3 < script.len(), "it is worth it");
     }
 
     /// The engraver is a public library and nothing about the service is in it,

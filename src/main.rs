@@ -63,19 +63,17 @@ const PICO_CSS: Asset = asset!("/node_modules/@picocss/pico/css/pico.min.css");
 /// Cantara's own CSS file with additions to the PicoCSS definitions
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 
-/// The Cantara Logo
-pub const LOGO: Asset = asset!("/assets/cantara-logo_small.png");
-
-/// The Cantara logo as a drawing rather than a picture.
-///
-/// The about page shows it at whatever size the layout gives it, and the small
-/// PNG above goes soft as soon as that is larger than the pixels it has — on
-/// any screen that draws more than one device pixel per CSS pixel, that is
-/// always.
+/// The Cantara logo, as a drawing rather than a picture: it is sharp at
+/// whatever size a page gives it, and a hundredth of the size.
 pub const LOGO_SVG: Asset = asset!("/assets/cantara-logo.svg");
 
-/// The favicon / window icon
-const FAVICON: Asset = asset!("/assets/favicon.png");
+/// The favicon. A tab draws it at 16 or 32 pixels, so not the 800 pixel
+/// original. Asked for as PNG by name because `dx` gives such a picture a
+/// palette; any other it saves again as it is, larger than it was.
+const FAVICON: Asset = asset!(
+    "/packaging/linux/icons/128.png",
+    AssetOptions::image().with_png()
+);
 
 // Routable generates unreachable error handling for infallible String route segments.
 #[allow(unreachable_code)]
@@ -224,7 +222,7 @@ fn main() {
         // a picture that cannot be decoded is written to the log and the
         // window opens with the system's default icon instead of not at all.
         let icon = {
-            let icon_bytes = include_bytes!("../assets/favicon.png");
+            let icon_bytes = include_bytes!("../packaging/linux/icons/256.png");
             match image::load_from_memory(icon_bytes) {
                 Ok(icon_image) => {
                     let icon_rgba = icon_image.to_rgba8();

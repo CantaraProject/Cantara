@@ -772,6 +772,7 @@ dependencies = [
  "dioxus-liveview",
  "dioxus-ssr",
  "dirs 6.0.0",
+ "flate2",
  "fontdb",
  "futures-channel",
  "futures-util",

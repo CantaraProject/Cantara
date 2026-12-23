@@ -620,6 +620,9 @@ fn shared_session_web(token: String) -> Element {
             // sent it or received it — the base a controller's changes are
             // measured against.
             let mut known: Option<serde_json::Value> = None;
+            // The presentation last compared with it, so that a round in which
+            // nothing happened does not turn the whole service into JSON.
+            let mut compared: Option<RunningPresentation> = None;
             // The pictures and documents the slides name that are not here
             // yet, and when they were last asked for: the presenting computer
             // hands them over as it gets to them.
@@ -697,12 +700,15 @@ fn shared_session_web(token: String) -> Element {
                         running_presentations.set(vec![presentation]);
                     }
                     known = Some(state);
-                } else if now_access == Some(SessionAccess::Control) {
+                    compared = None;
+                } else if now_access == Some(SessionAccess::Control)
+                    && compared.as_ref() != running_presentations.peek().first()
+                {
                     // The console here changed the presentation: tell the
                     // server, which tells the room.
-                    let here = running_presentations
-                        .peek()
-                        .first()
+                    compared = running_presentations.peek().first().cloned();
+                    let here = compared
+                        .as_ref()
                         .and_then(|presentation| serde_json::to_value(presentation).ok());
                     if let (Some(here), Some(before)) = (here, known.clone())
                         && here != before

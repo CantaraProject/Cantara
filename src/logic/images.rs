@@ -436,7 +436,7 @@ mod tests {
     /// render and announced by the counter the list watches.
     #[test]
     fn a_thumbnail_is_made_in_the_background_and_is_smaller_than_the_picture() {
-        let logo = PathBuf::from("assets/cantara-logo_small.png");
+        let logo = PathBuf::from("assets/favicon.png");
         let before = thumbnail_generation();
 
         prepare_thumbnails(vec![logo.clone()]);
@@ -548,7 +548,7 @@ mod tests {
     /// request for the same file gives exactly the same one.
     #[test]
     fn a_picture_becomes_an_inline_address() {
-        let logo = Path::new("assets/cantara-logo_small.png");
+        let logo = Path::new("assets/favicon.png");
 
         let url = image_data_url(logo).expect("the bundled logo can be read");
 
