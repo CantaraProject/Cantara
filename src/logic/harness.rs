@@ -297,6 +297,11 @@ fn handle(mut stream: TcpStream) -> Instruction {
                 .map(String::as_str)
                 .unwrap_or("picture"),
         ),
+        "/server-reach" => parameters
+            .get("url")
+            .ok_or_else(|| "a url is needed".to_string())
+            .and_then(|url| server::reach(url)),
+        command if command.starts_with("/library") => library::carry_out(command, &parameters),
         "/stop" => {
             answer(&mut stream, 200, "stopping");
             return Instruction::Stop;
@@ -415,7 +420,7 @@ mod server {
 
     static LOGIN: Mutex<Option<Login>> = Mutex::new(None);
 
-    fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    pub fn runtime() -> Result<tokio::runtime::Runtime, String> {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -496,15 +501,29 @@ mod server {
         }
     }
 
-    /// Shares a service through the server logged in to, and answers with the
-    /// link to watch it.
-    pub fn share(service: &str) -> Result<String, String> {
-        let instance = LOGIN
+    /// The server logged in to.
+    pub fn instance() -> Result<ServerInstance, String> {
+        LOGIN
             .lock()
             .map_err(|_| "confused")?
             .as_ref()
             .and_then(|login| login.outcome.clone())
-            .ok_or("not logged in")??;
+            .ok_or("not logged in")?
+    }
+
+    /// Looks for the server at another address from now on: one where nothing
+    /// is, for a program without a network, and its own again.
+    pub fn reach(url: &str) -> Result<String, String> {
+        let mut instance = instance()?;
+        instance.url = url.to_string();
+        client::register(&[instance]);
+        Ok(format!("looking for the server at {url}"))
+    }
+
+    /// Shares a service through the server logged in to, and answers with the
+    /// link to watch it.
+    pub fn share(service: &str) -> Result<String, String> {
+        let instance = instance()?;
         let tenant = instance
             .tenant
             .ok_or("the account belongs to no organisation")?;
@@ -548,6 +567,140 @@ mod server {
         receiver
             .recv_timeout(Duration::from_secs(15))
             .map_err(|_| "the share did not start".to_string())?
+    }
+}
+
+/// The desktop program's library, driven by a test: a folder of this computer
+/// beside a library of the server, scanned, changed and brought to the server
+/// by the code the window uses. What a test takes the place of is the detail
+/// view, which asks where a change is to go.
+mod library {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use super::server::{instance, runtime};
+    use crate::logic::element_files::write_to_copies;
+    use crate::logic::library::{self, CopyIndex, LibraryCopy};
+    use crate::logic::server::pending;
+    use crate::logic::settings::{Repository, RepositoryType, Settings};
+    use crate::logic::sourcefiles::{SourceFile, read_source_file};
+
+    static REPOSITORIES: Mutex<Vec<Repository>> = Mutex::new(Vec::new());
+
+    fn scan() -> Result<(Vec<SourceFile>, CopyIndex), String> {
+        let repositories = REPOSITORIES.lock().map_err(|_| "confused")?.clone();
+        let copies = runtime()?.block_on(Settings::library_of_async(&repositories));
+        Ok(library::group(copies))
+    }
+
+    fn path_of(copy: &LibraryCopy) -> String {
+        copy.file.path.to_string_lossy().to_string()
+    }
+
+    /// The list as the window would show it, for a test to read.
+    fn listed() -> Result<String, String> {
+        let (files, copies) = scan()?;
+        let entries: Vec<serde_json::Value> = files
+            .iter()
+            .map(|file| {
+                let places: Vec<serde_json::Value> = copies
+                    .of(file)
+                    .iter()
+                    .map(|copy| {
+                        serde_json::json!({
+                            "repository": copy.origin.repository,
+                            "cloud": copy.origin.cloud,
+                            "state": pending::state_of(&path_of(copy)).map(|state| format!("{state:?}")),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "name": file.name,
+                    "text": read_source_file(file).unwrap_or_default(),
+                    "mark": copies.place_of(file).map(|place| format!("{place:?}")),
+                    "places": places,
+                })
+            })
+            .collect();
+        serde_json::to_string(&entries).map_err(|error| error.to_string())
+    }
+
+    /// The copies of the elements called `name` that lie where a test means:
+    /// `local`, `cloud`, or everywhere.
+    fn chosen(name: &str, place: Option<&String>) -> Result<Vec<LibraryCopy>, String> {
+        let (files, copies) = scan()?;
+        let chosen: Vec<LibraryCopy> = copies
+            .all_of(&files)
+            .into_iter()
+            .filter(|copy| copy.file.name == name)
+            .filter(|copy| match place.map(String::as_str) {
+                Some("local") => !copy.origin.cloud,
+                Some("cloud") => copy.origin.cloud,
+                _ => true,
+            })
+            .collect();
+        if chosen.is_empty() {
+            return Err(format!("there is no {name} there"));
+        }
+        Ok(chosen)
+    }
+
+    pub fn carry_out(
+        command: &str,
+        parameters: &HashMap<String, String>,
+    ) -> Result<String, String> {
+        let given = |name: &str| {
+            parameters
+                .get(name)
+                .ok_or_else(|| format!("{name} is needed"))
+        };
+        match command {
+            "/library" => listed(),
+            "/library-use" => {
+                let instance = instance()?;
+                let folder =
+                    Repository::new_local_folder("Folder".to_string(), given("folder")?.clone());
+                let mut library = folder.clone();
+                library.name = "Server".to_string();
+                library.repository_type = RepositoryType::Server {
+                    instance: instance.uuid,
+                    tenant: instance.tenant.ok_or("no organisation")?,
+                    library: given("library")?
+                        .parse()
+                        .map_err(|_| "that is no library".to_string())?,
+                    offline: true,
+                };
+                *REPOSITORIES.lock().map_err(|_| "confused")? = vec![folder, library];
+                listed()
+            }
+            "/library-save" => {
+                let text = given("text")?;
+                let copies = chosen(given("name")?, parameters.get("place"))?;
+                let written = write_to_copies(copies.into_iter().map(|copy| {
+                    let text = library::content_with_own_uuid(&copy, text);
+                    (copy, text)
+                }));
+                match written.failed.first() {
+                    Some((repository, error)) => Err(format!("{repository}: {error}")),
+                    None => Ok(format!("written in {} places", written.files.len())),
+                }
+            }
+            "/library-sync" => {
+                let delivered = runtime()?.block_on(pending::flush());
+                Ok(format!("delivered: {delivered}"))
+            }
+            "/library-keep-mine" | "/library-take-theirs" => {
+                for copy in chosen(given("name")?, Some(&"cloud".to_string()))? {
+                    if command == "/library-keep-mine" {
+                        pending::keep_mine(&path_of(&copy));
+                    } else {
+                        pending::take_theirs(&path_of(&copy));
+                    }
+                }
+                listed()
+            }
+            other => Err(format!("no such control: {other}")),
+        }
     }
 }
 
