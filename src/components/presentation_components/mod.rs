@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use uuid::Uuid;
 
 use crate::logic::css::{CssHandler, PlaceItems};
+use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path};
 use crate::logic::settings::{CssSize, HorizontalAlign, VerticalAlign};
 #[cfg(target_arch = "wasm32")]

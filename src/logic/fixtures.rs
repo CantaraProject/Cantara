@@ -76,8 +76,9 @@ use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow,
 use uuid::Uuid;
 
 use crate::logic::settings::{
-    MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign, PresentationDesignSettings,
-    SpeakerNextPosition, WidgetKind, WidgetPlacement,
+    HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign,
+    PresentationDesignSettings, PresentationDesignTemplate, SpeakerNextPosition, WidgetKind,
+    WidgetPlacement,
 };
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SlideChapter};
@@ -298,6 +299,36 @@ fn lines(what: &str, count: usize) -> String {
         .map(|n| format!("{what} {n}"))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Slides in designs that say how text is set.
+pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
+    const VERSE: &str = "Barmherzigkeit und Gerechtigkeit begleiten uns auf allen unseren Wegen\n\
+         Amen";
+
+    let set = |slides: Vec<Slide>, change: &dyn Fn(&mut PresentationDesignTemplate)| {
+        let mut template = PresentationDesignTemplate::default();
+        template.set_background_color_from_hex_str("#46759a").ok();
+        change(&mut template);
+        let mut running = service_of(slides, "Typeset.song", SourceFileType::Song);
+        running.presentation[0].presentation_design_option = Some(PresentationDesign {
+            presentation_design_settings: PresentationDesignSettings::Template(template),
+            ..PresentationDesign::default()
+        });
+        running
+    };
+    let words = || {
+        vec![
+            Slide::new_content_slide("Amen".to_string(), Some("Halleluja".to_string()), None),
+            Slide::new_content_slide(VERSE.to_string(), None, None),
+        ]
+    };
+    vec![(
+        "justified verse",
+        set(words(), &|template| {
+            template.fonts[0].horizontal_alignment = HorizontalAlign::JustifyWithHyphenation;
+        }),
+    )]
 }
 
 /// Every kind of text slide, with more on it than a small screen has room for.

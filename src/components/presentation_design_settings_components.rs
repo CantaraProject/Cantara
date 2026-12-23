@@ -1516,6 +1516,7 @@ mod tests {
                         StaticSlideRendererComponent,
                         StaticSlideRendererComponentProps {
                             slide,
+                            languages: Default::default(),
                             presentation_design: design.clone(),
                             // A design being edited is never blacked out: what
                             // is being looked at is the design.

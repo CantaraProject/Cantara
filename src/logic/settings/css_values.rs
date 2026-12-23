@@ -15,7 +15,7 @@ pub enum HorizontalAlign {
     /// Justified text without hyphenation
     Justify,
 
-    /// Justified text with automatic hyphenation (`hyphens: auto`)
+    /// Justified text whose words may be divided — see [`crate::logic::language`]
     JustifyWithHyphenation,
 }
 

@@ -284,7 +284,9 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::logic::fixtures;
-    use crate::logic::settings::MonitorWidget;
+    use crate::logic::settings::{
+        HorizontalAlign, MonitorWidget, PresentationDesignSettings, PresentationDesignTemplate,
+    };
     use crate::logic::settings::{MonitorLayout, SpeakerNextPosition, WidgetKind, WidgetPlacement};
 
     // The services and designs these tests render come from
@@ -1126,5 +1128,76 @@ mod tests {
         running.next_slide();
 
         assert_ne!(first, render_presentation(&running, None));
+    }
+
+    /// A service of one slide of German words, in a design of its own.
+    fn german_words(change: impl Fn(&mut PresentationDesignTemplate)) -> String {
+        use cantara_songlib::slides::Slide;
+
+        let mut template = PresentationDesignTemplate::default();
+        change(&mut template);
+        let design = PresentationDesign {
+            presentation_design_settings: PresentationDesignSettings::Template(template),
+            ..PresentationDesign::default()
+        };
+        let slide = Slide::new_content_slide(
+            "Barmherzigkeit und Gerechtigkeit\nsind bei dir, unser Vater im Himmel".to_string(),
+            None,
+            None,
+        );
+        let chapter = crate::logic::states::SlideChapter::new(
+            vec![slide],
+            crate::logic::presentation::amazing_grace_source_file(),
+            Some(design),
+            None,
+        );
+        let mut running = RunningPresentation::new(vec![chapter]);
+        running.jump_to(0, 0);
+        render_presentation(&running, None)
+    }
+
+    #[test]
+    fn words_that_are_not_justified_are_drawn_as_written() {
+        let html = german_words(|_| {});
+        assert!(
+            html.contains("Barmherzigkeit und Gerechtigkeit<br/>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn justified_words_are_divided_by_the_rules_of_their_language() {
+        let html = german_words(|template| {
+            template.fonts[0].horizontal_alignment = HorizontalAlign::JustifyWithHyphenation;
+        });
+        assert!(html.contains("lang=\"de\""), "{html}");
+        assert!(html.contains("Barm\u{ad}her\u{ad}zig\u{ad}keit"), "{html}");
+
+        let unjustified = german_words(|template| {
+            template.fonts[0].horizontal_alignment = HorizontalAlign::Justify;
+        });
+        assert!(!unjustified.contains('\u{ad}'));
+    }
+
+    #[test]
+    fn several_languages_carry_no_made_up_heading() {
+        use cantara_songlib::slides::Slide;
+
+        let slide = Slide::new_multi_language_content_slide(
+            vec!["Danke".to_string(), "Thank you".to_string()],
+            vec![],
+            None,
+        );
+        let chapter = crate::logic::states::SlideChapter::new(
+            vec![slide],
+            crate::logic::presentation::amazing_grace_source_file(),
+            None,
+            None,
+        );
+        let mut running = RunningPresentation::new(vec![chapter]);
+        running.jump_to(0, 0);
+        let html = render_presentation(&running, None);
+        assert!(html.contains("Danke") && html.contains("Thank you"));
+        assert!(!html.contains("Language 1"));
     }
 }

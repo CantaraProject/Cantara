@@ -302,7 +302,9 @@ impl From<FontRepresentation> for CssHandler {
         css_handler.font_weight(font.weight);
         css_handler.font_style(font.italic);
         if font.horizontal_alignment == HorizontalAlign::JustifyWithHyphenation {
-            css_handler.hyphens("auto");
+            // The renderer has marked where the words may be divided; see
+            // `logic::language`. `auto` would add the web view's own ideas.
+            css_handler.hyphens("manual");
         }
 
         if let Some(outline) = font.outline {

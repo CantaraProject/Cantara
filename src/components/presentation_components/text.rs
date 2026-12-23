@@ -2,6 +2,26 @@
 //! mix text with notation.
 
 use super::*;
+use crate::logic::language::{as_html_lang, hyphenate};
+
+/// The lines of a text as a slide shows them: divided where they are divided
+/// in the song, and their words where the design asks for that.
+fn verse_lines(text: &str, language: Option<&str>, alignment: HorizontalAlign) -> Element {
+    let text = if alignment == HorizontalAlign::JustifyWithHyphenation {
+        hyphenate(text, language)
+    } else {
+        text.to_string()
+    };
+
+    rsx! {
+        for (number , line) in text.split('\n').enumerate() {
+            if number > 0 {
+                br {}
+            }
+            {line}
+        }
+    }
+}
 
 #[component]
 pub(super) fn TitleSlideComponent(
@@ -52,7 +72,10 @@ pub(super) fn TitleSlideComponent(
 
     rsx! {
         div { class: "headline", style: "{css_handler_string}",
-            p { style: "{css_handler_string}", {title_slide.title_text} }
+            p {
+                style: "{css_handler_string}",
+                {title_slide.title_text}
+            }
             // On the title slide the meta information belongs under the
             // headline, in the normal flow, so it reads as part of the title.
             if let Some(text) = meta_text {
@@ -75,13 +98,13 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
 
     /// The distance between the main content and the spoiler, default is `4 em`.
     distance: Option<CssSize>,
+
+    /// The language of the text.
+    languages: SlideLanguages,
 ) -> Element {
-    let number_of_main_content_lines = {
-        let cloned_main_slide = main_slide.clone();
-        let main_text = cloned_main_slide.main_text();
-        let lines: Vec<&str> = main_text.split("\n").collect();
-        lines.len()
-    };
+    let alignment = main_content_font.horizontal_alignment;
+    let language = languages.of(0);
+    let main_text = main_slide.clone().main_text();
 
     // Built on every render rather than memoised — see the note in
     // [`TitleSlideComponent`] for why a memo over nothing but props is a memo
@@ -108,13 +131,8 @@ pub(super) fn SingleLanguageMainContentSlideRenderer(
     rsx! {
         div {
             div { class: "main-content", style: "{main_css}",
-                p { style: "{main_css}",
-                    for (num , line) in main_slide.clone().main_text().split("\n").enumerate() {
-                        {line}
-                        if num < number_of_main_content_lines - 1 {
-                            br {}
-                        }
-                    }
+                p { style: "{main_css}", lang: as_html_lang(language),
+                    {verse_lines(&main_text, language, alignment)}
                 }
             }
             if let Some(spoiler_content) = main_slide.spoiler_text() {
@@ -141,7 +159,11 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
 
     /// The distance between sections, default is `4 em`.
     distance: Option<CssSize>,
+
+    /// The languages of the texts.
+    languages: SlideLanguages,
 ) -> Element {
+    let alignment = main_content_font.horizontal_alignment;
     // Built on every render rather than memoised — see the note in
     // [`TitleSlideComponent`].
     let main_css = {
@@ -164,18 +186,8 @@ pub(super) fn MultiLanguageMainContentSlideRenderer(
         div {
             for (lang_idx , text) in multi_slide.main_text_list.iter().enumerate() {
                 div { class: "language-section",
-                    p {
-                        class: "language-label",
-                        style: "font-weight: bold; margin-top: 0.5em;",
-                        {format!("Language {}", lang_idx + 1)}
-                    }
-                    p { style: "{main_css}",
-                        for (num , line) in text.split("\n").enumerate() {
-                            {line}
-                            if num < text.split("\n").count() - 1 {
-                                br {}
-                            }
-                        }
+                    p { style: "{main_css}", lang: as_html_lang(languages.of(lang_idx)),
+                        {verse_lines(text, languages.of(lang_idx), alignment)}
                     }
                 }
                 if lang_idx < multi_slide.main_text_list.len() - 1 {
@@ -209,12 +221,22 @@ pub(super) fn ComplexSlideRenderer(
     /// block claiming its language and falls back to the main block, and the
     /// notation row takes the notation settings.
     pds: PresentationDesignTemplate,
+
+    /// The languages of the rows, the staff counted among them.
+    languages: SlideLanguages,
 ) -> Element {
     // The rows come in the order the user configured, and that order is kept:
     // asking for "english, notation, german" puts the staff between the two
     // languages. Rows whose text the notation already prints underneath its
     // notes are dropped, so nothing is shown twice.
-    let visible_rows: Vec<SlideRow> = complex_slide.rows_without_repetition().cloned().collect();
+    let visible_rows: Vec<(SlideRow, Option<String>)> = complex_slide
+        .rows_without_repetition()
+        .map(|row| {
+            let place = complex_slide.rows.iter().position(|other| other == row);
+            let language = place.and_then(|place| languages.of(place));
+            (row.clone(), language.map(String::from))
+        })
+        .collect();
 
     let spoiler_rows: Vec<String> = complex_slide
         .spoiler
@@ -229,7 +251,7 @@ pub(super) fn ComplexSlideRenderer(
 
     rsx! {
         div { class: "complex-slide",
-            for row in visible_rows {
+            for (row , language) in visible_rows {
                 if row.is_notation() {
                     div {
                         class: "complex-slide-row notation-row",
@@ -246,6 +268,7 @@ pub(super) fn ComplexSlideRenderer(
                         // The block that claims this row's language, or the
                         // main block when none does.
                         let row_font = pds.font_for_row(row_language(&row).as_deref());
+                        let alignment = row_font.horizontal_alignment;
                         let mut css = CssHandler::new();
                         css.set_important(true);
                         css.opacity(1.0);
@@ -257,11 +280,13 @@ pub(super) fn ComplexSlideRenderer(
                             div {
                                 class: "complex-slide-row lyrics-row",
                                 style: "{row_style}",
-                                for (line_number , line) in row.content.lines().enumerate() {
-                                    if line_number > 0 {
-                                        br {}
-                                    }
-                                    {line}
+                                lang: as_html_lang(language.as_deref()),
+                                {
+                                    verse_lines(
+                                        row.content.trim_end_matches('\n'),
+                                        language.as_deref(),
+                                        alignment,
+                                    )
                                 }
                             }
                         }
