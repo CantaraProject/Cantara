@@ -95,7 +95,9 @@ fn ShareAddress(label: String, address: String) -> Element {
             small { { label } }
             code {
                 class: "stream-address",
-                title: t!("selection.share_copy_hint").to_string(),
+                // With the address in it, because a screen reader says the title
+                // instead of the text.
+                title: format!("{address} – {}", t!("selection.share_copy_hint")),
                 onclick: move |_| {
                     let address = for_copy.clone();
                     spawn(async move {

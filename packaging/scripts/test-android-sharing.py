@@ -124,7 +124,8 @@ def wait_until(condition, what, seconds=30):
 
 
 def shown_address():
-    return wait_for(r"http://\S+", 30)[0]
+    text, _, _ = wait_for(r"http://\S+.*", 30, between=scroll_down)
+    return text.split()[0]
 
 
 def test(apk):
