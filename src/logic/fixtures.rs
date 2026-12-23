@@ -301,11 +301,14 @@ fn lines(what: &str, count: usize) -> String {
         .join("\n")
 }
 
-/// Slides in designs that say how text is set: the box behind the words, how
-/// lines divide.
+/// Slides in designs that say how text and staves are set: the box behind the
+/// words, how lines divide, how large the notes are.
 pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
     const VERSE: &str = "Barmherzigkeit und Gerechtigkeit begleiten uns auf allen unseren Wegen\n\
          Amen";
+    // Two bars less than fill a line on a wide screen, words under the notes.
+    const TUNE: &str = "X:1\nM:3/4\nL:1/4\nK:F\nF2 F | F E F | G2 G | A3 |\n\
+         w: Gro-ßer Gott, wir lo-ben dich;\n";
 
     let set = |slides: Vec<Slide>, change: &dyn Fn(&mut PresentationDesignTemplate)| {
         let mut template = PresentationDesignTemplate::default();
@@ -323,6 +326,14 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
             Slide::new_content_slide("Amen".to_string(), Some("Halleluja".to_string()), None),
             Slide::new_content_slide(VERSE.to_string(), None, None),
         ]
+    };
+    let staff = || {
+        vec![Slide::new_complex_slide(
+            vec![SlideRow::notation(TUNE, 8)],
+            Vec::new(),
+            None,
+            1,
+        )]
     };
     let markdown = (1..=60)
         .map(|n| format!("Paragraph {n}"))
@@ -359,6 +370,18 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
                 crate::logic::presentation::slides_from_markdown(&markdown),
                 &|template| template.content_box = Some(ContentBox::default()),
             ),
+        ),
+        ("plain staff", set(staff(), &|_| {})),
+        (
+            "large staff",
+            set(staff(), &|template| template.notation.scale = 1.5),
+        ),
+        (
+            "limited staff",
+            set(staff(), &|template| {
+                template.notation.limit_width = true;
+                template.content_box = Some(ContentBox::default());
+            }),
         ),
     ]
 }

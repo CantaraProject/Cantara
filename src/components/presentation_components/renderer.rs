@@ -634,6 +634,8 @@ fn content_box_of(
 ) -> Option<(&'static str, String)> {
     let mut full_width = content_box.full_width;
     let mut class = "slide-content-box";
+    // The room a staff of limited width needs.
+    let mut staff_width = None;
     match slide_content {
         SlideContent::Title(_) | SlideContent::MultiLanguageMainContent(_) => {}
         SlideContent::SingleLanguageMainContent(main) => {
@@ -642,10 +644,17 @@ fn content_box_of(
                 class = "slide-content-box slide-content-box-scrolling";
             }
         }
-        // A staff is as wide as what it is in, so there is no width of its
-        // own for the box to take.
         SlideContent::Complex(complex) => {
-            full_width |= complex.rows.iter().any(|row| row.is_notation());
+            if complex.rows.iter().any(|row| row.is_notation()) {
+                match pds.notation.widest_staff() {
+                    Some(widest) if pds.notation.width_percent >= 100.0 => {
+                        staff_width = Some(widest);
+                    }
+                    // A staff is as wide as what it is in, so there is no
+                    // width of its own for the box to take.
+                    _ => full_width = true,
+                }
+            }
         }
         SlideContent::Empty(_)
         | SlideContent::SimplePicture(_)
@@ -668,8 +677,11 @@ fn content_box_of(
         }
     };
     let padding = content_box.padding.max(0.0);
+    let room = staff_width
+        .map(|staff| format!(" min-width: min(100%, {}px);", staff + 2.0 * padding))
+        .unwrap_or_default();
     let style = format!(
-        "{place} background-color: {}; border-radius: {}px; padding: {padding}px;",
+        "{place}{room} background-color: {}; border-radius: {}px; padding: {padding}px;",
         CssValue::Rgba(content_box.color),
         content_box.corner_radius.max(0.0),
     );

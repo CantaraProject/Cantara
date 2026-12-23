@@ -149,6 +149,17 @@ fn test_an_old_template_gets_default_notation_settings() {
     assert!(!loaded.balance_lines);
 }
 
+/// The same for notation settings written before the notes had a size.
+#[test]
+fn test_old_notation_settings_keep_the_size_of_the_notes() {
+    let mut value = serde_json::to_value(NotationSettings::default()).unwrap();
+    value.as_object_mut().unwrap().remove("scale");
+    value.as_object_mut().unwrap().remove("limit_width");
+
+    let loaded: NotationSettings = serde_json::from_value(value).expect("old settings must load");
+    assert_eq!(loaded, NotationSettings::default());
+}
+
 #[test]
 fn test_the_opacity_of_the_box_survives_being_set() {
     let mut content_box = ContentBox::default();

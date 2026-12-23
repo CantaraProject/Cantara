@@ -910,6 +910,40 @@ fn DesignTemplateSettings(
         form {
             fieldset {
                 RangeInput {
+                    label: t!("settings.notation.scale").to_string(),
+                    unit: " %",
+                    min: 50.0,
+                    max: 300.0,
+                    step: 10.0,
+                    value: (pdt.notation.usable_scale() * 100.0).round(),
+                    onchange: {
+                        let base = pdt.clone();
+                        move |percent: f64| {
+                            let mut updated = base.clone();
+                            updated.notation.scale = percent / 100.0;
+                            onchange.call(updated);
+                        }
+                    },
+                }
+
+                label {
+                    input {
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: pdt.notation.limit_width,
+                        onchange: {
+                        let base = pdt.clone();
+                        move |event: Event<FormData>| {
+                            let mut updated = base.clone();
+                            updated.notation.limit_width = event.checked();
+                            onchange.call(updated);
+                        }
+                    },
+                    }
+                    {t!("settings.notation.limit_width").to_string()}
+                }
+
+                RangeInput {
                     label: t!("settings.notation.width").to_string(),
                     unit: " %",
                     min: 10.0,

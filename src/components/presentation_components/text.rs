@@ -284,6 +284,7 @@ pub(super) fn ComplexSlideRenderer(
                             notation_font: notation_font.clone(),
                             lyrics_font_size: notation.font_size.clone(),
                             staff_line_height: notation.staff_line_height,
+                            scale: notation.usable_scale(),
                         }
                     }
                 } else {

@@ -512,7 +512,7 @@ impl StreamDesign {
                 .main_content_spoiler_content_padding
                 .to_css_string(),
             notation: StreamNotation {
-                vocal_font: abcjs_vocal_font(&font, &template.notation.font_size),
+                vocal_font: abcjs_vocal_font(&font, &template.notation.font_size, 1.0),
                 staff_separation: staff_separation(template.notation.staff_line_height),
                 block_css: notation_block_style(&template.notation),
             },

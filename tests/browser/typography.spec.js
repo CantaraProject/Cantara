@@ -1,4 +1,5 @@
-// How a design sets text: the box behind the words, where lines divide. The markup tests say the settings reach the
+// How a design sets text and staves: the box behind the words, where lines
+// divide, how large the notes are. The markup tests say the settings reach the
 // slide; what they do to it is the browser's to say.
 
 import { test, expect } from '@playwright/test';
@@ -85,6 +86,44 @@ test('a document scrolls inside its box', async ({ page, request }) => {
   expect(around.y + around.height).toBeLessThanOrEqual(1080);
   const document = stage.locator('.markdown-slide');
   expect(await document.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+});
+
+const staff = async (page, request, name) => {
+  const stage = await service(page, request, name);
+  const svg = stage.locator('.abc-notation-container svg').first();
+  await expect(svg.locator('.abcjs-note, path').first()).toBeAttached({ timeout: 15000 });
+  await page.waitForTimeout(300);
+  return svg.evaluate((element) => {
+    const texts = [...element.querySelectorAll('text')].filter((text) => text.textContent.includes('Gott'));
+    const lines = [...element.querySelectorAll('path')].map((path) => path.getBoundingClientRect());
+    return {
+      width: element.getBoundingClientRect().width,
+      word: texts[0].getBoundingClientRect().height,
+      // The tallest thing that is not a line across the page: the clef.
+      clef: Math.max(...lines.filter((line) => line.width < 100).map((line) => line.height)),
+    };
+  });
+};
+
+test('larger notes are larger, and the words under them are not', async ({ page, request }) => {
+  const plain = await staff(page, request, 'plain staff');
+  const large = await staff(page, request, 'large staff');
+  expect(large.width).toBeCloseTo(plain.width, 0);
+  expect(large.clef / plain.clef).toBeGreaterThan(1.4);
+  expect(large.clef / plain.clef).toBeLessThan(1.6);
+  expect(large.word / plain.word).toBeGreaterThan(0.93);
+  expect(large.word / plain.word).toBeLessThan(1.07);
+});
+
+test('a limited staff stays narrow on a wide screen and fits a small one', async ({ page, request }) => {
+  const limited = await staff(page, request, 'limited staff');
+  expect(limited.width).toBeCloseTo(900, 0);
+  // The box behind it goes with it: 32 pixels of room on both sides.
+  const around = await sizeOf(box(page.locator('#stage')));
+  expect(around.width).toBeCloseTo(964, 0);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const phone = await staff(page, request, 'limited staff');
+  expect(phone.width).toBeLessThan(390);
 });
 
 test('the editor shows the box in its preview while it is being set', async ({ page }) => {
