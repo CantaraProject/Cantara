@@ -335,8 +335,11 @@ selection:
         de: "Die Präsentation zeigt ganze Strophen, daher tut es die Übertragung auch — es gibt nichts, wovon ihr Zeilenumbruch ein Vielfaches sein könnte."
     timer:
       label:
-        en: Auto-Advance Timer (seconds)
-        de: Automatischer Weiter-Timer (Sekunden)
+        en: Advance automatically
+        de: Automatisch weiterblättern
+      seconds:
+        en: Seconds per slide
+        de: Sekunden je Folie
       disabled:
         en: Disabled
         de: Deaktiviert

@@ -105,6 +105,11 @@ fn layout_line(language: &LanguageConfiguration) -> SummaryLine {
 
 /// Where the metadata line appears, if it appears at all.
 fn meta_line(settings: &SlideSettings) -> Option<SummaryLine> {
+    // Without a template there is nothing to print, wherever it is switched on.
+    if settings.meta_syntax.trim().is_empty() {
+        return None;
+    }
+
     let show = &settings.show_meta_information;
 
     // "Every slide" covers the three positions, so listing them beside it would
@@ -229,10 +234,22 @@ mod tests {
                 "display.summary.title_slide",
                 "display.summary.spoiler",
                 "display.summary.empty_last_slide",
-                "display.summary.meta",
                 "display.summary.whole_block",
             ]
         );
+    }
+
+    /// The default switches the metadata line on for three places and has no
+    /// template for it, so promising the line would be wrong until there is one.
+    #[test]
+    fn the_metadata_line_is_only_promised_with_a_template() {
+        let with_template = |template: &str| SlideSettings {
+            meta_syntax: template.to_string(),
+            ..SlideSettings::default()
+        };
+
+        assert!(!keys(&with_template("  ")).contains(&"display.summary.meta"));
+        assert!(keys(&with_template("{{title}}")).contains(&"display.summary.meta"));
     }
 
     /// What is switched off is not mentioned: a list of "no, no, no" says less
@@ -243,6 +260,7 @@ mod tests {
             title_slide: false,
             show_spoiler: false,
             empty_last_slide: false,
+            meta_syntax: "{{title}}".to_string(),
             show_meta_information: ShowMetaInformation {
                 title_slide: false,
                 first_slide: false,
@@ -338,6 +356,7 @@ mod tests {
             },
             SlideSettings {
                 language: LanguageConfiguration::Complex(vec![SlideElement::Notation]),
+                meta_syntax: "{{title}}".to_string(),
                 show_meta_information: ShowMetaInformation {
                     title_slide: true,
                     first_slide: true,
@@ -372,6 +391,7 @@ mod tests {
     #[test]
     fn the_metadata_positions_are_one_line() {
         let settings = SlideSettings {
+            meta_syntax: "{{title}}".to_string(),
             show_meta_information: ShowMetaInformation {
                 title_slide: true,
                 first_slide: false,
@@ -398,6 +418,7 @@ mod tests {
     #[test]
     fn every_slide_is_said_once_and_not_four_times() {
         let settings = SlideSettings {
+            meta_syntax: "{{title}}".to_string(),
             show_meta_information: ShowMetaInformation::all_slides(),
             ..SlideSettings::default()
         };

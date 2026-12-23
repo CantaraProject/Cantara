@@ -1230,11 +1230,11 @@ fn PaddingInput(
         div { class: "grid",
             div {
                 label {
-                    "Left"
+                    { t!("settings.padding_sides.left").to_string() }
                     fieldset { role: "group",
                         NumberedValidatedLengthInput {
                             value: padding.left.clone(),
-                            placeholder: "left",
+                            placeholder: t!("settings.padding_sides.left").to_string(),
                             onchange: {
                                 let base = padding.clone();
                                 move |value| {
@@ -1249,11 +1249,11 @@ fn PaddingInput(
             }
             div {
                 label {
-                    "Right"
+                    { t!("settings.padding_sides.right").to_string() }
                     fieldset { role: "group",
                         NumberedValidatedLengthInput {
                             value: padding.right.clone(),
-                            placeholder: "right",
+                            placeholder: t!("settings.padding_sides.right").to_string(),
                             onchange: {
                                 let base = padding.clone();
                                 move |value| {
@@ -1270,11 +1270,11 @@ fn PaddingInput(
         div { class: "grid",
             div {
                 label {
-                    "Top"
+                    { t!("settings.padding_sides.top").to_string() }
                     fieldset { role: "group",
                         NumberedValidatedLengthInput {
                             value: padding.top.clone(),
-                            placeholder: "top",
+                            placeholder: t!("settings.padding_sides.top").to_string(),
                             onchange: {
                                 let base = padding.clone();
                                 move |value: CssSize| {
@@ -1289,11 +1289,11 @@ fn PaddingInput(
             }
             div {
                 label {
-                    "Bottom"
+                    { t!("settings.padding_sides.bottom").to_string() }
                     fieldset { role: "group",
                         NumberedValidatedLengthInput {
                             value: padding.bottom.clone(),
-                            placeholder: "bottom",
+                            placeholder: t!("settings.padding_sides.bottom").to_string(),
                             onchange: {
                                 let base = padding;
                                 // If the content is null, we will set it accordingly

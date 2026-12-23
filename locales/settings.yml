@@ -214,8 +214,8 @@ settings:
     en: Presentation Settings
     de: Präsentationseinstellungen
   presentation_description:
-    en: Setup how the presentation should look like. Click on one of the presentation designs below to adjust its settings, or create a new one.
-    de: Hier kann eingestellt werden, wie die Präsentation aussehen soll. Klicken Sie dazu auf eines der Präsentationsdesigns oder legen Sie ein neues an.
+    en: Set up what the presentation looks like. Click on one of the designs to edit it. For a new one, duplicate a design and change the copy.
+    de: Hier stellen Sie ein, wie die Präsentation aussieht. Klicken Sie auf ein Design, um es zu bearbeiten. Für ein neues duplizieren Sie ein Design und ändern die Kopie.
   tag_mapping_headline:
     en: Tag mapping
     de: Tag-Zuordnung
@@ -444,8 +444,9 @@ settings:
     en: "How a song is divided into slides: which languages are shown, what is added around the lyrics, and how much goes on one slide."
     de: "Wie ein Lied in Folien aufgeteilt wird: welche Sprachen gezeigt werden, was um den Liedtext herum ergänzt wird und wie viel auf eine Folie kommt."
   song_slide_settings_edit_header:
-    en: Edit slide settings %{title}
-    de: Folien-Einstellungen %{title} bearbeiten
+    # Only the name: one without a name of its own is called "Slide settings 1".
+    en: "Edit “%{title}”"
+    de: "„%{title}“ bearbeiten"
   slide_settings:
     en: Slide settings
     de: Folien-Einstellungen
@@ -488,6 +489,19 @@ settings:
   padding:
     en: Padding
     de: Randabstand des Inhalts
+  padding_sides:
+    left:
+      en: Left
+      de: Links
+    right:
+      en: Right
+      de: Rechts
+    top:
+      en: Top
+      de: Oben
+    bottom:
+      en: Bottom
+      de: Unten
   horizontal_alignment:
     title:
       en: Horizontal Alignment
