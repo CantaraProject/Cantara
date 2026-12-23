@@ -173,7 +173,15 @@ fn collect_garbage(dir: &Path, index: &LibraryIndex, offline: bool) {
         .iter()
         .map(|entry| (entry.version.to_string(), entry.kind.is_text()))
         .collect();
+    // A change that has not reached the server is nowhere but here.
+    let waiting: Vec<PathBuf> = super::pending::all()
+        .iter()
+        .filter_map(|change| Path::new(&change.path).parent().map(Path::to_path_buf))
+        .collect();
     for version in versions.flatten() {
+        if waiting.contains(&version.path()) {
+            continue;
+        }
         let name = version.file_name().to_string_lossy().to_string();
         let keep_for = match current.get(&name) {
             Some(true) => continue,
@@ -224,10 +232,23 @@ pub async fn files_of(
         let Some(file_type) = SourceFileType::of(&entry.file_name) else {
             continue;
         };
-        let path = dir
-            .join("files")
-            .join(entry.version.to_string())
-            .join(safe_file_name(&entry.file_name));
+        // While a change made here is on its way, the element is the file that
+        // was changed. Somebody else's newer version lies somewhere else, and
+        // listing that instead would hide the change — and the conflict the
+        // user has to settle.
+        let change = super::pending::change_to(instance, entry.lineage)
+            .filter(|change| Path::new(&change.path).exists());
+        let version = change
+            .as_ref()
+            .map_or(entry.version, |change| change.base_version);
+        let path = change.map_or_else(
+            || {
+                dir.join("files")
+                    .join(entry.version.to_string())
+                    .join(safe_file_name(&entry.file_name))
+            },
+            |change| PathBuf::from(change.path),
+        );
         // A picture, a PDF or a video of a library that is not kept whole is
         // listed, and fetched when it is first used — see `ensure_local`.
         let lazy = !offline && !entry.kind.is_text();
@@ -256,7 +277,7 @@ pub async fn files_of(
                 tenant,
                 library,
                 lineage: entry.lineage,
-                version: entry.version,
+                version,
             },
         );
         files.push(SourceFile {
