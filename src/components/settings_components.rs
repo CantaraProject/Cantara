@@ -779,6 +779,22 @@ fn PresentationSettings() -> Element {
                 }
             }
         }
+
+        // Gone as soon as there is nothing left to add.
+        if !settings.read().missing_shipped_designs().is_empty() {
+            details { id: "advanced-designs", class: "advanced-settings",
+                summary { { t!("settings.advanced").to_string() } }
+                button {
+                    id: "add-shipped-designs",
+                    class: "outline secondary smaller-buttons",
+                    onclick: move |_| {
+                        settings.write().add_missing_shipped_designs();
+                        settings.read().save();
+                    },
+                    { t!("settings.add_shipped_designs").to_string() }
+                }
+            }
+        }
     }
 }
 

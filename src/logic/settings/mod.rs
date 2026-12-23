@@ -498,13 +498,11 @@ impl Settings {
     /// `Settings` has no views in it at all, so a first start that skipped
     /// this would come up with nothing to project onto.
     ///
-    /// The designs Cantara ships with are added here and nowhere else, so that
-    /// one the user has deleted stays deleted.
+    /// The designs Cantara ships with are added here and otherwise only when
+    /// the user asks for them, so that a deleted one stays deleted.
     pub(crate) fn started_fresh() -> Self {
         let mut settings = Self::default();
-        settings
-            .presentation_designs
-            .extend(shipped_designs::shipped_designs());
+        settings.add_missing_shipped_designs();
         settings.bring_up_to_date();
         settings
     }
@@ -653,6 +651,28 @@ impl Settings {
             self.presentation_designs
                 .push(PresentationDesign::default());
         }
+    }
+
+    /// The designs Cantara ships with that are not in the list.
+    ///
+    /// One the user has changed is recognised by its name and one they have
+    /// renamed by its look, so neither is offered a second time.
+    pub fn missing_shipped_designs(&self) -> Vec<PresentationDesign> {
+        let mut missing = shipped_designs::shipped_designs();
+        missing.retain(|shipped| {
+            !self.presentation_designs.iter().any(|design| {
+                design.name == shipped.name
+                    || design.presentation_design_settings == shipped.presentation_design_settings
+            })
+        });
+        missing
+    }
+
+    /// Adds the [missing](Self::missing_shipped_designs) designs at the end of
+    /// the list, where they change neither the order nor the chosen design.
+    pub fn add_missing_shipped_designs(&mut self) {
+        let missing = self.missing_shipped_designs();
+        self.presentation_designs.extend(missing);
     }
 
     /// The design an element is shown with when it does not name one itself.

@@ -452,6 +452,12 @@ settings:
   slide_settings_name_placeholder:
     en: "For example: Two languages, four lines"
     de: "Zum Beispiel: Zweisprachig, vier Zeilen"
+  advanced:
+    en: Advanced
+    de: Erweitert
+  add_shipped_designs:
+    en: Add the designs that come with Cantara
+    de: Mitgelieferte Designs hinzufügen
   export_design:
     en: Export...
     de: Exportieren...

@@ -278,6 +278,23 @@ body {
     pointer-events: none;
 }
 
+/* What is seldom needed, folded away and quieter than the settings above. */
+.advanced-settings {
+    margin: 1rem 0 0;
+    font-size: 0.9em;
+}
+
+.advanced-settings summary {
+    /* Only as wide as its words, so that the arrow stands beside them. */
+    width: fit-content;
+    color: var(--pico-muted-color);
+}
+
+#add-shipped-designs {
+    width: auto;
+    padding: 0 1rem;
+}
+
 #remove-all-items {
     display: block;
     width: auto;

@@ -198,4 +198,26 @@ mod tests {
         let read = Settings::from_stored(&stored).expect("and read again");
         assert_eq!(read.presentation_designs, kept.presentation_designs);
     }
+
+    #[test]
+    fn only_the_missing_designs_are_added() {
+        let mut settings = Settings::started_fresh();
+        assert!(settings.missing_shipped_designs().is_empty());
+
+        // One renamed, one changed, one deleted.
+        settings.presentation_designs[1].name = "Sunday".to_string();
+        settings.presentation_designs[2]
+            .presentation_design_settings
+            .template_mut()
+            .expect("a shipped design has a template")
+            .balance_lines = false;
+        let deleted = settings.presentation_designs.remove(3);
+        let before = settings.presentation_designs.clone();
+
+        settings.add_missing_shipped_designs();
+
+        let (kept, added) = settings.presentation_designs.split_at(before.len());
+        assert_eq!(kept, before);
+        assert_eq!(added, [deleted]);
+    }
 }
