@@ -9,7 +9,7 @@
 // `::` because `dioxus::prelude::*` also brings a `jni` into scope.
 use ::jni::errors::Error as JniError;
 use ::jni::objects::JObject;
-use ::jni::{Env, JavaVM};
+use ::jni::{Env, JavaVM, jni_sig, jni_str};
 use log::error;
 
 /// Runs `f` with the activity, on the current thread attached to the VM.
@@ -45,4 +45,14 @@ pub(crate) fn with_activity<T>(
             None
         }
     }
+}
+
+/// `Build.VERSION.SDK_INT`, the Android version as a number.
+pub(crate) fn sdk_int(env: &mut Env) -> Result<i32, JniError> {
+    env.get_static_field(
+        jni_str!("android/os/Build$VERSION"),
+        jni_str!("SDK_INT"),
+        jni_sig!("I"),
+    )?
+    .i()
 }

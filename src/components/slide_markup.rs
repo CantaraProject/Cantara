@@ -297,26 +297,59 @@ mod tests {
         );
     }
 
-    /// A picture travels as its own bytes.
+    /// A picture travels by a name the server knows it by.
     ///
-    /// A file system path in `src` is not something a web view will fetch, and
-    /// a phone on the network has no access to the operator's disk at all. The
-    /// only form that works on both is the picture inlined.
+    /// Not as a path, which is nothing to a phone on the network, and not as
+    /// its bytes: they would be sent again with every slide, to every viewer.
     #[test]
-    fn a_picture_travels_as_its_own_bytes() {
+    fn a_picture_travels_by_its_name() {
         let html = render_presentation(
             &fixtures::picture_service(),
             Some(fixtures::audience_design()),
         );
 
         assert!(
-            html.contains("data:image/png;base64,"),
+            html.contains(&fixtures::picture_address()),
             "the picture is not in the markup, so only its absence travels: {html}"
+        );
+        assert!(
+            !html.contains("base64,"),
+            "the picture is sent along with the slide: {html}"
         );
         assert!(
             !html.contains(&fixtures::picture_path()),
             "the rendering carries a path off this machine's disk: {html}"
         );
+    }
+
+    /// Whatever picture a slide names is one the program also sends. A name
+    /// the server was never given is an empty stage at the other end.
+    #[test]
+    fn every_picture_a_slide_names_is_sent() {
+        let sent = |running: &crate::logic::states::RunningPresentation| {
+            crate::logic::stream::protocol::pictures_by_urgency(
+                running,
+                &[crate::logic::states::Division::Projection],
+            )
+        };
+        for (design_name, design) in fixtures::designs_that_draw_slides() {
+            for kind in fixtures::every_slide_kind() {
+                let html = render_presentation(&kind.running, Some(design.clone()));
+                let known: Vec<String> =
+                    sent(&kind.running).into_iter().map(|(id, _)| id).collect();
+                for name in html.split("media/").skip(1) {
+                    let id: String = name
+                        .chars()
+                        .take_while(char::is_ascii_alphanumeric)
+                        .collect();
+                    assert!(
+                        known.contains(&id),
+                        "{design_name} / {} names {id}, which is not sent",
+                        kind.name
+                    );
+                }
+            }
+        }
     }
 
     /// A picture, a video and a PDF page each get a cell with a height.

@@ -25,12 +25,14 @@
 //! clear. Streaming somewhere that is not a local network is what the remote
 //! server is for, and TLS belongs there.
 
+#[cfg(feature = "network")]
+pub mod local_network;
 pub mod protocol;
 pub mod server;
 
 // Only a build with a network side puts a server up — see
 // [`crate::logic::network_server`], which is gated the same way.
 #[cfg(feature = "network")]
-pub use server::StreamServer;
+pub use local_network::{address_at, addresses, local_address};
 #[cfg(feature = "network")]
-pub use server::local_address;
+pub use server::StreamServer;

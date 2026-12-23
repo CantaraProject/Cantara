@@ -1315,7 +1315,11 @@ fn RemoteConsoleSwitch() -> Element {
     // Asked of the server, for the reason the streaming switch gives: this
     // panel comes and goes, the server does not.
     let mut enabled = use_signal(crate::logic::network_host::is_console_enabled);
-    let mut address = use_signal(crate::logic::network_host::console_address);
+    let mut address = use_signal(|| {
+        crate::logic::network_host::console_addresses()
+            .into_iter()
+            .next()
+    });
     // What is running now, to hand over the moment the helper is up. Switching
     // this on is not a change to the presentation, so the publisher in `App`
     // will not come round by itself — the same trap the streaming switch

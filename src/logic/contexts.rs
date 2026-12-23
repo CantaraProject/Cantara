@@ -75,3 +75,28 @@ pub struct StreamGeneration(pub Signal<u64>);
 pub fn use_stream_generation() -> Signal<u64> {
     use_context::<StreamGeneration>().0
 }
+
+/// Present where pictures are named instead of put into the page.
+///
+/// A picture in Cantara's own windows is a `data:` address that carries its
+/// bytes, because a web view cannot open a file. In what is sent to the
+/// network's viewers that meant sending the picture again with every slide: a
+/// photo behind the words made each change several megabytes, for each viewer,
+/// and it showed seconds later. There the page is given a name to fetch the
+/// picture by, once — see [`crate::logic::stream::protocol::media_id`].
+#[cfg(feature = "network")]
+#[derive(Clone, Copy)]
+pub struct PicturesByName;
+
+/// The address of a picture for the page being drawn, or `None` if the file
+/// cannot be read.
+pub fn picture_address(path: &str) -> Option<String> {
+    #[cfg(feature = "network")]
+    if try_consume_context::<PicturesByName>().is_some() && std::path::Path::new(path).is_file() {
+        return Some(format!(
+            "media/{}",
+            crate::logic::stream::protocol::media_id(path)
+        ));
+    }
+    crate::logic::images::image_data_url_str(path)
+}

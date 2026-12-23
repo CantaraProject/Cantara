@@ -214,6 +214,12 @@ pub fn video_service() -> RunningPresentation {
     )
 }
 
+/// Where a viewer on the network fetches [`picture_path`].
+pub fn picture_address() -> String {
+    // Not `media_id`, which a build without the network does not have.
+    format!("media/{:x}", md5::compute(picture_path().as_bytes()))
+}
+
 /// A service of one picture.
 ///
 /// `SimplePictureSlide`'s field is private and the song library offers no
@@ -563,9 +569,7 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
         // The tune itself, not the lyrics beside it: a notation slide that
         // rendered its words and lost its notes would otherwise pass.
         kind("notation", notation_service(), "K:F"),
-        // The bytes. A picture travels inlined, so a rendering that names the
-        // file but did not read it is not a rendering of the picture.
-        kind("picture", picture_service(), "data:image/png;base64,"),
+        kind("picture", picture_service(), &picture_address()),
         kind("pdf page", pdf_service(), "data-pdf="),
         // The file, however its address is spelled — the path is percent-
         // encoded into the handler's URL, and the name survives that.

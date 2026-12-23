@@ -57,7 +57,7 @@ use super::remote_console;
 use super::remote_console::ConsoleCommand;
 use super::states::RunningPresentation;
 use super::stream::StreamServer;
-use super::stream::protocol::StreamState;
+use super::stream::protocol::{StreamChapter, StreamState};
 
 /// The argument that turns this binary into the console helper.
 pub const FLAG: &str = "--remote-console";
@@ -70,13 +70,14 @@ pub const FLAG: &str = "--remote-console";
 /// function says nothing is being streamed however busy the server around it
 /// is. This is the same question asked of the process that knows.
 static SERVED: RwLock<Served> = RwLock::new(Served {
-    address: None,
+    port: None,
     viewers: false,
 });
 
 struct Served {
-    /// Where this server answers, once it has a port.
-    address: Option<String>,
+    /// The port this server answers on, once it has one. The address is worked
+    /// out when somebody asks: the computer may have changed networks since.
+    port: Option<u16>,
     /// Whether the stream for viewers is among what it offers. Cantara may
     /// turn this on and off while the server stays up — see [`Offer`].
     viewers: bool,
@@ -86,13 +87,17 @@ struct Served {
 /// stream is not being offered.
 pub fn served_viewer_address() -> Option<String> {
     let served = SERVED.read().ok()?;
-    served.viewers.then(|| served.address.clone()).flatten()
+    let port = served.port.filter(|_| served.viewers)?;
+    Some(super::stream::address_at(
+        super::stream::local_address(),
+        port,
+    ))
 }
 
-/// Notes where this server ended up answering.
-fn serving_at(address: String) {
+/// Notes which port this server ended up with.
+fn serving_at(port: u16) {
     if let Ok(mut served) = SERVED.write() {
-        served.address = Some(address);
+        served.port = Some(port);
     }
 }
 
@@ -250,6 +255,11 @@ pub enum ToChild {
         /// [`crate::components::stream_render`].
         #[serde(default)]
         rendered: std::collections::HashMap<uuid::Uuid, String>,
+        /// The slides are those of the message before and are left out here.
+        /// On a slide change nothing else is new, and they are by far the
+        /// largest part of a presentation.
+        #[serde(default)]
+        same_chapters: bool,
     },
 
     /// A picture a slide refers to, rendered into bytes.
@@ -470,11 +480,7 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         // The same address Cantara shows beside the switch, worked out from
         // the port that was actually taken — the console served from here
         // offers it to whoever is driving from a browser. See [`SERVED`].
-        serving_at(format!(
-            "http://{}:{}",
-            crate::logic::stream::local_address(),
-            server.port()
-        ));
+        serving_at(server.port());
         offering_viewers(configuration.offer.viewer.is_some());
 
         // What the operator does on the console, on its way back to the
@@ -589,6 +595,8 @@ struct Shown {
     /// Where the video on the current slide has got to. Sent several times a
     /// second while one is playing and not at all otherwise.
     video: Option<(f64, f64, bool)>,
+    /// The running order as each view shows it, kept until it changes.
+    chapters: std::collections::HashMap<uuid::Uuid, Arc<Vec<StreamChapter>>>,
 }
 
 impl Shown {
@@ -597,11 +605,23 @@ impl Shown {
             ToChild::Presentation {
                 presentation,
                 rendered,
+                same_chapters,
             } => {
-                self.presentation = *presentation;
                 self.rendered = rendered;
-                // The console works on the presentation itself; the viewers
-                // are shown what is made of it below.
+                match (*presentation, &mut self.presentation) {
+                    (Some(now), Some(held)) if same_chapters => {
+                        held.follow(&now);
+                        // The console works on the presentation itself; the
+                        // viewers are shown what is made of it below.
+                        #[cfg(feature = "desktop")]
+                        remote_console::publish(self.presentation.clone());
+                        self.publish(server);
+                        return;
+                    }
+                    (now, held) => *held = now,
+                }
+                self.chapters.clear();
+                #[cfg(feature = "desktop")]
                 remote_console::publish(self.presentation.clone());
                 // What the console may ask for, from the service it is now
                 // driving. Set here rather than read from `self` in the
@@ -642,6 +662,7 @@ impl Shown {
 
             ToChild::Offering(offer) => {
                 self.offer = offer.clone();
+                self.chapters.clear();
                 // The operator threw one of the switches. The server stays up
                 // either way; what changes is what it answers, and a console
                 // being driven from a browser has to hear about it — it shows
@@ -674,7 +695,7 @@ impl Shown {
     }
 
     /// Tells the viewers where things stand.
-    fn publish(&self, server: &mut StreamServer) {
+    fn publish(&mut self, server: &mut StreamServer) {
         // Where each address leads. Set on every publish rather than only when
         // the offer changes: it is a map of a handful of entries, and one
         // place that cannot fall out of step is worth more than the saving.
@@ -691,9 +712,14 @@ impl Shown {
             .into_iter()
             .map(|(id, division)| {
                 let state = match &self.presentation {
-                    Some(running) => StreamState::of(running, 0, division)
-                        .with_live_video(self.video)
-                        .with_html(self.rendered_for(id)),
+                    Some(running) => {
+                        let chapters = self.chapters.entry(id).or_insert_with(|| {
+                            Arc::new(StreamState::chapters_of(running, division))
+                        });
+                        StreamState::with_chapters(running, 0, division, Arc::clone(chapters))
+                            .with_live_video(self.video)
+                            .with_html(self.rendered.get(&id).cloned().unwrap_or_default())
+                    }
                     // Between services. The address stays open and says so.
                     None => StreamState::waiting(0),
                 };
@@ -702,11 +728,6 @@ impl Shown {
             .collect();
 
         server.publish(states);
-    }
-
-    /// The rendering Cantara made for one view.
-    fn rendered_for(&self, view: uuid::Uuid) -> String {
-        self.rendered.get(&view).cloned().unwrap_or_default()
     }
 
     /// Says where the videos of this service are, so the server can serve them

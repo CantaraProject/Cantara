@@ -85,8 +85,22 @@ install_mode = "CurrentUser"
 # `src/logic/storage_access.rs`; Android 10 also needs
 # `requestLegacyExternalStorage`, which `packaging/scripts/build-android-apk.sh`
 # adds, because dx has no setting for it.
+#
+# The others are for sharing a presentation while another app is in front or
+# the screen is off (`src/logic/sharing_service.rs`): a foreground service, the
+# processor and the wi-fi kept awake. Android 14 wants to know the kind of
+# service. `connectedDevice` is the one for talking to other devices over the
+# network, and asks for CHANGE_WIFI_STATE to be declared. None of these is put
+# before the user; the notification is, from Android 13 on, and the service
+# runs without it.
 [android.raw]
 manifest = """
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />

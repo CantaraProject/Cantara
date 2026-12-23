@@ -71,7 +71,7 @@ mod android {
     use ::jni::{Env, jni_sig, jni_str};
     use log::{info, warn};
 
-    use crate::logic::android_jni::with_activity;
+    use crate::logic::android_jni::{sdk_int, with_activity};
 
     /// Android 11, the first version with "access to all files".
     const ANDROID_11: i32 = 30;
@@ -134,16 +134,6 @@ mod android {
                 request_permissions(env, activity)
             }
         });
-    }
-
-    /// `Build.VERSION.SDK_INT`, the Android version as a number.
-    fn sdk_int(env: &mut Env) -> Result<i32, JniError> {
-        env.get_static_field(
-            jni_str!("android/os/Build$VERSION"),
-            jni_str!("SDK_INT"),
-            jni_sig!("I"),
-        )?
-        .i()
     }
 
     /// `Context.getPackageName()`.
