@@ -15,6 +15,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 use crate::components::icons::{FaPlus, Icon};
 #[cfg(not(target_arch = "wasm32"))]
+use crate::logic::contexts::use_library_copies;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::logic::settings::{Settings, use_settings};
 use crate::logic::sourcefiles::SourceFile;
 #[cfg(not(target_arch = "wasm32"))]
@@ -375,19 +377,32 @@ pub fn RepositoryPicker(file: SourceFile) -> Element {
     let library_refresh = use_context::<LibraryRefresh>();
     let message: Signal<Option<String>> = use_signal(|| None);
 
+    let library_copies = use_library_copies();
+
     // The path is what every closure below needs, and `SourceFile` is not
-    // `Copy`; taking it out once keeps them from fighting over it.
-    let path = use_signal(|| file.path.clone());
+    // `Copy`; taking it out once keeps them from fighting over it. A memo that
+    // follows the file: this stays on screen when another element is opened,
+    // and has to move that one then.
+    let path = use_memo(use_reactive!(|file| file.path.clone()));
 
     // Where the file could go: every writable repository it is not already in.
-    let targets = use_memo(move || {
+    let targets = use_memo(use_reactive!(|file| {
         let settings = settings.read();
-        let here = path.read().parent().map(std::path::Path::to_path_buf);
+        let here: Vec<std::path::PathBuf> = library_copies
+            .read()
+            .of(&file)
+            .iter()
+            .filter_map(|copy| copy.file.path.parent().map(std::path::Path::to_path_buf))
+            .collect();
         writable(&settings)
             .into_iter()
-            .filter(|(index, _)| settings.repository_folder(*index) != here)
+            .filter(|(index, _)| {
+                settings
+                    .repository_folder(*index)
+                    .is_none_or(|folder| !here.contains(&folder))
+            })
             .collect::<Vec<(usize, String)>>()
-    });
+    }));
 
     let mut chosen = use_signal(|| targets().first().map(|(index, _)| *index).unwrap_or(0));
 
