@@ -490,75 +490,8 @@ impl RepositoryType {
         prefix: &str,
         token: Option<&str>,
     ) -> Vec<SourceFile> {
-        let mut request = AsyncClient::new()
-            .get(download_url)
-            .header("User-Agent", "Cantara");
-        if let Some(token) = token {
-            request = request.header("Authorization", format!("Bearer {token}"));
-        }
-        match request.send().await {
-            Ok(response) => match response.bytes().await {
-                Ok(bytes) => {
-                    let cursor = std::io::Cursor::new(bytes);
-                    match ZipArchive::new(cursor) {
-                        Ok(mut archive) => {
-                            // The same wrapper directory the desktop strips
-                            // after extracting — see `archive_content_root`.
-                            let wrapper = archive_wrapper_directory(&archive);
-                            // The same bounded reading the desktop uses. A
-                            // browser has no disk to fill, so a bomb fills the
-                            // tab's memory instead and takes the service down
-                            // that way rather than the other.
-                            // Collected first, published afterwards.
-                            //
-                            // `read_entries` stops at the first thing it
-                            // refuses, on the principle that half an archive is
-                            // not a repository. Writing each file into
-                            // `WEB_FILES` as it arrived quietly broke that: a
-                            // ZIP whose *tenth* entry was a bomb or a hostile
-                            // name still left nine files in the global map, and
-                            // the code below then read them back and reported a
-                            // working repository. The refusal was logged and
-                            // otherwise had no effect.
-                            //
-                            // Staging costs one copy of an archive already
-                            // bounded to `total_bytes`, which is the price of
-                            // the contract actually holding.
-                            let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
-                            let refused = crate::logic::archive::read_entries(
-                                &mut archive,
-                                crate::logic::archive::Limits::default(),
-                                |path, entry| {
-                                    let name = path.to_string_lossy().into_owned();
-                                    let name = match &wrapper {
-                                        Some(wrapper) => name
-                                            .strip_prefix(wrapper.as_str())
-                                            .unwrap_or(&name)
-                                            .to_string(),
-                                        None => name,
-                                    };
-                                    let mut content = Vec::new();
-                                    std::io::Read::read_to_end(entry, &mut content)?;
-                                    staged.push((format!("{prefix}/{name}"), content));
-                                    Ok(())
-                                },
-                            );
-                            match refused {
-                                Ok(()) => WEB_FILES.with(|files| {
-                                    let mut files = files.borrow_mut();
-                                    for (path, content) in staged {
-                                        files.insert(path, content);
-                                    }
-                                }),
-                                Err(refused) => log::error!("{refused}"),
-                            }
-                        }
-                        Err(e) => log::error!("Failed to parse ZIP archive: {e}"),
-                    }
-                }
-                Err(e) => log::error!("Failed to read response bytes: {e}"),
-            },
-            Err(e) => log::error!("Failed to download ZIP: {e}"),
+        if let Some(archive) = web_downloads::archive(prefix, download_url, token).await {
+            Self::extract_into_web_files(&archive, prefix);
         }
         WEB_FILES.with(|files| {
             files
@@ -568,6 +501,65 @@ impl RepositoryType {
                 .filter_map(|path| Self::source_file_from_web_path_with_md5(path, prefix))
                 .collect()
         })
+    }
+
+    /// Forgets what the browser keeps of a downloaded repository.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn forget_download(&self) {
+        let prefix = match self {
+            RepositoryType::RemoteZip(url) => format!("web-zip://{url}"),
+            RepositoryType::GitHub { owner, repo, .. } => format!("web-github://{owner}/{repo}"),
+            _ => return,
+        };
+        web_downloads::forget(&prefix).await;
+    }
+
+    /// Unpacks an archive into the web VFS, under `prefix`.
+    #[cfg(target_arch = "wasm32")]
+    fn extract_into_web_files(archive: &[u8], prefix: &str) {
+        let mut archive = match ZipArchive::new(std::io::Cursor::new(archive)) {
+            Ok(archive) => archive,
+            Err(error) => {
+                log::error!("Failed to parse ZIP archive: {error}");
+                return;
+            }
+        };
+        // The same wrapper directory the desktop strips after extracting — see
+        // `archive_content_root`.
+        let wrapper = archive_wrapper_directory(&archive);
+        // The same bounded reading the desktop uses. A browser has no disk to
+        // fill, so a bomb fills the tab's memory instead and takes the service
+        // down that way rather than the other.
+        //
+        // Collected first, published afterwards: `read_entries` stops at the
+        // first thing it refuses, on the principle that half an archive is not
+        // a repository. Written into `WEB_FILES` as they arrive, the entries
+        // before a hostile one would be there all the same, and read back as a
+        // working repository. Staging costs one copy of an archive already
+        // bounded to `total_bytes`.
+        let mut staged: Vec<(String, Vec<u8>)> = Vec::new();
+        let refused = crate::logic::archive::read_entries(
+            &mut archive,
+            crate::logic::archive::Limits::default(),
+            |path, entry| {
+                let name = path.to_string_lossy().into_owned();
+                let name = match &wrapper {
+                    Some(wrapper) => name
+                        .strip_prefix(wrapper.as_str())
+                        .unwrap_or(&name)
+                        .to_string(),
+                    None => name,
+                };
+                let mut content = Vec::new();
+                std::io::Read::read_to_end(entry, &mut content)?;
+                staged.push((format!("{prefix}/{name}"), content));
+                Ok(())
+            },
+        );
+        match refused {
+            Ok(()) => WEB_FILES.with(|files| files.borrow_mut().extend(staged)),
+            Err(refused) => log::error!("{refused}"),
+        }
     }
 
     /// Reads a file from the web VFS by its virtual path.

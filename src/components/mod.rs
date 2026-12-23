@@ -53,7 +53,14 @@
 
 pub mod selection_components;
 
+// Starting the web build without a network.
+#[cfg(target_arch = "wasm32")]
+pub mod offline_app;
+// Two versions of an element side by side.
+pub mod compare_dialog;
 pub mod detail_components;
+// Asking before what is typed in the editor is lost.
+pub mod unsaved_text;
 
 // A list of places to jump to, beside a long view.
 pub mod jump_sidebar;

@@ -13,6 +13,7 @@ use crate::logic::sourcefiles::{count_source_files, get_source_files};
 // is not — `repository_folder` hands one back on every target.
 use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
+#[cfg(not(target_arch = "wasm32"))]
 use reqwest::Client as AsyncClient;
 use rgb::*;
 use rust_i18n::t;
@@ -39,6 +40,8 @@ mod platform;
 mod presenter;
 mod repository;
 mod stream;
+#[cfg(target_arch = "wasm32")]
+mod web_downloads;
 
 pub use css_values::*;
 pub use design::*;

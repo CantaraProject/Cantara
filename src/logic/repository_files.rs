@@ -188,7 +188,8 @@ fn free_path(folder: &Path, file_name: &str) -> Result<PathBuf, FileTaskError> {
 pub fn create(folder: &Path, file_name: &str, content: &str) -> Result<PathBuf, FileTaskError> {
     std::fs::create_dir_all(folder).map_err(|error| io_error(folder, error))?;
     let path = free_path(folder, file_name)?;
-    std::fs::write(&path, content).map_err(|error| io_error(&path, error))?;
+    crate::logic::atomic_file::write_document(&path, content)
+        .map_err(|error| io_error(&path, error))?;
     Ok(path)
 }
 

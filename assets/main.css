@@ -1301,7 +1301,13 @@ div.inline-div {
 }
 
 .detail-header h3 { margin: 0; }
-.detail-header-actions button { width: auto; margin: 0; }
+.detail-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+}
+.detail-header-actions button { width: auto; margin: 0; padding-inline: 0.75rem; }
 
 .detail-tabs { margin: 0.75rem 0 1rem; }
 .detail-tabs button { width: auto; margin: 0; }
@@ -2470,7 +2476,8 @@ div.inline-div {
 .cantara-dialog {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    /* Above every other overlay: those ask questions too. */
+    z-index: 3000;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2645,3 +2652,75 @@ div.inline-div {
     font-size: 0.85em;
     color: var(--pico-del-color, #b3261e);
 }
+
+/* Two versions of a text side by side — `components::compare_dialog`. */
+.compare-dialog { max-width: 80rem; }
+
+.compare-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem;
+}
+
+.compare-heading { margin: 0.75rem 0 0.5rem; }
+
+.compare-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.compare-body pre {
+    margin: 0;
+    padding: 0.35rem 0.6rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.9em;
+}
+
+.compare-same { background: none; color: var(--pico-muted-color); }
+
+.compare-hidden {
+    margin: 0;
+    padding: 0.25rem 0.6rem;
+    color: var(--pico-muted-color);
+    font-size: 0.85em;
+    text-align: center;
+}
+
+.compare-difference { margin: 0.4rem 0; }
+
+/* Told apart by the side they stand on; the colour only makes them easy to
+   find in a long song. */
+.compare-left { border-left: 0.25rem solid #d9822b; }
+.compare-right { border-left: 0.25rem solid #3d8bd4; }
+.compare-dropped { opacity: 0.45; text-decoration: line-through; }
+
+.compare-choice { width: auto; margin: 0.35rem 0 0; }
+.compare-choice button {
+    width: auto;
+    height: auto;
+    min-height: 2.5em;
+    margin: 0;
+    padding-inline: 0.75rem;
+}
+
+.compare-dialog .export-menu-actions { flex-wrap: wrap; }
+
+/* The versions of an element on a server. */
+.history-versions { padding: 0; }
+
+.history-versions li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    list-style: none;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.history-versions small { display: block; color: var(--pico-muted-color); }
+.history-actions { display: flex; gap: 0.5rem; }
+.history-actions button { width: auto; margin: 0; padding-inline: 0.75rem; }

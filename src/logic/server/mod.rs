@@ -351,6 +351,46 @@ impl Client {
         .await
     }
 
+    /// Every version of an item there has been, the newest first.
+    pub async fn versions(
+        &self,
+        tenant: Uuid,
+        library: Uuid,
+        lineage: Uuid,
+    ) -> Result<Vec<VersionInfo>, ClientError> {
+        self.get(&format!(
+            "/tenants/{tenant}/libraries/{library}/items/{lineage}/versions"
+        ))
+        .await
+    }
+
+    /// Makes an earlier version of an item the newest one again.
+    pub async fn restore(
+        &self,
+        tenant: Uuid,
+        library: Uuid,
+        lineage: Uuid,
+        version: Uuid,
+    ) -> Result<StoredItem, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/tenants/{tenant}/libraries/{library}/items/{lineage}/restore"),
+            &serde_json::json!({ "version": version }),
+        )
+        .await
+    }
+
+    /// A version of a song or a document, as text.
+    pub async fn content_text(&self, tenant: Uuid, version: Uuid) -> Result<String, ClientError> {
+        let bytes = self
+            .content(tenant, version)
+            .await?
+            .bytes()
+            .await
+            .map_err(|error| ClientError::Unreachable(error.to_string()))?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     /// Hands a picture or document of a shared presentation to the server,
     /// under the path its slides name it by.
     pub async fn put_session_media(

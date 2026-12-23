@@ -70,6 +70,10 @@ pub mod server;
 pub mod states;
 // The signals the whole program shares, each under a type of its own.
 pub mod contexts;
+// Two versions of a text side by side, and one made out of both.
+pub mod compare;
+// What has been typed into the editor and not saved.
+pub mod unsaved;
 
 pub mod sourcefiles;
 
@@ -96,6 +100,8 @@ pub mod repository_files;
 pub mod localisation;
 // The second reading of the same service: what the network stream shows.
 pub mod element_id;
+// Writing and renaming the files behind the elements of the library.
+pub mod element_files;
 // Which files of the repositories are the same element, and where it lies.
 pub mod images;
 pub mod library;
@@ -268,6 +274,9 @@ pub mod network_server;
 // The browser's local storage. Only the web build has one.
 #[cfg(target_arch = "wasm32")]
 pub mod web_storage;
+// The browser's database, which keeps the library between two visits.
+#[cfg(target_arch = "wasm32")]
+pub mod web_database;
 
 #[cfg(feature = "screens")]
 pub mod screens;

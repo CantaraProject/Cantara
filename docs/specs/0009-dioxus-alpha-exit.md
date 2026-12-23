@@ -11,7 +11,8 @@ about windows: every window is a component in one `VirtualDom`. That is what
 lets the presentation window, the presenter console and a remote console share
 the running presentation through one signal. See
 [`window_host`](../../src/components/window_host.rs). It has been on
-`0.8.0-alpha.4` since December 2026.
+`0.8.0-alpha.4` since December 2026, which on 23 December 2026 was still the
+newest version there is: no release of 0.8, and no candidate for one.
 
 What is pinned to the alpha:
 
@@ -67,10 +68,12 @@ When Dioxus 0.8.0 (or a release candidate) is published:
 1. **Read the changelog** for the three crates Cantara pins, looking for
    changes to `Window`, `document::eval`, `document::Link`, the router and
    liveview.
-2. **Move the pins together.** `dioxus`, `dioxus-ssr` and `dioxus-liveview`
+2. **Move the pins together**, with
+   `packaging/scripts/set-dioxus-version.sh <version>`: `dioxus`, `dioxus-ssr` and `dioxus-liveview`
    to the same version, still with `=`, and `DIOXUS_CLI_VERSION` to the
    matching `dx`. A mismatched `dx` and `dioxus` produce a binary whose
-   assets do not resolve, and the error only shows at run time.
+   assets do not resolve, and the error only shows at run time. A test
+   (`tests/dioxus_version.rs`) fails when they differ.
 3. **Run everything the CI runs, and the window checks:**
    - `cargo test`
    - Clippy for the desktop, the web build and the server

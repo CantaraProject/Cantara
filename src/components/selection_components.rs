@@ -21,10 +21,7 @@ use self::presentation_options::PresentationOptions;
 use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
 use self::sidebar::SelectionFilterSideBar;
-use self::source_items::{
-    ImageSourceItems, ItemClickAction, MarkdownSourceItems, PdfSourceItems, SongSourceItems,
-    SourceDetailView, VideoSourceItems, process_dropped_files,
-};
+use self::source_items::{ItemClickAction, SourceDetailView, SourceItems, process_dropped_files};
 use crate::Route;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_shared_presentations;
@@ -71,6 +68,16 @@ async fn show_panel(panel_handles: Signal<Vec<Option<Rc<MountedData>>>>, panel: 
     let handle = panel_handles.read().get(panel).cloned().flatten();
     if let Some(handle) = handle {
         let _ = handle.scroll_to(ScrollBehavior::Smooth).await;
+    }
+}
+
+/// Whether a key pressed with nothing in particular focused belongs in the
+/// search field: a letter, or the backspace that takes one away again.
+fn types_text(key: &Key, modifiers: Modifiers) -> bool {
+    match key {
+        Key::Character(_) => !modifiers.ctrl() && !modifiers.meta(),
+        Key::Named(NamedKey::Backspace) => true,
+        _ => false,
     }
 }
 
@@ -261,6 +268,12 @@ pub fn Selection() -> Element {
                     {
                         return;
                     }
+                    // Only what can be typed into the search. The tab and the
+                    // arrow keys walk through the list, which they could not
+                    // if every one of them jumped back up to the field.
+                    if !types_text(&event.key(), event.modifiers()) {
+                        return;
+                    }
                     if let Some(searchinput) = input_element_signal() {
                         let _ = searchinput.set_focus(true).await;
                     }
@@ -304,40 +317,11 @@ pub fn Selection() -> Element {
                             process_dropped_files(event, source_files, selected_items).await;
                         },
                         SelectionFilterSideBar { active_selection: active_selection_filter }
-                        if active_selection_filter() == SelectionSidebarType::Songs {
-                            SongSourceItems {
-                                source_files,
-                                active_detailed_item_id,
-                                selected_items,
-                            }
-                        }
-                        if active_selection_filter() == SelectionSidebarType::Pictures {
-                            ImageSourceItems {
-                                source_files,
-                                active_detailed_item_id,
-                                selected_items,
-                            }
-                        }
-                        if active_selection_filter() == SelectionSidebarType::Pdfs {
-                            PdfSourceItems {
-                                source_files,
-                                active_detailed_item_id,
-                                selected_items,
-                            }
-                        }
-                        if active_selection_filter() == SelectionSidebarType::Markdown {
-                            MarkdownSourceItems {
-                                source_files,
-                                active_detailed_item_id,
-                                selected_items,
-                            }
-                        }
-                        if active_selection_filter() == SelectionSidebarType::Videos {
-                            VideoSourceItems {
-                                source_files,
-                                active_detailed_item_id,
-                                selected_items,
-                            }
+                        SourceItems {
+                            kind: active_selection_filter(),
+                            source_files,
+                            active_detailed_item_id,
+                            selected_items,
                         }
                     }
 

@@ -155,6 +155,23 @@ pub fn state_of(path: &str) -> Option<SyncState> {
     .flatten()
 }
 
+/// The change to the file at `path`, if one is waiting.
+pub fn change_of(path: &str) -> Option<PendingChange> {
+    read_queue(|queue| queue.iter().find(|change| change.path == path).cloned()).flatten()
+}
+
+/// The change to an item, if one is waiting — wherever its file lies.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub fn change_to(instance: Uuid, lineage: Uuid) -> Option<PendingChange> {
+    read_queue(|queue| {
+        queue
+            .iter()
+            .find(|change| change.instance == instance && change.lineage == lineage)
+            .cloned()
+    })
+    .flatten()
+}
+
 /// Every change waiting.
 pub fn all() -> Vec<PendingChange> {
     read_queue(|queue| queue.to_vec()).unwrap_or_default()
@@ -180,6 +197,8 @@ pub fn take_theirs(path: &str) {
     // what that version is.
     #[cfg(not(target_arch = "wasm32"))]
     let _ = std::fs::remove_file(path);
+    #[cfg(target_arch = "wasm32")]
+    super::web::let_go(path);
 }
 
 /// Sends what is waiting. `true` if anything reached the server, so that the
@@ -205,13 +224,20 @@ pub async fn flush() -> bool {
             )
             .await;
         match result {
-            Ok(_) => {
+            Ok(stored) => {
                 delivered = true;
                 with_queue(|queue| {
                     // Only if nothing newer was saved while this was on its way.
                     queue.retain(|waiting| {
                         !(waiting.path == change.path && waiting.content == change.content)
                     });
+                    // What was is based on this one now, and not in conflict
+                    // with it.
+                    if let Some(newer) =
+                        queue.iter_mut().find(|waiting| waiting.path == change.path)
+                    {
+                        newer.base_version = stored.item.current.uuid;
+                    }
                 });
             }
             Err(ClientError::Refused { status: 409, error }) => {

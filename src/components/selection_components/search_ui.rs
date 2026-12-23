@@ -4,7 +4,9 @@
 //! presentation, the detail view opens it. What is searched and how is decided
 //! in [`crate::logic::search`]; this module only shows the result.
 
-use crate::components::selection_components::source_items::{ItemClickAction, SourceMark};
+use crate::components::selection_components::source_items::{
+    ItemClickAction, SourceMark, open_in_detail,
+};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
@@ -248,7 +250,7 @@ impl ResultPicker {
             }
             ItemClickAction::OpenDetail => {
                 if let Some(index) = index_of(&self.source_files.read(), &result.source_file) {
-                    self.active_detailed_item_id.set(Some(index));
+                    open_in_detail(self.active_detailed_item_id, index);
                 }
             }
         }

@@ -4,19 +4,61 @@
 //! repository of the web build goes: the in-memory VFS, under
 //! `web-server://{library}/{relative path}`. What version each path holds is
 //! remembered, so that a second look only fetches what changed.
+//!
+//! What was fetched also goes into the browser's database, with the last
+//! index:
+//!
+//! ```text
+//! server-index/{library}
+//! server/{library}/{version}
+//! ```
+//!
+//! That is the web build's counterpart to [`super::cache`], and works for the
+//! same reason: a version never changes. A later visit fetches only what is
+//! new, and one without a network has the library as it was last.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::{ServerItem, client_for, remember_item};
+use super::{ClientError, ServerItem, client_for, remember_item};
 use crate::logic::settings::RepositoryType;
 use crate::logic::sourcefiles::SourceFile;
+use crate::logic::web_database;
 
 thread_local! {
     /// The version each VFS path holds.
     static VERSIONS: RefCell<HashMap<String, Uuid>> = RefCell::new(HashMap::new());
+}
+
+/// Puts a version into the VFS. A change to it that has not reached the server
+/// yet is what was last saved here, and what is to be read here.
+fn hold(path: &str, version: Uuid, bytes: Vec<u8>) {
+    let bytes = super::pending::change_of(path).map_or(bytes, |change| change.content.into_bytes());
+    RepositoryType::store_web_file(path, bytes);
+    VERSIONS.with(|versions| versions.borrow_mut().insert(path.to_string(), version));
+}
+
+/// Has the file at `path` fetched again with the next look at the library.
+pub fn let_go(path: &str) {
+    VERSIONS.with(|versions| versions.borrow_mut().remove(path));
+}
+
+/// The keys of the database the files of a library lie under.
+fn kept_files(library: Uuid) -> String {
+    format!("server/{library}/")
+}
+
+fn kept_index(library: Uuid) -> String {
+    format!("server-index/{library}")
+}
+
+/// Forgets every library: whoever sits down at this browser next is not to
+/// find them in it.
+#[cfg(feature = "server-client")]
+pub async fn forget_everything() {
+    web_database::forget("server").await;
 }
 
 /// Fetches a lazily listed file into the VFS.
@@ -29,6 +71,13 @@ pub async fn fetch(path: &str, lazy: &super::Lazy) -> Result<(), String> {
         .bytes()
         .await
         .map_err(|error| error.to_string())?;
+    if let Some(library) = path
+        .strip_prefix("web-server://")
+        .and_then(|rest| rest.split('/').next()?.parse::<Uuid>().ok())
+    {
+        let key = format!("{}{}", kept_files(library), lazy.version);
+        web_database::put(&key, &bytes).await;
+    }
     RepositoryType::store_web_file(path, bytes.to_vec());
     VERSIONS.with(|versions| versions.borrow_mut().insert(path.to_string(), lazy.version));
     Ok(())
@@ -43,6 +92,45 @@ pub fn prefix(library: Uuid) -> String {
     format!("web-server://{library}")
 }
 
+/// The index of a library: the server's, or the last one it gave where it
+/// cannot be reached.
+async fn index_of(
+    client: &super::Client,
+    tenant: Uuid,
+    library: Uuid,
+) -> Option<cantara_api::LibraryIndex> {
+    let key = kept_index(library);
+    match client.index(tenant, library, None).await {
+        Ok(index) => {
+            if let Ok(json) = serde_json::to_vec(&index) {
+                web_database::put(&key, &json).await;
+            }
+            let current = index
+                .entries
+                .iter()
+                .map(|entry| entry.version.to_string())
+                .collect();
+            web_database::forget_except(&kept_files(library), &current).await;
+            Some(index)
+        }
+        Err(error) => {
+            log::warn!("{}: {error}", client.base());
+            // Not an outage: this account may not have the library any more.
+            if matches!(
+                error,
+                ClientError::Unauthorized
+                    | ClientError::Refused {
+                        status: 403 | 404,
+                        ..
+                    }
+            ) {
+                return None;
+            }
+            serde_json::from_slice(&web_database::get(&key).await?).ok()
+        }
+    }
+}
+
 /// The files of a server library, fetched into the VFS.
 pub async fn files_of(
     instance: Uuid,
@@ -53,17 +141,28 @@ pub async fn files_of(
     let Some(client) = client_for(instance) else {
         return Vec::new();
     };
-    let index = match client.index(tenant, library, None).await {
-        Ok(index) => index,
-        Err(error) => {
-            log::warn!("{}: {error}", client.base());
-            return Vec::new();
-        }
+    let Some(index) = index_of(&client, tenant, library).await else {
+        return Vec::new();
     };
     let prefix = prefix(library);
+    // What an earlier visit has fetched, looked up once per visit.
+    let seen = VERSIONS.with(|versions| {
+        versions
+            .borrow()
+            .keys()
+            .any(|path| path.starts_with(&prefix))
+    });
+    let mut kept = if seen {
+        HashMap::new()
+    } else {
+        web_database::all(&kept_files(library)).await
+    };
     let mut files = Vec::with_capacity(index.entries.len());
     for entry in &index.entries {
         let path = format!("{prefix}/{}", entry.relative_path);
+        if let Some(bytes) = kept.remove(&entry.version.to_string()) {
+            hold(&path, entry.version, bytes);
+        }
         let current =
             VERSIONS.with(|versions| versions.borrow().get(&path) == Some(&entry.version));
         // A video plays from the server as it streams, and is never fetched
@@ -96,8 +195,9 @@ pub async fn files_of(
                     continue;
                 }
             };
-            RepositoryType::store_web_file(&path, bytes);
-            VERSIONS.with(|versions| versions.borrow_mut().insert(path.clone(), entry.version));
+            let key = format!("{}{}", kept_files(library), entry.version);
+            web_database::put(&key, &bytes).await;
+            hold(&path, entry.version, bytes);
         }
         let Some(mut file) = SourceFile::from_web_path(&path, &prefix) else {
             continue;
@@ -127,7 +227,7 @@ pub async fn connect_to_origin(
 ) {
     use dioxus::prelude::*;
 
-    use super::{ClientError, SAME_ORIGIN, ServerInstance};
+    use super::{SAME_ORIGIN, ServerInstance};
 
     let Some(client) = client_for(SAME_ORIGIN) else {
         return;
@@ -158,6 +258,15 @@ pub async fn connect_to_origin(
         .unwrap_or_else(|| "Cantara".to_string());
     let sharing = info.as_ref().is_none_or(|info| info.sharing_enabled);
 
+    // Somebody else used this browser before, and did not log out.
+    let somebody_else = settings
+        .peek()
+        .server_instance(SAME_ORIGIN)
+        .is_some_and(|instance| instance.user_email != me.user.email);
+    if somebody_else {
+        forget_everything().await;
+    }
+
     let previous = settings
         .peek()
         .server_instance(SAME_ORIGIN)
@@ -172,7 +281,14 @@ pub async fn connect_to_origin(
         return;
     };
     let tenant = membership.tenant.uuid;
-    let libraries = client.libraries(tenant).await.unwrap_or_default();
+    let libraries = match client.libraries(tenant).await {
+        Ok(libraries) => libraries,
+        // The connection was lost in between. What is known stays.
+        Err(error) => {
+            log::warn!("{error}");
+            return;
+        }
+    };
 
     let mut settings = settings.write();
     settings.wizard_completed = true;
@@ -203,4 +319,6 @@ pub async fn connect_to_origin(
     for library in &libraries {
         settings.use_server_library(SAME_ORIGIN, tenant, library, true);
     }
+    // For a visit without a network, which has nobody to ask.
+    settings.save();
 }
