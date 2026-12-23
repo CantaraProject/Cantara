@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::dialogs::{confirm_box, message_box, prompt_box};
 use crate::logic::server::{ServerInstance, client_for};
-use crate::logic::settings::use_settings;
+use crate::logic::settings::{Settings, use_settings};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
@@ -307,6 +307,20 @@ fn human_size(bytes: i64) -> String {
     }
 }
 
+/// The servers a presentation may be shared through.
+fn sharing_instances(settings: &Settings) -> impl Iterator<Item = &ServerInstance> {
+    settings
+        .server_instances
+        .iter()
+        .filter(|instance| instance.tenant.is_some() && instance.sharing)
+}
+
+/// Whether [`ServerShareSwitch`] has anything to show.
+pub fn can_share_through_server(settings: &Settings) -> bool {
+    sharing_instances(settings).next().is_some()
+        || crate::logic::server::session::status().is_some()
+}
+
 /// Shares the running presentation through a server: a link to watch and a
 /// link to control, from anywhere the server is reached. Beside the LAN
 /// stream, not instead of it.
@@ -333,13 +347,7 @@ pub fn ServerShareSwitch() -> Element {
         }
     });
 
-    let instances: Vec<ServerInstance> = settings
-        .read()
-        .server_instances
-        .iter()
-        .filter(|instance| instance.tenant.is_some() && instance.sharing)
-        .cloned()
-        .collect();
+    let instances: Vec<ServerInstance> = sharing_instances(&settings.read()).cloned().collect();
     if instances.is_empty() && sharing().is_none() {
         return rsx! {};
     }

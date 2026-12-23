@@ -128,6 +128,12 @@ selection:
   server_share_failed:
     en: "Sharing did not start: %{reason}"
     de: "Teilen hat nicht begonnen: %{reason}"
+  other_devices_headline:
+    en: Show on other devices
+    de: Auf anderen Geräten zeigen
+  other_devices_description:
+    en: "Watch or control the presentation on phones, tablets and other computers."
+    de: "Die Präsentation auf Handys, Tablets und anderen Computern ansehen oder steuern."
   stream_headline:
     en: Stream to the network
     de: Ins Netzwerk übertragen
@@ -197,6 +203,15 @@ selection:
   export:
     en: Export...
     de: Exportieren...
+  empty_running_order:
+    en: Select content to add it to the running order.
+    de: Inhalte auswählen, um sie zum Ablauf hinzuzufügen.
+  remove_all:
+    en: Remove all
+    de: Alle entfernen
+  remove_all_confirm:
+    en: "Remove every item from the running order? The files themselves are kept."
+    de: "Alle Einträge aus dem Ablauf entfernen? Die Dateien selbst bleiben erhalten."
   drag_drop_hint:
     en: "Drag & drop supported files here to add them temporarily"
     de: "Unterstützte Dateien hier hineinziehen, um sie temporär hinzuzufügen"
@@ -294,8 +309,8 @@ selection:
         en: "This address is already used by Cantara itself."
         de: "Diese Adresse verwendet Cantara bereits selbst."
       network_note:
-        en: "Switch the stream on below to show this view on the network."
-        de: "Die Übertragung unten einschalten, um diese Darstellung im Netzwerk anzuzeigen."
+        en: "To show this view on the network, switch on “Stream this presentation” under “Show on other devices”."
+        de: "Um diese Darstellung im Netzwerk anzuzeigen, unter „Auf anderen Geräten zeigen“ den Schalter „Diese Präsentation übertragen“ einschalten."
     stream_view:
       headline:
         en: Network stream

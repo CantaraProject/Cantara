@@ -54,8 +54,8 @@ presenter:
   # On a phone or tablet the console is the only thing on the screen, and the
   # slides reach a projector only through the stream.
   stream_needed_on_mobile:
-    en: "The slides are not shown anywhere yet: on this device, they reach a projector through the network. Switch on “Stream to the network” in the presentation options, or share the presentation through a Cantara server there, and open the address shown on the computer connected to the projector."
-    de: "Die Folien werden noch nirgends angezeigt: Auf diesem Gerät gelangen sie über das Netzwerk zum Beamer. Schalten Sie in den Präsentationsoptionen „Ins Netzwerk übertragen“ ein oder teilen Sie die Präsentation dort über einen Cantara-Server, und öffnen Sie die angezeigte Adresse auf dem Rechner am Beamer."
+    en: "The slides are not shown anywhere yet: on this device, they reach a projector through the network. Open “Show on other devices” in the presentation options and switch on “Stream this presentation”, or share the presentation through a Cantara server there, and open the address shown on the computer connected to the projector."
+    de: "Die Folien werden noch nirgends angezeigt: Auf diesem Gerät gelangen sie über das Netzwerk zum Beamer. Öffnen Sie in den Präsentationsoptionen „Auf anderen Geräten zeigen“ und schalten Sie „Diese Präsentation übertragen“ ein, oder teilen Sie die Präsentation dort über einen Cantara-Server, und öffnen Sie die angezeigte Adresse auf dem Rechner am Beamer."
   chapters:
     en: Elements
     de: Elemente

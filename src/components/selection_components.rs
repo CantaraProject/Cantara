@@ -359,6 +359,9 @@ pub fn Selection() -> Element {
                         if drag_over_selected() {
                             p { class: "drop-zone-hint", {t!("selection.drag_drop_active").to_string()} }
                         } else if selected_items.read().is_empty() {
+                            p { id: "empty-running-order",
+                                {t!("selection.empty_running_order").to_string()}
+                            }
                             p { class: "drop-zone-hint", {t!("selection.drag_drop_hint").to_string()} }
                         }
                     }

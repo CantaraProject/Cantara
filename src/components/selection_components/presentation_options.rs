@@ -147,8 +147,7 @@ pub(crate) fn PresentationOptions(
                 rsx! {
                     DefaultDesignSettings {}
                     ViewList {}
-                    StreamSwitch {}
-                    crate::components::server_components::ServerShareSwitch {}
+                    OtherDevices {}
                 }
             }
             PresentationOptionTabState::Specific => {
@@ -1131,6 +1130,51 @@ where
         .unwrap_or_else(|_| Err("the network server was lost while starting".to_string()))
 }
 
+/// Everything that brings the presentation to a device other than this one:
+/// the stream, the remote control and the sharing through a server.
+///
+/// Folded away, because most services need none of it — unless one of them is
+/// running, which nobody should have to go looking for.
+#[component]
+fn OtherDevices() -> Element {
+    use crate::components::server_components::{ServerShareSwitch, can_share_through_server};
+
+    let settings = use_settings();
+    let open_at_first = use_hook(anything_on_other_devices);
+
+    // A browser has no network side, so without a server there is nothing here.
+    if !cfg!(feature = "network") && !can_share_through_server(&settings.read()) {
+        return rsx! {};
+    }
+
+    rsx! {
+        details {
+            id: "other-devices",
+            class: "other-devices",
+            open: open_at_first,
+            onkeydown: super::source_items::keep_key_press,
+            summary { {t!("selection.other_devices_headline").to_string()} }
+            p { {t!("selection.other_devices_description").to_string()} }
+            div { class: "other-devices-section", StreamSwitch {} }
+            div { class: "other-devices-section", RemoteConsoleSwitch {} }
+            div { class: "other-devices-section", ServerShareSwitch {} }
+        }
+    }
+}
+
+/// Whether the presentation is being offered to another device right now.
+fn anything_on_other_devices() -> bool {
+    #[cfg(feature = "network")]
+    if crate::logic::network_host::is_viewer_enabled() {
+        return true;
+    }
+    #[cfg(all(not(target_arch = "wasm32"), feature = "desktop"))]
+    if crate::logic::network_host::is_console_enabled() {
+        return true;
+    }
+    crate::logic::server::session::status().is_some()
+}
+
 /// Turns network streaming on for the presentation at hand, and says where to
 /// find it.
 ///
@@ -1293,7 +1337,6 @@ fn StreamSwitch() -> Element {
             p { style: "color: var(--pico-del-color, #b3261e);", { reason } }
         }
 
-        RemoteConsoleSwitch {}
     }
 }
 
@@ -1363,7 +1406,7 @@ fn RemoteConsoleSwitch() -> Element {
     });
 
     rsx! {
-        hgroup { style: "margin-top: 1.5rem;",
+        hgroup {
             h6 { { t!("selection.remote_headline").to_string() } }
             p { { t!("selection.remote_description").to_string() } }
         }
@@ -1491,7 +1534,7 @@ fn RemoteConsoleSwitch() -> Element {
 
 /// A build without a desktop has no console to offer and no server to offer it
 /// from.
-#[cfg(all(not(target_arch = "wasm32"), not(feature = "desktop")))]
+#[cfg(any(target_arch = "wasm32", not(feature = "desktop")))]
 #[component]
 fn RemoteConsoleSwitch() -> Element {
     rsx! {}

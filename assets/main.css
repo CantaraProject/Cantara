@@ -270,6 +270,30 @@ body {
     background-color: color-mix(in srgb, var(--pico-primary) 8%, transparent) !important;
 }
 
+#empty-running-order {
+    margin: 0;
+    padding: 1.5rem 0.5rem 0.25rem;
+    text-align: center;
+    color: var(--pico-muted-color);
+    pointer-events: none;
+}
+
+#remove-all-items {
+    display: block;
+    width: auto;
+    margin: 0.75rem auto;
+    padding: 0 1rem;
+}
+
+/* ── Showing the presentation on other devices ───────────────────────────── */
+.other-devices {
+    margin-top: 1.5rem;
+}
+
+.other-devices-section:not(:empty) {
+    margin-bottom: 1.5rem;
+}
+
 .drop-zone-hint {
     text-align: center;
     padding: 8px 4px;
@@ -319,7 +343,6 @@ body {
 
 .selected-container {
     position: relative;
-    height: 1em;
 }
 
 .smaller-buttons {
@@ -469,9 +492,8 @@ div.inline-div {
 
 /* What can be done with the chosen design stands beside the tiles, and only
    goes under them where there is not room for a tile and the buttons next to
-   each other. The threshold is a width, not a guess: a tile is 400 px plus its
-   frame and the column of buttons wants some 18 rem, which together need about
-   this much once the page's own margins are paid for. */
+   each other: the column of buttons wants some 18 rem, and the list of sections
+   on the left has its share as well. */
 .presentation-design-actions {
     margin-top: 1.5rem;
 }
