@@ -263,8 +263,8 @@ selection:
         en: "This address is already used by Cantara itself."
         de: "Diese Adresse verwendet Cantara bereits selbst."
       network_note:
-        en: "To show this view on the network, switch on “For watching” under “Show on other devices”."
-        de: "Um diese Darstellung im Netzwerk anzuzeigen, unter „Auf anderen Geräten zeigen“ den Schalter „Zum Ansehen“ einschalten."
+        en: "To show this view on the network, switch on “For watching” under “Show and control on other devices”."
+        de: "Um diese Darstellung im Netzwerk anzuzeigen, unter „Auf anderen Geräten zeigen und steuern“ den Schalter „Zum Ansehen“ einschalten."
     stream_view:
       headline:
         en: Network stream
@@ -584,14 +584,14 @@ selection:
       en: Begins again when it reaches the end — for background scenes and countdowns.
       de: Beginnt am Ende von vorn – für Hintergrundszenen und Countdowns.
   share_headline:
-    en: "Show on other devices"
-    de: "Auf anderen Geräten zeigen"
+    en: "Show and control on other devices"
+    de: "Auf anderen Geräten zeigen und steuern"
   share_watch:
     en: "For watching"
     de: "Zum Ansehen"
   share_control:
-    en: "For controlling"
-    de: "Zum Steuern"
+    en: "For controlling (console)"
+    de: "Zum Steuern (Konsole)"
   share_watch_and_control:
     en: "For watching and controlling"
     de: "Zum Ansehen und Steuern"
@@ -604,6 +604,9 @@ selection:
   share_control_address:
     en: "Address for controlling"
     de: "Adresse zum Steuern"
+  share_control_password:
+    en: "Password of the console (optional)"
+    de: "Passwort der Konsole (optional)"
   share_control_without_password:
     en: "No password is set. Every device in the network can control the presentation."
     de: "Es ist kein Passwort festgelegt. Jedes Gerät im Netzwerk kann die Präsentation steuern."

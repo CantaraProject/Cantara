@@ -724,8 +724,8 @@ settings:
     en: "Password for controlling"
     de: "Passwort zum Steuern"
   network_control_password_help:
-    en: "If empty, controlling requires no password."
-    de: "Bleibt das Feld leer, ist zum Steuern kein Passwort nötig."
+    en: "For the console at /console. If empty, controlling requires no password."
+    de: "Für die Konsole unter /console. Bleibt das Feld leer, ist zum Steuern kein Passwort nötig."
   network_port:
     en: "Port"
     de: "Port"

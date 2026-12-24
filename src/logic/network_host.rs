@@ -175,6 +175,15 @@ pub fn enable_console(port: u16, password: String) -> Result<String, String> {
         .map(|address| format!("{address}/console"))
 }
 
+/// Asks for another password from now on, if the console is on. Whoever has it
+/// open has to give the new one.
+#[cfg(feature = "desktop")]
+pub fn change_console_password(password: String) {
+    if is_console_enabled() {
+        let _ = offer(0, |offer| offer.console = Some(password));
+    }
+}
+
 /// Stops offering it. The helper stays up while the stream is still on.
 // The remote console is the desktop's alone — see [`Helper`].
 #[cfg(feature = "desktop")]
