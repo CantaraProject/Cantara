@@ -2127,7 +2127,9 @@ div.inline-div {
 
 /* Sits between the scrolling fields and the buttons, so it stays put however
    far the text above it has been scrolled. */
+/* One line for each file that could not be added. */
 .new-element-error {
+    white-space: pre-line;
     margin: 0.5rem 0 0;
     flex: 0 0 auto;
     font-size: 0.9em;

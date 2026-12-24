@@ -196,8 +196,8 @@ detail:
     en: New element
     de: Neues Element
   new_needs_writable_repository:
-    en: A local repository that can be written to is needed to create anything.
-    de: Zum Anlegen wird ein lokales Repository benötigt, in das geschrieben werden kann.
+    en: A local repository that can be written to, or a library on a server, is needed to add anything.
+    de: Zum Hinzufügen wird ein beschreibbares lokales Repository oder eine Bibliothek auf einem Server benötigt.
   new_title:
     en: Title
     de: Titel
@@ -237,6 +237,48 @@ detail:
   repository_copied:
     en: Copied.
     de: Kopiert.
+  repository_section_upload:
+    en: Repository and upload to a server
+    de: Repository und Hochladen auf einen Server
+  repository_nowhere:
+    en: There is no other place this element could be put.
+    de: Es gibt keinen weiteren Ort, an den dieses Element gelegt werden könnte.
+  repository_upload:
+    en: Upload
+    de: Hochladen
+  repository_uploaded:
+    en: "Uploaded to %{library}."
+    de: "Hochgeladen nach %{library}."
+  asking_servers:
+    en: Looking for libraries on the servers …
+    de: Bibliotheken auf den Servern werden gesucht …
+  add_files:
+    en: Existing files (pictures, PDFs, videos, presentations, songs)
+    de: Vorhandene Dateien (Bilder, PDFs, Videos, Präsentationen, Lieder)
+  add_files_label:
+    en: Files
+    de: Dateien
+  add_files_hint:
+    en: Several files can be chosen at once. The originals stay where they are.
+    de: Es lassen sich mehrere Dateien auf einmal auswählen. Die Originale bleiben, wo sie sind.
+  add_files_button:
+    en: Add
+    de: Hinzufügen
+  add_unknown_kind:
+    en: Cantara cannot show files of this kind.
+    de: Dateien dieser Art kann Cantara nicht anzeigen.
+  upload_error_login:
+    en: Please log in to the server again in the settings.
+    de: Bitte in den Einstellungen erneut am Server anmelden.
+  upload_error_server:
+    en: "The server did not take the file: %{reason}"
+    de: "Der Server hat die Datei nicht angenommen: %{reason}"
+  upload_error_there:
+    en: "The library already has this element (%{name})."
+    de: "Die Bibliothek enthält dieses Element bereits (%{name})."
+  upload_error_unreadable:
+    en: "%{name} cannot be read: %{reason}"
+    de: "%{name} kann nicht gelesen werden: %{reason}"
   new_song:
     en: Song
     de: Lied

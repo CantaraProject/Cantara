@@ -22,8 +22,6 @@
 //!
 //! [`Settings::writable_repositories`]: crate::logic::settings::Settings::writable_repositories
 
-use std::path::{Path, PathBuf};
-
 /// What kind of file the editor can create.
 ///
 /// Only the two formats Cantara can *write*. It reads several song formats —
@@ -86,53 +84,6 @@ fn yaml_string(title: &str) -> String {
     serde_json::to_string(title).unwrap_or_else(|_| "\"\"".to_string())
 }
 
-/// Why a file could not be created, moved or copied.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum FileTaskError {
-    /// The file system refused.
-    Io { name: String, reason: String },
-
-    /// A thousand names were taken. Something is wrong that retrying will not
-    /// fix, and the alternative — overwriting — is not on offer.
-    NoFreeName(String),
-
-    /// The thing to move is not a file that can be moved.
-    NotAFile(String),
-
-    /// The file is already in that repository.
-    AlreadyThere,
-}
-
-impl FileTaskError {
-    /// The message to show, as a translation key with its parameters.
-    ///
-    /// Kept beside the error so that a new one cannot be added without a
-    /// message: the match is exhaustive.
-    pub fn message_key(&self) -> (&'static str, Vec<(&'static str, String)>) {
-        match self {
-            FileTaskError::Io { name, reason } => (
-                "detail.file_error_io",
-                vec![("name", name.clone()), ("reason", reason.clone())],
-            ),
-            FileTaskError::NoFreeName(name) => (
-                "detail.file_error_no_free_name",
-                vec![("name", name.clone())],
-            ),
-            FileTaskError::NotAFile(name) => {
-                ("detail.file_error_not_a_file", vec![("name", name.clone())])
-            }
-            FileTaskError::AlreadyThere => ("detail.file_error_already_there", vec![]),
-        }
-    }
-}
-
-fn io_error(path: &Path, error: std::io::Error) -> FileTaskError {
-    FileTaskError::Io {
-        name: path.display().to_string(),
-        reason: error.to_string(),
-    }
-}
-
 /// A file name built from what the user typed.
 ///
 /// The characters a file name cannot hold become dashes rather than being
@@ -156,90 +107,150 @@ pub fn file_name_for(title: &str, kind: NewFileKind) -> String {
     format!("{stem}{}", kind.suffix())
 }
 
-/// A path in `folder` that nothing occupies yet.
-///
-/// `Amazing Grace.song.yml` becomes `Amazing Grace (2).song.yml` and so on.
-/// The suffix is split at the *first* dot so that `.song.yml` survives whole —
-/// `Path::file_stem` would leave `Amazing Grace.song (2).yml`, which is a file
-/// Cantara no longer recognises as a song.
-fn free_path(folder: &Path, file_name: &str) -> Result<PathBuf, FileTaskError> {
-    let (stem, suffix) = match file_name.split_once('.') {
-        Some((stem, suffix)) => (stem.to_string(), format!(".{suffix}")),
-        None => (file_name.to_string(), String::new()),
-    };
+/// What is done on disk, which a browser does not have.
+#[cfg(not(target_arch = "wasm32"))]
+mod disk {
+    use std::path::{Path, PathBuf};
 
-    for attempt in 0..1000 {
-        let candidate = match attempt {
-            0 => folder.join(file_name),
-            _ => folder.join(format!("{stem} ({}){suffix}", attempt + 1)),
-        };
-        if !candidate.exists() {
-            return Ok(candidate);
+    /// Why a file could not be created, moved or copied.
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    pub enum FileTaskError {
+        /// The file system refused.
+        Io { name: String, reason: String },
+
+        /// A thousand names were taken. Something is wrong that retrying will not
+        /// fix, and the alternative — overwriting — is not on offer.
+        NoFreeName(String),
+
+        /// The thing to move is not a file that can be moved.
+        NotAFile(String),
+
+        /// The file is already in that repository.
+        AlreadyThere,
+    }
+
+    impl FileTaskError {
+        /// The message to show, as a translation key with its parameters.
+        ///
+        /// Kept beside the error so that a new one cannot be added without a
+        /// message: the match is exhaustive.
+        pub fn message_key(&self) -> (&'static str, Vec<(&'static str, String)>) {
+            match self {
+                FileTaskError::Io { name, reason } => (
+                    "detail.file_error_io",
+                    vec![("name", name.clone()), ("reason", reason.clone())],
+                ),
+                FileTaskError::NoFreeName(name) => (
+                    "detail.file_error_no_free_name",
+                    vec![("name", name.clone())],
+                ),
+                FileTaskError::NotAFile(name) => {
+                    ("detail.file_error_not_a_file", vec![("name", name.clone())])
+                }
+                FileTaskError::AlreadyThere => ("detail.file_error_already_there", vec![]),
+            }
         }
     }
 
-    Err(FileTaskError::NoFreeName(file_name.to_string()))
-}
-
-/// Writes a new file into `folder`, without touching anything already there.
-///
-/// Returns where it landed, which is not necessarily the name that was asked
-/// for — see [`free_path`].
-pub fn create(folder: &Path, file_name: &str, content: &str) -> Result<PathBuf, FileTaskError> {
-    std::fs::create_dir_all(folder).map_err(|error| io_error(folder, error))?;
-    let path = free_path(folder, file_name)?;
-    crate::logic::atomic_file::write_document(&path, content)
-        .map_err(|error| io_error(&path, error))?;
-    Ok(path)
-}
-
-/// The file name to give `file` in another folder.
-fn name_of(file: &Path) -> Result<String, FileTaskError> {
-    file.file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_string)
-        .ok_or_else(|| FileTaskError::NotAFile(file.display().to_string()))
-}
-
-/// Copies `file` into `folder`, keeping the original where it is.
-pub fn copy_into(file: &Path, folder: &Path) -> Result<PathBuf, FileTaskError> {
-    if !file.is_file() {
-        return Err(FileTaskError::NotAFile(file.display().to_string()));
-    }
-    if file.parent() == Some(folder) {
-        return Err(FileTaskError::AlreadyThere);
-    }
-
-    std::fs::create_dir_all(folder).map_err(|error| io_error(folder, error))?;
-    let target = free_path(folder, &name_of(file)?)?;
-    std::fs::copy(file, &target).map_err(|error| io_error(&target, error))?;
-    Ok(target)
-}
-
-/// Moves `file` into `folder`.
-///
-/// The copy is made first and the original removed only once it has arrived.
-/// `rename` would do both at once and is tried first, but it fails across
-/// drives — and a library spread over `C:` and an external disk is exactly the
-/// case this has to survive.
-pub fn move_into(file: &Path, folder: &Path) -> Result<PathBuf, FileTaskError> {
-    let target = copy_into(file, folder)?;
-
-    if let Err(error) = std::fs::remove_file(file) {
-        // The copy is there and the original could not go. Leaving both is the
-        // only honest outcome; removing the copy instead would throw away the
-        // one operation that did work.
-        return Err(FileTaskError::Io {
-            name: file.display().to_string(),
+    fn io_error(path: &Path, error: std::io::Error) -> FileTaskError {
+        FileTaskError::Io {
+            name: path.display().to_string(),
             reason: error.to_string(),
-        });
+        }
     }
 
-    Ok(target)
+    /// A path in `folder` that nothing occupies yet.
+    ///
+    /// `Amazing Grace.song.yml` becomes `Amazing Grace (2).song.yml` and so on.
+    /// The suffix is split at the *first* dot so that `.song.yml` survives whole —
+    /// `Path::file_stem` would leave `Amazing Grace.song (2).yml`, which is a file
+    /// Cantara no longer recognises as a song.
+    fn free_path(folder: &Path, file_name: &str) -> Result<PathBuf, FileTaskError> {
+        let (stem, suffix) = match file_name.split_once('.') {
+            Some((stem, suffix)) => (stem.to_string(), format!(".{suffix}")),
+            None => (file_name.to_string(), String::new()),
+        };
+
+        for attempt in 0..1000 {
+            let candidate = match attempt {
+                0 => folder.join(file_name),
+                _ => folder.join(format!("{stem} ({}){suffix}", attempt + 1)),
+            };
+            if !candidate.exists() {
+                return Ok(candidate);
+            }
+        }
+
+        Err(FileTaskError::NoFreeName(file_name.to_string()))
+    }
+
+    /// Writes a new file into `folder`, without touching anything already there.
+    ///
+    /// Returns where it landed, which is not necessarily the name that was asked
+    /// for — see [`free_path`].
+    pub fn create(
+        folder: &Path,
+        file_name: &str,
+        content: &[u8],
+    ) -> Result<PathBuf, FileTaskError> {
+        std::fs::create_dir_all(folder).map_err(|error| io_error(folder, error))?;
+        let path = free_path(folder, file_name)?;
+        crate::logic::atomic_file::write_document(&path, content)
+            .map_err(|error| io_error(&path, error))?;
+        Ok(path)
+    }
+
+    /// The file name to give `file` in another folder.
+    fn name_of(file: &Path) -> Result<String, FileTaskError> {
+        file.file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+            .ok_or_else(|| FileTaskError::NotAFile(file.display().to_string()))
+    }
+
+    /// Copies `file` into `folder`, keeping the original where it is.
+    pub fn copy_into(file: &Path, folder: &Path) -> Result<PathBuf, FileTaskError> {
+        if !file.is_file() {
+            return Err(FileTaskError::NotAFile(file.display().to_string()));
+        }
+        if file.parent() == Some(folder) {
+            return Err(FileTaskError::AlreadyThere);
+        }
+
+        std::fs::create_dir_all(folder).map_err(|error| io_error(folder, error))?;
+        let target = free_path(folder, &name_of(file)?)?;
+        std::fs::copy(file, &target).map_err(|error| io_error(&target, error))?;
+        Ok(target)
+    }
+
+    /// Moves `file` into `folder`.
+    ///
+    /// The copy is made first and the original removed only once it has arrived.
+    /// `rename` would do both at once and is tried first, but it fails across
+    /// drives — and a library spread over `C:` and an external disk is exactly the
+    /// case this has to survive.
+    pub fn move_into(file: &Path, folder: &Path) -> Result<PathBuf, FileTaskError> {
+        let target = copy_into(file, folder)?;
+
+        if let Err(error) = std::fs::remove_file(file) {
+            // The copy is there and the original could not go. Leaving both is the
+            // only honest outcome; removing the copy instead would throw away the
+            // one operation that did work.
+            return Err(FileTaskError::Io {
+                name: file.display().to_string(),
+                reason: error.to_string(),
+            });
+        }
+
+        Ok(target)
+    }
 }
+#[cfg(not(target_arch = "wasm32"))]
+pub use disk::{copy_into, create, move_into};
 
 #[cfg(test)]
 mod tests {
+    use super::disk::FileTaskError;
     use super::*;
     use tempfile::TempDir;
 
@@ -310,18 +321,27 @@ mod tests {
     #[test]
     fn creating_writes_the_file() {
         let folder = folder();
-        let path = create(folder.path(), "Song.song.yml", "content").expect("created");
+        let path = create(folder.path(), "Song.song.yml", b"content").expect("created");
 
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "content");
         assert_eq!(path.file_name().unwrap(), "Song.song.yml");
+    }
+
+    #[test]
+    fn a_picture_handed_over_is_written_and_replaces_nothing() {
+        let folder = folder();
+        let first = create(folder.path(), "Cross.png", b"one").expect("written");
+        let second = create(folder.path(), "Cross.png", b"two").expect("written");
+        assert_eq!(std::fs::read(first).unwrap(), b"one");
+        assert_eq!(second.file_name().unwrap(), "Cross (2).png");
     }
 
     /// The rule the whole module is built on.
     #[test]
     fn an_existing_file_is_never_overwritten() {
         let folder = folder();
-        create(folder.path(), "Song.song.yml", "the original").expect("created");
-        let second = create(folder.path(), "Song.song.yml", "something else").expect("created");
+        create(folder.path(), "Song.song.yml", b"the original").expect("created");
+        let second = create(folder.path(), "Song.song.yml", b"something else").expect("created");
 
         assert_eq!(second.file_name().unwrap(), "Song (2).song.yml");
         assert_eq!(
@@ -334,8 +354,8 @@ mod tests {
     #[test]
     fn the_double_suffix_survives_renaming() {
         let folder = folder();
-        create(folder.path(), "Song.song.yml", "one").expect("created");
-        let second = create(folder.path(), "Song.song.yml", "two").expect("created");
+        create(folder.path(), "Song.song.yml", b"one").expect("created");
+        let second = create(folder.path(), "Song.song.yml", b"two").expect("created");
 
         let name = second.file_name().unwrap().to_str().unwrap();
         assert!(name.ends_with(".song.yml"), "{name}");
@@ -349,7 +369,7 @@ mod tests {
     fn copying_leaves_the_original() {
         let source = folder();
         let target = folder();
-        let file = create(source.path(), "Song.song.yml", "content").expect("created");
+        let file = create(source.path(), "Song.song.yml", b"content").expect("created");
 
         let copy = copy_into(&file, target.path()).expect("copied");
 
@@ -361,7 +381,7 @@ mod tests {
     fn moving_takes_the_original_with_it() {
         let source = folder();
         let target = folder();
-        let file = create(source.path(), "Song.song.yml", "content").expect("created");
+        let file = create(source.path(), "Song.song.yml", b"content").expect("created");
 
         let moved = move_into(&file, target.path()).expect("moved");
 
@@ -374,8 +394,8 @@ mod tests {
     fn moving_onto_a_taken_name_keeps_both() {
         let source = folder();
         let target = folder();
-        let file = create(source.path(), "Song.song.yml", "the one being moved").expect("created");
-        create(target.path(), "Song.song.yml", "the one already there").expect("created");
+        let file = create(source.path(), "Song.song.yml", b"the one being moved").expect("created");
+        create(target.path(), "Song.song.yml", b"the one already there").expect("created");
 
         let moved = move_into(&file, target.path()).expect("moved");
 
@@ -393,7 +413,7 @@ mod tests {
     #[test]
     fn a_file_cannot_be_moved_into_its_own_folder() {
         let source = folder();
-        let file = create(source.path(), "Song.song.yml", "content").expect("created");
+        let file = create(source.path(), "Song.song.yml", b"content").expect("created");
 
         assert_eq!(
             copy_into(&file, source.path()),
@@ -421,7 +441,7 @@ mod tests {
         let source = folder();
         let target = folder();
         let nested = target.path().join("Lieder");
-        let file = create(source.path(), "Song.song.yml", "content").expect("created");
+        let file = create(source.path(), "Song.song.yml", b"content").expect("created");
 
         let moved = move_into(&file, &nested).expect("moved");
 
