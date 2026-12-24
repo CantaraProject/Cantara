@@ -87,6 +87,8 @@ pub mod bundled_repos;
 pub mod detail;
 // Reading one source's tag names as another's, without changing a file.
 pub mod tag_mapping;
+// Showing a song in another key than the one it is written in.
+pub mod transposition;
 // Making a song out of text somebody pasted in.
 //
 // Only the builds that can write the song out afterwards: the text is pasted

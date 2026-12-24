@@ -4,8 +4,10 @@ use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
 use crate::components::icons::{FaPlus, Icon};
 use crate::components::presentation_components::AbcNotationRenderer;
+use crate::components::transposition::TransposeControl;
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
+use crate::logic::settings::use_settings;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
@@ -39,6 +41,7 @@ pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
     // One place decides what a change means: apply it, write the file, and say
     // so if the write fails. Every editable field routes through here rather
     // than saving on its own.
+    let shown = file.clone();
     let on_changed = {
         let file = file;
         move |updated: Song| {
@@ -71,7 +74,7 @@ pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
             Err(error) if error.is_empty() => rsx! {},
             Err(error) => rsx! { p { class: "detail-error", "{error}" } },
             Ok(current) => match tab {
-                DetailTab::Notation => rsx! { SongNotation { song: current.clone() } },
+                DetailTab::Notation => rsx! { SongNotation { file: shown, song: current.clone() } },
                 DetailTab::Text | DetailTab::Preview => rsx! {
                     SongText {
                         song: current.clone(),
@@ -514,11 +517,50 @@ fn language_label(
     }
 }
 
+/// A tune without its title, which stands above it as the heading of the page.
+/// abcjs writes it in a single line, and a long one runs out of a narrow page.
+fn without_title(abc: &str) -> String {
+    abc.lines()
+        .filter(|line| !line.starts_with("T:"))
+        .collect::<Vec<&str>>()
+        .join("\n")
+}
+
 /// The melody, engraved so it can be played from the screen.
 #[component]
-pub(super) fn SongNotation(song: Song) -> Element {
-    let engraved = use_memo(use_reactive!(|song| {
-        abc_from_song(&song, &AbcSettings::default())
+pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
+    let settings = use_settings();
+    // The key looked at, and the song it was chosen for: this stays on screen
+    // when another song is opened, which is in its own key.
+    let mut looked_at: Signal<Option<(std::path::PathBuf, i8)>> = use_signal(|| None);
+    let chosen = looked_at()
+        .filter(|(path, _)| *path == file.path)
+        .map(|(_, semitones)| semitones);
+    let semitones =
+        chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
+
+    let path = file.path.clone();
+
+    rsx! {
+        TransposeControl {
+            file,
+            song: song.clone(),
+            chosen,
+            onchange: move |chosen: Option<i8>| {
+                looked_at.set(chosen.map(|semitones| (path.clone(), semitones)));
+            },
+        }
+        SongStaff { song, semitones }
+    }
+}
+
+/// The notes of a song, moved by `semitones`.
+#[component]
+pub(super) fn SongStaff(song: Song, #[props(default)] semitones: i8) -> Element {
+    let engraved = use_memo(use_reactive!(|(song, semitones)| {
+        let mut song = song;
+        crate::logic::transposition::apply(&mut song, semitones);
+        abc_from_song(&song, &AbcSettings::default()).map(|abc| without_title(&abc))
     }));
 
     rsx! {

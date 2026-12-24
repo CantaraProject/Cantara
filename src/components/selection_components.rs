@@ -46,6 +46,7 @@ use crate::logic::sync::{
     SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
     SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT,
 };
+use crate::logic::transposition::with_saved;
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
 
@@ -219,7 +220,7 @@ pub fn Selection() -> Element {
                         class: "outline",
                         onclick: move |_| {
                             presentation::update_presentation(
-                                &selected_items.read(),
+                                &with_saved(&selected_items.read(), &settings.read()),
                                 &mut running_presentations,
                                 &default_presentation_design_memo(),
                                 &default_song_slide_settings_memo(),
@@ -236,7 +237,7 @@ pub fn Selection() -> Element {
                             onclick: move |_| {
                                 // Update the presentation with current selection before returning
                                 presentation::update_presentation(
-                                    &selected_items.read(),
+                                    &with_saved(&selected_items.read(), &settings.read()),
                                     &mut running_presentations,
                                     &default_presentation_design_memo(),
                                     &default_song_slide_settings_memo(),
@@ -453,7 +454,7 @@ pub fn Selection() -> Element {
                                 );
                             } else {
                                 presentation::update_presentation(
-                                    &selected_items.read(),
+                                    &with_saved(&selected_items.read(), &settings.read()),
                                     &mut running_presentations,
                                     &default_presentation_design_memo(),
                                     &default_song_slide_settings_memo(),
@@ -735,7 +736,7 @@ pub(crate) fn reopen_console(settings: &Settings) {
 /// Supports multiscreen placement and optional presenter console.
 #[cfg(feature = "desktop")]
 fn start_presentation(
-    selected_items: &Vec<SelectedItemRepresentation>,
+    selected_items: &[SelectedItemRepresentation],
     running_presentations: &mut Signal<Vec<RunningPresentation>>,
     default_presentation_design: &PresentationDesign,
     default_slide_settings: &SlideSettings,
@@ -743,6 +744,8 @@ fn start_presentation(
     settings_read: &Settings,
 ) {
     use crate::logic::screens::{enumerate_monitors, place_screen_views, resolve_monitor};
+
+    let selected_items = &with_saved(selected_items, settings_read);
 
     if presentation::add_presentation(
         selected_items,
@@ -804,13 +807,15 @@ fn start_presentation(
 
 #[cfg(not(feature = "desktop"))]
 fn start_presentation(
-    selected_items: &Vec<SelectedItemRepresentation>,
+    selected_items: &[SelectedItemRepresentation],
     running_presentations: &mut Signal<Vec<RunningPresentation>>,
     default_presentation_design: &PresentationDesign,
     default_slide_settings: &SlideSettings,
     view_defaults: &[crate::logic::stream_view::ViewDefaults],
     settings_read: &Settings,
 ) {
+    let selected_items = &with_saved(selected_items, settings_read);
+
     // Build the presentation data without writing to any signal yet.
     // On web, window.open() must be called BEFORE signal writes because
     // window.open() can trigger synchronous browser callbacks (e.g. focus/blur)

@@ -169,6 +169,8 @@ fn SettingsContent() -> Element {
                 hr {}
                 section { id: "settings-tag-mapping", onclick: move |_| mark("settings-tag-mapping"), TagMappingSection {} }
 
+                TranspositionSection {}
+
                 hr {}
                 section { id: "settings-about", onclick: move |_| mark("settings-about"), AboutSection {} }
             }
@@ -202,6 +204,48 @@ fn AboutSection() -> Element {
                 nav.push(Route::AboutPage {});
             },
             { t!("about.settings_button").to_string() }
+        }
+    }
+}
+
+/// The songs that are always shown in another key, so that one can be taken
+/// back without looking for it. Not there while there is none: a key is kept
+/// where the notes are, not here.
+#[component]
+fn TranspositionSection() -> Element {
+    let mut settings = use_settings();
+    let kept = use_memo(move || settings.read().transpositions.clone());
+    if kept().is_empty() {
+        return rsx! {};
+    }
+
+    rsx! {
+        hr {}
+        section { id: "settings-transpositions",
+            hgroup {
+                h3 { { t!("transposition.settings_headline").to_string() } }
+                p { { t!("transposition.settings_description").to_string() } }
+            }
+            article { class: "listed-article",
+                for (name, semitones) in kept() {
+                    div { key: "{name}", class: "transposition-row",
+                        span {
+                            {crate::logic::sourcefiles::SourceFileType::display_name(&name)}
+                        }
+                        strong { {crate::components::transposition::distance_label(semitones)} }
+                        button {
+                            class: "outline secondary smaller-buttons",
+                            title: t!("transposition.settings_remove").to_string(),
+                            aria_label: t!("transposition.settings_remove").to_string(),
+                            onclick: move |_| {
+                                settings.write().transpositions.remove(&name);
+                                settings.peek().save();
+                            },
+                            DeleteIcon {}
+                        }
+                    }
+                }
+            }
         }
     }
 }

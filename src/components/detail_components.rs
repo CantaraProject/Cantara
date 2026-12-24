@@ -322,8 +322,8 @@ pub fn Detail(element: Vec<String>) -> Element {
                     style: "--detail-list-width: {list_percent}%;",
                     onmounted: move |event: Event<MountedData>| columns.set(Some(event.data())),
                     div { class: "height-100 swipe-panel",
-                        SelectionFilterSideBar { active_selection: active_selection_filter }
                         LibraryLoadingNotice {}
+                        SelectionFilterSideBar { active_selection: active_selection_filter }
                         SourceItems {
                             kind: active_selection_filter(),
                             source_files,

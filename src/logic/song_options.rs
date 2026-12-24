@@ -36,6 +36,11 @@ pub struct SongOptions {
     /// Text or notes. [`None`] follows the slide settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<SongContent>,
+
+    /// By how many semitones the song is moved. [`None`] follows what the
+    /// settings keep for it — see [`crate::logic::transposition`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transpose: Option<i8>,
 }
 
 /// What of a song is put on the slides.
@@ -53,16 +58,17 @@ impl SongOptions {
         *self == SongOptions::default()
     }
 
-    /// Whether anything but the parts was chosen, which is what a view with
+    /// Whether the languages or the content were chosen, which is what a view with
     /// slide settings of its own does not take over.
     pub fn changes_layout(&self) -> bool {
         !self.languages.is_empty() || self.content.is_some()
     }
 
-    /// The same parts, laid out as the slide settings say.
+    /// The same parts in the same key, laid out as the slide settings say.
     pub fn parts_only(&self) -> SongOptions {
         SongOptions {
             hidden_parts: self.hidden_parts.clone(),
+            transpose: self.transpose,
             ..SongOptions::default()
         }
     }
@@ -96,6 +102,7 @@ impl SongOptions {
         if self.changes_layout() {
             name_unlabelled_lyrics(song);
         }
+        crate::logic::transposition::apply(song, self.transpose.unwrap_or(0));
     }
 
     /// The slide settings as they are to be used for this song.

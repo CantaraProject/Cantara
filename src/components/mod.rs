@@ -59,6 +59,9 @@ pub mod context_menu;
 /// The bar between two columns whose widths can be changed.
 pub mod splitter;
 
+/// Choosing the key a song is shown in.
+pub mod transposition;
+
 // Starting the web build without a network.
 #[cfg(target_arch = "wasm32")]
 pub mod offline_app;

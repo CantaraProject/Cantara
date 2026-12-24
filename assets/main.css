@@ -2213,6 +2213,56 @@ div.inline-div {
     margin-right: 1rem;
 }
 
+.transpose-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: auto;
+    margin: 0.75rem 0;
+    /* These are single buttons, not one bar as Pico draws a group. */
+    box-shadow: none;
+}
+
+.transpose-control button {
+    flex: none;
+    width: auto;
+    min-width: 2.5em;
+    margin: 0;
+    padding-inline: 0.75rem;
+}
+
+.transpose-control[role="group"] > button {
+    margin-inline-start: 0;
+    border-radius: var(--pico-border-radius);
+}
+
+/* As wide as the longest name of a key, so that the button beside it stays
+   under the finger that presses it several times. */
+.transpose-key {
+    min-width: 6em;
+    text-align: center;
+}
+
+.transposition-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.transposition-row span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.transposition-row button {
+    width: auto;
+    margin: 0;
+    padding-inline: 0.75rem;
+}
+
 /* The notes on a sheet of their own, with room around them: abcjs draws up to
    the very edge of what it is given. */
 .detail-song-notation {

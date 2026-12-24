@@ -1,7 +1,7 @@
 //! Editing a text-based element as its source.
 
 use super::editing::{OpenElement, said};
-use super::song_view::{SongNotation, SongText};
+use super::song_view::{SongStaff, SongText};
 use crate::components::compare_dialog::{CompareDialog, Version};
 use crate::components::dialogs::message_box;
 use crate::components::unsaved_text::may_leave;
@@ -209,7 +209,7 @@ fn SongDraftPreview(file_name: String, source: String) -> Element {
                 }
             },
             Ok(song) => rsx! {
-                SongNotation { song: song.clone() }
+                SongStaff { song: song.clone() }
                 // A preview of what is being typed on the left, so nothing here
                 // is editable — the source is.
                 SongText {
