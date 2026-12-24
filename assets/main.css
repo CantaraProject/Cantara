@@ -2822,3 +2822,46 @@ div.inline-div {
 .history-versions small { display: block; color: var(--pico-muted-color); }
 .history-actions { display: flex; gap: 0.5rem; }
 .history-actions button { width: auto; margin: 0; padding-inline: 0.75rem; }
+
+/* --------------------------------------------------------------------------
+   The bar between the two columns of the detail view. A narrow window shows
+   one column at a time and has nothing to divide.
+   -------------------------------------------------------------------------- */
+
+.splitter {
+    display: none;
+}
+
+@media only screen and (min-width: 768px) {
+    .grid.detail-columns {
+        grid-template-columns: minmax(0, var(--detail-list-width, 50%)) auto minmax(0, 1fr);
+        column-gap: 0;
+    }
+
+    .splitter {
+        display: flex;
+        justify-content: center;
+        width: 1rem;
+        cursor: col-resize;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .splitter::before {
+        content: "";
+        width: 1px;
+        background-color: var(--pico-muted-border-color);
+    }
+
+    .splitter:hover::before,
+    .splitter:focus-visible::before,
+    .splitter-held::before {
+        width: 3px;
+        background-color: var(--pico-primary);
+    }
+
+    .splitter:focus {
+        outline: none;
+    }
+}
