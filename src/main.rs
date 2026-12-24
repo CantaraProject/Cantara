@@ -369,6 +369,9 @@ fn App() -> Element {
     #[cfg(feature = "desktop")]
     use_context_provider(|| components::window_host::OpenWindows(Signal::new(vec![])));
 
+    #[cfg(feature = "desktop")]
+    use_context_provider(|| components::window_host::ConsoleWanted(Signal::new(false)));
+
     app_hooks::use_view_for_other_devices(settings);
     app_hooks::use_network_publishing(settings);
 

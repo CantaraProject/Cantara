@@ -357,9 +357,6 @@ pub fn PresentationRendererComponent(
             onclick: move |_| {
                 go_to_next_slide();
             },
-            oncontextmenu: move |_| {
-                go_to_previous_slide();
-            },
             onmounted: move |_| {
                 presentation_is_visible.set(true);
             },
