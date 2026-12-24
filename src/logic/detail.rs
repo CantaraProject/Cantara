@@ -27,6 +27,8 @@ pub enum DetailSubject {
     Image(SourceFile),
     /// A PDF, shown page by page.
     Pdf(SourceFile),
+    /// A PowerPoint or OpenDocument presentation, shown page by page.
+    Presentation(SourceFile),
     /// A markdown document.
     Markdown(SourceFile),
     /// A video, played from the pane.
@@ -89,9 +91,7 @@ impl DetailSubject {
             // being presented while it plays — the running order is not
             // running — so there is no second player making sound over it.
             SourceFileType::Video => Some(DetailSubject::Video(file.clone())),
-            // A presentation file Cantara knows only by name; it has no viewer
-            // for one and the selection view does not offer it.
-            SourceFileType::Presentation => None,
+            SourceFileType::Presentation => Some(DetailSubject::Presentation(file.clone())),
         }
     }
 
@@ -101,6 +101,7 @@ impl DetailSubject {
             DetailSubject::Song(file)
             | DetailSubject::Image(file)
             | DetailSubject::Pdf(file)
+            | DetailSubject::Presentation(file)
             | DetailSubject::Markdown(file)
             | DetailSubject::Video(file) => file,
         }
@@ -112,19 +113,24 @@ impl DetailSubject {
     pub fn tabs(&self) -> &'static [DetailTab] {
         match self {
             DetailSubject::Song(_) => &[DetailTab::Text, DetailTab::Notation],
-            DetailSubject::Image(_) | DetailSubject::Pdf(_) => &[DetailTab::Preview],
+            DetailSubject::Image(_) | DetailSubject::Pdf(_) | DetailSubject::Presentation(_) => {
+                &[DetailTab::Preview]
+            }
             DetailSubject::Markdown(_) | DetailSubject::Video(_) => &[DetailTab::Preview],
         }
     }
 
     /// Whether this element can be changed from the detail view.
     ///
-    /// A picture, a PDF and a video are opaque to Cantara — it can show them
+    /// A picture, a PDF, a presentation and a video are opaque to Cantara — it can show them
     /// but has no business rewriting them.
     pub fn is_editable(&self) -> bool {
         match self {
             DetailSubject::Song(_) | DetailSubject::Markdown(_) => true,
-            DetailSubject::Image(_) | DetailSubject::Pdf(_) | DetailSubject::Video(_) => false,
+            DetailSubject::Image(_)
+            | DetailSubject::Pdf(_)
+            | DetailSubject::Presentation(_)
+            | DetailSubject::Video(_) => false,
         }
     }
 }
@@ -196,8 +202,7 @@ mod tests {
     }
 
     /// Every kind the selection view offers has to be openable, otherwise a
-    /// user can pick something the detail view then refuses to show. The one
-    /// type Cantara only recognises by name is deliberately not among them.
+    /// user can pick something the detail view then refuses to show.
     #[test]
     fn test_every_source_type_can_be_opened() {
         for file_type in [
@@ -206,15 +211,11 @@ mod tests {
             SourceFileType::Pdf,
             SourceFileType::Markdown,
             SourceFileType::Video,
+            SourceFileType::Presentation,
         ] {
             let subject = DetailSubject::of(&file("x", file_type));
             assert!(subject.is_some(), "{file_type:?} cannot be opened");
         }
-
-        assert!(
-            DetailSubject::of(&file("x", SourceFileType::Presentation)).is_none(),
-            "a presentation file has no viewer and must not claim to have one"
-        );
     }
 
     /// A song is worth reading as words and as music.
@@ -238,6 +239,7 @@ mod tests {
         assert!(editable(SourceFileType::Markdown));
         assert!(!editable(SourceFileType::Image));
         assert!(!editable(SourceFileType::Pdf));
+        assert!(!editable(SourceFileType::Presentation));
         assert!(!editable(SourceFileType::Video));
     }
 

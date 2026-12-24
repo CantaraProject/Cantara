@@ -143,6 +143,9 @@ pub enum StreamSlide {
     /// page fetches it from the server rather than having it pushed through
     /// every update.
     Picture { media: String },
+    /// A page of a presentation made with another program: the pictures it is
+    /// stacked from. See [`crate::logic::office`].
+    Layers { media: Vec<String> },
     /// A video. `media` names it the way [`StreamSlide::Picture`] does, and the
     /// page fetches it from the server, which serves it in the parts the
     /// browser asks for so that it can be played and seeked without the whole
@@ -479,10 +482,10 @@ impl StreamState {
         }
         for chapter in self.chapters.iter() {
             for slide in &chapter.slides {
-                if let StreamSlide::Picture { media } = slide
-                    && !named.contains(media)
-                {
-                    named.push(media.clone());
+                for media in slide.pictures() {
+                    if !named.contains(media) {
+                        named.push(media.clone());
+                    }
                 }
             }
         }
@@ -512,7 +515,8 @@ impl StreamState {
         let Some(position) = self.position else {
             return Vec::new();
         };
-        self.chapters
+        let mut slides: Vec<&StreamSlide> = self
+            .chapters
             .iter()
             .enumerate()
             .flat_map(|(chapter, content)| {
@@ -522,12 +526,20 @@ impl StreamState {
                     .enumerate()
                     .map(move |(slide, content)| ((chapter, slide), content))
             })
-            .filter(|(place, _)| *place > (position.chapter, position.slide))
+            .filter(|(place, _)| *place >= (position.chapter, position.slide))
+            .map(|(_, slide)| slide)
+            .collect();
+        // The steps of a page are slides with the same pictures; what is worth
+        // fetching is on the page after it.
+        slides.dedup_by(|slide, before| {
+            matches!(slide, StreamSlide::Layers { .. }) && slide == before
+        });
+        slides
+            .into_iter()
+            .skip(1)
             .take(SLIDES_AHEAD)
-            .filter_map(|(_, slide)| match slide {
-                StreamSlide::Picture { media } => Some(media.as_str()),
-                _ => None,
-            })
+            .flat_map(StreamSlide::pictures)
+            .map(String::as_str)
             .collect()
     }
 
@@ -617,6 +629,15 @@ fn family_list(family: &Option<CssFontFamily>) -> String {
 }
 
 impl StreamSlide {
+    /// The names of the pictures it is made of.
+    fn pictures(&self) -> &[String] {
+        match self {
+            StreamSlide::Picture { media } => std::slice::from_ref(media),
+            StreamSlide::Layers { media } => media,
+            _ => &[],
+        }
+    }
+
     fn of(slide: &Slide) -> Self {
         match &slide.slide_content {
             SlideContent::Title(title) => StreamSlide::Title {
@@ -677,9 +698,20 @@ impl StreamSlide {
                 meta: non_empty(complex.meta_text.clone()),
             },
 
-            SlideContent::SimplePicture(picture) => StreamSlide::Picture {
-                media: media_id(&get_picture_path(picture)),
-            },
+            SlideContent::SimplePicture(picture) => {
+                let path = get_picture_path(picture);
+                match crate::logic::office::Place::of(&path) {
+                    Some(place) => StreamSlide::Layers {
+                        media: crate::logic::office::layers_of(&place)
+                            .iter()
+                            .map(|address| media_id(address))
+                            .collect(),
+                    },
+                    None => StreamSlide::Picture {
+                        media: media_id(&path),
+                    },
+                }
+            }
 
             SlideContent::PdfPage(page) => StreamSlide::Picture {
                 media: media_id(&format!("{}#page={}", page.pdf_path, page.page_number)),
@@ -838,7 +870,7 @@ pub fn media_sources(
             divisions.iter().flat_map(move |&division| {
                 background_source(chapter, division)
                     .into_iter()
-                    .chain(chapter.slides_in(division).iter().filter_map(slide_source))
+                    .chain(chapter.slides_in(division).iter().flat_map(slide_sources))
             })
         })
         .map(|source| (media_id(&source), source))
@@ -871,9 +903,9 @@ pub fn pictures_by_urgency(
                     continue;
                 }
                 if (index, slide_index) < (current_chapter, current_slide) {
-                    later.extend(slide_source(slide));
+                    later.extend(slide_sources(slide));
                 } else {
-                    soon.extend(slide_source(slide));
+                    soon.extend(slide_sources(slide));
                 }
             }
         }
@@ -903,11 +935,20 @@ fn background_source(
     Some(picture.as_source().path.to_string_lossy().to_string())
 }
 
-/// Where the picture or the video of a slide comes from, if it is one.
-fn slide_source(slide: &Slide) -> Option<String> {
-    match &slide.slide_content {
+/// Where the pictures or the video of a slide come from, if it has any.
+///
+/// More than one for a page of a presentation: each of its layers is a picture,
+/// and what happens on the page happens to them. See [`crate::logic::office`].
+fn slide_sources(slide: &Slide) -> Vec<String> {
+    use crate::logic::office;
+
+    let source = match &slide.slide_content {
         SlideContent::SimplePicture(picture) => {
-            Some(crate::logic::presentation::get_picture_path(picture))
+            let path = crate::logic::presentation::get_picture_path(picture);
+            if let Some(place) = office::Place::of(&path) {
+                return office::layers_of(&place);
+            }
+            Some(path)
         }
         SlideContent::PdfPage(page) => Some(format!("{}#page={}", page.pdf_path, page.page_number)),
         // A video is named the same way, though what is done with the name
@@ -915,7 +956,8 @@ fn slide_source(slide: &Slide) -> Option<String> {
         // bytes.
         SlideContent::Video(video) => Some(video.video_path.clone()),
         _ => None,
-    }
+    };
+    source.into_iter().collect()
 }
 
 #[cfg(test)]
@@ -1823,5 +1865,29 @@ mod tests {
 
         assert!(css.contains("text-shadow: none"), "got: {css}");
         assert!(css.contains("-webkit-text-stroke: 0"), "got: {css}");
+    }
+
+    /// What is worth fetching ahead of the steps of a page is the next page:
+    /// the steps themselves have the pictures that are there already.
+    #[test]
+    fn the_next_page_of_a_presentation_is_fetched_ahead() {
+        let mut running = crate::logic::fixtures::presentation_service();
+        let path = crate::logic::fixtures::presentation_path();
+        let of_page = |page: usize| {
+            let place = crate::logic::office::Place {
+                path: path.clone(),
+                page,
+                step: 0,
+            };
+            media_id(&crate::logic::office::layers_of(&place)[0])
+        };
+
+        for _ in 0..3 {
+            let state = StreamState::of(&running, 1, Division::Projection);
+            let ahead = state.upcoming();
+            assert!(!ahead.contains(&of_page(2).as_str()), "it is up");
+            assert!(ahead.contains(&of_page(3).as_str()));
+            running.next_slide();
+        }
     }
 }

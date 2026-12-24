@@ -74,6 +74,11 @@ log = "0.4.28"
 # On WASM, the browser's native fetch API handles HTTP/TLS natively
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart"] }
 zip = "9"
+# Reads what a PowerPoint or LibreOffice presentation says about its slides:
+# which there are, and what happens on them. A tree one can walk, with the place
+# of every element in the text, which is what taking a slide apart needs. No
+# dependencies but `memchr`; MIT OR Apache-2.0.
+roxmltree = "0.21"
 regex = "1"
 md5 = "0.8"
 fuzzy-matcher = "0.3"

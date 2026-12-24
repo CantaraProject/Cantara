@@ -198,6 +198,11 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("pdf") {
                 logic::pdf_check::run();
             }
+            // With `office`, the slides of a presentation and what happens on
+            // them — see [`logic::office_check`].
+            if arguments.get(2).map(String::as_str) == Some("office") {
+                logic::office_check::run();
+            }
             // With `scroll` or `slides`, the surfaces of a service are
             // checked for keeping in step — see [`logic::sync_check`].
             if let Some(check) = arguments
@@ -427,6 +432,7 @@ fn App() -> Element {
         // asked for from inside a slide or a thumbnail may never arrive at
         // all. That is what left the presenter console's overview blank.
         document::Script { src: crate::logic::pdf::PDF_VIEWER_JS }
+        document::Script { src: crate::logic::office::viewer::OFFICE_VIEWER_JS }
         // Makes the fonts shipped in `assets/fonts/` usable by name.
         BundledFontFaces {}
         // Answers this window's requests for video files.

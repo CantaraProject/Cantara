@@ -568,6 +568,12 @@ impl RepositoryType {
         WEB_FILES.with(|files| files.borrow().get(path).cloned())
     }
 
+    /// How large a file in the web VFS is, without copying it.
+    #[cfg(target_arch = "wasm32")]
+    pub fn web_file_length(path: &str) -> Option<usize> {
+        WEB_FILES.with(|files| files.borrow().get(path).map(Vec::len))
+    }
+
     /// Stores a file in the web VFS. Used for temporarily adding dropped files on WASM targets.
     #[cfg(target_arch = "wasm32")]
     pub fn store_web_file(path: &str, content: Vec<u8>) {

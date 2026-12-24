@@ -94,6 +94,45 @@ test('a shared document is read from the server in pieces on another device', as
   await context.close();
 });
 
+test('a shared presentation plays its effects on another device', async ({ browser, request }) => {
+  const link = await harness(request, '/server-share?service=presentation');
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const fetched = page.waitForRequest((asked) => /\/media\?path=.*\.pptx/.test(asked.url()));
+  await page.goto(link);
+  await fetched;
+
+  // The file is on the server as it is; the viewer takes it apart by itself.
+  const up = page.locator('.office-page').first();
+  await expect(up).toHaveAttribute('data-drawn', '', { timeout: 30000 });
+  await expect(up).toHaveAttribute('data-page', '2');
+  const painted = () => up.locator('canvas').evaluateAll((layers) =>
+    layers.filter((layer) => getComputedStyle(layer).visibility === 'visible' && layer.width > 0).length);
+  const before = await painted();
+  await up.evaluate((element) => { element.marked = true; });
+
+  for (const step of ['1', '2', '3']) {
+    await harness(request, '/server-share-next');
+    await expect(up).toHaveAttribute('data-step', step);
+    expect(
+      await up.locator('canvas').evaluateAll((layers) => layers.some((layer) => layer.getAnimations().length > 0)),
+      `step ${step} plays`,
+    ).toBe(true);
+  }
+  expect(await up.evaluate((element) => element.marked), 'the page stays').toBe(true);
+  expect(before).toBeGreaterThan(0);
+
+  await harness(request, '/server-share-next');
+  await expect(page.locator('.office-page[data-page="3"]')).toHaveAttribute('data-drawn', '');
+  await expect(page.locator('.office-page')).toHaveCount(1);
+
+  await harness(request, '/server-share-previous');
+  await expect(up).toHaveAttribute('data-page', '2');
+  await expect(up).toHaveAttribute('data-step', '3');
+  await context.close();
+});
+
 test('a shared video plays from the server on another device', async ({ browser, request }) => {
   const link = await harness(request, '/server-share?service=video');
 

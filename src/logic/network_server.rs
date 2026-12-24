@@ -844,7 +844,7 @@ impl Shared {
     }
 }
 
-/// Every video file and PDF a running presentation names: what the console's
+/// Every video file, PDF and presentation a running presentation names: what the console's
 /// page reads from this computer in pieces.
 ///
 /// Both divisions of it: the console shows the projection's slides and the
@@ -884,6 +884,8 @@ fn video_paths(presentation: Option<&RunningPresentation>) -> std::collections::
                     let path = crate::logic::presentation::get_picture_path(picture);
                     if let Some((document, _)) = crate::logic::pdf::pdf_page_of(&path) {
                         paths.insert(document);
+                    } else if let Some(place) = crate::logic::office::Place::of(&path) {
+                        paths.insert(place.path);
                     }
                 }
                 _ => {}
@@ -1259,6 +1261,18 @@ mod tests {
             !shared.may_serve_video("/home/operator/Videos/../Videos/Der Film.mp4"),
             "the list holds the paths the running order holds, and nothing else"
         );
+    }
+
+    /// The console draws a presentation from its file, the way it plays a
+    /// video.
+    #[test]
+    fn the_presentations_of_this_service_may_be_read() {
+        let shared = shared_with("");
+        let running = crate::logic::fixtures::presentation_service();
+        shared.set_videos(video_paths(Some(&running)));
+
+        assert!(shared.may_serve_video(&crate::logic::fixtures::presentation_path()));
+        assert!(!shared.may_serve_video("/home/operator/Private.pptx"));
     }
 
     /// Between services there is nothing to serve, and asking is not how a

@@ -33,7 +33,7 @@ pub const MARKDOWN_HTML_PREFIX: &str = "<!--md-->";
 ///
 /// In the browser build that tab is a fresh page with an empty VFS: whatever
 /// it is to show from a file has to come across in local storage, and this is
-/// the list of what. The PDFs of picture slides, and the background picture of
+/// the list of what. The PDFs and presentations of picture slides, and the background picture of
 /// every design the presentation is shown in — the chapters' own and those a
 /// view was given. Without the background a design that showed its picture in
 /// the editor's preview put nothing behind the text on the wall.
@@ -55,6 +55,8 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
                 let base_path = path.split('#').next().unwrap_or(&path).to_string();
                 if base_path.to_lowercase().ends_with(".pdf") {
                     add(base_path);
+                } else if let Some(place) = crate::logic::office::Place::of(&path) {
+                    add(place.path);
                 }
             }
         }
@@ -470,6 +472,35 @@ fn create_presentation_slides(
                 }
             } else {
                 log::warn!("Could not read PDF from web VFS: {path_str}");
+            }
+        }
+    }
+
+    // Every page is a slide, and so is everything that happens on it after the
+    // page was turned to. See [`crate::logic::office`].
+    if selected_item.source_file.file_type == SourceFileType::Presentation {
+        let path = selected_item.source_file.path.to_string_lossy().to_string();
+        let deck = crate::logic::office::deck(&path)
+            .ok_or_else(|| format!("{path} holds no presentation that can be read"))?;
+        let wanted = crate::logic::pdf_pages::PageSelection::parse(&selected_item.pdf_pages)
+            .unwrap_or_default();
+        for page in wanted.pages(deck.pages.len() as u32) {
+            let page = page as usize;
+            let Some(last_step) = deck.pages.get(page - 1).map(|page| page.last_step()) else {
+                continue;
+            };
+            for step in 0..=last_step {
+                let place = crate::logic::office::Place {
+                    path: path.clone(),
+                    page,
+                    step,
+                };
+                let picture_slide: SimplePictureSlide =
+                    serde_json::from_value(serde_json::json!({"picture_path": place.address()}))?;
+                presentation.push(Slide {
+                    slide_content: SlideContent::SimplePicture(picture_slide),
+                    linked_file: None,
+                });
             }
         }
     }
@@ -1913,6 +1944,50 @@ mod tests {
                 let path = get_picture_path(ps);
                 assert!(path.ends_with(&format!("#page={}", i + 1)));
             }
+        }
+    }
+
+    /// "Next" has to play the next effect before it turns the page, and all of
+    /// Cantara goes from slide to slide: so every effect is one.
+    #[test]
+    fn every_effect_of_a_presentation_is_a_slide() {
+        let steps_of = |file: &str, pages: &str| -> Vec<(usize, usize)> {
+            let mut item = SelectedItemRepresentation::for_test(
+                "Deck",
+                &format!("testfiles/{file}"),
+                SourceFileType::Presentation,
+            );
+            item.pdf_pages = pages.to_string();
+            create_presentation_slides(&item, &SlideSettings::default(), &[])
+                .expect("the presentation is read")
+                .iter()
+                .map(|slide| {
+                    let place = crate::logic::office::place_of(&slide.slide_content)
+                        .expect("a page of a presentation");
+                    assert!(place.path.ends_with(file));
+                    (place.page, place.step)
+                })
+                .collect()
+        };
+
+        let whole = vec![
+            (1, 0),
+            (2, 0),
+            (2, 1),
+            (2, 2),
+            (2, 3),
+            (3, 0),
+            (3, 1),
+            (3, 2),
+            (3, 3),
+            (4, 0),
+        ];
+        for file in ["Animated.pptx", "Animated.odp"] {
+            assert_eq!(steps_of(file, ""), whole, "{file}");
+            assert_eq!(steps_of(file, "1+4"), vec![(1, 0), (4, 0)], "{file}");
+        }
+        for file in ["Paragraphs.pptx", "Paragraphs.odp"] {
+            assert_eq!(steps_of(file, "").len(), 6 + 4, "{file}");
         }
     }
 

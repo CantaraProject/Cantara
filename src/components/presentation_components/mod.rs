@@ -34,6 +34,7 @@ use crate::{
 mod kept_in_step;
 mod markdown;
 mod notation;
+mod office;
 mod picture;
 mod renderer;
 mod text;
@@ -44,6 +45,7 @@ pub(crate) use kept_in_step::use_kept_in_step;
 pub(crate) use kept_in_step::{newest_synced_state, use_kept_in_step_across_tabs};
 pub use markdown::*;
 pub use notation::*;
+pub(crate) use office::OfficeScrollView;
 pub use picture::*;
 pub use renderer::*;
 pub use text::*;
@@ -345,6 +347,7 @@ pub fn PresentationPage() -> Element {
         // asked for from inside a slide or a thumbnail may never arrive at
         // all. That is what left the presenter console's overview blank.
         document::Script { src: crate::logic::pdf::PDF_VIEWER_JS }
+        document::Script { src: crate::logic::office::viewer::OFFICE_VIEWER_JS }
         document::Title { {t!("presentation.title").to_string()} }
         // This div is needed for fullscreen mode
         div {
