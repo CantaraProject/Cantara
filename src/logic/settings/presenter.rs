@@ -23,9 +23,11 @@ pub enum SelectionSidebarType {
     Pdfs,
     Markdown,
     Videos,
+    Presentations,
 }
 
-/// Returns the default sidebar order: Songs → Pictures → Videos → PDFs → Markdown.
+/// Returns the default sidebar order: Songs → Pictures → Videos → PDFs →
+/// presentations → Markdown.
 ///
 /// Videos sit beside pictures because that is what they are to somebody
 /// building a service: something to show rather than something to read.
@@ -39,6 +41,7 @@ pub fn default_sidebar_order() -> Vec<SelectionSidebarType> {
         SelectionSidebarType::Pictures,
         SelectionSidebarType::Videos,
         SelectionSidebarType::Pdfs,
+        SelectionSidebarType::Presentations,
         SelectionSidebarType::Markdown,
     ]
 }

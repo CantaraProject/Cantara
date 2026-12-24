@@ -1284,6 +1284,13 @@ mod tests {
             "a.jpg",
             "a.jpeg",
             "a.pdf",
+            "a.pptx",
+            "a.ppsx",
+            "a.pptm",
+            "a.ppsm",
+            "a.potx",
+            "a.odp",
+            "a.otp",
             "a.md",
             "a.mp4",
             "a.m4v",
@@ -1301,7 +1308,8 @@ mod tests {
                 Some(SourceFileType::Video) => ItemKind::Video,
                 Some(SourceFileType::Pdf) => ItemKind::Pdf,
                 Some(SourceFileType::Markdown) => ItemKind::Markdown,
-                Some(SourceFileType::Presentation) | None => ItemKind::Other,
+                Some(SourceFileType::Presentation) => ItemKind::Presentation,
+                None => ItemKind::Other,
             };
             assert_eq!(api, expected, "{name}");
         }

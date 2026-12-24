@@ -173,6 +173,22 @@ fn index_text(file: &SourceFile) -> Option<(String, Vec<Section>)> {
             let sections = markdown_sections(&content);
             Some((content, sections))
         }
+        SourceFileType::Presentation => {
+            // Not kept: a library is gone through once, and few of its
+            // presentations are shown.
+            let deck = crate::logic::office::read(&file.path.to_string_lossy())?;
+            let mut text = String::new();
+            let mut sections = Vec::new();
+            for (index, page) in deck.pages.iter().enumerate() {
+                sections.push(Section {
+                    start: text.chars().count(),
+                    label: rust_i18n::t!("search.page", number => index + 1).to_string(),
+                });
+                text.push_str(&page.text);
+                text.push('\n');
+            }
+            Some((text, sections))
+        }
         _ => None,
     }
 }
@@ -410,8 +426,8 @@ pub fn refresh_entry(file: &SourceFile) {
 /// The indexed text of a file, from the index if it is there.
 ///
 /// A file that has not been indexed yet is read on the spot — except for a
-/// PDF, which is left to [`refresh_search_cache`]: parsing one takes long
-/// enough to be felt between two keystrokes.
+/// PDF or a presentation, which is left to [`refresh_search_cache`]: parsing
+/// one takes long enough to be felt between two keystrokes.
 pub fn read_source_file_content(source_file: &SourceFile) -> Option<String> {
     if let Ok(map) = cache().lock()
         && let Some(cached) = map.get(&source_file.path)
@@ -419,7 +435,10 @@ pub fn read_source_file_content(source_file: &SourceFile) -> Option<String> {
         return Some(cached.clone());
     }
 
-    if source_file.file_type == SourceFileType::Pdf {
+    if matches!(
+        source_file.file_type,
+        SourceFileType::Pdf | SourceFileType::Presentation
+    ) {
         return None;
     }
 
@@ -563,7 +582,10 @@ pub fn search_source_files(source_files: &[SourceFile], query: &str) -> Vec<Sear
 
         let searchable = matches!(
             source_file.file_type,
-            SourceFileType::Song | SourceFileType::Markdown | SourceFileType::Pdf
+            SourceFileType::Song
+                | SourceFileType::Markdown
+                | SourceFileType::Pdf
+                | SourceFileType::Presentation
         );
         if !searchable {
             continue;
@@ -1175,6 +1197,25 @@ mod tests {
             !results[0].title_highlights.is_empty(),
             "Should be a title match"
         );
+    }
+
+    /// Found by what is written on its slides, and in either format.
+    #[test]
+    fn a_presentation_is_found_by_its_words() {
+        let _one_at_a_time = one_search_at_a_time();
+        for path in ["testfiles/Animated.pptx", "testfiles/Animated.odp"] {
+            invalidate_search_cache();
+            let sf = file("Slides", path, SourceFileType::Presentation);
+            refresh_search_cache(std::slice::from_ref(&sf));
+            assert!(
+                !search_source_files(std::slice::from_ref(&sf), "thanksgiving").is_empty(),
+                "{path}"
+            );
+            assert!(
+                search_source_files(&[sf], "unfindable").is_empty(),
+                "{path}"
+            );
+        }
     }
 
     #[test]

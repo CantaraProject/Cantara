@@ -1,8 +1,8 @@
 //! Shared components reusable across different parts of the program.
 
 use crate::components::icons::{
-    FaFileCode, FaFilePdf, FaFilm, FaGripVertical, FaImage, FaMusic, FaPenToSquare, FaTrashCan,
-    Icon,
+    FaFileCode, FaFilePdf, FaFilePowerpoint, FaFilm, FaGripVertical, FaImage, FaMusic,
+    FaPenToSquare, FaTrashCan, Icon,
 };
 use crate::components::presentation_components::{PresentationRendererComponent, PresentationRole};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
@@ -93,6 +93,11 @@ pub fn ImageIcon(width: Option<u32>) -> Element {
 #[component]
 pub fn PdfIcon(width: Option<u32>) -> Element {
     rsx! { Icon { icon: FaFilePdf, width: width.unwrap_or(20) } }
+}
+
+#[component]
+pub fn PresentationIcon(width: Option<u32>) -> Element {
+    rsx! { Icon { icon: FaFilePowerpoint, width: width.unwrap_or(20) } }
 }
 
 #[component]

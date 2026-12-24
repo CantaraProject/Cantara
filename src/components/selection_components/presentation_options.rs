@@ -204,6 +204,8 @@ fn SpecificOptions(
     // pattern it cannot read is worked out here rather than on every keystroke
     // in the handler, so that the message and the value can never disagree.
     let is_pdf = item.source_file.file_type == SourceFileType::Pdf;
+    // …or a presentation, whose slides are counted the same way.
+    let is_presentation = item.source_file.file_type == SourceFileType::Presentation;
 
     // …and only a video is played rather than merely shown.
     let is_video = item.source_file.file_type == SourceFileType::Video;
@@ -242,7 +244,13 @@ fn SpecificOptions(
 
     // Read while rendering, because that is what subscribes this to it.
     let _ = pages_ready();
-    let page_total = crate::logic::pdf::page_count(&pdf_path);
+    let page_total = if is_presentation {
+        // Read already, by the preview above the field.
+        crate::logic::office::deck(&pdf_path.to_string_lossy())
+            .and_then(|deck| u32::try_from(deck.pages.len()).ok())
+    } else {
+        crate::logic::pdf::page_count(&pdf_path)
+    };
 
     let pdf_pages_problem = crate::logic::pdf_pages::PageSelection::parse(&pdf_pages)
         .and_then(|selection| match page_total {
@@ -306,7 +314,7 @@ fn SpecificOptions(
             SongPanel { selected_items, item_index, item: item.clone() }
         }
 
-        if is_pdf {
+        if is_pdf || is_presentation {
             div {
                 label { {t!("selection.pdf_pages_label").to_string()} }
                 input {

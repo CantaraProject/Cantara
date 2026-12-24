@@ -659,18 +659,6 @@ impl RunningPresentation {
         }
     }
 
-    /// How many slides the whole service has in `division`.
-    ///
-    /// This replaced a `total_slides` that could only answer for the
-    /// projection. Everything that counts slides now says which set it means,
-    /// which is the point of [`Division`].
-    pub fn total_slides_in(&self, division: Division) -> usize {
-        self.presentation
-            .iter()
-            .map(|chapter| chapter.slides_in(division).len())
-            .sum()
-    }
-
     /// How many slides of `division` come before the given chapter.
     fn slides_before(&self, chapter: usize, division: Division) -> usize {
         slides_before(&self.presentation, chapter, division)
@@ -687,6 +675,10 @@ impl RunningPresentation {
     /// slides of the current song while the others counted the service, and
     /// the two numbers sat side by side looking comparable.
     ///
+    /// A page of a presentation counts once, however much happens on it: "3 of
+    /// 12" is about pages, and it would be a riddle if it went up while the
+    /// page stays. See [`crate::logic::office::pages_among`].
+    ///
     /// `None` when nothing is on screen.
     pub fn counter_in(&self, division: Division) -> Option<(usize, usize)> {
         let (chapter, slide) = match division {
@@ -699,10 +691,23 @@ impl RunningPresentation {
             Division::View(_) => self.position_in(division)?,
         };
 
-        Some((
-            self.slides_before(chapter, division) + slide + 1,
-            self.total_slides_in(division),
-        ))
+        let mut before = 0;
+        let mut total = 0;
+        for (index, slides) in self
+            .presentation
+            .iter()
+            .map(|chapter| chapter.slides_in(division))
+            .enumerate()
+        {
+            let pages = crate::logic::office::pages_among(slides);
+            if index < chapter {
+                before += pages.len();
+            } else if index == chapter {
+                before += pages.iter().filter(|page| page.start <= slide).count();
+            }
+            total += pages.len();
+        }
+        Some((before, total))
     }
 
     /// Toggle the black screen state
@@ -1386,6 +1391,26 @@ mod tests {
             Some((5, 5)),
             "three slides of the first song and the second of the phones' two"
         );
+    }
+
+    /// "Slide 2 of 4" is what somebody would say who has the presentation
+    /// before them; how much happens on it is another matter.
+    #[test]
+    fn a_presentation_is_counted_by_its_pages() {
+        let mut running = crate::logic::fixtures::presentation_service();
+        assert_eq!(running.counter_in(Division::Projection), Some((2, 4)));
+        for _ in 0..3 {
+            running.next_slide();
+            assert_eq!(running.counter_in(Division::Projection), Some((2, 4)));
+        }
+        running.next_slide();
+        assert_eq!(running.counter_in(Division::Projection), Some((3, 4)));
+        running.previous_slide();
+        let place = running
+            .get_current_slide()
+            .and_then(|slide| crate::logic::office::place_of(&slide.slide_content))
+            .expect("a page of a presentation");
+        assert_eq!((place.page, place.step), (2, 3), "back to all of it");
     }
 
     /// What a view shows, as a presentation of its own.

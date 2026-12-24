@@ -6,8 +6,18 @@ use super::*;
 pub(super) fn SimplePictureSlideComponent(
     picture_slide: SimplePictureSlide,
     #[props(default)] transition: String,
+    /// Whether this is the slide of a running presentation rather than a
+    /// picture of a slide. See [`office::OfficeSlide`].
+    #[props(default)]
+    live: bool,
 ) -> Element {
     let path = get_picture_path(&picture_slide);
+
+    if let Some(place) = crate::logic::office::Place::of(&path) {
+        return rsx! {
+            office::OfficeSlide { place, transition, live }
+        };
+    }
 
     // Check if this is a PDF; the path may contain a #page=N fragment
     let base_path = path.split('#').next().unwrap_or(&path).to_string();
@@ -97,6 +107,16 @@ pub(super) fn pdf_document_of(content: &SlideContent) -> Option<String> {
             crate::logic::pdf::pdf_page_of(&get_picture_path(picture)).map(|(document, _)| document)
         }
         _ => None,
+    }
+}
+
+/// Which element on the stage a slide shares with others, if it does: the pages
+/// of a document have one between them, which holds what is up until what comes
+/// next has been drawn.
+pub(super) fn shared_element_of(content: &SlideContent) -> Option<String> {
+    match crate::logic::office::place_of(content) {
+        Some(place) => Some(format!("office:{}", place.path)),
+        None => pdf_document_of(content).map(|document| format!("pdf:{document}")),
     }
 }
 

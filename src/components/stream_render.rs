@@ -177,7 +177,36 @@ pub fn for_network(html: &str) -> String {
         }
     });
 
-    pdf_pages_as_pictures(&rewritten)
+    presentation_layers_as_pictures(&pdf_pages_as_pictures(&rewritten))
+}
+
+/// The same for the layers of a presentation's page.
+///
+/// They keep their style, because what happens on the page is in there, and
+/// the page keeps the rule that hides it until its layers have arrived. Lifting
+/// that is up to the page that shows them; see `assets/stream_viewer.html`.
+fn presentation_layers_as_pictures(html: &str) -> String {
+    static PATTERN: std::sync::LazyLock<Option<regex::Regex>> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r#"<canvas[^>]*?data-layer="([^"]*)"[^>]*?style="([^"]*)"[^>]*?></canvas>"#,
+        )
+        .inspect_err(|error| log::error!("the layer pattern did not compile: {error}"))
+        .ok()
+    });
+    let Some(pattern) = &*PATTERN else {
+        return html.to_string();
+    };
+    pattern
+        .replace_all(html, |captures: &regex::Captures| {
+            // An address has an ampersand in it, which markup may write out.
+            let address = captures[1].replace("&amp;", "&").replace("&#38;", "&");
+            let id = crate::logic::stream::protocol::media_id(&address);
+            format!(
+                r#"<img alt="" data-layer="" style="{}" src="media/{id}"/>"#,
+                &captures[2]
+            )
+        })
+        .into_owned()
 }
 
 /// Turns the canvas a PDF page is drawn into on this machine into the picture
@@ -1041,6 +1070,45 @@ mod tests {
             "the page is not fitted like a picture, so it will be distorted or \
              left at its own size: {rewritten}"
         );
+    }
+
+    /// The page of a presentation reaches a viewer as the pictures the server
+    /// is given for it, all of them, with the styles that make things happen
+    /// on it.
+    #[test]
+    fn the_layers_of_a_presentation_become_the_pictures_the_server_serves() {
+        use crate::logic::stream::protocol::{StreamState, media_id};
+
+        let running = fixtures::presentation_service();
+        let html = for_network(&render_presentation(&running, None));
+        assert!(!html.contains("<canvas"), "a canvas was left: {html}");
+
+        let path = fixtures::presentation_path();
+        let deck = crate::logic::office::deck(&path).expect("the fixture is readable");
+        let served = StreamState::of(&running, 1, crate::logic::states::Division::Projection);
+        let served = served.media();
+        let layers = deck.pages[1].layers.len();
+        assert!(layers > 3, "the page has things that move on it");
+        for layer in 0..layers {
+            let id = media_id(&crate::logic::office::layer_address(&path, 2, layer));
+            assert!(html.contains(&format!(r#"src="media/{id}""#)), "{layer}");
+            assert!(served.contains(&id), "layer {layer} is never handed over");
+        }
+        assert!(html.contains(r#"data-step="0""#), "{html}");
+    }
+
+    /// An effect is played where it is watched: the markup of a step brings
+    /// the animation, and that of the page as it comes up does not.
+    #[test]
+    fn a_step_brings_its_animation_to_the_viewers() {
+        let mut running = fixtures::presentation_service();
+        let before = for_network(&render_presentation(&running, None));
+        running.next_slide();
+        let after = for_network(&render_presentation(&running, None));
+
+        assert!(after.contains(r#"data-step="1""#), "{after}");
+        assert!(after.contains("@keyframes"), "{after}");
+        assert_ne!(before, after);
     }
 
     // "A PDF slide is given a cell to fill" lived here. It is now one case of

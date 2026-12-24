@@ -563,14 +563,20 @@ pub fn use_library_scan(
 
 /// A picture, as bytes a browser can be handed.
 ///
-/// A PDF page has to be rendered first, which happens in this window's own
-/// page and needs nothing to be on screen — the same route the PowerPoint
-/// export takes. See [`logic::pdf::page_image`].
+/// A PDF page, or a layer of a presentation's, has to be rendered first, which
+/// happens in this window's own page and needs nothing to be on screen — the
+/// same route the PowerPoint export takes. See [`logic::pdf::page_image`].
 #[cfg(feature = "network")]
 async fn render_for_stream(source: &str) -> Option<(Vec<u8>, &'static str)> {
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
-    let Some((document, page)) = logic::pdf::pdf_page_of(source) else {
+    let layer = logic::office::layer_of(source);
+    let data_url = if let Some((presentation, page, layer)) = layer {
+        logic::office::viewer::layer_picture(&presentation, page, layer, STREAM_PICTURE_WIDTH)
+            .await?
+    } else if let Some((document, page)) = logic::pdf::pdf_page_of(source) {
+        logic::pdf::page_image(&document, page, STREAM_PICTURE_WIDTH).await?
+    } else {
         // On a thread of its own: scaling a photo keeps a phone busy for a
         // second, in which the operator could not change the slide.
         let path = std::path::PathBuf::from(source);
@@ -581,7 +587,6 @@ async fn render_for_stream(source: &str) -> Option<(Vec<u8>, &'static str)> {
             .ok()?;
         return told.await.ok().flatten();
     };
-    let data_url = logic::pdf::page_image(&document, page, STREAM_PICTURE_WIDTH).await?;
 
     // `data:{type};base64,{payload}` — the server wants the bytes, not the
     // wrapper a web view needs.

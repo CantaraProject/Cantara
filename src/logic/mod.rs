@@ -115,6 +115,8 @@ pub mod outgoing_files;
 // Asking for a file or a folder to open, where there is a dialog to ask with.
 pub mod file_dialogs;
 pub mod stream_view;
+// Presentations made with PowerPoint or LibreOffice, and what happens on them.
+pub mod office;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
 // Which verses and languages of a song are shown, and whether as notes.
@@ -208,6 +210,10 @@ pub mod measure;
 // Checking, in a real window, that the page reads a PDF from its address.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod pdf_check;
+
+// Checking, in a real window, that presentations are drawn and animated.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod office_check;
 
 // Checking, in a real window, that the surfaces of a service keep in step.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]

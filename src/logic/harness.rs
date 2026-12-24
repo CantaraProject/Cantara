@@ -298,6 +298,8 @@ fn handle(mut stream: TcpStream) -> Instruction {
                 .map(String::as_str)
                 .unwrap_or("picture"),
         ),
+        "/server-share-next" => server::advance(1),
+        "/server-share-previous" => server::advance(-1),
         "/server-reach" => parameters
             .get("url")
             .ok_or_else(|| "a url is needed".to_string())
@@ -410,6 +412,7 @@ mod server {
     use std::time::{Duration, Instant};
 
     use crate::logic::server::{self as client, ServerInstance, login, session};
+    use crate::logic::states::RunningPresentation;
 
     #[derive(Default)]
     struct Login {
@@ -521,6 +524,21 @@ mod server {
         Ok(format!("looking for the server at {url}"))
     }
 
+    /// The service that is shared, as the operator has it.
+    static SHARED: Mutex<Option<RunningPresentation>> = Mutex::new(None);
+
+    /// Moves the shared service on or back.
+    pub fn advance(by: i32) -> Result<String, String> {
+        let mut shared = SHARED.lock().map_err(|_| "the harness is confused")?;
+        let running = shared.as_mut().ok_or("nothing is shared")?;
+        if by > 0 {
+            running.next_slide();
+        } else {
+            running.previous_slide();
+        }
+        Ok("moved".to_string())
+    }
+
     /// Shares a service through the server logged in to, and answers with the
     /// link to watch it.
     pub fn share(service: &str) -> Result<String, String> {
@@ -530,6 +548,7 @@ mod server {
             .ok_or("the account belongs to no organisation")?;
         let running =
             super::shown(service, false).ok_or_else(|| format!("no such service: {service}"))?;
+        *SHARED.lock().map_err(|_| "the harness is confused")? = Some(running);
 
         let (sender, receiver) = std::sync::mpsc::channel::<Result<String, String>>();
         std::thread::spawn(move || {
@@ -561,7 +580,8 @@ mod server {
                 // stands: tell the server, hand over the pictures. Not a moment
                 // longer, or it would publish its service into the next share.
                 while session::status().is_some_and(|shared| shared.session.watch_link == mine) {
-                    session::publish(Some(&running));
+                    let running = SHARED.lock().ok().and_then(|shared| shared.clone());
+                    session::publish(running.as_ref());
                     session::upload_media().await;
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }

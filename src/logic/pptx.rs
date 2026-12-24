@@ -239,6 +239,9 @@ impl PptxSlide {
     }
 }
 
+/// The height sizes of type are meant for, in inches.
+const WIDESCREEN_HEIGHT: f64 = 7.5;
+
 /// A whole deck, ready to be handed to PptxGenJS.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct PptxDeck {
@@ -255,7 +258,7 @@ impl PptxDeck {
     pub fn widescreen() -> PptxDeck {
         PptxDeck {
             width: 13.333,
-            height: 7.5,
+            height: WIDESCREEN_HEIGHT,
             slides: Vec::new(),
         }
     }
@@ -312,6 +315,7 @@ pub fn deck_from_slides(
     slides: &[Slide],
     design: &PresentationDesign,
     pictures: &std::collections::HashMap<String, String>,
+    originals: &Originals,
 ) -> PptxConversion {
     // A hand-written HTML design cannot be translated into shapes, so the deck
     // falls back to Cantara's defaults rather than failing. A monitor design
@@ -326,12 +330,41 @@ pub fn deck_from_slides(
     let deck_background = PptxColor::from_css(&template.get_background_color_as_hex_string());
 
     let mut deck = PptxDeck::widescreen();
+    if let Some((width, height)) = originals.size {
+        deck.width = width / EMU_PER_INCH;
+        deck.height = height / EMU_PER_INCH;
+    }
+    let mut taken_over: Vec<OriginalSlide> = Vec::new();
     let mut skipped_notation = 0usize;
     let mut missing_pictures = 0usize;
     let mut skipped_videos = 0usize;
 
-    for slide in slides {
+    // What happens on a page of a presentation is several slides here and one
+    // in a deck, where PowerPoint does it itself. The last of them is the page
+    // with everything on it.
+    for slide in one_for_each_page(slides) {
         let mut pptx_slide = PptxSlide::new(deck_background.clone());
+
+        if let Some(place) = crate::logic::office::place_of(&slide.slide_content) {
+            if originals.paths.contains(&place.path) {
+                taken_over.push(OriginalSlide {
+                    at: deck.slides.len(),
+                    path: place.path,
+                    page: place.page,
+                });
+            } else {
+                match pictures.get(&place.address()) {
+                    Some(data) => {
+                        let shape = crate::logic::office::deck(&place.path)
+                            .map_or(1.0, |original| original.width / original.height);
+                        pptx_slide = pptx_slide.with(fitted_picture(&deck, data, shape));
+                    }
+                    None => missing_pictures += 1,
+                }
+            }
+            deck.push(pptx_slide);
+            continue;
+        }
 
         match &slide.slide_content {
             // A video reaches the deck the same way a picture does: as a data
@@ -505,7 +538,94 @@ pub fn deck_from_slides(
         skipped_notation,
         missing_pictures,
         skipped_videos,
+        taken_over,
     }
+}
+
+const EMU_PER_INCH: f64 = 914_400.0;
+
+/// The PowerPoint files of a service whose slides go into a deck as they are,
+/// with their animations — see [`crate::logic::office::merge`].
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Originals {
+    /// The size their slides have, in EMU, which becomes that of the deck.
+    size: Option<(f64, f64)>,
+    paths: std::collections::HashSet<String>,
+}
+
+impl Originals {
+    /// Those among `slides` for which it is possible.
+    ///
+    /// All slides of a deck are of one size. The first file decides which, and
+    /// the slides of one that has another are exported as pictures — as are
+    /// those of an OpenDocument file, which is another format altogether.
+    pub fn among(slides: &[Slide]) -> Originals {
+        use crate::logic::office::{Format, file, merge::size_if_insertable, place_of};
+
+        let mut originals = Originals::default();
+        let mut seen = std::collections::HashSet::new();
+        for slide in slides {
+            let Some(place) = place_of(&slide.slide_content) else {
+                continue;
+            };
+            if !seen.insert(place.path.clone()) || Format::of(&place.path) != Some(Format::Ooxml) {
+                continue;
+            }
+            let Some(size) = file(&place.path).and_then(|bytes| size_if_insertable(&bytes)) else {
+                continue;
+            };
+            if *originals.size.get_or_insert(size) == size {
+                originals.paths.insert(place.path);
+            }
+        }
+        originals
+    }
+}
+
+/// A slide of the deck that is an empty stand-in for one of a PowerPoint file.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct OriginalSlide {
+    /// Which slide of the deck, counted from zero.
+    pub at: usize,
+    pub path: String,
+    /// Which slide of the file, counted from one among those that are shown.
+    pub page: usize,
+}
+
+/// The finished deck with the originals where their stand-ins were.
+pub fn with_originals(deck: Vec<u8>, taken_over: &[OriginalSlide]) -> Result<Vec<u8>, String> {
+    use crate::logic::office::{file, merge};
+    use std::collections::BTreeMap;
+
+    if taken_over.is_empty() {
+        return Ok(deck);
+    }
+    let mut files: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+    for slide in taken_over {
+        if !files.contains_key(slide.path.as_str()) {
+            let bytes = file(&slide.path).ok_or_else(|| slide.path.clone())?;
+            files.insert(&slide.path, bytes);
+        }
+    }
+    let inserts: Vec<merge::Insert> = files
+        .iter()
+        .map(|(path, bytes)| merge::Insert {
+            from: bytes,
+            slides: taken_over
+                .iter()
+                .filter(|slide| slide.path == *path)
+                .map(|slide| (slide.at, slide.page))
+                .collect(),
+        })
+        .collect();
+    merge::merge(&deck, &inserts).map_err(|error| error.to_string())
+}
+
+/// The slides without the steps in between: the last one of every page.
+fn one_for_each_page(slides: &[Slide]) -> impl Iterator<Item = &Slide> {
+    crate::logic::office::pages_among(slides)
+        .into_iter()
+        .filter_map(|page| slides.get(page.end - 1))
 }
 
 /// What a slide's picture is called, if it has one.
@@ -533,9 +653,14 @@ pub fn picture_key(content: &SlideContent) -> Option<String> {
 /// [`crate::logic::images::image_data_url`] — and passes the result to
 /// [`deck_from_slides`]. A presentation that shows the same page twice renders
 /// it once.
-pub fn pictures_needed(slides: &[Slide]) -> Vec<String> {
+pub fn pictures_needed(slides: &[Slide], originals: &Originals) -> Vec<String> {
     let mut needed: Vec<String> = Vec::new();
-    for slide in slides {
+    for slide in one_for_each_page(slides) {
+        if crate::logic::office::place_of(&slide.slide_content)
+            .is_some_and(|place| originals.paths.contains(&place.path))
+        {
+            continue;
+        }
         if let Some(key) = picture_key(&slide.slide_content)
             && !needed.contains(&key)
         {
@@ -565,6 +690,21 @@ fn media_shape(deck: &PptxDeck, data: &str) -> PptxShape {
             y: 0.0,
             w: deck.width,
             h: deck.height,
+        },
+    })
+}
+
+/// A picture whose sides have this ratio, as large as the slide allows.
+fn fitted_picture(deck: &PptxDeck, data: &str, shape: f64) -> PptxShape {
+    let w = deck.width.min(deck.height * shape);
+    let h = w / shape;
+    PptxShape::Image(PptxImage {
+        data: data.to_string(),
+        rect: PptxRect {
+            x: (deck.width - w) / 2.0,
+            y: (deck.height - h) / 2.0,
+            w,
+            h,
         },
     })
 }
@@ -599,6 +739,9 @@ pub struct PptxConversion {
     /// was left of that: a file that could not be read, or one from which no
     /// frame could be taken either.
     pub skipped_videos: usize,
+    /// The slides that are put in as they are once the deck is written; see
+    /// [`with_originals`].
+    pub taken_over: Vec<OriginalSlide>,
 }
 
 /// The headline font as a title slide actually shows it.
@@ -668,7 +811,7 @@ fn text_shape(
     PptxShape::Text(PptxText {
         text: text.to_string(),
         rect: deck.full_width_text(top, height, 0.5),
-        font_size: font_size_in_points(&font.font_size),
+        font_size: font_size_in_points(&font.font_size) * deck.height / WIDESCREEN_HEIGHT,
         font_face: font_face(font),
         color: PptxColor::rgb(font.color.r, font.color.g, font.color.b),
         bold: font.is_bold(),
@@ -696,7 +839,7 @@ fn meta_corner_shape(deck: &PptxDeck, text: &str, font: &FontRepresentation) -> 
             w: deck.width * 0.5 - 0.4,
             h: 0.5,
         },
-        font_size: font_size_in_points(&font.font_size),
+        font_size: font_size_in_points(&font.font_size) * deck.height / WIDESCREEN_HEIGHT,
         font_face: font_face(font),
         color: PptxColor::rgb(font.color.r, font.color.g, font.color.b),
         bold: font.is_bold(),
@@ -790,7 +933,12 @@ mod tests {
             "testfiles/Amazing Grace.song.yml",
             &SlideSettings::default(),
         );
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        );
 
         assert_eq!(conversion.deck.slides.len(), slides.len());
         assert_eq!(conversion.skipped_notation, 0);
@@ -804,7 +952,12 @@ mod tests {
             "testfiles/Amazing Grace.song.yml",
             &SlideSettings::default(),
         );
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        );
         let json = conversion.deck.to_json();
 
         assert!(json.contains("Amazing Grace"), "the title is missing");
@@ -829,7 +982,7 @@ mod tests {
                 crate::logic::settings::PresentationDesignSettings::Template(template),
             ..PresentationDesign::default()
         };
-        let deck = deck_from_slides(&slides, &design, &HashMap::new()).deck;
+        let deck = deck_from_slides(&slides, &design, &HashMap::new(), &Originals::default()).deck;
 
         for (index, slide) in deck.slides.iter().enumerate() {
             for shape in &slide.shapes {
@@ -860,7 +1013,13 @@ mod tests {
             "testfiles/Amazing Grace.song.yml",
             &SlideSettings::default(),
         );
-        let deck = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new()).deck;
+        let deck = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        )
+        .deck;
 
         let first_text = deck
             .slides
@@ -902,7 +1061,7 @@ mod tests {
             "testfiles/Amazing Grace.song.yml",
             &SlideSettings::default(),
         );
-        let deck = deck_from_slides(&slides, &design, &HashMap::new()).deck;
+        let deck = deck_from_slides(&slides, &design, &HashMap::new(), &Originals::default()).deck;
 
         let texts: Vec<&PptxText> = deck
             .slides
@@ -938,7 +1097,7 @@ mod tests {
         }
 
         let slides = vec![Slide::new_title_slide("Amazing Grace".to_string(), None)];
-        let deck = deck_from_slides(&slides, &design, &HashMap::new()).deck;
+        let deck = deck_from_slides(&slides, &design, &HashMap::new(), &Originals::default()).deck;
 
         let PptxShape::Text(title) = &deck.slides[0].shapes[0] else {
             panic!("the title is a text shape");
@@ -964,7 +1123,13 @@ mod tests {
             Slide::new_empty_slide(false),
         ];
 
-        let deck = deck_from_slides(&slides, &design, &std::collections::HashMap::new()).deck;
+        let deck = deck_from_slides(
+            &slides,
+            &design,
+            &std::collections::HashMap::new(),
+            &Originals::default(),
+        )
+        .deck;
         let shapes = &deck.slides[0].shapes;
         assert!(matches!(shapes[0], PptxShape::Box(_)));
         assert!(matches!(shapes[1], PptxShape::Text(_)));
@@ -987,7 +1152,12 @@ mod tests {
             ..SlideSettings::default()
         };
         let slides = slides_of("testfiles/Amazing Grace.song.yml", &settings);
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        );
 
         assert!(
             conversion.skipped_notation > 0,
@@ -1101,7 +1271,12 @@ mod tests {
             "data:image/png;base64,AAAA".to_string(),
         );
 
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &pictures);
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &pictures,
+            &Originals::default(),
+        );
 
         assert_eq!(conversion.missing_pictures, 0);
         let shapes = &conversion.deck.slides[0].shapes;
@@ -1125,7 +1300,12 @@ mod tests {
     fn a_picture_that_is_not_there_is_counted() {
         let slides = vec![Slide::new_pdf_page_slide("handout.pdf".to_string(), 2)];
 
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        );
 
         assert_eq!(conversion.deck.slides.len(), 1, "the slide is still there");
         assert_eq!(conversion.missing_pictures, 1);
@@ -1143,7 +1323,7 @@ mod tests {
         ];
 
         assert_eq!(
-            pictures_needed(&slides),
+            pictures_needed(&slides, &Originals::default()),
             vec!["handout.pdf#page=1", "handout.pdf#page=2"]
         );
     }
@@ -1156,7 +1336,7 @@ mod tests {
             Slide::new_title_slide("Amazing Grace".to_string(), None),
         ];
 
-        assert!(pictures_needed(&slides).is_empty());
+        assert!(pictures_needed(&slides, &Originals::default()).is_empty());
     }
 
     /// PowerPoint is a Microsoft player, not a browser: it reads MP4 and
@@ -1194,7 +1374,7 @@ mod tests {
             "/library/intro.mp4".to_string(),
             "data:video/mp4;base64,AAAA".to_string(),
         );
-        let conversion = deck_from_slides(&slides, &design, &prepared);
+        let conversion = deck_from_slides(&slides, &design, &prepared, &Originals::default());
         assert!(matches!(
             conversion.deck.slides[0].shapes[0],
             PptxShape::Media(_)
@@ -1207,7 +1387,7 @@ mod tests {
             "/library/intro.mp4".to_string(),
             "data:image/png;base64,AAAA".to_string(),
         );
-        let conversion = deck_from_slides(&slides, &design, &prepared);
+        let conversion = deck_from_slides(&slides, &design, &prepared, &Originals::default());
         assert!(matches!(
             conversion.deck.slides[0].shapes[0],
             PptxShape::Image(_)
@@ -1227,7 +1407,12 @@ mod tests {
             false,
         )];
 
-        let conversion = deck_from_slides(&slides, &PresentationDesign::default(), &HashMap::new());
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &Originals::default(),
+        );
 
         assert_eq!(conversion.skipped_videos, 1);
         assert!(conversion.deck.is_empty(), "no slide was written for it");
@@ -1242,5 +1427,91 @@ mod tests {
             PptxShape::Media(media) => assert_eq!(media.mime, "video/quicktime"),
             other => panic!("expected media, got {other:?}"),
         }
+    }
+
+    /// The slides of a service with the pages of a presentation in it, step by
+    /// step, as they are made for the wall.
+    fn service_with(path: &str) -> Vec<Slide> {
+        let deck = crate::logic::office::deck(path).expect("the fixture is readable");
+        let mut slides = vec![Slide::new_empty_slide(false)];
+        for (index, page) in deck.pages.iter().enumerate() {
+            for step in 0..=page.last_step() {
+                let place = crate::logic::office::Place {
+                    path: path.to_string(),
+                    page: index + 1,
+                    step,
+                };
+                slides.push(Slide {
+                    slide_content: SlideContent::SimplePicture(
+                        serde_json::from_value(
+                            serde_json::json!({ "picture_path": place.address() }),
+                        )
+                        .expect("a picture slide is its path"),
+                    ),
+                    linked_file: None,
+                });
+            }
+        }
+        slides.push(Slide::new_empty_slide(false));
+        slides
+    }
+
+    /// A PowerPoint file goes into the deck as it is: one slide for a page,
+    /// nothing drawn of it, and the deck in its size.
+    #[test]
+    fn the_slides_of_a_powerpoint_file_are_taken_over() {
+        let slides = service_with("testfiles/Animated.pptx");
+        assert!(slides.len() > 6, "the steps are slides of their own");
+        let originals = Originals::among(&slides);
+        assert!(pictures_needed(&slides, &originals).is_empty());
+
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &HashMap::new(),
+            &originals,
+        );
+        assert_eq!(conversion.deck.slides.len(), 6);
+        assert_eq!(conversion.missing_pictures, 0);
+        let places: Vec<(usize, usize)> = conversion
+            .taken_over
+            .iter()
+            .map(|slide| (slide.at, slide.page))
+            .collect();
+        assert_eq!(places, [(1, 1), (2, 2), (3, 3), (4, 4)]);
+        let original = crate::logic::office::deck("testfiles/Animated.pptx").expect("readable");
+        assert!((conversion.deck.width * EMU_PER_INCH - original.width).abs() < 1.0);
+        assert!((conversion.deck.height * EMU_PER_INCH - original.height).abs() < 1.0);
+    }
+
+    /// What cannot be taken over is a picture of the page with everything on
+    /// it, in its own proportions.
+    #[test]
+    fn the_slides_of_an_opendocument_file_become_pictures() {
+        let slides = service_with("testfiles/Animated.odp");
+        let originals = Originals::among(&slides);
+        let needed = pictures_needed(&slides, &originals);
+        assert_eq!(needed.len(), 4, "{needed:?}");
+        assert!(needed[1].ends_with("#page=2&step=3"), "{needed:?}");
+
+        let pictures = needed
+            .into_iter()
+            .map(|key| (key, "data:image/png;base64,AA==".to_string()))
+            .collect();
+        let conversion = deck_from_slides(
+            &slides,
+            &PresentationDesign::default(),
+            &pictures,
+            &originals,
+        );
+        assert_eq!(conversion.deck.slides.len(), 6);
+        assert!(conversion.taken_over.is_empty());
+        assert_eq!(conversion.missing_pictures, 0);
+        let PptxShape::Image(picture) = &conversion.deck.slides[1].shapes[0] else {
+            panic!("a page is a picture");
+        };
+        let original = crate::logic::office::deck("testfiles/Animated.odp").expect("readable");
+        let shape = picture.rect.w / picture.rect.h;
+        assert!((shape - original.width / original.height).abs() < 1e-6);
     }
 }

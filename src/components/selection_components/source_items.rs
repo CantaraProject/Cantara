@@ -77,6 +77,7 @@ pub(crate) fn SourceItems(
         SelectionSidebarType::Songs => SourceFileType::Song,
         SelectionSidebarType::Pdfs => SourceFileType::Pdf,
         SelectionSidebarType::Videos => SourceFileType::Video,
+        SelectionSidebarType::Presentations => SourceFileType::Presentation,
     };
 
     rsx! {
