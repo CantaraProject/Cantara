@@ -556,10 +556,9 @@ pub fn SlideList(
                                                     },
                                                     onmounted: move |_| {
                                                         if is_active {
-                                                            // Use JS scrollIntoView with block:'center' to
-                                                            // vertically center the active slide in the panel.
-                                                            let _ = document::eval(
-                                                                "requestAnimationFrame(function() { var el = document.querySelector('.presenter-slide-item.active'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });",
+                                                            center_in_panel(
+                                                                ".presenter-slide-item.active",
+                                                                ".presenter-text-panel",
                                                             );
                                                         }
                                                     },
@@ -576,6 +575,37 @@ pub fn SlideList(
             }
         }
     }
+}
+
+/// Scrolls every `panel` so that the `item` inside it stands in its middle.
+///
+/// Not `scrollIntoView`: it scrolls every scrolling ancestor, not only the
+/// panel. The slide list is also drawn in the previews of monitor designs, so
+/// opening the settings moved the whole page down to the preview.
+///
+/// Every panel rather than the first match, because a page may show several
+/// monitor designs beside each other.
+fn center_in_panel(item: &str, panel: &str) {
+    let selectors = serde_json::json!({ "item": item, "panel": panel });
+    let _ = document::eval(&format!(
+        r#"const {{ item, panel }} = {selectors};
+           requestAnimationFrame(function () {{
+               for (const element of document.querySelectorAll(item)) {{
+                   const box = element.closest(panel);
+                   if (!box || !box.offsetHeight) {{ continue; }}
+                   const outer = box.getBoundingClientRect();
+                   const inner = element.getBoundingClientRect();
+                   // A preview is shrunk with a `transform`. The rectangles
+                   // are measured after it, the scroll offset before it.
+                   const scale = outer.height / box.offsetHeight || 1;
+                   const middle = (rect) => rect.top + rect.height / 2;
+                   box.scrollBy({{
+                       top: (middle(inner) - middle(outer)) / scale,
+                       behavior: "smooth",
+                   }});
+               }}
+           }});"#
+    ));
 }
 
 /// Whether the slide at `overall` is near enough to `current` to be drawn.
@@ -695,8 +725,9 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
                                                 },
                                                 onmounted: move |_| {
                                                     if is_active {
-                                                        let _ = document::eval(
-                                                            "requestAnimationFrame(function() { var el = document.querySelector('.presenter-grid-slide.active'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });",
+                                                        center_in_panel(
+                                                            ".presenter-grid-slide.active",
+                                                            ".presenter-grid-panel",
                                                         );
                                                     }
                                                 },

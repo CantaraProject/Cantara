@@ -99,6 +99,11 @@ body {
     min-width: 100%;
     max-height: 100%;
     overflow-y: auto;
+    /* A line around the cards instead of Pico's shadow, which is six blurred
+       layers up to 6rem wide. WebKitGTK, the engine of the Linux build, blurs
+       them again on the CPU for every step of the scrolling: the settings came
+       to 5 frames a second with the shadow and to more than 50 without. */
+    --pico-card-box-shadow: 0 0 0 1px var(--pico-muted-border-color);
 }
 
 /* The about page.
@@ -574,15 +579,18 @@ div.inline-div {
     background-color: rgba(0, 0, 0, 0.8);
 }
 
+/* The frame of a preview. Its shadow is a plain ring, not a blurred one: blurred,
+   WebKitGTK computes it again for every step the settings are scrolled, at the
+   full size of the presentation. See `--pico-card-box-shadow` on `.content`. */
 .rounded-corners-inactive {
     border-radius: 2em;
-    box-shadow: 0 0 1em 1em rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0 0 1em rgba(0, 0, 0, 0.1);
     border: 18px solid var(--pico-secondary-border);
 }
 
 .rounded-corners-active {
     border-radius: 2em;
-    box-shadow: 0 0 1em 1em rgba(0, 0, 0, 0.3);
+    box-shadow: 0 0 0 1em rgba(0, 0, 0, 0.1);
     border: 18px solid var(--pico-primary-border);
 }
 
