@@ -51,11 +51,9 @@ pub fn SharePanel() -> Element {
 /// Whether the presentation is being offered to another device right now.
 pub fn is_sharing() -> bool {
     #[cfg(feature = "network")]
-    if crate::logic::network_host::is_viewer_enabled() {
-        return true;
-    }
-    #[cfg(feature = "desktop")]
-    if crate::logic::network_host::is_console_enabled() {
+    if crate::logic::network_host::is_viewer_enabled()
+        || crate::logic::network_host::is_console_enabled()
+    {
         return true;
     }
     session::status().is_some()
@@ -187,11 +185,8 @@ fn ShareFailure(reason: Option<String>) -> Element {
 struct LocalShare {
     watching: bool,
     watch_addresses: Vec<String>,
-    #[cfg(feature = "desktop")]
     controlling: bool,
-    #[cfg(feature = "desktop")]
     control_addresses: Vec<String>,
-    #[cfg(feature = "desktop")]
     consoles: usize,
 }
 
@@ -199,7 +194,6 @@ struct LocalShare {
 impl LocalShare {
     /// Shared, but at no address anybody could open.
     fn is_out_of_reach(&self) -> bool {
-        #[cfg(feature = "desktop")]
         if self.controlling && self.control_addresses.is_empty() {
             return true;
         }
@@ -211,11 +205,8 @@ impl LocalShare {
         LocalShare {
             watching: network_host::is_viewer_enabled(),
             watch_addresses: network_host::viewer_addresses(),
-            #[cfg(feature = "desktop")]
             controlling: network_host::is_console_enabled(),
-            #[cfg(feature = "desktop")]
             control_addresses: network_host::console_addresses(),
-            #[cfg(feature = "desktop")]
             consoles: network_host::connected(),
         }
     }
@@ -336,7 +327,7 @@ fn LocalShareCard() -> Element {
 }
 
 /// Controlling the presentation from a browser in the local network.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 #[component]
 fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>) -> Element {
     use crate::logic::network_host;
@@ -404,7 +395,7 @@ fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>
 
 /// The password of the console in the local network. A change applies at once,
 /// also to the devices that have the console open.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 #[component]
 fn ControlPassword(label: String, help: Option<String>) -> Element {
     let mut settings = use_settings();
@@ -431,19 +422,11 @@ fn ControlPassword(label: String, help: Option<String>) -> Element {
     }
 }
 
-/// Only the desktop can be controlled from the local network.
-#[cfg(not(feature = "desktop"))]
+/// A page in a browser shares nothing in the local network.
+#[cfg(not(feature = "network"))]
 #[component]
 fn ControlPassword(label: String, help: Option<String>) -> Element {
     let _ = (label, help);
-    rsx! {}
-}
-
-/// A phone shares to be watched only — see [`crate::logic::network_host`].
-#[cfg(all(feature = "network", not(feature = "desktop")))]
-#[component]
-fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>) -> Element {
-    let _ = (share, failure);
     rsx! {}
 }
 

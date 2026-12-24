@@ -260,10 +260,15 @@ pub mod clipboard;
     not(feature = "desktop"),
     allow(
         dead_code,
-        reason = "a phone serves no remote console; see `network_server::router`"
+        reason = "a phone has no helper process to wait for commands in"
     )
 )]
 pub mod remote_console;
+
+// Lets the shared console and the app's window live in one process, which on a
+// phone they have to.
+#[cfg(all(feature = "network", not(feature = "desktop")))]
+pub mod console_events;
 
 // Cantara's network side: a helper that serves the presenter console *and*
 // the stream to viewers from one socket, and the half of Cantara that starts
@@ -272,13 +277,6 @@ pub mod remote_console;
 #[cfg(feature = "network")]
 pub mod network_host;
 #[cfg(feature = "network")]
-#[cfg_attr(
-    not(feature = "desktop"),
-    allow(
-        dead_code,
-        reason = "the presenter console's half, which a phone does not serve; see `router`"
-    )
-)]
 pub mod network_server;
 
 // The browser's local storage. Only the web build has one.

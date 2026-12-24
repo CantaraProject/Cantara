@@ -41,10 +41,15 @@ fn call(body: &str) -> String {
 
 /// Where the page can read the layered presentation itself.
 ///
-/// `None` in a browser and in the phone app, where there is no such address:
-/// the file is in this program's memory and is handed over from there.
-#[cfg(feature = "desktop")]
+/// `None` in a browser and in the window of the phone app, where there is no
+/// such address: the file is in this program's memory and is handed over from
+/// there.
+#[cfg(feature = "network")]
 fn address_of(path: &str) -> Option<String> {
+    let remote = crate::logic::console_host::ConsoleHost::current().is_remote();
+    if !remote && cfg!(not(feature = "desktop")) {
+        return None;
+    }
     // With the version in it, so that a presentation that was saved again
     // while Cantara is open is read again.
     let metadata = std::fs::metadata(path).ok()?;
@@ -55,7 +60,7 @@ fn address_of(path: &str) -> Option<String> {
         .map(|since| since.as_millis())
         .unwrap_or_default();
     // A browser on the network asks the server its console came from.
-    let url = if crate::logic::console_host::ConsoleHost::current().is_remote() {
+    let url = if remote {
         crate::logic::video::video_url(path)
     } else {
         crate::logic::video::video_source_url(path)
@@ -63,7 +68,7 @@ fn address_of(path: &str) -> Option<String> {
     Some(format!("{url}?v={changed}-{}", metadata.len()))
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(not(feature = "network"))]
 fn address_of(_path: &str) -> Option<String> {
     None
 }
