@@ -96,6 +96,10 @@ html, body {
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* A word longer than a line goes on in the next. A large title on a phone
+     * was cut off at the edge instead. The presenter's preview inherited this
+     * from the page around it, and so showed what the projection did not. */
+    overflow-wrap: anywhere;
     /* Every slide sits in the same cell of the grid.
      *
      * During a slide change there are two of them: the one going out is held

@@ -144,3 +144,17 @@ test('the editor shows the box in its preview while it is being set', async ({ p
   await shown.check();
   await expect(preview).toHaveCSS('border-radius', '60px');
 });
+
+for (const [name, slide, word] of [['title', 0, 'Amazing'], ['plain verse', 1, 'Barmherzigkeit']]) {
+  test(`a word too long for the screen goes on in the next line: ${name}`, async ({ page, request }) => {
+    // Narrower than the word, whatever the design's padding.
+    await page.setViewportSize({ width: 200, height: 900 });
+    const stage = await service(page, request, name, slide);
+    await expect(stage).toContainText(word);
+    const { client, scroll } = await stage.locator('.slide-container').first().evaluate((element) => ({
+      client: element.clientWidth,
+      scroll: element.scrollWidth,
+    }));
+    expect(scroll).toBeLessThanOrEqual(client);
+  });
+}
