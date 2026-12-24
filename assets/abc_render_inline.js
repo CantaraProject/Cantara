@@ -6,6 +6,8 @@
 //
 // The Rust side substitutes the __PLACEHOLDER__ tokens before evaluating this.
 (async function () {
+    /*CANTARA_ENGRAVE*/
+
     var containerId = __CONTAINER_ID__;
 
     function container() {
@@ -62,36 +64,7 @@
         element.removeAttribute('data-abc-error');
         element.innerHTML = '';
 
-        window.ABCJS.renderAbc(element, __ABC_NOTATION__, {
-            responsive: 'resize',
-            paddingtop: 0,
-            paddingbottom: 0,
-            paddingleft: 0,
-            paddingright: 0,
-            // Engraved for a narrower page and shown across the whole width:
-            // that is what makes the notes larger rather than further apart.
-            staffwidth: (element.clientWidth > 0 ? element.clientWidth : 700) / __SCALE__,
-            format: {
-                // abcjs only honours this as a "family size" string; an object
-                // is silently ignored and the words stay at its small default.
-                vocalfont: __VOCAL_FONT__,
-                // Engraving convention leaves the last system short. On a slide
-                // that reads as a mistake, so it is stretched like the others.
-                // This too is only honoured inside `format`.
-                stretchlast: 1
-            }
-        });
-
-        // abcjs draws in black; a presentation may well be light on dark, so
-        // the colour is inherited from the surrounding slide instead.
-        element.querySelectorAll('path, rect, text, tspan').forEach(function (node) {
-            if (node.getAttribute('fill') !== 'none') {
-                node.setAttribute('fill', 'currentColor');
-            }
-            if (node.getAttribute('stroke') && node.getAttribute('stroke') !== 'none') {
-                node.setAttribute('stroke', 'currentColor');
-            }
-        });
+        engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__);
     } catch (error) {
         fail(String(error && error.message ? error.message : error));
     }

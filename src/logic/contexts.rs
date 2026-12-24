@@ -51,6 +51,16 @@ pub fn use_library_copies() -> Signal<CopyIndex> {
     use_context::<LibraryCopies>().0
 }
 
+/// Whether the library is being read. Its elements come all at once when that
+/// is done, so until then the list may be empty without the library being so.
+#[derive(Clone, Copy)]
+pub struct LibraryLoading(pub Signal<bool>);
+
+/// Whether the library is being read.
+pub fn use_library_loading() -> Signal<bool> {
+    use_context::<LibraryLoading>().0
+}
+
 /// The running order: what has been chosen for the next presentation.
 #[derive(Clone, Copy)]
 pub struct SelectedItems(pub Signal<Vec<SelectedItemRepresentation>>);

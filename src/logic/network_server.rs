@@ -50,6 +50,7 @@ use axum::response::{IntoResponse, Response};
 #[cfg(feature = "desktop")]
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
 use super::remote_console;
@@ -114,6 +115,9 @@ const CONSOLE_COOKIE: &str = "cantara_console";
 
 /// The page that asks for the password.
 const LOGIN_PAGE: &str = include_str!("../../assets/console_login.html");
+
+/// Opens the console again when its connection has ended.
+const RECONNECT_JS: &str = include_str!("../../assets/console_reconnect.js");
 
 /// The program's stylesheets, put straight into the page.
 ///
@@ -401,8 +405,7 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         .map_err(|error| format!("no runtime for the network server: {error}"))?;
 
     let shared = Arc::new(Shared {
-        password: RwLock::new(configuration.offer.console),
-        session: new_session_token(),
+        door: tokio::sync::watch::Sender::new(Door::with(configuration.offer.console)),
         // Nothing is running yet, so there is nothing to serve.
         videos: RwLock::new(std::collections::HashSet::new()),
     });
@@ -674,9 +677,7 @@ impl Shown {
                 // view renamed mid-service would keep answering at its old
                 // address and not at its new one.
                 self.publish(server);
-                if let Ok(mut password) = console.password.write() {
-                    *password = offer.console;
-                }
+                console.set_password(offer.console);
             }
         }
     }
@@ -769,14 +770,32 @@ impl Shown {
     }
 }
 
-/// What the console's routes share.
-struct Shared {
+/// Who is let into the console.
+struct Door {
     /// What a browser has to type. Empty means anyone who can reach the
     /// address may drive the presentation, and `None` means the console is
     /// switched off — see [`Offer`].
-    password: RwLock<Option<String>>,
-    /// Handed out once it has been typed.
+    password: Option<String>,
+    /// Handed out once it has been typed. Made anew with every password:
+    /// somebody who was let in with the old one has not given the new one.
     session: String,
+}
+
+impl Door {
+    fn with(password: Option<String>) -> Self {
+        Door {
+            password,
+            session: new_session_token(),
+        }
+    }
+}
+
+/// What the console's routes share.
+struct Shared {
+    /// Watched by every open console: a socket is only asked for its session
+    /// when it opens, so without this a console stayed in control after the
+    /// operator had switched it off or set a password.
+    door: tokio::sync::watch::Sender<Door>,
     /// The video files of the service that is running, and the only ones this
     /// server will read from the disk.
     ///
@@ -796,30 +815,38 @@ struct Shared {
 }
 
 impl Shared {
+    /// Takes what is asked for from now on. The same password again changes
+    /// nothing: the offer also arrives when only the stream was switched.
+    fn set_password(&self, password: Option<String>) {
+        self.door.send_if_modified(|door| {
+            let changed = door.password != password;
+            if changed {
+                *door = Door::with(password);
+            }
+            changed
+        });
+    }
+
+    /// Whether the console is on offer at all.
+    fn is_offered(&self) -> bool {
+        self.door.borrow().password.is_some()
+    }
+
     /// Whether a request may drive the presentation.
     fn may_control(&self, headers: &HeaderMap) -> bool {
-        let Ok(password) = self.password.read() else {
-            // The lock is only ever taken to read a string. If it is poisoned
-            // something has already gone very wrong, and the safe answer is no.
-            return false;
-        };
-        let Some(password) = password.as_ref() else {
+        let door = self.door.borrow();
+        match door.password.as_deref() {
             // Switched off: there is no console here to drive.
-            return false;
-        };
-        if password.is_empty() {
-            return true;
+            None => false,
+            Some("") => true,
+            Some(_) => headers
+                .get_all(header::COOKIE)
+                .iter()
+                .filter_map(|value| value.to_str().ok())
+                .flat_map(|value| value.split(';'))
+                .filter_map(|cookie| cookie.trim().split_once('='))
+                .any(|(name, value)| name == CONSOLE_COOKIE && value == door.session),
         }
-        let password = password.clone();
-        drop(password);
-
-        headers
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(';'))
-            .filter_map(|cookie| cookie.trim().split_once('='))
-            .any(|(name, value)| name == CONSOLE_COOKIE && value == self.session)
     }
 
     /// Whether `path` is one of the videos of the service that is running.
@@ -949,10 +976,18 @@ fn router(shared: Arc<Shared>) -> Router {
 /// The console page: the glue that connects the browser to the socket, or the
 /// form that asks for the password first.
 async fn page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
+    if !shared.is_offered() {
+        return (
+            StatusCode::NOT_FOUND,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            switched_off_page(),
+        )
+            .into_response();
+    }
     if !shared.may_control(&headers) {
         return (
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            LOGIN_PAGE,
+            login_page(),
         )
             .into_response();
     }
@@ -972,12 +1007,47 @@ async fn page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response
         <style>{CONSOLE_CSS}</style>
         <script>{SLIDE_FIT_JS}</script>
     </head>
-    <body><div id="main"></div></body>
+    <body>
+        <div id="main"></div>
+        <p id="console-lost" role="alert" hidden>{lost}</p>
+    </body>
+    <script>{RECONNECT_JS}</script>
     {glue}
-</html>"#
+</html>"#,
+        lost = t!("presenter.remote.lost"),
     );
 
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], page).into_response()
+}
+
+/// The page that asks for the password, in the language of the program.
+fn login_page() -> String {
+    LOGIN_PAGE
+        .replace("{password}", &t!("presenter.remote.password"))
+        .replace("{open}", &t!("presenter.remote.open"))
+        .replace("{wrong}", &t!("presenter.remote.wrong_password"))
+        .replace("{unreachable}", &t!("presenter.remote.unreachable"))
+}
+
+/// What the address says while the console is switched off. It opens by itself
+/// as soon as the console is on again.
+fn switched_off_page() -> String {
+    format!(
+        r#"<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Cantara</title>
+        <style>{PICO_CSS}</style>
+    </head>
+    <body>
+        <main class="container"><p>{text}</p></main>
+        <script>{RECONNECT_JS} cantaraReopen();</script>
+    </body>
+</html>"#,
+        text = t!("presenter.remote.switched_off"),
+    )
 }
 
 #[derive(Deserialize)]
@@ -987,8 +1057,12 @@ struct Password {
 
 /// Takes the password and, if it is the right one, hands out a session.
 async fn login(State(shared): State<Arc<Shared>>, Json(given): Json<Password>) -> Response {
-    let Some(password) = shared.password.read().ok().and_then(|held| held.clone()) else {
-        return (StatusCode::NOT_FOUND, "not found").into_response();
+    let (password, session) = {
+        let door = shared.door.borrow();
+        let Some(password) = door.password.clone() else {
+            return (StatusCode::NOT_FOUND, "not found").into_response();
+        };
+        (password, door.session.clone())
     };
 
     if !constant_time_eq(given.password.as_bytes(), password.as_bytes()) {
@@ -998,10 +1072,7 @@ async fn login(State(shared): State<Arc<Shared>>, Json(given): Json<Password>) -
         return (StatusCode::UNAUTHORIZED, "wrong password").into_response();
     }
 
-    let cookie = format!(
-        "{CONSOLE_COOKIE}={}; Path=/; SameSite=Lax; HttpOnly",
-        shared.session
-    );
+    let cookie = format!("{CONSOLE_COOKIE}={session}; Path=/; SameSite=Lax; HttpOnly");
     match HeaderValue::from_str(&cookie) {
         Ok(cookie) => ([(header::SET_COOKIE, cookie)], "welcome").into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -1015,17 +1086,29 @@ async fn socket(
     upgrade: WebSocketUpgrade,
     headers: HeaderMap,
 ) -> Response {
+    // Before the question below, so that no change can fall between the two.
+    let mut door = shared.door.subscribe();
     if !shared.may_control(&headers) {
         return locked();
     }
 
     upgrade.on_upgrade(move |socket| async move {
+        use futures_util::StreamExt;
+
+        // The console hears the end of its socket, and the browser that of the
+        // console: its page then asks for the password again, or says that the
+        // console is switched off.
+        let closed = Box::pin(async move {
+            let _ = door.changed().await;
+        });
+        let socket = dioxus_liveview::axum_socket(socket).take_until(closed);
+
         // Counted for as long as the socket is open, so the panel with the
         // switch in it can say how many consoles are out there.
         let _connected = remote_console::Connection::open();
 
         let _ = pool
-            .launch_virtualdom(dioxus_liveview::axum_socket(socket), move || {
+            .launch_virtualdom(socket, move || {
                 dioxus::prelude::VirtualDom::new(
                     crate::components::remote_console::RemoteConsoleRoot,
                 )
@@ -1131,8 +1214,10 @@ mod tests {
 
     fn shared_with(password: &str) -> Shared {
         Shared {
-            password: RwLock::new(Some(password.to_string())),
-            session: "c0nsole-session".to_string(),
+            door: tokio::sync::watch::Sender::new(Door {
+                password: Some(password.to_string()),
+                session: "c0nsole-session".to_string(),
+            }),
             videos: RwLock::new(std::collections::HashSet::new()),
         }
     }
@@ -1141,8 +1226,10 @@ mod tests {
     /// cookie — the stream may still be being served from the same socket.
     fn shared_switched_off() -> Shared {
         Shared {
-            password: RwLock::new(None),
-            session: "c0nsole-session".to_string(),
+            door: tokio::sync::watch::Sender::new(Door {
+                password: None,
+                session: "c0nsole-session".to_string(),
+            }),
             videos: RwLock::new(std::collections::HashSet::new()),
         }
     }
@@ -1203,6 +1290,36 @@ mod tests {
 
         assert!(!shared.may_control(&HeaderMap::new()));
         assert!(!shared.may_control(&cookies("cantara_console=c0nsole-session")));
+    }
+
+    /// Who was let in is only let in for as long as nothing changes.
+    #[test]
+    fn a_new_password_ends_the_consoles_that_are_open() {
+        let shared = shared_with("control");
+        let mut open = shared.door.subscribe();
+        let session = cookies("cantara_console=c0nsole-session");
+
+        shared.set_password(Some("control".to_string()));
+        assert!(!open.has_changed().expect("the door is still there"));
+        assert!(shared.may_control(&session));
+
+        shared.set_password(Some("another".to_string()));
+        assert!(open.has_changed().expect("the door is still there"));
+        assert!(!shared.may_control(&session));
+
+        open.mark_unchanged();
+        shared.set_password(None);
+        assert!(open.has_changed().expect("the door is still there"));
+        assert!(!shared.is_offered());
+    }
+
+    #[test]
+    fn the_login_page_has_all_of_its_words() {
+        let page = login_page();
+        for place in ["{password}", "{open}", "{wrong}", "{unreachable}"] {
+            assert!(LOGIN_PAGE.contains(place), "{place} is not in the page");
+            assert!(!page.contains(place), "{place} was left in the page");
+        }
     }
 
     #[test]

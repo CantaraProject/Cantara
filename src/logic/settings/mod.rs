@@ -5,6 +5,7 @@ use crate::logic::library::{LibraryCopy, Origin};
 use crate::logic::reorder;
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, read_source_file};
 use crate::logic::tag_mapping::TagMapping;
+use std::collections::BTreeMap;
 // The directory scan and the paths it works on exist on the desktop only; the
 // web build reads its repositories from an in-memory VFS instead.
 #[cfg(not(target_arch = "wasm32"))]
@@ -221,6 +222,11 @@ pub struct Settings {
     #[serde(default)]
     pub tag_mappings: Vec<TagMapping>,
 
+    /// The songs that are always shown in another key, and by how many
+    /// semitones they are moved. See [`crate::logic::transposition`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub transpositions: BTreeMap<String, i8>,
+
     /// Every surface a running presentation is shown on.
     ///
     /// Empty in a settings file written before views existed, and filled in
@@ -285,6 +291,7 @@ impl Default for Settings {
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),
             tag_mappings: Vec::new(),
+            transpositions: BTreeMap::new(),
             views: Vec::new(),
             reference_view_index: 0,
             server_instances: Vec::new(),

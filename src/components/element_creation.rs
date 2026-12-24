@@ -1,68 +1,177 @@
-//! Creating an element, and moving one between repositories.
+//! Adding elements to the library, and putting one into another repository.
 //!
 //! Both belong to the detail view, and both are the same kind of thing: a
-//! change to the files on disk rather than to what is on screen. The rules
-//! they follow live in [`crate::logic::repository_files`] — nothing is ever
-//! overwritten, and only a local folder can be written to. What is here is the
-//! asking: which repository, what name, and for a song the chance to paste the
-//! text in and have its verses found.
+//! change to the files of the library rather than to what is on screen. The
+//! rules they follow live in [`crate::logic::repository_files`] and
+//! [`crate::logic::library_target`] — nothing is ever overwritten, and only a
+//! local folder or a library on a server can be written to. What is here is the
+//! asking: which repository, what name, which files, and for a song the chance
+//! to paste the text in and have its verses found.
 //!
-//! Neither appears in the web build. A browser has no folders to write into,
-//! and a button that can only report that is worse than no button.
+//! A browser has no folders to write into. There, both appear only where a
+//! server is logged in to: a button that can only report that there is nowhere
+//! to put anything is worse than no button.
 
-// The web build keeps nothing of this module but the two components that say
-// so — see the stubs below — and everything the asking needs is unused there.
-#[cfg(not(target_arch = "wasm32"))]
 use crate::components::icons::{FaPlus, Icon};
-#[cfg(not(target_arch = "wasm32"))]
+use crate::components::shared_components::translate;
 use crate::logic::contexts::use_library_copies;
-#[cfg(not(target_arch = "wasm32"))]
+use crate::logic::library_target::{
+    ServerLibrary, has_server, server_libraries, upload, upload_element,
+};
+use crate::logic::repository_files::{NewFileKind, file_name_for};
+use crate::logic::server::item_of;
 use crate::logic::settings::{Settings, use_settings};
-use crate::logic::sourcefiles::SourceFile;
-#[cfg(not(target_arch = "wasm32"))]
+use crate::logic::song_text::{Guess, guess};
+use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::LibraryRefresh;
+use dioxus::html::FileData;
 use dioxus::prelude::*;
-#[cfg(not(target_arch = "wasm32"))]
 use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-/// The repositories a file can be written into, as (position, name) pairs.
+/// Somewhere a file can be put.
+#[derive(Clone, PartialEq)]
+enum Target {
+    /// A repository that is a folder, by its position in the settings.
+    Folder(usize, String),
+    Server(ServerLibrary),
+}
+
+impl Target {
+    fn label(&self) -> &str {
+        match self {
+            Target::Folder(_, name) => name,
+            Target::Server(library) => &library.label,
+        }
+    }
+}
+
+/// The repositories on this computer a file can be written into.
 ///
 /// A repository that is not a local folder, or one the user has marked
 /// read-only, cannot be a target — see
 /// [`Settings::writable_repositories`](crate::logic::settings::Settings::writable_repositories).
-#[cfg(not(target_arch = "wasm32"))]
-fn writable(settings: &Settings) -> Vec<(usize, String)> {
+fn folders(settings: &Settings) -> Vec<Target> {
+    if cfg!(target_arch = "wasm32") {
+        return Vec::new();
+    }
     settings
         .writable_repositories()
         .into_iter()
-        .map(|(index, repository)| (index, repository.name.clone()))
+        .map(|(index, repository)| Target::Folder(index, repository.name.clone()))
         .collect()
 }
 
+/// Puts new content under `name` where it belongs.
+async fn store(
+    target: &Target,
+    name: &str,
+    content: Vec<u8>,
+    settings: Signal<Settings>,
+) -> Result<(), String> {
+    match target {
+        #[cfg(not(target_arch = "wasm32"))]
+        Target::Folder(index, _) => {
+            let folder = settings
+                .peek()
+                .repository_folder(*index)
+                .ok_or_else(|| t!("detail.new_needs_writable_repository").to_string())?;
+            crate::logic::repository_files::create(&folder, name, &content)
+                .map(|_| ())
+                .map_err(|problem| said(problem.message_key()))
+        }
+        #[cfg(target_arch = "wasm32")]
+        Target::Folder(..) => {
+            let _ = settings;
+            Err(t!("detail.no_write_on_web").to_string())
+        }
+        Target::Server(library) => upload(library, name, content)
+            .await
+            .map_err(|problem| said(problem.message_key())),
+    }
+}
+
+/// Puts a file the user has picked where it belongs.
+async fn store_picked(
+    target: &Target,
+    file: &FileData,
+    settings: Signal<Settings>,
+) -> Result<(), String> {
+    let name = file.name();
+    if SourceFileType::of(&name).is_none() {
+        return Err(t!("detail.add_unknown_kind").to_string());
+    }
+    // From disk to disk without passing through memory: a video may be larger
+    // than that.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Target::Folder(index, _) = target
+        && file.path().is_file()
+        && let Some(folder) = settings.peek().repository_folder(*index)
+    {
+        return crate::logic::repository_files::copy_into(&file.path(), &folder)
+            .map(|_| ())
+            .map_err(|problem| said(problem.message_key()));
+    }
+    let content = file.read_bytes().await.map_err(|error| error.to_string())?;
+    store(target, &name, content.to_vec(), settings).await
+}
+
+fn said((key, parameters): (&'static str, Vec<(&'static str, String)>)) -> String {
+    translate(key, &parameters)
+}
+
+/// Where to put it, out of `targets`.
+#[component]
+fn TargetSelect(targets: Vec<Target>, chosen: Signal<usize>) -> Element {
+    rsx! {
+        select {
+            onchange: move |event| {
+                if let Ok(index) = event.value().parse::<usize>() {
+                    chosen.set(index);
+                }
+            },
+            for (index, target) in targets.iter().enumerate() {
+                option {
+                    key: "{index}",
+                    value: "{index}",
+                    selected: chosen() == index,
+                    "{target.label()}"
+                }
+            }
+        }
+    }
+}
+
 /// The button that starts a new element, and the dialog behind it.
-#[cfg(not(target_arch = "wasm32"))]
 #[component]
 pub fn NewElementButton() -> Element {
     let mut open = use_signal(|| false);
     let settings = use_settings();
-    let targets = use_memo(move || writable(&settings.read()));
+    let possible = use_memo(move || {
+        let settings = settings.read();
+        !folders(&settings).is_empty() || has_server(&settings)
+    });
+
+    if cfg!(target_arch = "wasm32") && !possible() {
+        return rsx! {};
+    }
 
     rsx! {
         button {
+            id: "new-element",
             // The same classes as the buttons beside it in the footer group.
             // Without `smaller-buttons` this one keeps Pico's full height and
             // stands taller than the row it is in.
             class: "outline secondary smaller-buttons",
-            // Without a folder to write into there is nothing this could do.
+            // Without a place to write to there is nothing this could do.
             // Disabled rather than hidden, with the reason on hover: a user
             // who has only remote libraries should learn why, not wonder
             // where the button went.
-            disabled: targets().is_empty(),
-            title: match targets().is_empty() {
-                true => t!("detail.new_needs_writable_repository").to_string(),
-                false => t!("detail.new_element").to_string(),
+            disabled: !possible(),
+            title: match possible() {
+                true => t!("detail.new_element").to_string(),
+                false => t!("detail.new_needs_writable_repository").to_string(),
             },
             onclick: move |_| open.set(true),
             // Icon where the bar is narrow, words where there is room — the
@@ -79,37 +188,46 @@ pub fn NewElementButton() -> Element {
     }
 }
 
-/// There is nothing to write into in a browser.
-#[cfg(target_arch = "wasm32")]
-#[component]
-pub fn NewElementButton() -> Element {
-    rsx! {}
+/// What the dialog adds.
+#[derive(Clone, Copy, PartialEq)]
+enum Adding {
+    New(NewFileKind),
+    /// Files there are already: pictures, PDFs, videos, songs …
+    Files,
 }
 
 /// Asking what to create, and creating it.
-#[cfg(not(target_arch = "wasm32"))]
 #[component]
 fn NewElementDialog(open: Signal<bool>) -> Element {
-    use crate::logic::repository_files::{NewFileKind, create, file_name_for};
-    use crate::logic::song_text::{Guess, guess};
-
     let settings = use_settings();
     let mut library_refresh = use_context::<LibraryRefresh>();
-    let targets = use_memo(move || writable(&settings.read()));
+    // The folders are known; the servers have to be asked, and their
+    // libraries are added behind the folders when they answer.
+    let on_servers =
+        use_resource(move || async move { server_libraries(&settings.peek().clone()).await });
+    let targets = use_memo(move || {
+        let mut targets = folders(&settings.read());
+        if let Some(libraries) = on_servers.read().as_ref() {
+            targets.extend(libraries.iter().cloned().map(Target::Server));
+        }
+        targets
+    });
 
-    let mut kind = use_signal(|| NewFileKind::Song);
+    let mut kind = use_signal(|| Adding::New(NewFileKind::Song));
+    let mut picked: Signal<Vec<FileData>> = use_signal(Vec::new);
+    let mut busy = use_signal(|| false);
     let mut title = use_signal(String::new);
     let mut pasted = use_signal(String::new);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
-    // The repository the file goes into. The first writable one to begin with,
-    // which is the one most installations have.
-    let mut target = use_signal(|| targets().first().map(|(index, _)| *index).unwrap_or(0));
+    // Where it goes. The first folder to begin with, which is the one most
+    // installations have.
+    let target = use_signal(|| 0usize);
 
     // What Cantara makes of the pasted text, recomputed as it is typed or
     // pasted. Shown before anything is written: the guess is a head start, and
     // the user is the one who decides whether it is a good one.
-    let guessed: Memo<Guess> = use_memo(move || match kind() == NewFileKind::Song {
+    let guessed: Memo<Guess> = use_memo(move || match kind() == Adding::New(NewFileKind::Song) {
         true => guess(&pasted()),
         false => Guess::default(),
     });
@@ -122,51 +240,67 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
         }
     });
 
-    let close = move |_| open.set(false);
-
-    let mut save = move || {
-        let Some(folder) = settings.read().repository_folder(target()) else {
-            error.set(Some(t!("detail.new_needs_writable_repository").to_string()));
-            return;
-        };
-
-        let chosen_title = title().trim().to_string();
-        let content = match kind() {
-            NewFileKind::Song if !guessed().is_empty() => {
-                let mut song = guessed().to_song();
-                if !chosen_title.is_empty() {
-                    song.title = chosen_title.clone();
-                }
-                match cantara_songlib::exporter::song_yml::song_yml_from_song(&song) {
-                    Ok(yml) => yml,
-                    Err(reason) => {
-                        error.set(Some(reason));
-                        return;
-                    }
-                }
-            }
-            other => other.initial_content(&chosen_title),
-        };
-
-        match create(&folder, &file_name_for(&chosen_title, kind()), &content) {
-            Ok(_) => {
-                // The file is on disk; the list has to be read again before it
-                // can be seen.
-                library_refresh.request();
-                open.set(false);
-            }
-            Err(problem) => {
-                let (key, parameters) = problem.message_key();
-                error.set(Some(crate::components::shared_components::translate(
-                    key,
-                    &parameters,
-                )));
-            }
+    // Not while something is on its way: the dialog is where it is said that
+    // it did not arrive.
+    let mut close = move || {
+        if !busy() {
+            open.set(false);
         }
     };
 
+    let save = move || async move {
+        if busy() {
+            return;
+        }
+        let Some(target) = targets.peek().get(target()).cloned() else {
+            error.set(Some(t!("detail.new_needs_writable_repository").to_string()));
+            return;
+        };
+        error.set(None);
+        busy.set(true);
+
+        let mut problems: Vec<String> = Vec::new();
+        match kind() {
+            Adding::New(kind) => {
+                let chosen_title = title().trim().to_string();
+                let content = new_content(kind, &chosen_title, &guessed());
+                let stored = match content {
+                    Ok(content) => {
+                        let name = file_name_for(&chosen_title, kind);
+                        store(&target, &name, content.into_bytes(), settings).await
+                    }
+                    Err(problem) => Err(problem),
+                };
+                problems.extend(stored.err());
+            }
+            Adding::Files => {
+                let mut left = Vec::new();
+                for file in picked() {
+                    if let Err(problem) = store_picked(&target, &file, settings).await {
+                        problems.push(format!("{}: {problem}", file.name()));
+                        left.push(file);
+                    }
+                }
+                // What has arrived is not added again by another try.
+                picked.set(left);
+            }
+        }
+
+        busy.set(false);
+        // The files are where they belong; the list has to be read again
+        // before they can be seen.
+        library_refresh.request();
+        match problems.is_empty() {
+            true => open.set(false),
+            false => error.set(Some(problems.join("\n"))),
+        }
+    };
+
+    let nothing_to_add =
+        targets().is_empty() || (kind() == Adding::Files && picked.read().is_empty());
+
     rsx! {
-        div { class: "modal-overlay export-menu-overlay", onclick: close,
+        div { class: "modal-overlay export-menu-overlay", onclick: move |_| close(),
             div {
                 class: "export-menu-modal new-element-modal",
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
@@ -181,7 +315,12 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                 // exactly this fault and is built this way for the same reason.
                 div { class: "new-element-body",
                     fieldset {
-                        for offered in NewFileKind::ALL.iter().copied() {
+                        for offered in NewFileKind::ALL
+                            .iter()
+                            .copied()
+                            .map(Adding::New)
+                            .chain([Adding::Files])
+                        {
                             label {
                                 input {
                                     r#type: "radio",
@@ -189,34 +328,46 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                                     checked: kind() == offered,
                                     onchange: move |_| kind.set(offered),
                                 }
-                                { t!(offered.label_key()).to_string() }
+                                {
+                                    match offered {
+                                        Adding::New(kind) => t!(kind.label_key()).to_string(),
+                                        Adding::Files => t!("detail.add_files").to_string(),
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if kind() == Adding::Files {
+                        label {
+                            { t!("detail.add_files_label").to_string() }
+                            // No `accept`: phones know nothing of `.song.yml`
+                            // and would not let one be picked.
+                            input {
+                                id: "new-element-files",
+                                r#type: "file",
+                                multiple: true,
+                                onchange: move |event| picked.set(event.files()),
+                            }
+                            small { { t!("detail.add_files_hint").to_string() } }
+                        }
+                    } else {
+                        label {
+                            { t!("detail.new_title").to_string() }
+                            input {
+                                r#type: "text",
+                                value: "{title}",
+                                oninput: move |event| title.set(event.value()),
                             }
                         }
                     }
 
                     label {
-                        { t!("detail.new_title").to_string() }
-                        input {
-                            r#type: "text",
-                            value: "{title}",
-                            oninput: move |event| title.set(event.value()),
-                        }
-                    }
-
-                    label {
                         { t!("detail.new_repository").to_string() }
-                        select {
-                            onchange: move |event| {
-                                if let Ok(chosen) = event.value().parse::<usize>() {
-                                    target.set(chosen);
-                                }
-                            },
-                            for (index, name) in targets() {
-                                option {
-                                    value: "{index}",
-                                    selected: target() == index,
-                                    "{name}"
-                                }
+                        TargetSelect { targets: targets(), chosen: target }
+                        if on_servers.read().is_none() && has_server(&settings.read()) {
+                            small { aria_busy: "true",
+                                { t!("detail.asking_servers").to_string() }
                             }
                         }
                     }
@@ -224,7 +375,7 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                     // Only a song has a structure worth guessing at. A Markdown
                     // document is written in the editor, where it is already
                     // shown the way it will look.
-                    if kind() == NewFileKind::Song {
+                    if kind() == Adding::New(NewFileKind::Song) {
                         label {
                             { t!("detail.new_paste_label").to_string() }
                             textarea {
@@ -251,13 +402,19 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                 }
 
                 div { class: "export-menu-actions",
-                    button { class: "outline secondary", onclick: close,
+                    button { class: "outline secondary", onclick: move |_| close(),
                         { t!("general.cancel").to_string() }
                     }
                     button {
                         class: "primary",
+                        disabled: nothing_to_add || busy(),
+                        aria_busy: "{busy()}",
                         onclick: move |_| save(),
-                        { t!("detail.new_create").to_string() }
+                        if kind() == Adding::Files {
+                            { t!("detail.add_files_button").to_string() }
+                        } else {
+                            { t!("detail.new_create").to_string() }
+                        }
                     }
                 }
             }
@@ -265,12 +422,23 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
     }
 }
 
+/// What a new file is to hold, made from the pasted text where there is some.
+fn new_content(kind: NewFileKind, title: &str, guessed: &Guess) -> Result<String, String> {
+    if kind != NewFileKind::Song || guessed.is_empty() {
+        return Ok(kind.initial_content(title));
+    }
+    let mut song = guessed.to_song();
+    if !title.is_empty() {
+        song.title = title.to_string();
+    }
+    cantara_songlib::exporter::song_yml::song_yml_from_song(&song)
+}
+
 /// What Cantara made of the pasted text, before anything is written.
 ///
 /// A list rather than an editor: this is here to be checked, not corrected.
 /// Everything in it can be changed afterwards in the ordinary editor, and
 /// saying so here would be less use than simply showing what was found.
-#[cfg(not(target_arch = "wasm32"))]
 #[component]
 fn GuessPreview(guessed: crate::logic::song_text::Guess) -> Element {
     use crate::components::detail_components::tag_label;
@@ -319,147 +487,193 @@ fn GuessPreview(guessed: crate::logic::song_text::Guess) -> Element {
     }
 }
 
-/// Moves or copies one file into the repository at `target`, and says what
-/// happened.
-///
-/// A free function rather than a closure in the component: both buttons need
-/// it, and a closure that writes to a signal can only be called once from a
-/// handler.
-#[cfg(not(target_arch = "wasm32"))]
-fn carry(
-    moving: bool,
-    path: &std::path::Path,
-    target: usize,
+/// What to do with an element and the repository chosen for it.
+#[derive(Clone, Copy, PartialEq)]
+enum Carry {
+    Move,
+    Copy,
+}
+
+/// Moves or copies one element, and answers with what to say about it.
+async fn carry(
+    how: Carry,
+    file: &SourceFile,
+    target: &Target,
     settings: Signal<Settings>,
-    mut message: Signal<Option<String>>,
-    mut library_refresh: LibraryRefresh,
-) {
-    use crate::logic::repository_files::{copy_into, move_into};
-
-    let Some(folder) = settings.read().repository_folder(target) else {
-        return;
-    };
-
-    let outcome = match moving {
-        true => move_into(path, &folder),
-        false => copy_into(path, &folder),
-    };
-
-    match outcome {
-        Ok(_) => {
-            // The file has changed place; the list has to be read again.
-            library_refresh.request();
-            message.set(Some(match moving {
-                true => t!("detail.repository_moved").to_string(),
-                false => t!("detail.repository_copied").to_string(),
-            }));
+) -> Result<String, String> {
+    match target {
+        Target::Server(library) => upload_element(library, file)
+            .await
+            .map(|()| t!("detail.repository_uploaded", library = library.label).to_string())
+            .map_err(|problem| said(problem.message_key())),
+        #[cfg(not(target_arch = "wasm32"))]
+        Target::Folder(index, _) => {
+            use crate::logic::repository_files::{copy_into, move_into};
+            let folder = settings
+                .peek()
+                .repository_folder(*index)
+                .ok_or_else(|| t!("detail.new_needs_writable_repository").to_string())?;
+            match how {
+                Carry::Move => move_into(&file.path, &folder)
+                    .map(|_| t!("detail.repository_moved").to_string()),
+                Carry::Copy => copy_into(&file.path, &folder)
+                    .map(|_| t!("detail.repository_copied").to_string()),
+            }
+            .map_err(|problem| said(problem.message_key()))
         }
-        Err(problem) => {
-            let (key, parameters) = problem.message_key();
-            message.set(Some(crate::components::shared_components::translate(
-                key,
-                &parameters,
-            )));
+        #[cfg(target_arch = "wasm32")]
+        Target::Folder(..) => {
+            let _ = (how, settings);
+            Err(t!("detail.no_write_on_web").to_string())
         }
     }
 }
 
-/// Moving or copying the open element into another repository.
+/// Moving or copying the open element into another repository, or up to a
+/// server.
 ///
 /// Sits with the element rather than in the settings because that is where the
 /// question comes up: this song belongs in the other collection. Moving is a
 /// move on disk and copying leaves the original where it is — the two are
 /// separate buttons rather than a mode, so neither can happen by accident.
-#[cfg(not(target_arch = "wasm32"))]
 #[component]
 pub fn RepositoryPicker(file: SourceFile) -> Element {
     let settings = use_settings();
-    let library_refresh = use_context::<LibraryRefresh>();
-    let message: Signal<Option<String>> = use_signal(|| None);
-
+    let mut library_refresh = use_context::<LibraryRefresh>();
     let library_copies = use_library_copies();
+    let mut message: Signal<Option<String>> = use_signal(|| None);
+    let mut busy = use_signal(|| false);
+    let chosen = use_signal(|| 0usize);
 
-    // The path is what every closure below needs, and `SourceFile` is not
-    // `Copy`; taking it out once keeps them from fighting over it. A memo that
-    // follows the file: this stays on screen when another element is opened,
-    // and has to move that one then.
-    let path = use_memo(use_reactive!(|file| file.path.clone()));
+    // The servers are asked once somebody looks, and not for every element
+    // that is opened.
+    let mut looked = use_signal(|| false);
+    let on_servers = use_resource(move || async move {
+        match looked() {
+            true => Some(server_libraries(&settings.peek().clone()).await),
+            false => None,
+        }
+    });
 
-    // Where the file could go: every writable repository it is not already in.
-    let targets = use_memo(use_reactive!(|file| {
+    // This stays on screen when another element is opened, and has to move
+    // that one then, and say nothing any more of the one before it.
+    let current = use_memo(use_reactive!(|file| file));
+    use_effect(move || {
+        let _ = current.read();
+        message.set(None);
+    });
+
+    // Where the file could go: everything that can be written to and does not
+    // have it already.
+    let targets = use_memo(move || {
         let settings = settings.read();
-        let here: Vec<std::path::PathBuf> = library_copies
-            .read()
-            .of(&file)
+        let copies = library_copies.read().of(&current.read());
+        let here: Vec<std::path::PathBuf> = copies
             .iter()
             .filter_map(|copy| copy.file.path.parent().map(std::path::Path::to_path_buf))
             .collect();
-        writable(&settings)
+        let up_there: Vec<uuid::Uuid> = copies
+            .iter()
+            .filter_map(|copy| item_of(&copy.file.path.to_string_lossy()))
+            .map(|item| item.library)
+            .collect();
+        let servers = on_servers.read().clone().flatten().unwrap_or_default();
+        folders(&settings)
             .into_iter()
-            .filter(|(index, _)| {
-                settings
+            .chain(servers.into_iter().map(Target::Server))
+            .filter(|target| match target {
+                Target::Folder(index, _) => settings
                     .repository_folder(*index)
-                    .is_none_or(|folder| !here.contains(&folder))
+                    .is_none_or(|folder| !here.contains(&folder)),
+                Target::Server(library) => !up_there.contains(&library.library),
             })
-            .collect::<Vec<(usize, String)>>()
-    }));
+            .collect::<Vec<Target>>()
+    });
 
-    let mut chosen = use_signal(|| targets().first().map(|(index, _)| *index).unwrap_or(0));
-
+    let with_server = has_server(&settings.read());
     // A file that is only in one place, with nowhere else to put it.
-    if targets().is_empty() {
+    if targets().is_empty() && !with_server {
         return rsx! {};
     }
 
+    // The list gets shorter by the place the element was just put into.
+    let target = use_memo(move || {
+        let targets = targets.read();
+        targets.get(chosen()).or(targets.first()).cloned()
+    });
+    let mut start = move |how: Carry| {
+        let Some(target) = target() else { return };
+        if busy() {
+            return;
+        }
+        busy.set(true);
+        message.set(None);
+        spawn(async move {
+            let file = current.peek().clone();
+            let outcome = carry(how, &file, &target, settings).await;
+            busy.set(false);
+            if outcome.is_ok() {
+                // The list has to be read again to say where the element lies.
+                library_refresh.request();
+            }
+            message.set(Some(outcome.unwrap_or_else(|problem| problem)));
+        });
+    };
+    let to_server = matches!(target(), Some(Target::Server(_)));
+    let asking = looked() && with_server && !matches!(&*on_servers.read(), Some(Some(_)));
+
     rsx! {
         details { class: "repository-picker",
-            summary { { t!("detail.repository_section").to_string() } }
-            label {
-                { t!("detail.repository_target").to_string() }
-                select {
-                    onchange: move |event| {
-                        if let Ok(index) = event.value().parse::<usize>() {
-                            chosen.set(index);
+            summary { onclick: move |_| looked.set(true),
+                if with_server {
+                    { t!("detail.repository_section_upload").to_string() }
+                } else {
+                    { t!("detail.repository_section").to_string() }
+                }
+            }
+            if targets().is_empty() {
+                p { aria_busy: "{asking}",
+                    if asking {
+                        { t!("detail.asking_servers").to_string() }
+                    } else {
+                        { t!("detail.repository_nowhere").to_string() }
+                    }
+                }
+            } else {
+                label {
+                    { t!("detail.repository_target").to_string() }
+                    TargetSelect { targets: targets(), chosen }
+                }
+
+                div { class: "repository-picker-actions",
+                    if to_server {
+                        button {
+                            class: "outline",
+                            disabled: busy(),
+                            aria_busy: "{busy()}",
+                            onclick: move |_| start(Carry::Copy),
+                            { t!("detail.repository_upload").to_string() }
                         }
-                    },
-                    for (index, name) in targets() {
-                        option {
-                            value: "{index}",
-                            selected: chosen() == index,
-                            "{name}"
+                    } else {
+                        button {
+                            class: "outline",
+                            disabled: busy(),
+                            onclick: move |_| start(Carry::Move),
+                            { t!("detail.repository_move").to_string() }
+                        }
+                        button {
+                            class: "outline secondary",
+                            disabled: busy(),
+                            onclick: move |_| start(Carry::Copy),
+                            { t!("detail.repository_copy").to_string() }
                         }
                     }
                 }
             }
 
-            div { class: "repository-picker-actions",
-                button {
-                    class: "outline",
-                    onclick: move |_| {
-                        carry(true, &path.read(), chosen(), settings, message, library_refresh);
-                    },
-                    { t!("detail.repository_move").to_string() }
-                }
-                button {
-                    class: "outline secondary",
-                    onclick: move |_| {
-                        carry(false, &path.read(), chosen(), settings, message, library_refresh);
-                    },
-                    { t!("detail.repository_copy").to_string() }
-                }
-            }
-
             if let Some(text) = message() {
-                p { class: "repository-picker-message", "{text}" }
+                p { class: "repository-picker-message", role: "status", "{text}" }
             }
         }
     }
-}
-
-/// A browser has no repositories on disk to move anything between.
-#[cfg(target_arch = "wasm32")]
-#[component]
-pub fn RepositoryPicker(file: SourceFile) -> Element {
-    let _ = file;
-    rsx! {}
 }

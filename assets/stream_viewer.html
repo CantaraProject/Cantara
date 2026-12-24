@@ -355,6 +355,8 @@
     return abcjsLoading;
   }
 
+  /*CANTARA_ENGRAVE*/
+
   /// Engraves every staff in the rendering that has not been engraved yet.
   //
   // The block, its size and its place among the words all arrive in the
@@ -385,31 +387,7 @@
       }).then(function (ABCJS) {
         // The slide may have moved on while the engraver was being fetched.
         if (!block.isConnected) return;
-        ABCJS.renderAbc(block, abc, {
-          responsive: 'resize',
-          paddingtop: 0,
-          paddingbottom: 0,
-          paddingleft: 0,
-          paddingright: 0,
-          staffwidth: (block.clientWidth > 0 ? block.clientWidth : 700) / scale,
-          format: {
-            // abcjs only honours this as a "family size" string; an object is
-            // silently ignored and the words stay at its unreadable default.
-            vocalfont: vocalFont,
-            // Engraving convention leaves the last system short. On a slide
-            // that reads as a mistake, so it is stretched like the others.
-            stretchlast: 1
-          }
-        });
-        // abcjs writes black into the SVG; the design may well be light on dark.
-        block.querySelectorAll('path, rect, text, tspan').forEach(function (node) {
-          if (node.getAttribute('fill') !== 'none') {
-            node.setAttribute('fill', 'currentColor');
-          }
-          if (node.getAttribute('stroke') && node.getAttribute('stroke') !== 'none') {
-            node.setAttribute('stroke', 'currentColor');
-          }
-        });
+        engraveAbc(ABCJS, block, abc, vocalFont, scale);
       }).catch(function (error) {
         // An empty staff is less disruptive than a wall of raw ABC source, and
         // the words are on the slide either way.

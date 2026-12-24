@@ -381,6 +381,9 @@ fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>
             busy: starting(),
             onchange: control,
         }
+        // Here as well as in the settings, and before the console is on: it is
+        // decided together with switching it on.
+        ControlPassword { label: t!("selection.share_control_password").to_string() }
         if shown.controlling && without_password() {
             small { class: "muted", { t!("selection.share_control_without_password").to_string() } }
         }
@@ -397,6 +400,43 @@ fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>
             }
         }
     }
+}
+
+/// The password of the console in the local network. A change applies at once,
+/// also to the devices that have the console open.
+#[cfg(feature = "desktop")]
+#[component]
+fn ControlPassword(label: String, help: Option<String>) -> Element {
+    let mut settings = use_settings();
+    let password = use_memo(move || settings.read().stream.remote_password.clone());
+    rsx! {
+        label { class: "share-password",
+            { label }
+            input {
+                r#type: "password",
+                autocomplete: "new-password",
+                // The selection sends what is typed to the search.
+                onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                value: "{password}",
+                onchange: move |event| {
+                    settings.write().stream.remote_password = event.value();
+                    settings.read().save();
+                    crate::logic::network_host::change_console_password(event.value());
+                },
+            }
+            if let Some(help) = help {
+                small { { help } }
+            }
+        }
+    }
+}
+
+/// Only the desktop can be controlled from the local network.
+#[cfg(not(feature = "desktop"))]
+#[component]
+fn ControlPassword(label: String, help: Option<String>) -> Element {
+    let _ = (label, help);
+    rsx! {}
 }
 
 /// A phone shares to be watched only — see [`crate::logic::network_host`].
@@ -613,7 +653,6 @@ fn LocalNetworkSettings() -> Element {
     let mut settings = use_settings();
     let port = use_memo(move || settings.read().stream.port);
     let password = use_memo(move || settings.read().stream.password.clone());
-    let remote_password = use_memo(move || settings.read().stream.remote_password.clone());
 
     rsx! {
         label {
@@ -628,20 +667,9 @@ fn LocalNetworkSettings() -> Element {
             }
             small { { t!("settings.network_watch_password_help").to_string() } }
         }
-        // Only the desktop can be controlled from the local network.
-        if cfg!(feature = "desktop") {
-            label {
-                { t!("settings.network_control_password").to_string() }
-                input {
-                    r#type: "password",
-                    value: "{remote_password}",
-                    onchange: move |event| {
-                        settings.write().stream.remote_password = event.value();
-                        settings.read().save();
-                    },
-                }
-                small { { t!("settings.network_control_password_help").to_string() } }
-            }
+        ControlPassword {
+            label: t!("settings.network_control_password").to_string(),
+            help: t!("settings.network_control_password_help").to_string(),
         }
         label {
             { t!("settings.network_port").to_string() }

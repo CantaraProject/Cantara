@@ -45,9 +45,9 @@
 <body>
   <form id="login">
     <h1>Cantara</h1>
-    <label for="password">Password</label>
+    <label for="password">{password}</label>
     <input id="password" type="password" autocomplete="current-password" autofocus>
-    <button type="submit" id="submit">Open the console</button>
+    <button type="submit" id="submit">{open}</button>
     <p class="problem" id="problem"></p>
   </form>
 <script>
@@ -71,9 +71,14 @@
         window.location.replace("/console");
         return;
       }
-      problem.textContent = "That is not the password.";
+      if (answer.status === 404) {
+        // Switched off in the meantime. The address itself says so.
+        window.location.reload();
+        return;
+      }
+      problem.textContent = "{wrong}";
     } catch (error) {
-      problem.textContent = "The console could not be reached.";
+      problem.textContent = "{unreachable}";
     }
     submit.disabled = false;
     password.select();

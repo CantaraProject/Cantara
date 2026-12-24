@@ -17,15 +17,16 @@ mod text_editor;
 mod unite;
 mod viewers;
 
-// Asked for by the dialog that creates an element, which the web build lacks.
-#[cfg(not(target_arch = "wasm32"))]
+// Asked for by the dialog that creates an element.
 pub use song_view::tag_label;
 
 use crate::components::dialogs::message_box;
 use crate::components::icons::{FaCircleInfo, FaGear, FaList, Icon};
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
 use crate::components::selection_components::sidebar::SelectionFilterSideBar;
-use crate::components::selection_components::source_items::{ItemClickAction, SourceItems};
+use crate::components::selection_components::source_items::{
+    ItemClickAction, LibraryLoadingNotice, SourceItems,
+};
 use crate::components::splitter::{self, Splitter};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
@@ -321,6 +322,7 @@ pub fn Detail(element: Vec<String>) -> Element {
                     onmounted: move |event: Event<MountedData>| columns.set(Some(event.data())),
                     div { class: "height-100 swipe-panel",
                         SelectionFilterSideBar { active_selection: active_selection_filter }
+                        LibraryLoadingNotice {}
                         SourceItems {
                             kind: active_selection_filter(),
                             source_files,
