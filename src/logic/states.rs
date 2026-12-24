@@ -480,6 +480,30 @@ pub enum VideoCommand {
 }
 
 impl RunningPresentation {
+    /// Takes over from an earlier preview of a single element, and says
+    /// whether what is shown has changed.
+    ///
+    /// A preview is built anew each time it is drawn, and every chapter that is
+    /// built gets an identity of its own. Without the old one no two would ever
+    /// be the same, and each click would be undone by the redrawing it causes.
+    pub fn continue_preview(&mut self, shown: &RunningPresentation) -> bool {
+        let (Some(chapter), Some(before)) =
+            (self.presentation.first_mut(), shown.presentation.first())
+        else {
+            return self.presentation != shown.presentation;
+        };
+        chapter.id = before.id;
+
+        if chapter.source_file == before.source_file
+            && let (Some(last), Some(position)) =
+                (chapter.slides.len().checked_sub(1), &shown.position)
+        {
+            let slide = position.chapter_slide().min(last);
+            self.position = Some(RunningPresentationPosition::from_raw(0, slide, slide));
+        }
+        self.presentation != shown.presentation
+    }
+
     /// Helper function to create a new [RunningPresentation] data structure
     pub fn new(presentation: Vec<SlideChapter>) -> Self {
         let position = RunningPresentationPosition::new(&presentation);
@@ -1245,6 +1269,48 @@ fn default_presentation_resolution() -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A preview that is drawn again stays where it was clicked to, also when
+    /// a setting changed; another element starts from its beginning.
+    #[test]
+    fn a_preview_keeps_its_slide() {
+        use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+        let preview = |name: &str, slides: usize| {
+            RunningPresentation::new(vec![SlideChapter::new(
+                (0..slides).map(|_| Slide::new_empty_slide(false)).collect(),
+                SourceFile {
+                    name: name.to_string(),
+                    path: std::path::PathBuf::from(name),
+                    file_type: SourceFileType::Song,
+                    md5_hash: None,
+                    relative_path: None,
+                },
+                None,
+                None,
+            )])
+        };
+        let slide_of = |preview: &RunningPresentation| {
+            preview
+                .position
+                .as_ref()
+                .map(|position| position.chapter_slide())
+        };
+
+        let mut shown = preview("Lied", 4);
+        shown.next_slide();
+        shown.next_slide();
+
+        let mut same = preview("Lied", 4);
+        assert!(!same.continue_preview(&shown));
+
+        let mut shorter = preview("Lied", 2);
+        assert!(shorter.continue_preview(&shown));
+        assert_eq!(slide_of(&shorter), Some(1));
+
+        let mut other = preview("Anderes", 4);
+        assert!(other.continue_preview(&shown));
+        assert_eq!(slide_of(&other), Some(0));
+    }
 
     /// Two songs, the second of which the phones see in a division of its
     /// own: four slides on the wall shown as two on a phone.
