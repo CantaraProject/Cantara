@@ -578,6 +578,57 @@ impl RunningPresentation {
         }
     }
 
+    /// The nearest chapter after this one that has slides.
+    fn next_chapter_index(&self) -> Option<usize> {
+        let current = self.chapter_index()?;
+        (current + 1..self.presentation.len())
+            .find(|&chapter| !self.presentation[chapter].slides.is_empty())
+    }
+
+    /// The nearest chapter before this one that has slides.
+    fn previous_chapter_index(&self) -> Option<usize> {
+        let current = self.chapter_index()?;
+        (0..current.min(self.presentation.len()))
+            .rev()
+            .find(|&chapter| !self.presentation[chapter].slides.is_empty())
+    }
+
+    pub fn has_next_chapter(&self) -> bool {
+        self.next_chapter_index().is_some()
+    }
+
+    pub fn has_previous_chapter(&self) -> bool {
+        self.previous_chapter_index().is_some()
+    }
+
+    /// Whether [`next_slide`](Self::next_slide) would lead anywhere.
+    pub fn has_next_slide(&self) -> bool {
+        self.position
+            .clone()
+            .is_some_and(|mut position| position.try_next(&self.presentation).is_ok())
+    }
+
+    /// Whether [`previous_slide`](Self::previous_slide) would lead anywhere.
+    pub fn has_previous_slide(&self) -> bool {
+        self.position
+            .clone()
+            .is_some_and(|mut position| position.try_back(&self.presentation).is_ok())
+    }
+
+    /// Go to the first slide of the next chapter (if any exists).
+    pub fn next_chapter(&mut self) {
+        if let Some(chapter) = self.next_chapter_index() {
+            self.jump_to(chapter, 0);
+        }
+    }
+
+    /// Go to the first slide of the previous chapter (if any exists).
+    pub fn previous_chapter(&mut self) {
+        if let Some(chapter) = self.previous_chapter_index() {
+            self.jump_to(chapter, 0);
+        }
+    }
+
     /// How many slides the whole service has in `division`.
     ///
     /// This replaced a `total_slides` that could only answer for the
@@ -1758,6 +1809,45 @@ mod tests {
             running.presentation[1].slides.first().cloned(),
             "the next slide should be the second song's first"
         );
+    }
+
+    #[test]
+    fn a_chapter_is_entered_at_its_first_slide() {
+        let mut running = service();
+        running.jump_to(0, 2);
+        running.next_chapter();
+        assert_eq!(running.position_in(Division::Projection), Some((1, 0)));
+
+        running.next_slide();
+        running.previous_chapter();
+        assert_eq!(running.position_in(Division::Projection), Some((0, 0)));
+    }
+
+    #[test]
+    fn a_chapter_without_slides_is_passed_over() {
+        let mut running = service();
+        let mut empty = running.presentation[0].clone();
+        empty.slides.clear();
+        running.presentation.insert(1, empty);
+
+        running.next_chapter();
+        assert_eq!(running.chapter_index(), Some(2));
+        running.previous_chapter();
+        assert_eq!(running.chapter_index(), Some(0));
+    }
+
+    #[test]
+    fn the_ends_of_the_service_are_known() {
+        let mut running = service();
+        assert!(!running.has_previous_slide() && !running.has_previous_chapter());
+        assert!(running.has_next_slide() && running.has_next_chapter());
+
+        running.jump_to(1, 3);
+        assert!(!running.has_next_slide() && !running.has_next_chapter());
+        assert!(running.has_previous_slide() && running.has_previous_chapter());
+
+        running.next_chapter();
+        assert_eq!(running.position_in(Division::Projection), Some((1, 3)));
     }
 
     /// At the end of the service there is nothing next, and the layout says

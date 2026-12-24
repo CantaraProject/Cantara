@@ -134,6 +134,12 @@ selection:
   drag_drop_unsupported:
     en: "Unsupported file type"
     de: "Nicht unterstützter Dateityp"
+  open_in_detail:
+    en: Open in the detail view
+    de: In der Detailansicht öffnen
+  file_information:
+    en: File information
+    de: Dateiinformationen
   detail_view:
     en: Detail View...
     de: Detailansicht

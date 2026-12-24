@@ -5,6 +5,7 @@
 //! pen anywhere on the row, with a finger by the grip — see
 //! [`crate::components::reorder`], which began here.
 
+use super::element_menu::ElementMenu;
 use super::source_items::keep_key_press;
 use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaArrowDown, FaArrowUp, FaGripVertical, FaTrashCan, Icon};
@@ -94,6 +95,7 @@ fn SelectedItem(
     active_selected_item_id: Signal<Option<usize>>,
     drag: ReorderDrag,
 ) -> Element {
+    let menu: ElementMenu = use_context();
     let current_item = selected_items.read().get(id).cloned();
     let Some(current_item) = current_item else {
         return rsx! {};
@@ -123,6 +125,15 @@ fn SelectedItem(
                 if !drag.swallows_click() {
                     active_selected_item_id.set(Some(id));
                 }
+            },
+            oncontextmenu: move |event: Event<MouseData>| {
+                // What was typed for this service alone is in no library.
+                let file = selected_items
+                    .peek()
+                    .get(id)
+                    .filter(|item| item.inline_markdown.is_none())
+                    .map(|item| item.source_file.clone());
+                menu.open(&event, file);
             },
             // A mouse or a pen may start a drag anywhere on the row, the way it
             // always could. A finger may not: claiming a touch is what turns it

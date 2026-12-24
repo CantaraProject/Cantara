@@ -2822,3 +2822,122 @@ div.inline-div {
 .history-versions small { display: block; color: var(--pico-muted-color); }
 .history-actions { display: flex; gap: 0.5rem; }
 .history-actions button { width: auto; margin: 0; padding-inline: 0.75rem; }
+
+/* --------------------------------------------------------------------------
+   The menu of a right-click. The presentation window has no Pico, so every
+   colour needs a value to fall back on.
+   -------------------------------------------------------------------------- */
+
+.context-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+}
+
+.context-menu {
+    position: fixed;
+    box-sizing: border-box;
+    /* As wide as its entries, also when it is measured at the edge. */
+    width: max-content;
+    min-width: 12rem;
+    max-width: 100vw;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: 4px 0;
+    border: 1px solid var(--pico-muted-border-color, #ccc);
+    border-radius: 6px;
+    background: var(--pico-background-color, #fff);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: left;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.context-menu:focus {
+    outline: none;
+}
+
+.context-menu-item {
+    /* The column on the left is for the tick of an entry that is on. */
+    position: relative;
+    padding: 8px 16px 8px 32px;
+    color: var(--pico-color, #333);
+    cursor: pointer;
+}
+
+.context-menu-item[aria-checked="true"]::before {
+    content: "✓";
+    position: absolute;
+    left: 12px;
+}
+
+.context-menu-item[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.context-menu-item:not([aria-disabled="true"]):hover,
+.context-menu-item:focus {
+    outline: none;
+    background-color: var(--pico-primary-background, #0172ad);
+    color: var(--pico-primary-inverse, #fff);
+}
+
+.context-menu-separator {
+    margin: 4px 0;
+    border-top: 1px solid var(--pico-muted-border-color, #ccc);
+}
+
+/* --------------------------------------------------------------------------
+   The bar between the two columns of the detail view. A narrow window shows
+   one column at a time and has nothing to divide.
+   -------------------------------------------------------------------------- */
+
+.splitter {
+    display: none;
+}
+
+@media only screen and (min-width: 768px) {
+    .grid.detail-columns {
+        grid-template-columns: minmax(0, var(--detail-list-width, 50%)) auto minmax(0, 1fr);
+        column-gap: 0;
+    }
+
+    .splitter {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 1rem;
+        cursor: col-resize;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .splitter::before {
+        /* A grip in the middle: a line alone is lost beside the borders of
+           the list. */
+        content: "";
+        width: 4px;
+        height: 3rem;
+        border-radius: 2px;
+        background-color: var(--pico-secondary-border);
+        opacity: 0.6;
+    }
+
+    .splitter:hover::before,
+    .splitter:focus-visible::before,
+    .splitter-held::before {
+        height: 100%;
+        background-color: var(--pico-primary);
+        opacity: 1;
+    }
+
+    .splitter:focus {
+        outline: none;
+    }
+}

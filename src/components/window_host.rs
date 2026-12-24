@@ -87,6 +87,12 @@ impl OpenWindows {
     }
 }
 
+/// Set by a presentation window that wants the presenter console shown in the
+/// main window. Provided by [`App`](crate::App), and answered by the layout of
+/// the routes, which has the router.
+#[derive(Clone, Copy)]
+pub struct ConsoleWanted(pub Signal<bool>);
+
 /// Draws a [`Window`] for every request in [`OpenWindows`]. Mounted once, at
 /// the root, and never unmounted.
 #[component]
@@ -162,6 +168,8 @@ fn head_for_this_window(with_pico: bool) {
             crate::MAIN_CSS,
             crate::components::presentation_components::PRESENTATION_CSS,
             crate::components::presenter_console_components::PRESENTER_CONSOLE_CSS,
+            crate::components::jump_sidebar::JUMP_SIDEBAR_CSS,
+            crate::components::monitor_view::MONITOR_VIEW_CSS,
         ]) {
             document.create_head_element(
                 "link",
