@@ -63,14 +63,18 @@ def size():
 
 def dismiss_foreign_dialog(elements):
     """A slow emulator reports its own launcher as not responding, over
-    whatever is on the screen. Not so if it is Cantara that is reported."""
+    whatever is on the screen. Not so if it is Cantara that is reported.
+
+    Says whether there was one."""
     titles = [text for text, _, _ in elements if "isn't responding" in text]
     if not titles or any(name in titles[0] for name in ("Cantara", "Dioxus")):
-        return
+        return False
     for text, x, y in elements:
         if text == "Wait":
             print(f"dismissed: {titles[0]}")
             adb("shell", "input", "tap", str(x), str(y))
+            return True
+    return False
 
 
 def wait_for(wanted, seconds=60, between=lambda: None, above=1.0):
@@ -142,6 +146,27 @@ def console_status():
         return None
 
 
+def switch_console(status):
+    """Taps the console's switch until `/console` answers with `status`.
+
+    Again only if a foreign dialog was in front, which takes the tap. A tap
+    that reaches Cantara has to work the first time."""
+    for _ in range(4):
+        tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            if console_status() == status:
+                print(f"ok: the console answers with {status}")
+                return
+            time.sleep(1)
+        if not dismiss_foreign_dialog(on_screen()):
+            break
+        time.sleep(2)
+        if console_status() == status:
+            return
+    raise RuntimeError(f"not so: the console answers with {status}")
+
+
 def console_draws():
     """Whether the console sends its page over its socket. By hand, because
     Python brings no client for it: the server's first frame is enough."""
@@ -167,7 +192,11 @@ def say_what_is_there():
     """Into the log of the run, where it can be read without the artifact."""
     print(f"process: {adb('shell', 'pidof', PACKAGE, check=False).strip() or 'gone'}")
     print(f"screen: {size()}, console: {console_status()}")
-    for text, x, y in on_screen():
+    elements = on_screen()
+    if dismiss_foreign_dialog(elements):
+        time.sleep(2)
+        elements = on_screen()
+    for text, x, y in elements:
         print(f"  {x:5} {y:5} {text[:80]}")
     trouble = re.compile(r"panicked|FATAL|Fatal signal|Abort message", re.I)
     lines = adb("logcat", "-d", check=False).splitlines()
@@ -185,6 +214,12 @@ def test(apk):
     # Access to the songs is asked for on a page of Android's own, and nothing
     # here is about it.
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    # The launcher of a slow emulator is reported as not responding again and
+    # again, and each dialog takes the tap meant for Cantara. Android reads the
+    # setting when the configuration changes, hence the dark mode on and off.
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("shell", "cmd", "uimode", "night", "yes", check=False)
+    adb("shell", "cmd", "uimode", "night", "no", check=False)
     adb("logcat", "-c")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
@@ -237,15 +272,13 @@ def test(apk):
 
     if console_status() != 404:
         raise RuntimeError("the console is there without having been switched on")
-    tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
-    wait_until(lambda: console_status() == 200, "the console is served")
+    switch_console(200)
     if not console_draws():
         raise RuntimeError("the console was not drawn")
     print("ok: the console is drawn")
     # The window and the console share a process. This tap is an event of the
     # window, which the console's own way to read events would abort on.
-    tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
-    wait_until(lambda: console_status() == 404, "the console is switched off again")
+    switch_console(404)
 
 
 def main():
