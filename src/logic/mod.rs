@@ -90,15 +90,11 @@ pub mod tag_mapping;
 // Showing a song in another key than the one it is written in.
 pub mod transposition;
 // Making a song out of text somebody pasted in.
-//
-// Only the builds that can write the song out afterwards: the text is pasted
-// into the dialog in [`crate::components::element_creation`], and a browser
-// has no folder to put the file in.
-#[cfg(not(target_arch = "wasm32"))]
 pub mod song_text;
-// Putting a file into a repository, and moving it between them.
-// A browser has no folders to move anything between.
-#[cfg(not(target_arch = "wasm32"))]
+// Where a file can be put, on this computer and on a server.
+pub mod library_target;
+// Putting a file into a repository, and moving it between them. A browser has
+// no folders to move anything between, and keeps only what a new file is.
 pub mod repository_files;
 // Where the translations live, and what keeps every one of them findable.
 pub mod localisation;
