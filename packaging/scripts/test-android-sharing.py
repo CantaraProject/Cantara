@@ -73,15 +73,19 @@ def dismiss_foreign_dialog(elements):
             adb("shell", "input", "tap", str(x), str(y))
 
 
-def wait_for(wanted, seconds=60, between=lambda: None):
-    """Waits until an element's text is `wanted`, and says where it is."""
+def wait_for(wanted, seconds=60, between=lambda: None, above=1.0):
+    """Waits until an element's text is `wanted`, and says where it is.
+
+    `above` is the part of the screen it has to be in, from the top. What has
+    scrolled behind the bar at the bottom is reported as if it were in view,
+    and a tap there goes to the bar."""
     width, height = size()
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         elements = on_screen()
         dismiss_foreign_dialog(elements)
         for text, x, y in elements:
-            if re.fullmatch(wanted, text) and 0 < x < width and 0 < y < height:
+            if re.fullmatch(wanted, text) and 0 < x < width and 0 < y < height * above:
                 return text, x, y
         between()
         time.sleep(1)
@@ -89,8 +93,8 @@ def wait_for(wanted, seconds=60, between=lambda: None):
     raise RuntimeError(f"“{wanted}” is not on the screen. There is: {texts}")
 
 
-def tap(wanted, seconds=60, between=lambda: None):
-    _, x, y = wait_for(wanted, seconds, between)
+def tap(wanted, seconds=60, between=lambda: None, above=1.0):
+    _, x, y = wait_for(wanted, seconds, between, above)
     adb("shell", "input", "tap", str(x), str(y))
     print(f"tapped “{wanted}”")
     time.sleep(1)
@@ -159,6 +163,17 @@ def console_draws():
         return received.startswith(b"HTTP/1.1 101")
 
 
+def say_what_is_there():
+    """Into the log of the run, where it can be read without the artifact."""
+    print(f"process: {adb('shell', 'pidof', PACKAGE, check=False).strip() or 'gone'}")
+    print(f"screen: {size()}, console: {console_status()}")
+    for text, x, y in on_screen():
+        print(f"  {x:5} {y:5} {text[:80]}")
+    trouble = re.compile(r"panicked|FATAL|Fatal signal|Abort message", re.I)
+    lines = adb("logcat", "-d", check=False).splitlines()
+    print("\n".join([line for line in lines if trouble.search(line)][-40:]))
+
+
 def shown_address():
     text, _, _ = wait_for(r"http://\S+.*", 30, between=scroll_down)
     return text.split()[0]
@@ -222,14 +237,14 @@ def test(apk):
 
     if console_status() != 404:
         raise RuntimeError("the console is there without having been switched on")
-    tap(r"For controlling \(console\)", 60, between=scroll_down)
+    tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
     wait_until(lambda: console_status() == 200, "the console is served")
     if not console_draws():
         raise RuntimeError("the console was not drawn")
     print("ok: the console is drawn")
     # The window and the console share a process. This tap is an event of the
     # window, which the console's own way to read events would abort on.
-    tap(r"For controlling \(console\)")
+    tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
     wait_until(lambda: console_status() == 404, "the console is switched off again")
 
 
@@ -242,6 +257,7 @@ def main():
         test(sys.argv[1])
     except (RuntimeError, subprocess.TimeoutExpired) as problem:
         print(f"::error::{problem}")
+        say_what_is_there()
         sys.exit(1)
     finally:
         picture = subprocess.run(
