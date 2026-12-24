@@ -9,15 +9,19 @@ from a presentation before:
 
 * the address shown is the one in the wi-fi, not that of the mobile network,
 * the server goes on answering with another app in front and the screen dark,
-* switched off and on again, it is at the same address.
+* switched off and on again, it is at the same address,
+* the presenter console opens at `/console` and is drawn, with the app's own
+  window still working afterwards.
 
 Leaves a screenshot, the UI tree and the log in the output dir.
 """
 
 import re
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -123,6 +127,38 @@ def wait_until(condition, what, seconds=30):
     raise RuntimeError(f"not so: {what}")
 
 
+def console_status():
+    try:
+        address = f"http://127.0.0.1:{FORWARDED}/console"
+        with urllib.request.urlopen(address, timeout=5) as answer:
+            return answer.status
+    except urllib.error.HTTPError as refused:
+        return refused.code
+    except OSError:
+        return None
+
+
+def console_draws():
+    """Whether the console sends its page over its socket. By hand, because
+    Python brings no client for it: the server's first frame is enough."""
+    with socket.create_connection(("127.0.0.1", FORWARDED), timeout=20) as connection:
+        connection.sendall(
+            b"GET /console/ws HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Upgrade: websocket\r\n"
+            b"Connection: Upgrade\r\n"
+            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+            b"Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        received = b""
+        while len(received.partition(b"\r\n\r\n")[2]) < 100:
+            piece = connection.recv(4096)
+            if not piece:
+                return False
+            received += piece
+        return received.startswith(b"HTTP/1.1 101")
+
+
 def shown_address():
     text, _, _ = wait_for(r"http://\S+.*", 30, between=scroll_down)
     return text.split()[0]
@@ -183,6 +219,18 @@ def test(apk):
     if shown_address() != address:
         raise RuntimeError(f"the address was {address} and is {shown_address()}")
     print("ok: and at the same address")
+
+    if console_status() != 404:
+        raise RuntimeError("the console is there without having been switched on")
+    tap(r"For controlling \(console\)", 60, between=scroll_down)
+    wait_until(lambda: console_status() == 200, "the console is served")
+    if not console_draws():
+        raise RuntimeError("the console was not drawn")
+    print("ok: the console is drawn")
+    # The window and the console share a process. This tap is an event of the
+    # window, which the console's own way to read events would abort on.
+    tap(r"For controlling \(console\)")
+    wait_until(lambda: console_status() == 404, "the console is switched off again")
 
 
 def main():

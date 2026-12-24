@@ -19,7 +19,9 @@ on:
       - packaging/android/**
       - packaging/scripts/build-android-apk.sh
       - packaging/scripts/test-android-sharing.py
+      - src/components/remote_console.rs
       - src/components/sharing_components.rs
+      - src/logic/console_events.rs
       - src/logic/network_host.rs
       - src/logic/network_server.rs
       - src/logic/sharing_service.rs

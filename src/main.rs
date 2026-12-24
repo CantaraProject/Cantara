@@ -282,6 +282,8 @@ fn main() {
 
     #[cfg(not(feature = "desktop"))]
     fn launch_app() {
+        #[cfg(feature = "network")]
+        logic::console_events::pool();
         dioxus::launch(App);
     }
 
@@ -308,6 +310,9 @@ fn offline_app() -> Element {
 
 #[component]
 fn App() -> Element {
+    #[cfg(all(feature = "network", not(feature = "desktop")))]
+    use_hook(logic::console_events::share_with_the_window);
+
     let locale = get_locale().unwrap_or_else(|| String::from("en-US"));
 
     rust_i18n::set_locale(&locale);

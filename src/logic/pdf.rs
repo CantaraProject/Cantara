@@ -82,7 +82,7 @@ fn read_pdf(path: &str) -> Option<Vec<u8>> {
 /// enough that their number does not add up, small enough that little is
 /// fetched that the page does not need.
 const LOCAL_CHUNK: u32 = 1024 * 1024;
-#[cfg(any(target_arch = "wasm32", feature = "desktop"))]
+#[cfg(any(target_arch = "wasm32", feature = "network"))]
 const REMOTE_CHUNK: u32 = 128 * 1024;
 
 /// Where the page can read the document itself, and in what pieces.
@@ -92,15 +92,19 @@ const REMOTE_CHUNK: u32 = 128 * 1024;
 /// address, only what the page needs is fetched before it is drawn.
 ///
 /// `None` where there is no such address: a document in the memory of the
-/// browser build, and the phone app.
+/// browser build, and the window of the phone app.
 fn address_of(path: &str) -> Option<(String, u32)> {
     // A document of a shared presentation stays on the server.
     #[cfg(target_arch = "wasm32")]
     {
         crate::logic::server::media_url(path).map(|url| (url, REMOTE_CHUNK))
     }
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "network")]
     {
+        let remote = crate::logic::console_host::ConsoleHost::current().is_remote();
+        if !remote && cfg!(not(feature = "desktop")) {
+            return None;
+        }
         // The version is part of the address, so that a document exported
         // again while Cantara is open is opened again rather than read half
         // old and half new.
@@ -113,14 +117,14 @@ fn address_of(path: &str) -> Option<(String, u32)> {
             .unwrap_or_default();
         // A browser on the network asks the server its console came from;
         // the address on this machine's own interface is no use to it.
-        let (url, chunk) = if crate::logic::console_host::ConsoleHost::current().is_remote() {
+        let (url, chunk) = if remote {
             (crate::logic::video::video_url(path), REMOTE_CHUNK)
         } else {
             (crate::logic::video::video_source_url(path), LOCAL_CHUNK)
         };
         Some((format!("{url}?v={changed}-{}", metadata.len()), chunk))
     }
-    #[cfg(not(any(target_arch = "wasm32", feature = "desktop")))]
+    #[cfg(not(any(target_arch = "wasm32", feature = "network")))]
     {
         let _ = path;
         None

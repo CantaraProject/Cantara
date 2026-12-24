@@ -418,17 +418,13 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
         // above did not run for still reaches the viewers. Sending twice
         // costs nothing: `publish` compares before it writes.
         //
-        // A phone has no remote console — see `network_host` — and so nothing
-        // to drain, but the publishing is kept.
         #[cfg(feature = "network")]
         use_future(move || async move {
-            #[cfg(feature = "desktop")]
             let mut running_presentations = running_presentations;
 
             loop {
                 logic::timer::sleep(std::time::Duration::from_millis(50)).await;
 
-                #[cfg(feature = "desktop")]
                 if logic::remote_console::has_commands() {
                     let mut presentations = running_presentations.peek().clone();
                     if logic::remote_console::drain(&mut presentations) {

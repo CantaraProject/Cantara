@@ -19,16 +19,16 @@ use dioxus::prelude::*;
 
 /// Which console this is.
 ///
-/// A browser build has neither windows of its own nor a remote-control server,
-/// so it only ever makes the routed console. The other two stay in the type all
+/// Only the desktop has windows of its own, and a browser build no
+/// remote-control server either. The variants stay in the type all
 /// the same: the point of this enum is that the console decides at run time,
 /// and a `#[cfg]` on the variants would bring back the compile-time branches
 /// it replaced.
 #[cfg_attr(
-    target_arch = "wasm32",
+    not(feature = "desktop"),
     allow(
         dead_code,
-        reason = "the browser build hosts the console in the main window only"
+        reason = "only the desktop has windows of its own, and a browser no remote console"
     )
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

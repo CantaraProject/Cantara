@@ -319,6 +319,11 @@ screen, skip songs or end the presentation in front of the congregation.
    applies here and should be repeated in the UI text: the password keeps the
    curious out, not someone who is actually trying. This is for a church LAN.
 
+On a phone the console runs in the app's own process, there being no second
+program to start. One event converter goes in front of the window's and
+LiveView's and asks the thread it is called on — see
+`src/logic/console_events.rs`.
+
 ---
 
 ## The user interface

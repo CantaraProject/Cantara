@@ -42,10 +42,10 @@ static CONNECTED: AtomicUsize = AtomicUsize::new(0);
 ///
 /// On the desktop the helper is a process of its own, for the reason
 /// [`crate::logic::network_server`] gives: the presenter console runs on
-/// LiveView, which cannot share a process with the window. A phone has no
-/// second program to start — the app is a library inside Android's runtime —
-/// and offers no console, so there the same helper runs as a thread of the
-/// app, connected over the same loopback socket, and `process` is `None`.
+/// LiveView, which cannot simply share a process with the window. A phone has
+/// no second program to start — the app is a library inside Android's runtime
+/// — so there the same helper runs as a thread of the app (see
+/// [`crate::logic::console_events`]), connected over the same loopback socket, and `process` is `None`.
 /// Closing the socket ends the thread exactly as it ends the process.
 struct Helper {
     process: Option<Child>,
@@ -168,8 +168,6 @@ pub fn disable_viewer() {
 /// `password` may be empty. What that means is the operator's decision — see
 /// [`Offer`] — and the panel with the switch says it plainly rather than
 /// refusing to switch on.
-// The remote console is the desktop's alone — see [`Helper`].
-#[cfg(feature = "desktop")]
 pub fn enable_console(port: u16, password: String) -> Result<String, String> {
     offer(port, |offer| offer.console = Some(password.clone()))
         .map(|address| format!("{address}/console"))
@@ -177,7 +175,6 @@ pub fn enable_console(port: u16, password: String) -> Result<String, String> {
 
 /// Asks for another password from now on, if the console is on. Whoever has it
 /// open has to give the new one.
-#[cfg(feature = "desktop")]
 pub fn change_console_password(password: String) {
     if is_console_enabled() {
         let _ = offer(0, |offer| offer.console = Some(password));
@@ -185,8 +182,6 @@ pub fn change_console_password(password: String) {
 }
 
 /// Stops offering it. The helper stays up while the stream is still on.
-// The remote console is the desktop's alone — see [`Helper`].
-#[cfg(feature = "desktop")]
 pub fn disable_console() {
     let _ = offer(0, |offer| offer.console = None);
 }
@@ -495,8 +490,6 @@ pub fn is_viewer_enabled() -> bool {
 }
 
 /// Whether the console is being offered.
-// The remote console is the desktop's alone — see [`Helper`].
-#[cfg(feature = "desktop")]
 pub fn is_console_enabled() -> bool {
     with_helper(|helper| helper.offer.console.is_some()).unwrap_or(false)
 }
@@ -518,8 +511,6 @@ pub fn viewer_addresses() -> Vec<String> {
 }
 
 /// Every address the console is at — see [`viewer_addresses`].
-// The remote console is the desktop's alone — see [`Helper`].
-#[cfg(feature = "desktop")]
 pub fn console_addresses() -> Vec<String> {
     let port =
         with_helper(|helper| helper.offer.console.is_some().then_some(helper.port)).flatten();
@@ -558,8 +549,6 @@ fn tell(helper: &mut Helper, message: ToChild) -> bool {
 }
 
 /// How many browsers have it open.
-// The remote console is the desktop's alone — see [`Helper`].
-#[cfg(feature = "desktop")]
 pub fn connected() -> usize {
     CONNECTED.load(Ordering::Relaxed)
 }
@@ -875,9 +864,9 @@ mod tests {
         Some(helper.to_path_buf())
     }
 
-    /// On a phone the helper is a thread of the app: the switch is thrown, the
-    /// address answers with the view it was given, and switching off closes
-    /// it again.
+    /// On a phone the helper is a thread of the app: the switches are thrown,
+    /// the addresses answer with the view and the console, and switching off
+    /// closes them again.
     ///
     /// Needs no binary, unlike the test below — the helper is this process —
     /// so it runs wherever the tests do, a build server included. It is what
@@ -924,17 +913,38 @@ mod tests {
             named.status()
         );
 
-        // Not the console: a phone must never put LiveView up in its own
-        // process (see `network_server::router`).
-        let console = client
-            .get(format!("http://127.0.0.1:{port}/console"))
-            .send()
-            .expect("the server answers");
+        // The console is only there once its own switch is on, and then it is
+        // drawn over its socket.
+        let console = || {
+            client
+                .get(format!("http://127.0.0.1:{port}/console"))
+                .send()
+                .expect("the server answers")
+                .status()
+        };
+        assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
+        enable_console(0, String::new()).expect("the console goes on");
+        assert!(console().is_success(), "the console was not served");
+
+        let drawn = tokio::runtime::Runtime::new()
+            .expect("a runtime")
+            .block_on(async {
+                use futures_util::StreamExt;
+                let (mut socket, _) =
+                    tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/console/ws"))
+                        .await
+                        .expect("the console's socket opens");
+                tokio::time::timeout(std::time::Duration::from_secs(10), socket.next())
+                    .await
+                    .expect("the console says something")
+            });
         assert!(
-            !console.status().is_success(),
-            "a phone offered a presenter console: {}",
-            console.status()
+            matches!(drawn, Some(Ok(ref message)) if !message.is_empty()),
+            "the console was not drawn: {drawn:?}"
         );
+
+        disable_console();
+        assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
 
         disable_viewer();
         assert!(!is_viewer_enabled(), "the switch says it is off");
