@@ -86,6 +86,18 @@ presenter:
   next_chapter:
     en: Next chapter
     de: Nächstes Kapitel
+  first_slide_of_chapter:
+    en: First slide of the chapter
+    de: Erste Folie des Kapitels
+  last_slide_of_chapter:
+    en: Last slide of the chapter
+    de: Letzte Folie des Kapitels
+  first_slide:
+    en: First slide of the presentation
+    de: Erste Folie der Präsentation
+  last_slide:
+    en: Last slide of the presentation
+    de: Letzte Folie der Präsentation
   toggle_fullscreen:
     en: Toggle full screen
     de: Vollbild umschalten
