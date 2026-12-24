@@ -174,6 +174,46 @@ pub(crate) fn AbcNotationRenderer(
     #[cfg(target_arch = "wasm32")]
     let abcjs_url = ABCJS_CDN_LIB.to_string();
 
+    // Every value is passed through serde so that quotes and newlines in the
+    // notation cannot break out of the script.
+    let script = ABC_RENDER_JS
+        .replace(
+            "__CONTAINER_ID__",
+            &serde_json::to_string(&container_id).unwrap_or_default(),
+        )
+        .replace(
+            "__ABCJS_URL__",
+            &serde_json::to_string(&abcjs_url).unwrap_or_default(),
+        )
+        .replace(
+            "__ABC_NOTATION__",
+            &serde_json::to_string(&abc_notation).unwrap_or_default(),
+        )
+        .replace(
+            "__VOCAL_FONT__",
+            &serde_json::to_string(&vocal_font).unwrap_or_default(),
+        )
+        .replace(
+            "__SCALE__",
+            &serde_json::to_string(&scale).unwrap_or_default(),
+        );
+
+    // Drawn once the container is there, and again whenever there is something
+    // else to draw. Another song opened in the detail view keeps the container
+    // and gives it another tune; drawing only on mounting left the notes of
+    // the song before it on the page.
+    let mut mounted = use_signal(|| false);
+    use_effect(use_reactive!(|script| {
+        if !mounted() {
+            return;
+        }
+        spawn(async move {
+            if let Err(error) = document::eval(&script).await {
+                log::error!("could not render ABC notation: {error:?}");
+            }
+        });
+    }));
+
     rsx! {
         div {
             id: "{container_id}",
@@ -191,36 +231,7 @@ pub(crate) fn AbcNotationRenderer(
             "data-abc": "{abc_notation}",
             "data-vocal-font": "{vocal_font}",
             "data-scale": "{scale}",
-            onmounted: move |_| {
-                // Every value is passed through serde so that quotes and
-                // newlines in the notation cannot break out of the script.
-                let script = ABC_RENDER_JS
-                    .replace(
-                        "__CONTAINER_ID__",
-                        &serde_json::to_string(&container_id).unwrap_or_default(),
-                    )
-                    .replace(
-                        "__ABCJS_URL__",
-                        &serde_json::to_string(&abcjs_url).unwrap_or_default(),
-                    )
-                    .replace(
-                        "__ABC_NOTATION__",
-                        &serde_json::to_string(&abc_notation).unwrap_or_default(),
-                    )
-                    .replace(
-                        "__VOCAL_FONT__",
-                        &serde_json::to_string(&vocal_font).unwrap_or_default(),
-                    )
-                    .replace(
-                        "__SCALE__",
-                        &serde_json::to_string(&scale).unwrap_or_default(),
-                    );
-                spawn(async move {
-                    if let Err(error) = document::eval(&script).await {
-                        log::error!("could not render ABC notation: {error:?}");
-                    }
-                });
-            },
+            onmounted: move |_| mounted.set(true),
         }
     }
 }
