@@ -160,7 +160,27 @@ pub(crate) fn AbcNotationRenderer(
             notation_font.clone(),
             !inherit_color,
         ));
-        css.to_string()
+        // `text-shadow` reaches no drawing, and the lines of a staff need to
+        // be lifted off a picture even more than the words do.
+        let shadow = notation_font
+            .shadow
+            .then_some(notation_font.shadow_style)
+            .map(|shadow| {
+                let color = shadow.color;
+                format!(
+                    " filter: drop-shadow({}px {}px {}px rgba({}, {}, {}, {}));",
+                    shadow.offset_x,
+                    shadow.offset_y,
+                    // The same blur is twice as wide in a filter.
+                    shadow.blur / 2.0,
+                    color.r,
+                    color.g,
+                    color.b,
+                    f64::from(color.a) / 255.0,
+                )
+            })
+            .unwrap_or_default();
+        format!("{css}{shadow}")
     };
 
     let vocal_font = abcjs_vocal_font(&notation_font, &lyrics_font_size, scale);
@@ -177,6 +197,7 @@ pub(crate) fn AbcNotationRenderer(
     // Every value is passed through serde so that quotes and newlines in the
     // notation cannot break out of the script.
     let script = ABC_RENDER_JS
+        .replace(ENGRAVE_MARKER, ENGRAVE_JS)
         .replace(
             "__CONTAINER_ID__",
             &serde_json::to_string(&container_id).unwrap_or_default(),
