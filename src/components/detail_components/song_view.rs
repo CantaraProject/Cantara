@@ -526,7 +526,6 @@ pub(super) fn SongNotation(song: Song) -> Element {
             Ok(abc) => rsx! {
                 div { class: "detail-song-notation",
                     AbcNotationRenderer {
-                        key: "{abc.len()}",
                         abc_notation: abc.clone(),
                         notation_font: crate::logic::settings::FontRepresentation::default(),
                         lyrics_font_size: crate::logic::settings::CssSize::Pt(12.0),
