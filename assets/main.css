@@ -2166,6 +2166,45 @@ div.inline-div {
     color: var(--pico-muted-color);
 }
 
+.song-options {
+    margin-top: 1rem;
+}
+
+/* `smaller-buttons` leaves no room beside the words. */
+.song-options button {
+    padding-inline: 0.75rem;
+}
+
+/* The first line of a verse is there to recognise it by, so it gives way
+   before it takes a second line. */
+.song-options-parts label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.song-options-parts input,
+.song-options-part {
+    flex: none;
+}
+
+.song-options-line {
+    overflow: hidden;
+    color: var(--pico-muted-color);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.song-options small {
+    display: block;
+    color: var(--pico-muted-color);
+}
+
+.song-options-languages label {
+    display: inline-block;
+    margin-right: 1rem;
+}
+
 .pdf-pages-problem {
     display: block;
     color: var(--pico-del-color, #b3261e);

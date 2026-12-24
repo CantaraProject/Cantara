@@ -143,6 +143,38 @@ selection:
   detail_view:
     en: Detail View...
     de: Detailansicht
+  # What one song of the running order shows.
+  song_options:
+    parts:
+      en: Verses
+      de: Strophen
+    languages:
+      en: Languages
+      de: Sprachen
+    languages_order:
+      en: "Shown in this order: %{languages}. A language that is ticked later goes to the end."
+      de: "Reihenfolge auf der Folie: %{languages}. Eine später angehakte Sprache kommt ans Ende."
+    content:
+      en: Text and notes
+      de: Text und Noten
+    content_default:
+      en: "As in the slide settings (%{content})"
+      de: "Wie in den Folien-Einstellungen (%{content})"
+    content_text:
+      en: Text only
+      de: Nur Text
+    content_notes:
+      en: Notes and text
+      de: Noten und Text
+    content_notes_and_chords:
+      en: Notes with chords and text
+      de: Noten mit Akkorden und Text
+    no_notes:
+      en: This song contains no notes, so it is shown as text.
+      de: Dieses Lied enthält keine Noten und wird deshalb als Text angezeigt.
+    reset:
+      en: Reset the choices for this song
+      de: Auswahl für dieses Lied zurücksetzen
   presentation_options:
     tab:
       general:

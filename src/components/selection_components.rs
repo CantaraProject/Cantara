@@ -15,6 +15,7 @@ mod presentation_options;
 pub(crate) mod search_ui;
 mod selected_list;
 pub(crate) mod sidebar;
+mod song_panel;
 pub(crate) mod source_items;
 
 use self::element_menu::{ElementMenu, ElementMenuHost};
