@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::{
     language::{SlideLanguages, StatedLanguages},
     settings::{PresentationDesign, SelectionSidebarType, SlideTimerSettings, SlideTransition},
+    song_options::SongOptions,
     sourcefiles::SourceFile,
     timer::Timestamp,
 };
@@ -182,6 +183,10 @@ pub struct SelectedItemRepresentation {
     /// How a video element is meant to be played. Means nothing for an element
     /// that is not a video.
     pub video_settings: VideoSettings,
+
+    /// Which verses and languages of a song are shown, and whether as notes.
+    /// Means nothing for an element that is not a song.
+    pub song_options: SongOptions,
 }
 
 /// How a video in the running order is played.
@@ -230,6 +235,7 @@ impl SelectedItemRepresentation {
             transition_effect: SlideTransition::default(),
             pdf_pages: String::new(),
             video_settings: VideoSettings::default(),
+            song_options: SongOptions::default(),
         }
     }
 

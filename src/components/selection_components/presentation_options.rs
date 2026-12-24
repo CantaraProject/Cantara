@@ -1,3 +1,4 @@
+use super::song_panel::SongPanel;
 use crate::components::shared_components::SelectedItemPreview;
 use crate::logic::settings::{
     AfterLastSlide, PathProblem, PresentationDesign, Settings, SlideTimerSettings, SlideTransition,
@@ -299,6 +300,10 @@ fn SpecificOptions(
                 default_slide_settings: settings.read().default_song_slide_settings(),
                 width: 400,
             }
+        }
+
+        if item.source_file.file_type == SourceFileType::Song {
+            SongPanel { selected_items, item_index, item: item.clone() }
         }
 
         if is_pdf {
