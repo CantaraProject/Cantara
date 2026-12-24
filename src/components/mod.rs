@@ -53,6 +53,9 @@
 
 pub mod selection_components;
 
+/// The menu a right-click opens.
+pub mod context_menu;
+
 /// The bar between two columns whose widths can be changed.
 pub mod splitter;
 
