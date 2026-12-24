@@ -360,29 +360,7 @@ pub fn PresentationPage() -> Element {
             },
             onkeydown: move |event: Event<KeyboardData>| {
                 match event.key() {
-                    Key::Named(NamedKey::F5) | Key::Named(NamedKey::F11) => {
-                        #[cfg(feature = "desktop")]
-                        {
-                            let desktop = dioxus::desktop::window();
-                            let is_fullscreen = desktop.fullscreen().is_some();
-                            desktop.set_fullscreen(!is_fullscreen);
-                        }
-                        #[cfg(not(feature = "desktop"))]
-                        {
-                            use_future(move || async move {
-                                let _ = document::eval(
-                                        "
-                                                                            if (document.fullscreenElement) {
-                                                                                document.exitFullscreen();
-                                                                            } else {
-                                                                                document.documentElement.requestFullscreen();
-                                                                            }
-                                                                        ",
-                                    )
-                                    .await;
-                            });
-                        }
-                    }
+                    Key::Named(NamedKey::F5 | NamedKey::F11) => toggle_fullscreen(),
                     Key::Named(NamedKey::Escape) if !watch_only => {
                         quit_presentation();
                     }
@@ -445,6 +423,26 @@ pub fn PresentationPage() -> Element {
     }
 }
 
+/// Makes the presentation fill the screen, or gives it back its window.
+fn toggle_fullscreen() {
+    #[cfg(feature = "desktop")]
+    {
+        let desktop = dioxus::desktop::window();
+        let is_fullscreen = desktop.fullscreen().is_some();
+        desktop.set_fullscreen(!is_fullscreen);
+    }
+    // Sent at once and not from a task: a browser only allows it as the
+    // direct answer to a click or a key.
+    #[cfg(not(feature = "desktop"))]
+    let _ = document::eval(
+        "if (document.fullscreenElement) {
+             document.exitFullscreen();
+         } else {
+             document.documentElement.requestFullscreen();
+         }",
+    );
+}
+
 /// What a right-click in the presentation offers.
 #[component]
 fn PresentationMenu(
@@ -483,6 +481,13 @@ fn PresentationMenu(
                 label: t!("presenter.black_screen").to_string(),
                 checked: running.is_black_screen,
                 onselect: move |()| running_presentation.write().toggle_black_screen(),
+            }
+            // A web view on a phone has the whole screen already.
+            if cfg!(any(feature = "desktop", target_arch = "wasm32")) {
+                ContextMenuItem {
+                    label: t!("presenter.toggle_fullscreen").to_string(),
+                    onselect: move |()| toggle_fullscreen(),
+                }
             }
             OpenConsoleItem {}
             ContextMenuSeparator {}

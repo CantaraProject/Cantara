@@ -86,6 +86,9 @@ presenter:
   next_chapter:
     en: Next chapter
     de: Nächstes Kapitel
+  toggle_fullscreen:
+    en: Toggle full screen
+    de: Vollbild umschalten
   open_console:
     en: Open presenter console
     de: Moderatorenkonsole öffnen
