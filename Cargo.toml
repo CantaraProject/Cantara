@@ -175,6 +175,13 @@ webpki-root-certs = "1.0"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22"
 ndk-context = "0.1"
+# Nothing here uses wry itself; this holds back the one Dioxus brings. From
+# 0.57.2 on, `window.ipc.postMessage` throws on Android for anything but a
+# string or an ArrayBuffer. Dioxus 0.8.0-alpha.4 passes it an object for every
+# `onmounted`, so the first page is never finished and the screen stays blank.
+# May go once Dioxus sends a string (`addTopForeignEventListener` in the
+# `core.ts` of dioxus-interpreter-js); the Android smoke test tells.
+wry = { version = "=0.57.1", default-features = false }
 
 # Web (WASM) specific dependencies
 [target.'cfg(target_arch = "wasm32")'.dependencies]

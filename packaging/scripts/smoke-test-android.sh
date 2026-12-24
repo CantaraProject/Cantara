@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the APK on a running emulator, opens Cantara and checks that it is
-# still there afterwards, with its web view on screen.
+# still there afterwards, with a page drawn in its web view.
 #
 #   packaging/scripts/smoke-test-android.sh <cantara.apk> <output dir>
 #
@@ -62,8 +62,21 @@ done
 
 # The evidence, gathered after the watch so that it covers it entirely.
 adb exec-out screencap -p > "$out/screenshot.png" || true
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1 || true
+# Tried several times: a slow emulator reports its own launcher as not
+# responding, and the UI tree then holds that dialog instead of Cantara.
+page=""
+for _ in $(seq 1 10); do
+    adb shell rm -f /sdcard/ui.xml || true
+    rm -f "$out/ui.xml"
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$out/ui.xml" > /dev/null 2>&1 || true
+    page="$(python3 "$(dirname "$0")/android-page-state.py" "$out/ui.xml" "$package" || true)"
+    case "$page" in
+        drawn) break ;;
+        wait\ *) read -r _ x y <<< "$page"; adb shell input tap "$x" "$y" || true ;;
+    esac
+    sleep 3
+done
 adb logcat -d > "$out/logcat.txt" || true
 if [ -n "$first_pid" ]; then
     adb logcat -d --pid="$first_pid" > "$out/logcat-cantara.txt" || true
@@ -91,14 +104,19 @@ if [ -s "$out/logcat-crash.txt" ]; then
     failed=1
 fi
 
-# A web view of *this* app: the UI tree holds every window on screen.
-if [ -f "$out/ui.xml" ] && grep -o '<node [^>]*>' "$out/ui.xml" \
-        | grep 'class="android.webkit.WebView"' | grep -q "package=\"$package\""; then
-    echo "Cantara's web view is on screen."
-else
-    echo "::error::No web view of Cantara on screen: the app started, but its window did not come up."
-    failed=1
-fi
+# A web view alone is not enough: it is there, and blank, when the page
+# breaks while it is being built. So there has to be text in it.
+case "$page" in
+    drawn) echo "Cantara's page is on screen." ;;
+    blank)
+        echo "::error::Cantara's web view is blank: the app started, but its page was not drawn."
+        failed=1
+        ;;
+    *)
+        echo "::error::No web view of Cantara on screen: the app started, but its window did not come up."
+        failed=1
+        ;;
+esac
 
 if [ "$failed" -ne 0 ]; then
     for part in logcat-crash logcat-lifecycle logcat-cantara; do
