@@ -30,7 +30,7 @@ use cantara_songlib::slides::Slide;
 rust_i18n::i18n!("locales", fallback = "en");
 
 /// What a monitor view looks like.
-const MONITOR_VIEW_CSS: Asset = asset!("/assets/monitor_view.css");
+pub(crate) const MONITOR_VIEW_CSS: Asset = asset!("/assets/monitor_view.css");
 
 /// Fits a slide into its box. See the file itself for why it is measured
 /// rather than expressed in CSS, and why it is one file rather than two.

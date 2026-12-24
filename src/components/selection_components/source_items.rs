@@ -1,3 +1,4 @@
+use super::element_menu::ElementMenu;
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
@@ -188,6 +189,8 @@ fn SourceItem(
     /// What stands below the name.
     children: Element,
 ) -> Element {
+    let menu = use_hook(try_consume_context::<ElementMenu>);
+
     let source_file = source_files.read().get(id).cloned();
     let Some(source_file) = source_file else {
         return rsx! {};
@@ -228,9 +231,12 @@ fn SourceItem(
                     take();
                 }
             },
-            oncontextmenu: move |_| match click_action {
-                // Shows what it is, in a dialog over the running order.
-                ItemClickAction::AddToSelection => active_detailed_item_id.set(Some(id)),
+            oncontextmenu: move |event: Event<MouseData>| match click_action {
+                ItemClickAction::AddToSelection => {
+                    if let Some(menu) = menu {
+                        menu.open(&event, source_files.peek().get(id).cloned());
+                    }
+                }
                 ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
             },
             {leading}

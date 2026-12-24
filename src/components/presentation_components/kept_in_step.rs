@@ -119,9 +119,13 @@ pub(crate) fn use_kept_in_step_across_tabs(
         loop {
             let _ = document::eval("await new Promise(r => setTimeout(r, 150))").await;
 
-            if side == Side::Presentation && web_storage::flag(SYNC_KEY_QUIT) {
+            // Ended in the other tab. The console was not opened by a script
+            // and stays, but goes back to the selection.
+            if web_storage::flag(SYNC_KEY_QUIT) {
                 shared.write().clear();
-                let _ = document::eval("window.close()").await;
+                if side == Side::Presentation {
+                    let _ = document::eval("window.close()").await;
+                }
                 return;
             }
 

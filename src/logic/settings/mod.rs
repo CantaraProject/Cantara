@@ -195,6 +195,11 @@ pub struct Settings {
     #[serde(default = "default_show_design_preview")]
     pub show_design_preview: bool,
 
+    /// How much of the detail view the list of elements takes, in percent.
+    /// The bar between the two columns sets it.
+    #[serde(default = "default_detail_list_percent")]
+    pub detail_list_percent: f64,
+
     /// How a running presentation is offered to browsers on the network.
     ///
     /// Whether it *is* offered is not kept here: streaming is switched on for
@@ -253,6 +258,11 @@ fn default_show_design_preview() -> bool {
     true
 }
 
+/// Both columns of the detail view are equally wide to begin with.
+fn default_detail_list_percent() -> f64 {
+    50.0
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -273,6 +283,7 @@ impl Default for Settings {
             presenter_console_grid_size: default_presenter_console_grid_size(),
             sidebar_order: default_sidebar_order(),
             show_design_preview: default_show_design_preview(),
+            detail_list_percent: default_detail_list_percent(),
             tag_mappings: Vec::new(),
             views: Vec::new(),
             reference_view_index: 0,

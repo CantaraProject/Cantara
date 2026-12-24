@@ -6,6 +6,9 @@
 # stops working.
 _version: 2
 detail:
+  column_width:
+    en: Column width — double-click for equal columns
+    de: Spaltenbreite – Doppelklick für gleich breite Spalten
   nothing_open:
     en: Pick an element on the left to look at it.
     de: Wähle ein Element auf der linken Seite aus, um es anzusehen.
