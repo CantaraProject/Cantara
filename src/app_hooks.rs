@@ -241,6 +241,18 @@ pub fn use_server_session(mut shared_presentations: Signal<Vec<RunningPresentati
     });
 }
 
+/// Keeps a view for other devices in the settings for as long as something is
+/// being shared, whatever is deleted from the list of views meanwhile.
+pub fn use_view_for_other_devices(mut settings: Signal<Settings>) {
+    use_effect(move || {
+        let missing = settings.read().network_views().is_empty();
+        if missing && crate::components::sharing_components::is_sharing() {
+            settings.write().ensure_network_view();
+            settings.peek().save();
+        }
+    });
+}
+
 /// Keeps every browser watching over the network in step with the
 /// presentation.
 #[cfg_attr(
@@ -317,7 +329,7 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
                 // without either side being told them.
                 // Every view the phones can reach, not just one of them.
                 //
-                // This asked `stream_view()` — the singular, from before a
+                // This asked for one stream view — the singular, from before a
                 // service could be streamed at several addresses at once — and
                 // collected the pictures of that view alone. A second network
                 // view with a division of its own has slides the first never

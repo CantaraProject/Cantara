@@ -551,14 +551,16 @@ mod server {
                     }
                 };
                 let link = created.watch_link.clone().unwrap_or_default();
+                let mine = created.watch_link.clone();
                 if let Err(error) = session::start(instance.uuid, tenant, created) {
                     let _ = sender.send(Err(error));
                     return;
                 }
                 let _ = sender.send(Ok(link));
                 // What the program's own loop does, for as long as the share
-                // stands: tell the server, hand over the pictures.
-                while session::status().is_some() {
+                // stands: tell the server, hand over the pictures. Not a moment
+                // longer, or it would publish its service into the next share.
+                while session::status().is_some_and(|shared| shared.session.watch_link == mine) {
                     session::publish(Some(&running));
                     session::upload_media().await;
                     tokio::time::sleep(Duration::from_millis(100)).await;

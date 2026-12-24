@@ -542,12 +542,6 @@ selection:
   share_headline:
     en: "Show on other devices"
     de: "Auf anderen Geräten zeigen"
-  share_local_description:
-    en: "For devices in the same wi-fi or wired network."
-    de: "Für Geräte im selben WLAN oder Kabelnetz."
-  share_server_description:
-    en: "For devices with internet access."
-    de: "Für Geräte mit Internetzugang."
   share_watch:
     en: "For watching"
     de: "Zum Ansehen"
@@ -560,6 +554,9 @@ selection:
   share_watch_address:
     en: "Address for watching"
     de: "Adresse zum Ansehen"
+  share_watch_address_of:
+    en: "Address for watching: %{view}"
+    de: "Adresse zum Ansehen: %{view}"
   share_control_address:
     en: "Address for controlling"
     de: "Adresse zum Steuern"

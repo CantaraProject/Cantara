@@ -965,6 +965,19 @@ impl Settings {
     /// the router being asked to arbitrate.
     #[cfg(feature = "network")]
     pub fn served_views(&self) -> Vec<crate::logic::network_server::ServedView> {
+        self.network_views()
+            .into_iter()
+            .map(|(view, path)| crate::logic::network_server::ServedView {
+                path: path.to_string(),
+                id: view.id,
+            })
+            .collect()
+    }
+
+    /// The views other devices are shown, each with its address.
+    ///
+    /// The same ones in the local network and through a Cantara server.
+    pub fn network_views(&self) -> Vec<(&View, &str)> {
         // Addresses already given out, so that a second view claiming one is
         // caught here rather than downstream.
         //
@@ -983,7 +996,7 @@ impl Settings {
         self.views
             .iter()
             .filter_map(|view| match &view.output {
-                ViewOutput::Network { path } => Some((view.id, path)),
+                ViewOutput::Network { path } => Some((view, path.as_str())),
                 ViewOutput::Screen { .. } => None,
             })
             .filter(|(_, path)| match check_network_path(path) {
@@ -1001,14 +1014,35 @@ impl Settings {
                     log::error!("two views are set to {path}; only the first is served");
                     return false;
                 }
-                taken.push((*path).clone());
+                taken.push(path.to_string());
                 true
             })
-            .map(|(id, path)| crate::logic::network_server::ServedView {
-                path: path.clone(),
-                id,
-            })
             .collect()
+    }
+
+    /// Makes sure there is something to show on other devices, and says
+    /// whether a view had to be added for that.
+    ///
+    /// Sharing without a view for the network used to show nothing in the
+    /// local network and the projection through a server. A view at the bare
+    /// address that shows what the projection shows is what is meant by
+    /// switching it on, so it is added without asking.
+    pub fn ensure_network_view(&mut self) -> bool {
+        if !self.network_views().is_empty() {
+            return false;
+        }
+        self.views.push(View {
+            id: Uuid::new_v4(),
+            name: t!("settings.view_stream").to_string(),
+            design_index: None,
+            slide_settings_index: None,
+            output: ViewOutput::Network {
+                path: "/".to_string(),
+            },
+            enabled: false,
+            focus: ViewFocus::Follow,
+        });
+        true
     }
 
     /// Adds a view, and answers where it went.
@@ -1107,24 +1141,6 @@ impl Settings {
     pub fn design_of_view(&self, view: &View) -> Option<PresentationDesign> {
         view.design_index
             .and_then(|index| self.presentation_designs.get(index).cloned())
-    }
-
-    /// The view the network stream is.
-    ///
-    /// The first one with a [`ViewOutput::Network`] output. There is exactly
-    /// one in every configuration `ensure_views` has touched, and until
-    /// stage 3b of the spec it is also the only one the helper can serve —
-    /// which is why this answers "the stream" rather than "the streams".
-    pub fn stream_view(&self) -> Option<&View> {
-        self.views.get(self.stream_view_index()?)
-    }
-
-    /// Where [`stream_view`](Self::stream_view) is in the list, for an editor
-    /// that has to write to it.
-    pub fn stream_view_index(&self) -> Option<usize> {
-        self.views
-            .iter()
-            .position(|view| matches!(view.output, ViewOutput::Network { .. }))
     }
 
     /// The monitor design the view at `index` is shown in, if it is shown in
