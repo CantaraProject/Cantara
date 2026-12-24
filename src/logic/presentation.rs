@@ -12,6 +12,7 @@ use super::{
 };
 
 use crate::logic::language::StatedLanguages;
+use crate::logic::song_options::SongOptions;
 use crate::logic::tag_mapping::TagMapping;
 use cantara_songlib::exporter::slides::slides_from_song;
 use cantara_songlib::importer::classic_song::slides_from_classic_song;
@@ -307,8 +308,16 @@ fn slides_and_languages_of_song(
     slide_settings: &SlideSettings,
     backup_title: &str,
     tag_mappings: &[TagMapping],
+    options: &SongOptions,
 ) -> Result<(Vec<Slide>, StatedLanguages), Box<dyn Error>> {
     if file_name.to_lowercase().ends_with(".song") {
+        // Reading it as a song is only needed to know its parts, and a file
+        // that cannot be read that way is shown whole.
+        let shortened = (!options.hidden_parts.is_empty())
+            .then(|| crate::logic::export::song_from_content(file_name, content).ok())
+            .flatten()
+            .map(|song| options.apply_to_classic_text(&song, content));
+        let content = shortened.as_deref().unwrap_or(content);
         // This format has no place to state a language in.
         return Ok((
             slides_from_classic_song(content, slide_settings, backup_title.to_string()),
@@ -318,9 +327,11 @@ fn slides_and_languages_of_song(
 
     let song = crate::logic::export::song_from_content(file_name, content)
         .map_err(|error| format!("{error:?}"))?;
-    let song = crate::logic::tag_mapping::apply(&song, tag_mappings);
+    let mut song = crate::logic::tag_mapping::apply(&song, tag_mappings);
+    let slide_settings = options.apply_to_settings(&song, slide_settings);
+    options.apply_to_song(&mut song);
     Ok((
-        slides_from_song(&song, slide_settings),
+        slides_from_song(&song, &slide_settings),
         StatedLanguages::of_song(&song),
     ))
 }
@@ -339,53 +350,20 @@ fn create_presentation_slides(
         .unwrap_or(default_song_slide_settings.clone());
 
     if selected_item.source_file.file_type == SourceFileType::Song {
-        #[cfg(target_arch = "wasm32")]
-        {
-            // On web the song is read from the in-memory VFS, so the importer
-            // has to be picked from the file name here — there is no path on
-            // disk for the library to look at.
-            let path_str = selected_item.source_file.path.to_str().unwrap_or("");
-            if let Some(content_bytes) =
-                crate::logic::settings::RepositoryType::web_read_file(path_str)
-            {
-                let content =
-                    crate::logic::sourcefiles::decode_source_text(path_str, content_bytes)?;
-                let slides;
-                (slides, languages) = slides_and_languages_of_song(
-                    &content,
-                    path_str,
-                    &slide_settings,
-                    &selected_item.source_file.name,
-                    tag_mappings,
-                )?;
-                presentation.extend(slides);
-            }
-            return Ok((presentation, languages));
-        }
-
-        // The file is read here rather than handed to the song library as a
-        // path, so that both builds go through one converter. The library's
-        // own `slides_from_file` reads the same four formats and would do the
-        // same thing — but it hands back finished slides, and the tag mappings
-        // have to reach the song while it is still a song.
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let path = &selected_item.source_file.path;
-            let file_name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            let content = crate::logic::sourcefiles::read_source_file(&selected_item.source_file)?;
-            let slides;
-            (slides, languages) = slides_and_languages_of_song(
-                &content,
-                file_name,
-                &slide_settings,
-                &selected_item.source_file.name,
-                tag_mappings,
-            )?;
-            presentation.extend(slides);
-        }
+        // The song is read here rather than handed to the song library as a
+        // path: the web build has no path to hand over, and the tag mappings
+        // and the options have to reach the song while it is still a song.
+        let content = crate::logic::sourcefiles::read_source_file(&selected_item.source_file)?;
+        let slides;
+        (slides, languages) = slides_and_languages_of_song(
+            &content,
+            selected_item.source_file.file_name(),
+            &slide_settings,
+            &selected_item.source_file.name,
+            tag_mappings,
+            &selected_item.song_options,
+        )?;
+        presentation.extend(slides);
     }
 
     if selected_item.source_file.file_type == SourceFileType::Image {
@@ -555,9 +533,22 @@ fn view_division_of(
     // The line wrap is not the user's alone to choose — see
     // [`crate::logic::stream_view`] for why.
     let settings = stream_slide_settings(projection_settings, &wanted);
-    if settings == *projection_settings {
+
+    // The verses sung are the same everywhere, or the views could not be kept
+    // in step. The languages and the notes chosen for this song are chosen for
+    // the projection: a view with slide settings of its own has said what it
+    // shows, and that differs from the projection even where the settings are
+    // the same.
+    let options = &selected_item.song_options;
+    let same_as_projection =
+        |settings: &SlideSettings| settings == projection_settings && !options.changes_layout();
+    if same_as_projection(&settings) {
         return (design, None, Vec::new());
     }
+    let item_of_view = SelectedItemRepresentation {
+        song_options: options.parts_only(),
+        ..selected_item.clone()
+    };
 
     // The wrap chosen above is the one to try. Whether it really cuts the
     // verses where the projection cuts them depends on how long each verse is —
@@ -576,10 +567,10 @@ fn view_division_of(
     for attempt in attempts {
         // The fallback can land on the projection's own division, at which
         // point there is nothing left for a second set of slides to say.
-        if attempt == *projection_settings {
+        if same_as_projection(&attempt) {
             break;
         }
-        match create_presentation_slides(selected_item, &attempt, tag_mappings) {
+        match create_presentation_slides(&item_of_view, &attempt, tag_mappings) {
             Ok((slides, _)) if !slides.is_empty() => {
                 let map = map_slides(projection_slides, &slides);
                 if slides_nest(projection_slides, &slides) {
@@ -1142,6 +1133,7 @@ pub fn slides_from_song_content(
         slide_settings,
         backup_title,
         tag_mappings,
+        &SongOptions::default(),
     )
     .map(|(slides, _)| slides)
 }
@@ -1736,6 +1728,60 @@ mod tests {
         );
     }
 
+    /// The verses are left out everywhere; the languages and notes chosen for
+    /// the projection do not reach a view that has slide settings of its own.
+    #[test]
+    fn a_view_shares_the_verses_but_not_the_languages() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Zwei.song.yml");
+        std::fs::write(
+            &path,
+            "version: 0.1\ntitle: Zwei\ndefault_language: en\nparts:\n\
+             - type: verse\n  number: 1\n  contents:\n\
+             \x20 - {type: lyrics, number: 1, language: en, content: One}\n\
+             \x20 - {type: lyrics, number: 1, language: de, content: Eins}\n\
+             - type: verse\n  number: 2\n  contents:\n\
+             \x20 - {type: lyrics, number: 1, language: en, content: Two}\n\
+             \x20 - {type: lyrics, number: 1, language: de, content: Zwei}\n",
+        )
+        .unwrap();
+
+        let settings = SlideSettings::default();
+        let mut item = SelectedItemRepresentation::for_test(
+            "Zwei",
+            path.to_str().unwrap(),
+            SourceFileType::Song,
+        );
+        let view = [ViewDefaults {
+            id: phones(),
+            design: None,
+            slide_settings: Some(settings.clone()),
+        }];
+        let build = |item: &SelectedItemRepresentation| {
+            build_presentation(
+                &vec![item.clone()],
+                &PresentationDesign::default(),
+                &settings,
+                &view,
+                &[],
+            )
+            .expect("a presentation")
+            .presentation
+            .remove(0)
+        };
+
+        let whole = build(&item).slides.len();
+        item.song_options.hidden_parts.insert("verse.2".to_string());
+        let shortened = build(&item);
+        assert_eq!(shortened.slides.len(), whole - 1);
+        assert!(!shortened.differs_in(Division::View(phones())));
+
+        item.song_options.languages = vec!["de".to_string()];
+        let german = build(&item);
+        assert_ne!(german.slides, shortened.slides);
+        assert_eq!(german.view_slides[&phones()].slides, shortened.slides);
+    }
+
     /// The wrap the service asked for is reconciled against the projection's on
     /// the way in, and where the reconciled wrap still does not line up — the
     /// song library balances the parts of a verse, so the arithmetic alone
@@ -1937,6 +1983,7 @@ mod tests {
             transition_effect: Default::default(),
             pdf_pages: pattern.to_string(),
             video_settings: Default::default(),
+            song_options: Default::default(),
         };
 
         let pages_of = |pattern: &str| -> Vec<String> {

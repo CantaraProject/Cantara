@@ -117,6 +117,8 @@ pub mod file_dialogs;
 pub mod stream_view;
 // Which pages of a PDF belong in the presentation.
 pub mod pdf_pages;
+// Which verses and languages of a song are shown, and whether as notes.
+pub mod song_options;
 // A PDF rearranged so that a page of it can be fetched without the rest.
 pub mod pdf_repack;
 

@@ -576,7 +576,7 @@ pub fn SelectedItemPreview(
     // The preview is what the audience will see, so it reads the song by
     // the same rules the presentation will — tag mappings included.
     let settings = use_settings();
-    let presentation = create_single_item_presentation(
+    let mut presentation = create_single_item_presentation(
         &selected_item,
         &default_presentation_design,
         &default_slide_settings,
@@ -584,8 +584,14 @@ pub fn SelectedItemPreview(
     );
 
     let mut presentation_signal = use_signal(|| presentation.clone());
-    // Only reset when slide content/settings change, not when position changes due to clicks
-    if presentation_signal.peek().presentation != presentation.presentation {
+    // Only when what is shown has changed, and then at the slide it was on: a
+    // click turns the page, and somebody trying out settings compares them on
+    // the slide they turned to.
+    let changed = {
+        let shown = presentation_signal.peek();
+        presentation.continue_preview(&shown)
+    };
+    if changed {
         presentation_signal.set(presentation.clone());
     }
 
