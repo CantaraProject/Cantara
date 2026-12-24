@@ -491,6 +491,7 @@ pub fn use_library_scan(
     settings: Signal<Settings>,
     mut source_files: Signal<Vec<SourceFile>>,
     mut library_copies: Signal<CopyIndex>,
+    mut library_loading: Signal<bool>,
     library_refresh: LibraryRefresh,
 ) {
     // Read the library here rather than in a view. Loaded by the selection
@@ -520,6 +521,7 @@ pub fn use_library_scan(
         // guard as well, since a borrow cannot be held across the `await`.
         let generation = *scan_generation.peek() + 1;
         scan_generation.set(generation);
+        library_loading.set(true);
 
         spawn(async move {
             let (files, mut copies) = loop {
@@ -538,6 +540,7 @@ pub fn use_library_scan(
             copies.edits = library_copies.peek().edits;
             library_copies.set(copies);
             source_files.set(files.clone());
+            library_loading.set(false);
 
             // The list of pictures shows scaled-down copies, which are made on
             // background threads. Started here rather than when that list is

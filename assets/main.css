@@ -2222,6 +2222,28 @@ div.inline-div {
     background: var(--pico-card-background-color);
 }
 
+/* Over the end of the list rather than above it, where it would push the list
+   down and up again under a pointer. */
+.library-loading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 0;
+    text-align: right;
+    pointer-events: none;
+}
+
+.library-loading span {
+    display: inline-block;
+    margin: 0.5rem;
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    background: var(--pico-primary-background);
+    color: var(--pico-primary-inverse);
+    font-size: 0.85em;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
 .pdf-pages-problem {
     display: block;
     color: var(--pico-del-color, #b3261e);

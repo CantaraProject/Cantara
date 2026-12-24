@@ -144,6 +144,9 @@ selection:
     en: Detail View...
     de: Detailansicht
   # What one song of the running order shows.
+  library_loading:
+    en: Loading the library …
+    de: Bibliothek wird geladen …
   song_options:
     parts:
       en: Verses

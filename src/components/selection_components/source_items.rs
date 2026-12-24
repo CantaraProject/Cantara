@@ -1,7 +1,7 @@
 use super::element_menu::ElementMenu;
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
 use crate::components::unsaved_text::may_leave;
-use crate::logic::contexts::use_library_copies;
+use crate::logic::contexts::{use_library_copies, use_library_loading};
 use crate::logic::library::{Place, is_same_element};
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
@@ -49,6 +49,20 @@ pub(crate) fn SourceMark(file: SourceFile) -> Element {
             }
             if place != Place::Local {
                 Icon { icon: FaCloud, width: 16, height: 16 }
+            }
+        }
+    }
+}
+
+/// Says that the library is still being read, above what is known of it.
+#[component]
+pub(crate) fn LibraryLoadingNotice() -> Element {
+    let loading = use_library_loading();
+    // Always there, so that a screen reader is told when it gets its words.
+    rsx! {
+        div { class: "library-loading", role: "status",
+            if loading() {
+                span { aria_busy: "true", {t!("selection.library_loading").to_string()} }
             }
         }
     }
