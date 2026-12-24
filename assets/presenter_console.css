@@ -803,3 +803,20 @@
     background: var(--pico-card-sectioning-background-color);
     font-size: 0.9rem;
 }
+
+/* Over the console in a browser while it has no connection: its buttons do
+   nothing until then. */
+#console-lost {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 100;
+    margin: 0;
+    padding: 1rem;
+    text-align: center;
+    background: var(--pico-del-color, #b3261e);
+    color: #fff;
+}
+
+#console-lost[hidden] {
+    display: none;
+}
