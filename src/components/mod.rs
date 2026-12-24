@@ -53,6 +53,9 @@
 
 pub mod selection_components;
 
+/// The bar between two columns whose widths can be changed.
+pub mod splitter;
+
 // Starting the web build without a network.
 #[cfg(target_arch = "wasm32")]
 pub mod offline_app;
