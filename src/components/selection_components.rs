@@ -25,7 +25,9 @@ use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
 use self::sidebar::SelectionFilterSideBar;
 pub(crate) use self::source_items::keep_key_press;
-use self::source_items::{ItemClickAction, SourceDetailView, SourceItems, process_dropped_files};
+use self::source_items::{
+    ItemClickAction, LibraryLoadingNotice, SourceDetailView, SourceItems, process_dropped_files,
+};
 use crate::Route;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_shared_presentations;
@@ -323,6 +325,7 @@ pub fn Selection() -> Element {
                             process_dropped_files(event, source_files, selected_items).await;
                         },
                         SelectionFilterSideBar { active_selection: active_selection_filter }
+                        LibraryLoadingNotice {}
                         SourceItems {
                             kind: active_selection_filter(),
                             source_files,
