@@ -110,6 +110,9 @@ pub mod presentation_design_settings_components;
 pub mod settings_components;
 // The servers this program is logged in to, as a section of the settings.
 pub mod server_components;
+
+// Sharing the presentation, in the local network and through a server.
+pub mod sharing_components;
 // Administering an organisation on a server.
 pub mod admin_components;
 

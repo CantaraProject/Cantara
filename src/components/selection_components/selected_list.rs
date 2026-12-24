@@ -5,6 +5,8 @@
 //! pen anywhere on the row, with a finger by the grip — see
 //! [`crate::components::reorder`], which began here.
 
+use super::source_items::keep_key_press;
+use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaArrowDown, FaArrowUp, FaGripVertical, FaTrashCan, Icon};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{
@@ -64,6 +66,23 @@ pub(crate) fn SelectedItems(
                     drag,
                 }
             }
+        }
+
+        // Beside the list rather than in it: the list measures its children
+        // while a row is dragged.
+        button {
+            id: "remove-all-items",
+            class: "outline secondary smaller-buttons",
+            onkeydown: keep_key_press,
+            // Asked first, because a running order that is gone cannot be
+            // brought back.
+            onclick: move |_| async move {
+                if confirm_box(t!("selection.remove_all_confirm").to_string()).await {
+                    active_selected_item_id.set(None);
+                    selected_items.write().clear();
+                }
+            },
+            {t!("selection.remove_all").to_string()}
         }
     }
 }

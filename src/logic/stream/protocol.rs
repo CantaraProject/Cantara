@@ -25,7 +25,7 @@ use crate::components::presentation_components::{
 use crate::logic::css::{CssFontFamily, CssString};
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{CssSize, PresentationDesign, PresentationDesignSettings};
-use crate::logic::states::RunningPresentation;
+use crate::logic::states::{Division, RunningPresentation};
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
 
 /// Everything a viewer needs, as of one moment.
@@ -44,7 +44,9 @@ pub struct StreamState {
     pub design: StreamDesign,
 
     /// The whole service, in order.
-    pub chapters: Vec<StreamChapter>,
+    ///
+    /// Shared, because it stays the same from one slide to the next.
+    pub chapters: std::sync::Arc<Vec<StreamChapter>>,
 
     /// Which slide is up, if one is.
     pub position: Option<StreamPosition>,
@@ -77,6 +79,19 @@ pub struct StreamState {
     /// made. A page given nothing draws nothing rather than guessing.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub html: String,
+}
+
+/// What travels to a viewer when something changes. See
+/// [`StreamState::update`].
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ViewerUpdate<'a> {
+    revision: u64,
+    running: bool,
+    blacked_out: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    video: Option<&'a StreamVideoState>,
+    html: &'a str,
+    upcoming: Vec<&'a str>,
 }
 
 /// Where the video on the current slide stands.
@@ -340,14 +355,21 @@ impl StreamState {
     /// rather than one for "the stream": two views on the same socket show
     /// different slides, and everything below follows from which one is being
     /// built for.
-    pub fn of(
-        presentation: &RunningPresentation,
-        revision: u64,
-        division: crate::logic::states::Division,
-    ) -> Self {
-        let design = StreamDesign::of(&presentation.current_design_in(division));
+    pub fn of(presentation: &RunningPresentation, revision: u64, division: Division) -> Self {
+        Self::with_chapters(
+            presentation,
+            revision,
+            division,
+            std::sync::Arc::new(Self::chapters_of(presentation, division)),
+        )
+    }
 
-        let chapters = presentation
+    /// The whole running order as `division` shows it.
+    pub fn chapters_of(
+        presentation: &RunningPresentation,
+        division: Division,
+    ) -> Vec<StreamChapter> {
+        presentation
             .presentation
             .iter()
             .map(|chapter| StreamChapter {
@@ -358,8 +380,17 @@ impl StreamState {
                     .map(StreamSlide::of)
                     .collect(),
             })
-            .collect();
+            .collect()
+    }
 
+    /// [`StreamState::of`] with a running order that is already worked out.
+    pub fn with_chapters(
+        presentation: &RunningPresentation,
+        revision: u64,
+        division: Division,
+        chapters: std::sync::Arc<Vec<StreamChapter>>,
+    ) -> Self {
+        let design = StreamDesign::of(&presentation.current_design_in(division));
         let position = presentation
             .position_in(division)
             .map(|(chapter, slide)| StreamPosition { chapter, slide });
@@ -446,7 +477,7 @@ impl StreamState {
         if let Some(background) = &self.design.background_image {
             named.push(background.clone());
         }
-        for chapter in &self.chapters {
+        for chapter in self.chapters.iter() {
             for slide in &chapter.slides {
                 if let StreamSlide::Picture { media } = slide
                     && !named.contains(media)
@@ -458,6 +489,48 @@ impl StreamState {
         named
     }
 
+    /// What a viewer is told: the slide that is up, and nothing of the rest of
+    /// the running order, which would make every change as large as the whole
+    /// service.
+    pub fn update(&self, revision: u64) -> ViewerUpdate<'_> {
+        ViewerUpdate {
+            revision,
+            running: self.running,
+            blacked_out: self.blacked_out,
+            video: self.video.as_ref(),
+            html: &self.html,
+            upcoming: self.upcoming(),
+        }
+    }
+
+    /// The pictures of the next slides, for a viewer to fetch ahead.
+    fn upcoming(&self) -> Vec<&str> {
+        /// Enough to be ahead of an operator who is quick, and little enough
+        /// that a phone does not fetch a whole PDF.
+        const SLIDES_AHEAD: usize = 3;
+
+        let Some(position) = self.position else {
+            return Vec::new();
+        };
+        self.chapters
+            .iter()
+            .enumerate()
+            .flat_map(|(chapter, content)| {
+                content
+                    .slides
+                    .iter()
+                    .enumerate()
+                    .map(move |(slide, content)| ((chapter, slide), content))
+            })
+            .filter(|(place, _)| *place > (position.chapter, position.slide))
+            .take(SLIDES_AHEAD)
+            .filter_map(|(_, slide)| match slide {
+                StreamSlide::Picture { media } => Some(media.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Every video the running order refers to, each named once.
     ///
     /// Apart from [`media`](Self::media) because the two are handed over
@@ -466,7 +539,7 @@ impl StreamState {
     /// [`StreamServer::publish_video`](crate::logic::stream::server::StreamServer::publish_video).
     pub fn videos(&self) -> Vec<String> {
         let mut named: Vec<String> = Vec::new();
-        for chapter in &self.chapters {
+        for chapter in self.chapters.iter() {
             for slide in &chapter.slides {
                 if let StreamSlide::Video { media, .. } = slide
                     && !named.contains(media)
@@ -756,48 +829,93 @@ pub fn media_sources(
     running: &[crate::logic::states::RunningPresentation],
     // Every division being served. A picture is wanted if *any* view asks for
     // it, so this collects over all of them rather than over "the stream".
-    divisions: &[crate::logic::states::Division],
+    divisions: &[Division],
 ) -> std::collections::HashMap<String, String> {
-    use cantara_songlib::slides::SlideContent;
+    running
+        .iter()
+        .flat_map(|presentation| &presentation.presentation)
+        .flat_map(|chapter| {
+            divisions.iter().flat_map(move |&division| {
+                background_source(chapter, division)
+                    .into_iter()
+                    .chain(chapter.slides_in(division).iter().filter_map(slide_source))
+            })
+        })
+        .map(|source| (media_id(&source), source))
+        .collect()
+}
 
-    let mut sources = std::collections::HashMap::new();
-    for presentation in running {
-        for chapter in &presentation.presentation {
-            for &division in divisions {
-                // The design's background picture, which is as much a part of what
-                // a viewer sees as any slide. The design this view uses, which is
-                // the projection's unless the service asked for another.
-                if let Some(design) = chapter.design_in(division)
-                    && let crate::logic::settings::PresentationDesignSettings::Template(template) =
-                        &design.presentation_design_settings
-                    && let Some(picture) = &template.background_image
-                {
-                    let path = picture.as_source().path.to_string_lossy().to_string();
-                    sources.insert(media_id(&path), path);
+/// The pictures of the running order with their names, those needed soonest
+/// first: what is up now, what follows, and then what has already been.
+///
+/// Drawing a page of a PDF takes a phone the better part of a second. In any
+/// other order the page that is up waits for every page that is not.
+pub fn pictures_by_urgency(
+    running: &RunningPresentation,
+    divisions: &[Division],
+) -> Vec<(String, String)> {
+    let mut soon: Vec<String> = Vec::new();
+    let mut later: Vec<String> = Vec::new();
+
+    for &division in divisions {
+        let (current_chapter, current_slide) = running.position_in(division).unwrap_or((0, 0));
+        for (index, chapter) in running.presentation.iter().enumerate() {
+            let background = background_source(chapter, division);
+            if index < current_chapter {
+                later.extend(background);
+            } else {
+                soon.extend(background);
+            }
+            for (slide_index, slide) in chapter.slides_in(division).iter().enumerate() {
+                if matches!(slide.slide_content, SlideContent::Video(_)) {
+                    continue;
                 }
-
-                // Likewise the slides: where the view has a division of its own,
-                // those are the pictures a viewer will ask for.
-                for slide in chapter.slides_in(division) {
-                    let source = match &slide.slide_content {
-                        SlideContent::SimplePicture(picture) => {
-                            crate::logic::presentation::get_picture_path(picture)
-                        }
-                        SlideContent::PdfPage(page) => {
-                            format!("{}#page={}", page.pdf_path, page.page_number)
-                        }
-                        // A video is named here the same way, though what is done
-                        // with the name differs: it is registered with the server
-                        // rather than rendered into bytes.
-                        SlideContent::Video(video) => video.video_path.clone(),
-                        _ => continue,
-                    };
-                    sources.insert(media_id(&source), source);
+                if (index, slide_index) < (current_chapter, current_slide) {
+                    later.extend(slide_source(slide));
+                } else {
+                    soon.extend(slide_source(slide));
                 }
             }
         }
     }
-    sources
+
+    let mut seen = std::collections::HashSet::new();
+    soon.into_iter()
+        .chain(later)
+        .filter(|source| seen.insert(source.clone()))
+        .map(|source| (media_id(&source), source))
+        .collect()
+}
+
+/// The background picture of the design a view shows a chapter in, which is as
+/// much a part of what a viewer sees as any slide.
+fn background_source(
+    chapter: &crate::logic::states::SlideChapter,
+    division: Division,
+) -> Option<String> {
+    let design = chapter.design_in(division)?;
+    let crate::logic::settings::PresentationDesignSettings::Template(template) =
+        &design.presentation_design_settings
+    else {
+        return None;
+    };
+    let picture = template.background_image.as_ref()?;
+    Some(picture.as_source().path.to_string_lossy().to_string())
+}
+
+/// Where the picture or the video of a slide comes from, if it is one.
+fn slide_source(slide: &Slide) -> Option<String> {
+    match &slide.slide_content {
+        SlideContent::SimplePicture(picture) => {
+            Some(crate::logic::presentation::get_picture_path(picture))
+        }
+        SlideContent::PdfPage(page) => Some(format!("{}#page={}", page.pdf_path, page.page_number)),
+        // A video is named the same way, though what is done with the name
+        // differs: it is registered with the server rather than rendered into
+        // bytes.
+        SlideContent::Video(video) => Some(video.video_path.clone()),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

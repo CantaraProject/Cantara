@@ -5,6 +5,7 @@ use crate::MAIN_CSS;
 use crate::components::icons::{
     FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark, Icon,
 };
+use crate::components::sharing_components::address_of_view;
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::language::SlideLanguages;
@@ -1083,6 +1084,7 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
         }
     });
     let mut copied: Signal<Option<bool>> = use_signal(|| None);
+    let settings = use_settings();
 
     let Some(watch_at) = address() else {
         // On a phone the console *is* the screen: there is no window for the
@@ -1103,13 +1105,12 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
     };
 
     // Which view the phones are looking at. A chapter holds a division per
-    // view now, so the preview has to say which one it is previewing — and it
-    // is the stream's, which is the one the address above belongs to.
-    let division = use_settings()
-        .read()
-        .stream_view()
-        .map(|view| Division::View(view.id))
-        .unwrap_or(Division::Projection);
+    // view now, so the preview has to say which one it is previewing, and
+    // name the address that view is at: the first of those being served.
+    let (division, watch_at) = match settings.read().network_views().first() {
+        Some((view, path)) => (Division::View(view.id), address_of_view(&watch_at, path)),
+        None => (Division::Projection, watch_at),
+    };
 
     let rp = running_presentation.read();
     let differs = rp.current_differs_in(division);

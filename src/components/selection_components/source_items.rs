@@ -25,14 +25,11 @@ pub(crate) enum ItemClickAction {
     OpenDetail,
 }
 
-/// The mark at the right of an element that says where it lies. Nothing for
-/// most — see [`CopyIndex::place_of`](crate::logic::library::CopyIndex::place_of).
+/// The mark at the right of an element that says where it lies.
 #[component]
 pub(crate) fn SourceMark(file: SourceFile) -> Element {
     let library_copies = use_library_copies();
-    let Some(place) = library_copies.read().place_of(&file) else {
-        return rsx! {};
-    };
+    let place = library_copies.read().place_of(&file);
     let meaning = match place {
         Place::Both => t!("selection.local_and_cloud"),
         Place::Local => t!("selection.only_local"),
@@ -133,6 +130,16 @@ fn positions_of(source_files: &[SourceFile], file_type: SourceFileType) -> Vec<u
         .filter(|(_, file)| file.file_type == file_type)
         .map(|(id, _)| id)
         .collect()
+}
+
+/// Keeps the keys that press a control with that control.
+///
+/// The view sends every key that can be typed to the search field, the space
+/// bar included, which would take the focus away before the press counted.
+pub(crate) fn keep_key_press(event: Event<KeyboardData>) {
+    if presses(&event.key()) {
+        event.stop_propagation();
+    }
 }
 
 /// Whether a key does to a focused element what a click does.

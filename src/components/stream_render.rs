@@ -122,8 +122,8 @@ pub fn render_presentation(
 /// in `data-pdf` and `data-page`, so that this rewrite needs to know nothing
 /// about PDFs beyond the name the picture is filed under.
 ///
-/// Ordinary pictures need no rewriting at all: they are inlined as data URLs
-/// and carry their own bytes.
+/// Ordinary pictures need no rewriting: they are drawn with their name to begin
+/// with — see [`crate::logic::contexts::PicturesByName`].
 #[cfg_attr(
     not(test),
     allow(
@@ -253,6 +253,9 @@ fn StreamRoot(presentation: RunningPresentation, design: Option<PresentationDesi
         std::rc::Rc::new(dioxus::document::NoOpDocument)
             as std::rc::Rc<dyn dioxus::document::Document>
     });
+
+    #[cfg(feature = "network")]
+    use_context_provider(|| crate::logic::contexts::PicturesByName);
 
     let running_presentation = use_signal(|| presentation.clone());
 

@@ -241,6 +241,18 @@ pub fn use_server_session(mut shared_presentations: Signal<Vec<RunningPresentati
     });
 }
 
+/// Keeps a view for other devices in the settings for as long as something is
+/// being shared, whatever is deleted from the list of views meanwhile.
+pub fn use_view_for_other_devices(mut settings: Signal<Settings>) {
+    use_effect(move || {
+        let missing = settings.read().network_views().is_empty();
+        if missing && crate::components::sharing_components::is_sharing() {
+            settings.write().ensure_network_view();
+            settings.peek().save();
+        }
+    });
+}
+
 /// Keeps every browser watching over the network in step with the
 /// presentation.
 #[cfg_attr(
@@ -273,9 +285,13 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
         let running_presentations: Signal<Vec<RunningPresentation>> =
             crate::logic::contexts::use_shared_presentations();
 
-        use_effect(move || {
-            use logic::stream::protocol::StreamState;
+        // The pictures still to be drawn and handed over, the most urgent
+        // first. Made anew with every slide change, so that a jump across the
+        // running order puts what is there now to the front.
+        let mut pictures: Signal<std::collections::VecDeque<(String, String)>> =
+            use_signal(std::collections::VecDeque::new);
 
+        use_effect(move || {
             // Read before deciding, both of them. An effect subscribes to
             // what it *reads*, so returning early on "streaming is off" before
             // touching a signal meant this effect subscribed to nothing at all
@@ -313,7 +329,7 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
                 // without either side being told them.
                 // Every view the phones can reach, not just one of them.
                 //
-                // This asked `stream_view()` — the singular, from before a
+                // This asked for one stream view — the singular, from before a
                 // service could be streamed at several addresses at once — and
                 // collected the pictures of that view alone. A second network
                 // view with a division of its own has slides the first never
@@ -332,36 +348,43 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
                     .iter()
                     .map(|view| logic::states::Division::View(view.id))
                     .collect();
-                let divisions = if divisions.is_empty() {
-                    vec![logic::states::Division::Projection]
-                } else {
-                    divisions
-                };
+                // The projection's as well: a stage monitor shows its slides
+                // the way the wall does, background included.
+                let divisions: Vec<_> = divisions
+                    .into_iter()
+                    .chain([logic::states::Division::Projection])
+                    .collect();
 
-                let empty = RunningPresentation::new(vec![]);
-                let running = presentations.first().unwrap_or(&empty);
-                let wanted = logic::network_host::media_wanted(
-                    divisions
-                        .iter()
-                        .flat_map(|division| StreamState::of(running, 0, *division).media())
-                        .collect::<std::collections::BTreeSet<String>>(),
+                pictures.set(
+                    presentations
+                        .first()
+                        .map(|running| {
+                            logic::stream::protocol::pictures_by_urgency(running, &divisions)
+                        })
+                        .unwrap_or_default()
+                        .into(),
                 );
-                if !wanted.is_empty() {
-                    let sources =
-                        logic::stream::protocol::media_sources(&presentations, &divisions);
-                    spawn(async move {
-                        for id in wanted {
-                            let rendered = match sources.get(&id) {
-                                Some(source) => render_for_stream(source).await,
-                                None => None,
-                            };
-                            if let Some((bytes, content_type)) = rendered {
-                                logic::network_host::publish_media(id.clone(), bytes, content_type);
-                            }
-                            logic::network_host::media_rendered(&id);
-                        }
-                    });
+            }
+        });
+
+        use_future(move || async move {
+            loop {
+                // Looked at first: taking from an empty queue is a write too.
+                let waiting = !pictures.peek().is_empty();
+                let next = waiting
+                    .then(|| pictures.write_unchecked().pop_front())
+                    .flatten();
+                let Some((id, source)) = next else {
+                    logic::timer::sleep(std::time::Duration::from_millis(50)).await;
+                    continue;
+                };
+                if logic::network_host::media_wanted([id.clone()]).is_empty() {
+                    continue;
                 }
+                if let Some((bytes, content_type)) = render_for_stream(&source).await {
+                    logic::network_host::publish_media(id.clone(), bytes, content_type);
+                }
+                logic::network_host::media_rendered(&id);
             }
         });
 
@@ -547,12 +570,18 @@ pub fn use_library_scan(
 async fn render_for_stream(source: &str) -> Option<(Vec<u8>, &'static str)> {
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
-    let data_url = match logic::pdf::pdf_page_of(source) {
-        Some((document, page)) => {
-            logic::pdf::page_image(&document, page, STREAM_PICTURE_WIDTH).await?
-        }
-        None => logic::images::image_data_url(std::path::Path::new(source))?,
+    let Some((document, page)) = logic::pdf::pdf_page_of(source) else {
+        // On a thread of its own: scaling a photo keeps a phone busy for a
+        // second, in which the operator could not change the slide.
+        let path = std::path::PathBuf::from(source);
+        let (tell, told) = futures_channel::oneshot::channel();
+        std::thread::Builder::new()
+            .name("cantara-picture".to_string())
+            .spawn(move || tell.send(logic::images::picture_for_viewers(&path)))
+            .ok()?;
+        return told.await.ok().flatten();
     };
+    let data_url = logic::pdf::page_image(&document, page, STREAM_PICTURE_WIDTH).await?;
 
     // `data:{type};base64,{payload}` — the server wants the bytes, not the
     // wrapper a web view needs.

@@ -56,6 +56,25 @@ test('a shared presentation shows its picture on another device', async ({ brows
   await context.close();
 });
 
+test('each view of a shared presentation has an address of its own', async ({ browser, request }) => {
+  const link = await harness(request, '/server-share?service=song');
+  const context = await browser.newContext();
+
+  // The stage monitor of the harness, which shows the list of slides.
+  const stage = await context.newPage();
+  await stage.goto(`${link}?view=00000000-0000-0000-0000-000000000002`);
+  await expect(stage.locator('.monitor-view .presenter-text-panel')).toBeVisible({ timeout: 30000 });
+
+  // The view without a design of its own, and the link as the server gives it.
+  for (const address of [`${link}?view=00000000-0000-0000-0000-000000000001`, link]) {
+    const page = await context.newPage();
+    await page.goto(address);
+    await expect(page.locator('.presentation').first()).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('.monitor-view')).toHaveCount(0);
+  }
+  await context.close();
+});
+
 test('a shared document is read from the server in pieces on another device', async ({ browser, request }) => {
   const link = await harness(request, '/server-share?service=pdf%20page');
 

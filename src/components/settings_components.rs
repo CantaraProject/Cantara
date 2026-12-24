@@ -89,11 +89,11 @@ fn SettingsContent() -> Element {
             "settings-repositories",
             t!("settings.repositories_headline"),
         ),
-        // Logging in to a server needs the system browser and a port to come
-        // back to, neither of which the browser build has — and the server's
-        // own web build is logged in by being loaded.
+        // A page in a browser cannot listen on a port, neither for viewers nor
+        // for the answer of a server's login page. The server's own web build
+        // is logged in by being loaded.
         #[cfg(not(target_arch = "wasm32"))]
-        JumpTarget::section("settings-servers", t!("settings.servers_headline")),
+        JumpTarget::section("settings-network", t!("settings.network_headline")),
         #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-screens", t!("settings.screen_headline")),
@@ -103,9 +103,6 @@ fn SettingsContent() -> Element {
         ),
         JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
-        // The stream section is not in the web build, and neither is its entry.
-        #[cfg(not(target_arch = "wasm32"))]
-        JumpTarget::section("settings-stream", t!("settings.stream_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
         // in this list because the list is what the page is read through — a
         // section the sidebar does not name is one a reader scrolls past
@@ -151,8 +148,8 @@ fn SettingsContent() -> Element {
                 section { id: "settings-repositories", onclick: move |_| mark("settings-repositories"), RepositorySettings {} }
                 hr {}
                 if cfg!(not(target_arch = "wasm32")) {
-                    section { id: "settings-servers", onclick: move |_| mark("settings-servers"),
-                        super::server_components::ServerSettings {}
+                    section { id: "settings-network", onclick: move |_| mark("settings-network"),
+                        super::sharing_components::NetworkSettings {}
                     }
                     hr {}
                 }
@@ -171,15 +168,6 @@ fn SettingsContent() -> Element {
                 }
                 hr {}
                 section { id: "settings-tag-mapping", onclick: move |_| mark("settings-tag-mapping"), TagMappingSection {} }
-
-                // Left out of the web build along with its entry in the list.
-                // The section itself is what the list points at, and one
-                // without an entry is an anchor nothing can reach — on the web
-                // an empty one at that, since the stream settings are not
-                // there either.
-                if cfg!(not(target_arch = "wasm32")) {
-                    section { id: "settings-stream", onclick: move |_| mark("settings-stream"), StreamSettingsSection {} }
-                }
 
                 hr {}
                 section { id: "settings-about", onclick: move |_| mark("settings-about"), AboutSection {} }
@@ -313,93 +301,6 @@ fn TagMappingSection() -> Element {
             }
         }
     }
-}
-
-/// How the running presentation is offered to the local network.
-///
-/// Only the *how* is here. Whether a given presentation is streamed is
-/// switched on beside its other options in the selection window, so that a
-/// program which was streaming once does not quietly start doing it again the
-/// next time it opens.
-///
-/// Absent from the web build, along with the server it configures. A page
-/// cannot listen on a port, and settings for something that can never happen
-/// are worse than no settings at all.
-#[cfg(not(target_arch = "wasm32"))]
-#[component]
-fn StreamSettingsSection() -> Element {
-    let mut settings = use_settings();
-    let port = use_memo(move || settings.read().stream.port);
-    let password = use_memo(move || settings.read().stream.password.clone());
-    let remote_password = use_memo(move || settings.read().stream.remote_password.clone());
-
-    rsx! {
-        hgroup {
-            h3 { { t!("settings.stream_headline").to_string() } }
-            p { { t!("settings.stream_description").to_string() } }
-        }
-        article {
-            class: "listed-article",
-            label {
-                { t!("settings.stream_port").to_string() }
-                input {
-                    r#type: "number",
-                    min: "1024",
-                    max: "65535",
-                    value: "{port}",
-                    onchange: move |event| {
-                        // Anything that is not a port at all leaves the setting
-                        // alone: a half-typed number should not silently move
-                        // the server somewhere unexpected.
-                        if let Ok(chosen) = event.value().parse::<u16>()
-                            && chosen >= 1024
-                        {
-                            settings.write().stream.port = chosen;
-                            settings.read().save();
-                        }
-                    },
-                }
-            }
-            label {
-                { t!("settings.stream_password").to_string() }
-                input {
-                    r#type: "password",
-                    value: "{password}",
-                    onchange: move |event| {
-                        settings.write().stream.password = event.value();
-                        settings.read().save();
-                    },
-                }
-            }
-            label {
-                { t!("settings.remote_password").to_string() }
-                input {
-                    r#type: "password",
-                    value: "{remote_password}",
-                    onchange: move |event| {
-                        settings.write().stream.remote_password = event.value();
-                        settings.read().save();
-                    },
-                }
-            }
-            p {
-                style: "font-size: 0.85em; color: var(--pico-muted-color);",
-                { t!("settings.remote_password_note").to_string() }
-            }
-            p {
-                style: "font-size: 0.85em; color: var(--pico-muted-color);",
-                { t!("settings.stream_plain_http_note").to_string() }
-            }
-        }
-        hr {}
-    }
-}
-
-/// There is no server inside a browser, so the web build has nothing to set up.
-#[cfg(target_arch = "wasm32")]
-#[component]
-fn StreamSettingsSection() -> Element {
-    rsx! {}
 }
 
 /// Implements logic for adding, editing, and deleting repositories.
@@ -720,7 +621,7 @@ fn PresentationSettings() -> Element {
             class: "presentation-design-layout",
             PresentationDesignSelector {
                 presentation_designs,
-                viewer_width: 400,
+                viewer_width: 260,
                 active_item: selected_presentation_design_index,
                 on_move: move |(from, to): (usize, usize)| {
                     // Through the settings, which renumber every stored
@@ -776,6 +677,22 @@ fn PresentationSettings() -> Element {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Gone as soon as there is nothing left to add.
+        if !settings.read().missing_shipped_designs().is_empty() {
+            details { id: "advanced-designs", class: "advanced-settings",
+                summary { { t!("settings.advanced").to_string() } }
+                button {
+                    id: "add-shipped-designs",
+                    class: "outline secondary smaller-buttons",
+                    onclick: move |_| {
+                        settings.write().add_missing_shipped_designs();
+                        settings.read().save();
+                    },
+                    { t!("settings.add_shipped_designs").to_string() }
                 }
             }
         }

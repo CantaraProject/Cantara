@@ -9,7 +9,7 @@
 # Optional, for the release key (see "Signing" below):
 # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 # ANDROID_KEY_PASSWORD. ANDROID_BUILD_TOOLS_VERSION picks the build tools
-# (default 34.0.0).
+# (default 34.0.0). ANDROID_ABIS="x86_64" builds for the emulator alone.
 #
 # What `dx build --platform android` alone gets wrong, and this fixes:
 #
@@ -38,11 +38,15 @@ jnilibs="$project/app/src/main/jniLibs"
 # Each build writes the Gradle project anew but replaces only its own ABI's
 # directory under jniLibs/. The libraries of the earlier builds are set aside
 # and put back anyway, so that the result does not depend on that detail.
+abis="${ANDROID_ABIS:-arm64-v8a x86_64}"
 stash="$(mktemp -d)"
 trap 'rm -rf "$stash"' EXIT
-for pair in aarch64-linux-android:arm64-v8a x86_64-linux-android:x86_64; do
-    triple="${pair%%:*}"
-    abi="${pair##*:}"
+for abi in $abis; do
+    case "$abi" in
+        arm64-v8a) triple=aarch64-linux-android ;;
+        x86_64) triple=x86_64-linux-android ;;
+        *) echo "No build for $abi" >&2; exit 2 ;;
+    esac
     echo "::group::dx build for $abi"
     dx build --platform android --release --target "$triple" --locked
     echo "::endgroup::"
@@ -103,6 +107,18 @@ if ! grep -q 'androidx.core.content.FileProvider' "$manifest"; then
 fi
 grep -q 'android:authorities="${applicationId}.fileprovider"' "$manifest"
 cp packaging/android/cantara.pro "$project/app/cantara.pro"
+
+# --- Sharing in the background --------------------------------------------------
+#
+# The service that keeps a shared presentation reachable while Cantara is not in
+# front (src/logic/sharing_service.rs). A Java class of our own, declared in the
+# manifest, neither of which dx has a setting for.
+if ! grep -q 'SharingService' "$manifest"; then
+    perl -0pi -e 's|</application>|    <service\n            android:name="app.cantara.Cantara.SharingService"\n            android:exported="false"\n            android:foregroundServiceType="connectedDevice" />\n    </application>|' "$manifest"
+fi
+grep -q 'android:foregroundServiceType="connectedDevice"' "$manifest"
+mkdir -p "$project/app/src/main/java"
+cp -r packaging/android/java/. "$project/app/src/main/java/"
 
 # --- The icon -----------------------------------------------------------------
 #
@@ -176,7 +192,7 @@ mkdir -p "$(dirname "$output")"
 # without an arm64 library is one that no phone can run.
 "$build_tools/apksigner" verify --verbose --print-certs "$output"
 contents="$(unzip -l "$output")"
-for abi in arm64-v8a x86_64; do
+for abi in $abis; do
     if ! grep -q "lib/$abi/.*\.so" <<< "$contents"; then
         echo "The APK has no native library for $abi" >&2
         exit 1

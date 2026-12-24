@@ -490,7 +490,12 @@ pub fn PresentationViewer(
             if let Some(title) = title {
                 div {
                     class: "presentation-title",
-                    style: "position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: 30pt; background-color: black; color: white; z-index: 99;",
+                    // Undoes the scaling, so that the name is as large on a
+                    // small preview as the text around it.
+                    style: format!(
+                        "position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: {:.1}px; line-height: 1.4; padding: 0.1em 0.5em; background-color: black; color: white; z-index: 99;",
+                        13.0 / scale,
+                    ),
                     { title }
                 }
             }
@@ -704,7 +709,7 @@ pub fn NumberedValidatedLengthInput(
             // One press, one point or one pixel.
             step: "1",
             placeholder,
-            value: value.get_float(),
+            value: length_as_text(&value),
             onchange: move |event: Event<FormData>| {
                 let mut updated = for_input.clone();
                 updated.set_float(event.value().parse().unwrap_or(0.0));
@@ -749,9 +754,26 @@ pub fn NumberedValidatedLengthInput(
     }
 }
 
+/// The number of a length as a person would write it.
+///
+/// Sizes are kept as `f32`, and one that was calculated — 70 percent of
+/// another — was shown with every digit the conversion to `f64` makes up:
+/// 22.399999618530273 for 22.4.
+fn length_as_text(length: &CssSize) -> String {
+    ((f64::from(length.get_float()) * 100.0).round() / 100.0).to_string()
+}
+
 #[cfg(test)]
 mod length_field_tests {
     use super::*;
+
+    #[test]
+    fn a_calculated_size_is_shown_without_made_up_digits() {
+        assert_eq!(length_as_text(&CssSize::Pt(32.0 * 0.7)), "22.4");
+        assert_eq!(length_as_text(&CssSize::Px(20.0)), "20");
+        assert_eq!(length_as_text(&CssSize::Em(1.25)), "1.25");
+        assert_eq!(length_as_text(&CssSize::Null), "0");
+    }
 
     /// The number is a `type="number"` field that steps by one and stops at
     /// nothing — which is where its up and down arrows come from, and why they

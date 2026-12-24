@@ -276,6 +276,16 @@ pub fn PresentationPage() -> Element {
     let settings_for_view = use_hook(crate::logic::settings::try_settings);
     let shown_monitor_design: Memo<Option<crate::logic::settings::MonitorDesign>> =
         use_memo(move || {
+            // A viewer has the settings of its own device, not those of the
+            // presenting one. The design came with the presentation.
+            if watch_only {
+                return running_presentation
+                    .read()
+                    .get_current_presentation_design()
+                    .presentation_design_settings
+                    .monitor()
+                    .cloned();
+            }
             let shown =
                 try_consume_context::<crate::components::selection_components::ShownView>()?;
             let settings = settings_for_view?;

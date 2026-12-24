@@ -72,6 +72,16 @@ pub fn status() -> Option<Sharing> {
         .map(|shared| shared.status.clone())
 }
 
+/// The address at which one view of a shared presentation is watched, made
+/// from the link the server gave out for watching it.
+///
+/// The view is named by its id, because that is what the presentation keeps
+/// its slides and designs under. A web page older than this ignores it and
+/// shows what the projection shows.
+pub fn watch_address(link: &str, view: Uuid) -> String {
+    format!("{link}?view={view}")
+}
+
 fn handle(message: SessionServerMessage) {
     let Ok(mut guard) = SHARED.lock() else { return };
     let Some(shared) = guard.as_mut() else { return };
