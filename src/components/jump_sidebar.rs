@@ -33,7 +33,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 /// Carried by the component rather than added to `main.css`, so that a view
 /// which uses it gets its appearance with it — including the presenter console,
 /// which is a window of its own on the desktop.
-const JUMP_SIDEBAR_CSS: Asset = asset!("/assets/jump_sidebar.css");
+pub(crate) const JUMP_SIDEBAR_CSS: Asset = asset!("/assets/jump_sidebar.css");
 
 /// One place the sidebar can take the reader to.
 #[derive(Clone, PartialEq, Debug)]

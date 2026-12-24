@@ -26,13 +26,14 @@ use crate::components::icons::{FaCircleInfo, FaGear, FaList, Icon};
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
 use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::source_items::{ItemClickAction, SourceItems};
+use crate::components::splitter::{self, Splitter};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_source_files;
 use crate::logic::detail::{DetailMode, DetailSubject};
 use crate::logic::library::{self, LibraryCopy};
-use crate::logic::settings::SelectionSidebarType;
+use crate::logic::settings::{SelectionSidebarType, use_settings};
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::states::SelectedItemRepresentation;
 use crate::logic::unsaved::UNSAVED;
@@ -271,6 +272,13 @@ pub fn Detail(element: Vec<String>) -> Element {
         }
     });
 
+    // Kept beside the settings while the bar is being dragged: writing there
+    // would redraw everything that reads them, with every pixel.
+    let mut settings = use_settings();
+    let list_percent: Signal<f64> =
+        use_signal(|| splitter::within_limits(settings.peek().detail_list_percent));
+    let mut columns: Signal<Option<std::rc::Rc<MountedData>>> = use_signal(|| None);
+
     // The element currently open, derived from the list selection so that the
     // two can never disagree.
     let subject = use_memo(move || {
@@ -307,7 +315,10 @@ pub fn Detail(element: Vec<String>) -> Element {
             main {
                 id: "selection-content",
                 class: "content content-background height-100",
-                div { class: "grid swipe-container height-100",
+                div {
+                    class: "grid swipe-container height-100 detail-columns",
+                    style: "--detail-list-width: {list_percent}%;",
+                    onmounted: move |event: Event<MountedData>| columns.set(Some(event.data())),
                     div { class: "height-100 swipe-panel",
                         SelectionFilterSideBar { active_selection: active_selection_filter }
                         SourceItems {
@@ -317,6 +328,16 @@ pub fn Detail(element: Vec<String>) -> Element {
                             selected_items,
                             click_action: ItemClickAction::OpenDetail,
                         }
+                    }
+
+                    Splitter {
+                        percent: list_percent,
+                        columns,
+                        label: t!("detail.column_width").to_string(),
+                        onsettled: move |percent| {
+                            settings.write().detail_list_percent = percent;
+                            settings.peek().save();
+                        },
                     }
 
                     // The panel and the scrolling area are two elements: the

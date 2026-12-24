@@ -8,6 +8,7 @@
 //! - `presentation_options`: per-item presentation option editing
 //! - `export_ui`: the export menu and where its files go
 
+mod element_menu;
 mod export_ui;
 mod import_ui;
 mod presentation_options;
@@ -16,6 +17,7 @@ mod selected_list;
 pub(crate) mod sidebar;
 pub(crate) mod source_items;
 
+use self::element_menu::{ElementMenu, ElementMenuHost};
 use self::export_ui::ExportMenu;
 use self::presentation_options::PresentationOptions;
 use self::search_ui::{ResultPicker, SearchInput, SearchResults};
@@ -144,6 +146,8 @@ pub fn Selection() -> Element {
 
     // The installation's tag reading rules, which the slides are built with.
     let tag_mappings_memo = use_memo(move || settings.read().tag_mappings.clone());
+
+    let element_menu = ElementMenu::provide();
 
     use_start_route(settings);
     use_drop_target_patch();
@@ -478,6 +482,8 @@ pub fn Selection() -> Element {
             SourceDetailView { source_files, active_detailed_item_id }
         }
 
+        ElementMenuHost { menu: element_menu, described: active_detailed_item_id }
+
         // Export menu overlay
         if show_export_menu() {
             ExportMenu { show_export_menu, selected_items }
@@ -665,6 +671,62 @@ fn open_view_window(
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ShownView(pub uuid::Uuid);
 
+/// Opens the presenter console in a window of its own, on `monitor` if that is
+/// connected.
+#[cfg(feature = "desktop")]
+fn open_console_window(monitor: Option<&crate::logic::screens::MonitorInfo>) {
+    use crate::logic::live_windows::WindowTarget;
+    use crate::logic::screens::screen_key;
+
+    let mut console_window_builder = tao::window::WindowBuilder::new()
+        .with_resizable(true)
+        .with_decorations(true)
+        .with_visible(true)
+        .with_title("Cantara - Presenter Console");
+
+    if let Some(monitor) = monitor {
+        console_window_builder = console_window_builder
+            .with_position(tao::dpi::PhysicalPosition::new(
+                monitor.position.0,
+                monitor.position.1,
+            ))
+            .with_inner_size(tao::dpi::PhysicalSize::new(monitor.size.0, monitor.size.1))
+            .with_maximized(true);
+    } else {
+        console_window_builder = console_window_builder
+            .with_inner_size(tao::dpi::LogicalSize::new(900.0, 700.0))
+            .with_maximized(true);
+    }
+
+    let on = monitor.map(screen_key);
+    consume_context::<super::window_host::OpenWindows>().open(
+        super::window_host::WindowRequest::new(
+            WindowTarget::PresenterConsole,
+            super::window_host::WindowPage::Console,
+            console_window_builder,
+            on,
+        ),
+    );
+}
+
+/// Brings back the presenter console of a presentation that is running: where
+/// the settings want it, the way it is opened at the start.
+#[cfg(feature = "desktop")]
+pub(crate) fn reopen_console(settings: &Settings) {
+    use crate::logic::screens::{enumerate_monitors, resolve_monitor};
+
+    if settings.presenter_console_in_main_window {
+        // Asked from a presentation window, which has no router to do it with.
+        consume_context::<super::window_host::ConsoleWanted>()
+            .0
+            .set(true);
+    } else {
+        let monitors = enumerate_monitors(&dioxus::desktop::window());
+        let monitor = resolve_monitor(&monitors, &settings.presenter_screen, true);
+        open_console_window(monitor.as_ref());
+    }
+}
+
 /// Helper function to start a presentation from the selection page.
 /// Supports multiscreen placement and optional presenter console.
 #[cfg(feature = "desktop")]
@@ -676,10 +738,7 @@ fn start_presentation(
     view_defaults: &[crate::logic::stream_view::ViewDefaults],
     settings_read: &Settings,
 ) {
-    use crate::logic::live_windows::WindowTarget;
-    use crate::logic::screens::{
-        enumerate_monitors, place_screen_views, resolve_monitor, screen_key,
-    };
+    use crate::logic::screens::{enumerate_monitors, place_screen_views, resolve_monitor};
 
     if presentation::add_presentation(
         selected_items,
@@ -733,38 +792,7 @@ fn start_presentation(
                 let nav = navigator();
                 nav.push(crate::Route::PresenterConsolePage {});
             } else {
-                let mut console_window_builder = tao::window::WindowBuilder::new()
-                    .with_resizable(true)
-                    .with_decorations(true)
-                    .with_visible(true)
-                    .with_title("Cantara - Presenter Console");
-
-                if let Some(ref monitor) = presenter_monitor {
-                    console_window_builder = console_window_builder
-                        .with_position(tao::dpi::PhysicalPosition::new(
-                            monitor.position.0,
-                            monitor.position.1,
-                        ))
-                        .with_inner_size(tao::dpi::PhysicalSize::new(
-                            monitor.size.0,
-                            monitor.size.1,
-                        ))
-                        .with_maximized(true);
-                } else {
-                    console_window_builder = console_window_builder
-                        .with_inner_size(tao::dpi::LogicalSize::new(900.0, 700.0))
-                        .with_maximized(true);
-                }
-
-                let on = presenter_monitor.as_ref().map(screen_key);
-                consume_context::<super::window_host::OpenWindows>().open(
-                    super::window_host::WindowRequest::new(
-                        WindowTarget::PresenterConsole,
-                        super::window_host::WindowPage::Console,
-                        console_window_builder,
-                        on,
-                    ),
-                );
+                open_console_window(presenter_monitor.as_ref());
             }
         }
     }
