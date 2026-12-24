@@ -1,0 +1,88 @@
+version: 0.1
+title: 陪我走過春夏秋冬
+default_language: zh
+tags:
+  subtitle: "Walk With Me"
+  author: "曲麗華"
+  composer: "林婉容"
+  copyright: "© 2015 曲麗華/林婉容/小羊詩歌版權所有"
+score:
+  key: d major
+  time: 4/4
+orders:
+  - name: Standard
+    parts:
+      - stanza.1
+      - refrain.1
+      - bridge.1
+      - refrain.1
+parts:
+  - type: stanza
+    name: Verse
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        d2 a | b:m fis:m | g d | e:m a |
+        d a | b:m fis:m | g d | e:m a
+    - type: voice
+      number: 1
+      content: |
+        fis8 a a fis e a a4 | d,8 fis fis d cis fis fis4 |
+        b,8 d d4 a8 d d4 | b8 cis d e fis g e4 |
+        fis8 a a fis e( a) a4 | d,8 fis fis d cis( fis) fis4 |
+        b,8 d d b a d d4 | fis b,8 e~ e2
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        風 -- 風 -- 雨 -- 雨 -- 的 -- 時 -- 候， -- 才 -- 知 -- 道 -- 你 -- 的 -- 溫 -- 柔；
+        多 -- 年 -- 前， -- 幾 -- 年 -- 後， -- 仍 -- 然 -- 相 -- 信 -- 你 -- 恩 -- 手。
+        一 -- 年 -- 年 -- 的 -- 長 -- 大， -- 一 -- 次 -- 次 -- 的 -- 切 -- 慕，
+        你 -- 都 -- 陪 -- 我， -- 安 -- 慰 -- 我， -- 憐 -- 憫 -- 我！
+  - type: refrain
+    name: Chorus
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        d2 a | b:m fis:m | g d | e:m a |
+        d a | b:m fis:m | g d | e8.:m a16 a4 d2
+    - type: voice
+      number: 1
+      content: |
+        a'8 a4 a8 a g16 fis8. a8 | d( cis16) b8. a8 fis2 |
+        d8. d16~ d8 b' a d,4. | b4 fis' e2 |
+        a8 a4 a8 a g16 fis8. a8 | d cis16 b8. a8 fis2 |
+        d8. d16~ d8 b' a d,4. | d8 b16 b8. a8 d2
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        你 -- 說 -- 會 -- 陪 -- 我 -- 走 -- 過 -- 春 -- 夏 -- 秋 -- 冬
+        疼 -- 我， -- 引 -- 導 -- 我， -- 保 -- 護 -- 我！
+        依 -- 靠 -- 耶 -- 和 -- 華 -- 的 -- 人， -- 什 -- 麼 -- 也 -- 不 -- 怕，
+        依 -- 靠 -- 耶 -- 和 -- 華， -- 一 -- 個 -- 不 -- 撇 -- 下！
+  - type: bridge
+    name: Bridge
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        b2:m a | e:m b:m | g d | e:m a |
+        d a | e:m b:m | g d | e:m a
+    - type: voice
+      number: 1
+      content: |
+        r8 d d fis fis e16 e~ e4 | r8 e e g g fis16 fis~ fis4 |
+        r8 b b b a4 g8 fis | e4.( a8) a2 |
+        r8 d, d fis16 fis~ fis8 e16 e~ e4 | r8 e e g16 g~ g8 fis16 fis~ fis4 |
+        r8 b b b16 a~ a8. g16~ g8 fis | e8. d16~ d8 b' a2
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        你 -- 總 -- 不 -- 撇 -- 下 -- 我， -- 永 -- 遠 -- 不 -- 離 -- 開 -- 我，
+        晨 -- 昏 -- 夜 -- 晚 -- 陪 -- 我 -- 度 -- 過；
+        我 -- 的 -- 日 -- 子 -- 如 -- 何， -- 你 -- 的 -- 恩 -- 典 -- 更 -- 多，
+        在 -- 這 -- 一 -- 切 -- 事 -- 上 -- 靠 -- 你 -- 勝 -- 過！

@@ -1,0 +1,69 @@
+version: 0.1
+title: Bis hierhin hat mich Gott gebracht
+default_language: de
+tags:
+  author: "A. J. Schwarzburg-Rudolstadt"
+  composer: "P. Sohr"
+score:
+  key: a major
+  time: 4/4
+  partial: 4
+orders:
+  - name: Standard
+    parts:
+      - stanza.1
+      - stanza.2
+      - stanza.3
+parts:
+  - type: stanza
+    name: Strophe
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        r4 | fis2:m a | b:m e | d fis:m | e a |
+        fis:m a | b:m e | d fis:m | e a |
+        e cis:m | b:m cis:m | d a | b e | b1:m | e2 a
+    - type: voice
+      number: 1
+      content: |
+        e4 | a b cis fis, | b4. a8 gis4 \breathe
+        e | fis gis a cis | b2 a4 \breathe
+        e | a b cis fis, | b4. a8 gis4 \breathe
+        e | fis gis a cis | b2 a4 \breathe
+        a | gis fis e fis | d4. d8 cis4 \breathe
+        e | fis gis a gis | fis4. fis8 e4 \breathe
+        a | b cis d cis | b2 a4 r4
+    - type: lyrics
+      number: 1
+      language: de
+      content: |
+        Bis hier -- her hat mich Gott ge -- bracht
+        durch sei -- ne gro -- ße Gü -- te,
+        bis hier -- her hat er Tag und Nacht
+        be -- wahrt Herz und Ge -- mü -- te,
+        bis hier -- her hat er mich ge -- leit',
+        bis hier -- her hat er mich er -- freut,
+        bis hier -- her mir ge -- hol -- fen.
+    - type: lyrics
+      number: 2
+      language: de
+      content: |
+        Hab Lob und Ehr, hab Preis und Dank
+        für die bis -- her' -- ge Treu -- e,
+        die du, o Gott, mir le -- bens -- lang
+        be -- wie -- sen täg -- lich neu -- e.
+        In mein Ge -- dächt -- nis schreib ich an:
+        Der Herr hat Gro -- ßes mir ge -- tan,
+        bis hier -- her mir ge -- hol -- fen.
+    - type: lyrics
+      number: 3
+      language: de
+      content: |
+        Hilf fer -- ner -- hin, mein treus -- ter Hort,
+        hilf mir zu al -- len Stun -- den.
+        Hilf mir an all und je -- dem Ort,
+        hilf mir durch Je -- su Wun -- den.
+        Da -- mit sag ich bis in den Tod:
+        Durch Chris -- ti Blut hilft mir mein Gott;
+        er hilft, wie er ge -- hol -- fen.

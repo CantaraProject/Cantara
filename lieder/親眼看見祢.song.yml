@@ -1,0 +1,89 @@
+version: 0.1
+title: 親眼看見祢
+default_language: zh
+tags:
+  subtitle: "My Eyes Have Seen You"
+  author: "鄧淑儀 Yvonne Tang"
+  composer: "鄧淑儀 Yvonne Tang"
+  bible: "詩篇 72:5; 約伯記 42:5"
+  copyright: "© 2009 基恩敬拜音樂事工 Amazing Grace Worship Music Ministry"
+score:
+  key: c major
+  time: 4/4
+  partial: 4
+orders:
+  - name: Standard
+    parts:
+      - stanza.1
+      - stanza.2
+      - refrain.1
+parts:
+  - type: stanza
+    name: Verse 1
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        r4 | c1 | e:m | a:m | e:m |
+        f | e2:m7 a:m | d:m f | g2.
+    - type: voice
+      number: 1
+      content: |
+        r8 g | e'2~ e8 e d c | b4. g'8 g4. \breathe
+        g,8 | c2~ c8 c b c | b4. g8 g4. \breathe
+        c16( b) | a2~ a8 c b a | g4. d'8 c4. \breathe
+        c8 | f4. f16 f f8 e16 f~ f8 g | d2.
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        有 -- 祢 -- 我 -- 生 -- 命 -- 不 -- 一 -- 樣，
+        有 -- 祢 -- 我 -- 生 -- 命 -- 再 -- 燃 -- 亮，
+        有 -- 祢 -- 我 -- 不 -- 害 -- 怕 -- 困 -- 難，
+        有 -- 祢 -- 我 -- 有 -- 滿 -- 足 -- 的 -- 喜 -- 樂。
+  - type: stanza
+    name: Verse 2
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        r4 | c1 | e:m | a:m | e:m |
+        f | e2:m7 a:m | d1:m | g2.
+    - type: voice
+      number: 1
+      content: |
+        r8 g | e'2~ e8 e d c | b4. g'8( g) g4 \breathe
+        g,8 | c2~ c8 c b a | b4. a8 g4. \breathe
+        c16( b) | a2~ a8 c b a | g4. d'8 c4. \breathe
+        c8 | f4. f8 f e f g | d2.
+    - type: lyrics
+      number: 2
+      language: zh
+      content: |
+        我 -- 在 -- 深 -- 處 -- 裡 -- 求 -- 告 -- 祢，
+        祢 -- 在 -- 天 -- 上 -- 聽 -- 我 -- 禱 -- 告，
+        祢 -- 是 -- 我 -- 堅 -- 固 -- 避 -- 難 -- 所，
+        我 -- 讚 -- 美 -- 祢 -- 直 -- 到 -- 永 -- 遠。
+  - type: refrain
+    name: Chorus
+    contents:
+    - type: chords
+      number: 1
+      content: |
+        r4 | c1 | a:m | f | g |
+        c | a:m | f2 g | c2.
+    - type: voice
+      number: 1
+      content: |
+        r8 g' | g4. e8 e4. c8 | c4. b8 a4. \breathe
+        a'8 | a4. f8 f e e16 f g8 | d2. \breathe
+        r8 g | g4.( e8) e4. a8 | a4. e16( d) c2 \breathe |
+        a4 c8 c f e d d | c2.
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        太 -- 陽 -- 還 -- 存， -- 月 -- 亮 -- 還 -- 在，
+        人 -- 要 -- 敬 -- 畏 -- 祢 -- 直 -- 到 -- 萬 -- 代！
+        我 -- 從 -- 前 -- 風 -- 聞 -- 有 -- 祢，
+        現 -- 在 -- 我 -- 親 -- 眼 -- 看 -- 見 -- 祢。
