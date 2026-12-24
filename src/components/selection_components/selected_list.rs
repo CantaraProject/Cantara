@@ -11,7 +11,7 @@ use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaArrowDown, FaArrowUp, FaGripVertical, FaTrashCan, Icon};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{
-    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, VideoIcon,
+    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, PresentationIcon, VideoIcon,
 };
 use crate::logic::reorder::{Layout, index_after_move, move_into_gap};
 use crate::logic::sourcefiles::SourceFileType;
@@ -194,13 +194,15 @@ fn SelectedItem(
                         SourceFileType::Pdf => rsx! {
                             PdfIcon {}
                         },
+                        SourceFileType::Presentation => rsx! {
+                            PresentationIcon {}
+                        },
                         SourceFileType::Markdown => rsx! {
                             MarkdownIcon {}
                         },
                         SourceFileType::Video => rsx! {
                             VideoIcon {}
                         },
-                        _ => rsx! {},
                     }
                 }
                 span { class: "selected-item-name", {current_item.source_file.name} }

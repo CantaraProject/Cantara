@@ -266,6 +266,7 @@ fn PresenterConsoleRunning() -> Element {
         // asked for from inside a slide or a thumbnail may never arrive at
         // all. That is what left the presenter console's overview blank.
         document::Script { src: crate::logic::pdf::PDF_VIEWER_JS }
+        document::Script { src: crate::logic::office::viewer::OFFICE_VIEWER_JS }
         // Only a window of its own gets its own name. Setting the title while
         // the console is a page *inside* the main window renamed the window —
         // or the browser tab — and nothing put the name back when the console
@@ -515,27 +516,32 @@ pub fn SlideList(
                     // A chapter with nothing of it in range is left out
                     // entirely, heading and all — a list of headings with no
                     // slides under them says nothing.
-                    let shows_any = chapter
-                        .slides
-                        .iter()
-                        .enumerate()
-                        .any(|(sl_idx, _)| {
-                            within_context(chapter_starts_at + sl_idx, current_overall, context)
-                        });
+                    //
+                    // An entry is a page: what happens on a page of a
+                    // presentation is several slides, and one thing to read.
+                    let pages = crate::logic::office::pages_among(&chapter.slides);
+                    let in_range = move |page: &std::ops::Range<usize>| {
+                        let nearest = current_overall.clamp(
+                            chapter_starts_at + page.start,
+                            chapter_starts_at + page.end - 1,
+                        );
+                        within_context(nearest, current_overall, context)
+                    };
+                    let shows_any = pages.iter().any(in_range);
                     rsx! {
                         if shows_any {
                             div { class: "presenter-chapter",
                                 h4 { class: if ch_idx == current_chapter { "presenter-chapter-title active" } else { "presenter-chapter-title" },
                                     {chapter.source_file.name.clone()}
                                 }
-                                for (sl_idx , slide) in chapter.slides.iter().enumerate() {
+                                for (page , slide) in pages.into_iter().filter_map(|page| {
+                                    let slide = chapter.slides.get(page.start)?;
+                                    Some((page, slide))
+                                }) {
                                     {
-                                        let is_active = ch_idx == current_chapter && sl_idx == current_slide;
-                                        let in_range = within_context(
-                                            chapter_starts_at + sl_idx,
-                                            current_overall,
-                                            context,
-                                        );
+                                        let is_active = ch_idx == current_chapter && page.contains(&current_slide);
+                                        let in_range = in_range(&page);
+                                        let sl_idx = page.start;
                                         rsx! {
                                             if in_range {
                                                 div {
@@ -661,9 +667,17 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
                                 {chapter.source_file.name.clone()}
                             }
                             div { class: "presenter-grid-slides", style: "{grid_style}",
-                                for (sl_idx , slide) in chapter.slides.iter().enumerate() {
+                                for page in crate::logic::office::pages_among(&chapter.slides) {
                                     {
-                                        let is_active = ch_idx == current_chapter && sl_idx == current_slide;
+                                        let is_active = ch_idx == current_chapter && page.contains(&current_slide);
+                                        // A page on which things happen is shown with all of
+                                        // them done, and the one that is up as it is. Going to
+                                        // it goes to its beginning.
+                                        let shown = if is_active { current_slide } else { page.end - 1 };
+                                        let Some(slide) = chapter.slides.get(shown) else {
+                                            return rsx! {};
+                                        };
+                                        let sl_idx = page.start;
                                         rsx! {
                                             div {
                                                 key: "{ch_idx}-{sl_idx}-{is_active}",
@@ -838,6 +852,19 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
         }
         SlideContent::SimplePicture(picture_slide) => {
             let path = get_picture_path(&picture_slide);
+            if let Some(place) = crate::logic::office::Place::of(&path) {
+                let text = crate::logic::office::deck(&place.path)
+                    .and_then(|deck| Some(deck.pages.get(place.page.checked_sub(1)?)?.text.clone()))
+                    .unwrap_or_default();
+                return rsx! {
+                    div { class: "slide-text-content",
+                        em { "📄 {t!(\"general.pdf_page\", page => place.page)}" }
+                        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                            p { "{line}" }
+                        }
+                    }
+                };
+            }
             let base_path = path.split('#').next().unwrap_or(&path);
             let is_pdf = base_path.to_lowercase().ends_with(".pdf");
             if is_pdf {

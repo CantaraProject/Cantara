@@ -292,6 +292,7 @@ pub fn Detail(element: Vec<String>) -> Element {
         // rather than in the viewer component, which is mounted and unmounted
         // as elements are opened.
         document::Script { src: crate::logic::pdf::PDF_VIEWER_JS }
+        document::Script { src: crate::logic::office::viewer::OFFICE_VIEWER_JS }
         div { class: "wrapper",
             header { class: "top-bar no-padding",
                 SearchInput {
@@ -562,6 +563,11 @@ fn DetailPane(subject: DetailSubject) -> Element {
         match (&subject, mode()) {
             (DetailSubject::Image(file), _) => rsx! { ImageViewer { file: file.clone() } },
             (DetailSubject::Pdf(file), _) => rsx! { PdfViewer { file: file.clone() } },
+            (DetailSubject::Presentation(file), _) => rsx! {
+                crate::components::presentation_components::OfficeScrollView {
+                    path: file.path.to_string_lossy().to_string(),
+                }
+            },
             (DetailSubject::Video(file), _) => rsx! { VideoViewer { file: file.clone() } },
             (DetailSubject::Markdown(file), DetailMode::View) => rsx! {
                 MarkdownViewer { file: file.clone() }

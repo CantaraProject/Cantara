@@ -94,11 +94,15 @@ pub fn PresentationRendererComponent(
     // between two pages, whatever the effect. The effect itself is started by
     // `pdf_viewer.js` at the moment the new page appears, so the container
     // carries none — see [`crate::logic::pdf::show`].
+    //
+    // The slides of a presentation made elsewhere share one as well, for the
+    // same reason and because their effects start from what is on screen. See
+    // [`office`].
     let stage: Memo<Option<(String, Slide, SlideLanguages, &'static str)>> = use_memo(move || {
         let slide = current_slide.read().clone()?;
         let languages = running_presentation.read().get_current_languages();
-        match pdf_document_of(&slide.slide_content) {
-            Some(document) => Some((format!("pdf:{document}"), slide, languages, "")),
+        match shared_element_of(&slide.slide_content) {
+            Some(element) => Some((element, slide, languages, "")),
             None => Some((
                 format!("slide:{}", current_slide_number()),
                 slide,
@@ -758,7 +762,11 @@ fn slide_body(
             EmptySlideComponent {}
         },
         SlideContent::SimplePicture(picture_slide) => rsx! {
-            SimplePictureSlideComponent { picture_slide: picture_slide, transition }
+            SimplePictureSlideComponent {
+                picture_slide: picture_slide,
+                transition,
+                live: running_presentation.is_some(),
+            }
         },
         SlideContent::PdfPage(pdf_slide) => rsx! {
             PdfPageCanvas {

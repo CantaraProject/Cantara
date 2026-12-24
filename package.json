@@ -1,7 +1,10 @@
 {
   "dependencies": {
     "@picocss/pico": "^2.1.1",
+    "@silurus/ooxml": "0.91.2",
+    "@silurus/ooxml-opendocument": "0.91.2",
     "abcjs": "^6.4.3",
+    "esbuild": "^0.28.2",
     "pdfjs-dist": "^5.5.207",
     "pptxgenjs": "^4.0.1"
   },
@@ -9,6 +12,7 @@
     "@playwright/test": "^1.63.0"
   },
   "scripts": {
+    "postinstall": "node packaging/scripts/bundle-office.mjs",
     "test:browser": "playwright test",
     "test:browser:ui": "playwright test --ui",
     "test:server": "playwright test -c playwright.server.config.js",

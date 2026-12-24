@@ -13,7 +13,7 @@ You can find a [web browser demo version](https://cantaraproject.github.io/Canta
 ### Key Features
 
 - **Song Lyrics Presentation**: Display song lyrics and scores with configurable formatting
-- **Present multiple content types**: Beside song presentations, Cantara supports PDF files, pictures, videos and Markdown files
+- **Present multiple content types**: Beside song presentations, Cantara supports PDF files, PowerPoint and OpenDocument presentations with their animations, pictures, videos and Markdown files
 - **Presentation Styling**: Customize the appearance of your presentations
 - **Multi-platform**: Works on Windows, macOS, and Linux as well as the Web. Android and iOS are going to be implemented soon.
 - **Network Streaming**: Cantara natively implements network streaming of the presentation and a presentation console for remote control
@@ -233,6 +233,7 @@ As this is a rewrite, the implementation status is not directly comparable to th
 | Chord Presentation | ✅ Implemented |
 | Image Presentation |  ✅ Implemented |
 | PDF Presentation |  ✅ Implemented |
+| PowerPoint and OpenDocument Presentation | ✅ Implemented |
 | Search Functionality | ✅ Implemented |
 | Import SongText Files | ✅ Implemented |
 | Export SongText Files | ✅ Implemented |

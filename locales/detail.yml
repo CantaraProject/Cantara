@@ -12,6 +12,9 @@ detail:
   nothing_open:
     en: Pick an element on the left to look at it.
     de: Wähle ein Element auf der linken Seite aus, um es anzusehen.
+  presentation_unreadable:
+    en: This presentation cannot be read.
+    de: Diese Präsentation kann nicht gelesen werden.
   tab_text:
     en: Text
     de: Text

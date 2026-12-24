@@ -188,7 +188,7 @@ test.describe('the source icons in the sidebar', () => {
     await openSelection(page);
     const icons = page.locator(ICONS);
     await expect(icons.first()).toBeVisible();
-    await expect(icons).toHaveCount(5);
+    await expect(icons).toHaveCount(6);
 
     const thirdBox = await icons.nth(2).boundingBox();
     await mouseDrag(page, await middleOf(icons.nth(0)), {
@@ -199,7 +199,7 @@ test.describe('the source icons in the sidebar', () => {
     // The first icon is now the third — moved, not swapped: the second and
     // the third each move up by one.
     // `logic::settings::default_sidebar_order`.
-    const moved = ['Pictures', 'Videos', 'Songs', 'Pdfs', 'Markdown'];
+    const moved = ['Pictures', 'Videos', 'Songs', 'Pdfs', 'Presentations', 'Markdown'];
     await expect.poll(() => storedOrder(page)).toEqual(moved);
     await expectAtRest(icons);
 

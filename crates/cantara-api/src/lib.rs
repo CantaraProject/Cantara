@@ -448,7 +448,11 @@ pub enum ItemKind {
     Image,
     Video,
     Pdf,
+    /// A PowerPoint or OpenDocument presentation.
+    Presentation,
     Markdown,
+    /// Also what a kind is read as that this version does not know yet.
+    #[serde(other)]
     Other,
 }
 
@@ -468,6 +472,13 @@ impl ItemKind {
             (".jpg", ItemKind::Image),
             (".jpeg", ItemKind::Image),
             (".pdf", ItemKind::Pdf),
+            (".pptx", ItemKind::Presentation),
+            (".ppsx", ItemKind::Presentation),
+            (".pptm", ItemKind::Presentation),
+            (".ppsm", ItemKind::Presentation),
+            (".potx", ItemKind::Presentation),
+            (".odp", ItemKind::Presentation),
+            (".otp", ItemKind::Presentation),
             (".md", ItemKind::Markdown),
             (".mp4", ItemKind::Video),
             (".m4v", ItemKind::Video),
@@ -494,6 +505,7 @@ impl ItemKind {
             ItemKind::Image => "image",
             ItemKind::Video => "video",
             ItemKind::Pdf => "pdf",
+            ItemKind::Presentation => "presentation",
             ItemKind::Markdown => "markdown",
             ItemKind::Other => "other",
         }
@@ -505,6 +517,7 @@ impl ItemKind {
             "image" => ItemKind::Image,
             "video" => ItemKind::Video,
             "pdf" => ItemKind::Pdf,
+            "presentation" => ItemKind::Presentation,
             "markdown" => ItemKind::Markdown,
             _ => ItemKind::Other,
         }
@@ -787,13 +800,14 @@ pub fn media_paths(state: &serde_json::Value) -> Vec<String> {
         match value {
             serde_json::Value::Object(map) => {
                 for (key, value) in map {
-                    // A PDF page shown as a picture carries the page as a
-                    // fragment — `handout.pdf#page=2` — and the document is
-                    // what travels.
+                    // A page shown as a picture carries the page as a
+                    // fragment — `handout.pdf#page=2`,
+                    // `service.pptx#page=2&step=1` — and the document is what
+                    // travels. A name may have a `#` in it, too.
                     if matches!(key.as_str(), "picture_path" | "pdf_path" | "video_path")
                         && let Some(path) = value
                             .as_str()
-                            .map(|path| path.split('#').next().unwrap_or(path))
+                            .map(|path| path.rsplit_once("#page=").map_or(path, |(file, _)| file))
                         && !path.is_empty()
                     {
                         if !found.iter().any(|known| known == path) {
@@ -1004,5 +1018,19 @@ mod tests {
         };
         let text = serde_json::to_string(&message).unwrap();
         assert_eq!(text, r#"{"type":"patch","changes":{}}"#);
+    }
+
+    /// Every step of a page is a slide of its own, and the file they are all
+    /// from travels once.
+    #[test]
+    fn a_presentation_travels_once_and_without_its_pages() {
+        let slide =
+            |path: &str| json!({ "content": { "SimplePicture": { "picture_path": path } } });
+        let state = json!({ "presentation": [ { "slides": [
+            slide("/a/Harvest #2.pptx#page=1"),
+            slide("/a/Harvest #2.pptx#page=2&step=1"),
+            slide("/a/b.odp#page=1"),
+        ] } ] });
+        assert_eq!(media_paths(&state), vec!["/a/Harvest #2.pptx", "/a/b.odp"]);
     }
 }

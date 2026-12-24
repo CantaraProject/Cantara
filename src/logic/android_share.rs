@@ -303,6 +303,8 @@ fn mime_type(paths: &[String]) -> &'static str {
         .as_deref()
     {
         Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        Some("ppsx") => "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        Some("odp") => "application/vnd.oasis.opendocument.presentation",
         Some("zip") => "application/zip",
         Some("json") => "application/json",
         Some("pdf") => "application/pdf",

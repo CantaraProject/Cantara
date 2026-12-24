@@ -205,6 +205,43 @@ pub fn pdf_service() -> RunningPresentation {
     )
 }
 
+/// The presentation the fixtures show: its second page has three effects that
+/// wait for the operator.
+pub fn presentation_path() -> String {
+    testfile("Animated.pptx")
+}
+
+/// A service of a PowerPoint presentation, on its second page.
+pub fn presentation_service() -> RunningPresentation {
+    let mut running = service_of_presentation(&presentation_path());
+    running.jump_to(0, 1);
+    running
+}
+
+/// A service of a presentation, from its first page: every page, and
+/// everything that happens on it, is a slide.
+pub fn service_of_presentation(path: &str) -> RunningPresentation {
+    let deck = crate::logic::office::deck(path).expect("the fixture is readable");
+    let mut slides = Vec::new();
+    for (index, page) in deck.pages.iter().enumerate() {
+        for step in 0..=page.last_step() {
+            let place = crate::logic::office::Place {
+                path: path.to_string(),
+                page: index + 1,
+                step,
+            };
+            let picture: SimplePictureSlide =
+                serde_json::from_value(serde_json::json!({ "picture_path": place.address() }))
+                    .expect("a picture slide is buildable from its own serialisation");
+            slides.push(Slide {
+                slide_content: SlideContent::SimplePicture(picture),
+                linked_file: None,
+            });
+        }
+    }
+    service_of(slides, "Animated.pptx", SourceFileType::Presentation)
+}
+
 /// A service of one video, set to start by itself.
 pub fn video_service() -> RunningPresentation {
     service_of(
@@ -571,6 +608,7 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
         kind("notation", notation_service(), "K:F"),
         kind("picture", picture_service(), &picture_address()),
         kind("pdf page", pdf_service(), "data-pdf="),
+        kind("presentation", presentation_service(), "office-page"),
         // The file, however its address is spelled — the path is percent-
         // encoded into the handler's URL, and the name survives that.
         kind("video", video_service(), "Clip.mp4"),

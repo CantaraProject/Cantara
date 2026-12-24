@@ -38,6 +38,11 @@ export async function next(request) {
   return control(request, '/next');
 }
 
+/// And back again.
+export async function previous(request) {
+  return control(request, '/previous');
+}
+
 /// The three addresses the harness serves, and what each is set to show.
 ///
 /// Named here rather than written into each test, because what makes them

@@ -196,7 +196,9 @@ fn to_the_platform(files: Vec<OutgoingFile>, _share_title: &str) -> Result<usize
             serde_json::to_string(&base64::engine::general_purpose::STANDARD.encode(&file.bytes))
                 .map_err(encode)?;
 
-        spawn(async move {
+        // Not `spawn`: that ends with the dialog the export was started from,
+        // which closes as soon as this has said that all is well.
+        dioxus::dioxus_vdom::spawn_forever(async move {
             let js = format!(
                 r#"
                 (function() {{

@@ -39,7 +39,7 @@ fn list_of(file_type: SourceFileType) -> Option<SelectionSidebarType> {
         SourceFileType::Pdf => Some(SelectionSidebarType::Pdfs),
         SourceFileType::Video => Some(SelectionSidebarType::Videos),
         SourceFileType::Markdown => Some(SelectionSidebarType::Markdown),
-        SourceFileType::Presentation => None,
+        SourceFileType::Presentation => Some(SelectionSidebarType::Presentations),
     }
 }
 

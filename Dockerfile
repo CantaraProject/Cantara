@@ -24,6 +24,8 @@ RUN apt-get update \
 
 WORKDIR /src
 COPY package.json package-lock.json ./
+# `npm ci` ends with putting the slide viewer together.
+COPY packaging/scripts/bundle-office.mjs packaging/scripts/
 RUN npm ci
 COPY . .
 

@@ -259,6 +259,18 @@ impl VideoAnswer {
     }
 }
 
+/// What a presentation is served as. The program in the page that reads it
+/// looks inside and does not ask.
+#[cfg(feature = "desktop")]
+const LAYERED_PRESENTATION: &str = "application/octet-stream";
+
+/// What an answer is read from: a file, or bytes in memory.
+#[cfg(feature = "desktop")]
+trait ReadAndSeek: std::io::Read + std::io::Seek {}
+
+#[cfg(feature = "desktop")]
+impl<T: std::io::Read + std::io::Seek> ReadAndSeek for T {}
+
 /// What to send back for a request for `url_path`, asking for `range`.
 ///
 /// `url_path` is the path a [`video_url`] produced, with or without an origin
@@ -290,16 +302,25 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
             )
         }
         Some(crate::logic::sourcefiles::SourceFileType::Pdf) => "application/pdf",
+        Some(crate::logic::sourcefiles::SourceFileType::Presentation) => LAYERED_PRESENTATION,
         _ => return VideoAnswer::status(403),
     };
 
-    let Ok(mut file) = std::fs::File::open(&file_path) else {
+    // What the page is given of a presentation is not the file but the one
+    // made from it, which exists in memory alone. See [`crate::logic::office`].
+    let deck = (mime == LAYERED_PRESENTATION)
+        .then(|| crate::logic::office::deck(&file_path.to_string_lossy()));
+    let mut source: Box<dyn ReadAndSeek> = match deck {
+        Some(Some(deck)) => Box::new(std::io::Cursor::new(deck.layered.clone())),
+        Some(None) => return VideoAnswer::status(404),
+        None => match std::fs::File::open(&file_path) {
+            Ok(file) => Box::new(file),
+            Err(_) => return VideoAnswer::status(404),
+        },
+    };
+    let Ok(length) = source.seek(SeekFrom::End(0)) else {
         return VideoAnswer::status(404);
     };
-    let Ok(metadata) = file.metadata() else {
-        return VideoAnswer::status(404);
-    };
-    let length = metadata.len();
 
     // No `Range` means the whole file, and that is a `200`. A `Range` that
     // cannot be satisfied is a `416` rather than the whole file, or a player
@@ -327,7 +348,8 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
     };
 
     let mut body = vec![0u8; wanted.length() as usize];
-    if file.seek(SeekFrom::Start(wanted.start)).is_err() || file.read_exact(&mut body).is_err() {
+    if source.seek(SeekFrom::Start(wanted.start)).is_err() || source.read_exact(&mut body).is_err()
+    {
         return VideoAnswer::status(500);
     }
 
@@ -1252,5 +1274,27 @@ mod tests {
         assert_eq!(path_of_video_url(&format!("/{VIDEO_HANDLER}/%ZZ")), None);
         // Valid escapes that are not valid UTF-8 together.
         assert_eq!(path_of_video_url(&format!("/{VIDEO_HANDLER}/%FF%FE")), None);
+    }
+
+    /// The page is not given the file but the presentation made from it, with
+    /// a slide for each layer, and may read it in pieces.
+    #[test]
+    #[cfg(feature = "desktop")]
+    fn a_presentation_is_served_in_layers() {
+        let path = crate::logic::fixtures::presentation_path();
+        let deck = crate::logic::office::deck(&path).expect("the fixture is readable");
+        let address = video_url(&path);
+
+        let whole = answer_video_request(&address, None);
+        assert_eq!(whole.status, 200);
+        assert!(whole.body == *deck.layered);
+        assert!(whole.body != std::fs::read(&path).unwrap());
+
+        let piece = answer_video_request(&address, Some("bytes=10-19"));
+        assert_eq!(piece.status, 206);
+        assert_eq!(piece.body, deck.layered[10..20]);
+
+        let missing = video_url("/no/such.pptx");
+        assert_eq!(answer_video_request(&missing, None).status, 404);
     }
 }
