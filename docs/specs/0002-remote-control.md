@@ -163,7 +163,7 @@ another's listening socket, so the helper owns the socket and serves both. See
 
 | Route | What it is |
 |---|---|
-| `GET /console` | The login form, or the LiveView glue page once authenticated |
+| `GET /console` | The login form, or the LiveView glue page once authenticated. Not found while the console is switched off |
 | `POST /console/login` | Takes the password, sets the console cookie |
 | `WS /console/ws` | The LiveView socket. Refused without the cookie |
 | `GET /assets/*` | The program's own stylesheets, fonts and scripts |
@@ -296,7 +296,7 @@ screen, skip songs or end the presentation in front of the congregation.
    way rather than being careful. The person running the service knows which
    network they are on. What the program owes them is a plain sentence beside
    the switch saying what an empty password means — which is what
-   `selection.remote_no_password` says — and not a decision taken on their
+   `selection.share_control_without_password` says — and not a decision taken on their
    behalf.
 3. **A session of its own.** A second cookie name and a second token, so that a
    viewer session is never a console session. `session_cookie`,
@@ -306,7 +306,12 @@ screen, skip songs or end the presentation in front of the congregation.
    defensible for a read-only page on a LAN. Control deserves better: a short
    delay after a wrong password and a cap on attempts per connection. Cheap,
    and it keeps a four-character password from being walked through in seconds.
-5. **The switch is not persisted.** Like streaming, and for the reason already
+5. **What is changed applies to whoever is already in.** Switching the console
+   off, or giving it another password, ends the consoles that are open. Their
+   page notices, as it does when a phone has lost the wi-fi, and opens again
+   by itself: to the console, to the question for the password, or to a page
+   saying that the console is switched off.
+6. **The switch is not persisted.** Like streaming, and for the reason already
    written down in `StreamSwitch`: a program that was remote-controlled once
    must not quietly offer it again next Sunday. The *password* is a setting; the
    *switch* is a decision about this service.

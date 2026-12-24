@@ -27,6 +27,7 @@ use axum::{Json, Router};
 use tokio::sync::watch;
 
 use super::protocol::StreamState;
+use crate::components::presentation_components::{ENGRAVE_JS, ENGRAVE_MARKER};
 
 /// The page a viewer is served. Self-contained on purpose: a phone on a church
 /// network should need nothing but the one address.
@@ -527,6 +528,7 @@ fn dressed_viewer_page() -> String {
         )
         .replace(SCALE_MARKER, SLIDE_SCALE_JS)
         .replace(FIT_MARKER, SLIDE_FIT_JS)
+        .replace(ENGRAVE_MARKER, ENGRAVE_JS)
 }
 
 /// The engraver, asked for the first time a slide carries a staff.

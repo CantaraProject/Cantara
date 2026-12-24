@@ -24,10 +24,31 @@ test('the notes follow when another song is opened', async ({ page }) => {
   await expect(words.first()).toContainText('stolz');
 
   await open(SONGS[0]);
-  await expect(words.first()).toContainText('maz');
+  await expect(words.first()).toContainText('grace');
   await expect(words.first()).not.toContainText('stolz');
 
   // And back, so that a tune drawn before is drawn again.
   await open(SONGS[1]);
   await expect(words.first()).toContainText('stolz');
+});
+
+test('the notes have room around them and stay inside it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.route('**/abcjs-basic-min.js', (route) =>
+    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
+  await openLibrary(page);
+  await page.locator('.selection_item').filter({ hasText: SONGS[1] }).last().click();
+  await page.locator('.detail-tabs button').nth(1).click();
+  await expect(page.locator('.detail-song-notation .abcjs-staff').first()).toBeAttached();
+
+  const { left, right } = await page.locator('.detail-song-notation').evaluate((sheet) => {
+    const around = sheet.getBoundingClientRect();
+    const drawn = [...sheet.querySelectorAll('svg path, svg text')].map((node) => node.getBoundingClientRect());
+    return {
+      left: Math.min(...drawn.map((box) => box.left)) - around.left,
+      right: around.right - Math.max(...drawn.map((box) => box.right)),
+    };
+  });
+  expect(left).toBeGreaterThan(6);
+  expect(right).toBeGreaterThan(6);
 });

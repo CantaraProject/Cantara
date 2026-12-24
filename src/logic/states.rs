@@ -659,6 +659,52 @@ impl RunningPresentation {
         }
     }
 
+    /// Go to the first slide of the presentation.
+    pub fn first_slide(&mut self) {
+        if let Some(chapter) = self
+            .presentation
+            .iter()
+            .position(|chapter| !chapter.slides.is_empty())
+        {
+            self.jump_to(chapter, 0);
+        }
+    }
+
+    /// Go to the last slide of the presentation.
+    pub fn last_slide(&mut self) {
+        if let Some(chapter) = self
+            .presentation
+            .iter()
+            .rposition(|chapter| !chapter.slides.is_empty())
+        {
+            self.jump_to_end_of(chapter);
+        }
+    }
+
+    /// Go to the last slide of the current chapter.
+    pub fn last_slide_of_chapter(&mut self) {
+        if let Some(chapter) = self.chapter_index() {
+            self.jump_to_end_of(chapter);
+        }
+    }
+
+    fn jump_to_end_of(&mut self, chapter: usize) {
+        if let Some(last) = self
+            .presentation
+            .get(chapter)
+            .and_then(|chapter| chapter.slides.len().checked_sub(1))
+        {
+            self.jump_to(chapter, last);
+        }
+    }
+
+    /// Whether the presentation is at the first slide of its chapter.
+    pub fn is_first_slide_in_chapter(&self) -> bool {
+        self.position
+            .as_ref()
+            .is_none_or(|position| position.chapter_slide() == 0)
+    }
+
     /// How many slides of `division` come before the given chapter.
     fn slides_before(&self, chapter: usize, division: Division) -> usize {
         slides_before(&self.presentation, chapter, division)
@@ -1709,6 +1755,41 @@ mod tests {
 
         rp.previous_slide();
         assert_eq!(rp.position.as_ref().map(|p| p.slide_total()), Some(1));
+    }
+
+    /// To either end of the chapter, and of the whole presentation, passing
+    /// over chapters without slides.
+    #[test]
+    fn the_presentation_goes_to_the_ends() {
+        let chapter = three_slides().presentation.remove(0);
+        let mut empty = chapter.clone();
+        empty.slides.clear();
+        let mut rp = RunningPresentation::new(vec![
+            empty.clone(),
+            chapter.clone(),
+            chapter.clone(),
+            chapter,
+            empty,
+        ]);
+        let at = |rp: &RunningPresentation| {
+            rp.position
+                .as_ref()
+                .map(|position| (position.chapter(), position.chapter_slide()))
+        };
+
+        rp.jump_to(2, 1);
+        assert!(!rp.is_first_slide_in_chapter());
+        rp.last_slide_of_chapter();
+        assert_eq!(at(&rp), Some((2, 2)));
+        assert!(rp.is_last_slide_in_chapter());
+        rp.restart_current_chapter();
+        assert_eq!(at(&rp), Some((2, 0)));
+        assert!(rp.is_first_slide_in_chapter());
+
+        rp.last_slide();
+        assert_eq!(at(&rp), Some((3, 2)));
+        rp.first_slide();
+        assert_eq!(at(&rp), Some((1, 0)));
     }
 
     /// There is no slide after the last one, and asking for one must leave the

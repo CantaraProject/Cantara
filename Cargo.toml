@@ -130,7 +130,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
 # One stream adaptor, for turning "the state changed" into server-sent events.
 # Also already in the tree, and dual MIT/Apache-2.0.
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 # Lists this machine's network addresses, so the address shown for streaming is
 # one another device can actually reach. Asking the routing table alone is not
 # enough: a hall network with no route to the internet answers "nowhere", and

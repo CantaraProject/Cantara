@@ -1,0 +1,30 @@
+# Showing a song in another key.
+_version: 2
+transposition:
+  label:
+    en: Key
+    de: Tonart
+  down:
+    en: Half a tone lower
+    de: Einen Halbton tiefer
+  up:
+    en: Half a tone higher
+    de: Einen Halbton höher
+  original:
+    en: Original key
+    de: Originaltonart
+  keep:
+    en: Always show like this
+    de: Immer so anzeigen
+  keep_hint:
+    en: Keeps this key for the song in the settings. The song file stays as it is.
+    de: Speichert diese Tonart für das Lied in den Einstellungen. Die Lieddatei bleibt unverändert.
+  settings_headline:
+    en: Transposed songs
+    de: Transponierte Lieder
+  settings_description:
+    en: These songs are always shown in another key, in the detail view and in presentations. The song files stay as they are.
+    de: Diese Lieder werden in der Detailansicht und in Präsentationen immer in einer anderen Tonart gezeigt. Die Lieddateien bleiben unverändert.
+  settings_remove:
+    en: Back to the original key
+    de: Zurück zur Originaltonart

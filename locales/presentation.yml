@@ -30,6 +30,24 @@ presenter:
     nothing_running:
       en: "No presentation is currently running."
       de: "Zur Zeit läuft keine Präsentation." 
+    password:
+      en: "Password"
+      de: "Passwort"
+    open:
+      en: "Open the console"
+      de: "Konsole öffnen"
+    wrong_password:
+      en: "That is not the password."
+      de: "Das Passwort ist falsch."
+    unreachable:
+      en: "The console could not be reached."
+      de: "Die Konsole ist nicht erreichbar."
+    lost:
+      en: "The connection was lost. Connecting again …"
+      de: "Die Verbindung ist unterbrochen. Sie wird wiederhergestellt …"
+    switched_off:
+      en: "The console is switched off. It opens here as soon as it is switched on in Cantara."
+      de: "Die Konsole ist ausgeschaltet. Sie öffnet sich hier, sobald sie in Cantara eingeschaltet wird."
   status_running:
     en: The presentation is running
     de: Die Präsentation läuft
@@ -86,6 +104,18 @@ presenter:
   next_chapter:
     en: Next chapter
     de: Nächstes Kapitel
+  first_slide_of_chapter:
+    en: First slide of the chapter
+    de: Erste Folie des Kapitels
+  last_slide_of_chapter:
+    en: Last slide of the chapter
+    de: Letzte Folie des Kapitels
+  first_slide:
+    en: First slide of the presentation
+    de: Erste Folie der Präsentation
+  last_slide:
+    en: Last slide of the presentation
+    de: Letzte Folie der Präsentation
   toggle_fullscreen:
     en: Toggle full screen
     de: Vollbild umschalten

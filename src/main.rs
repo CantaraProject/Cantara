@@ -341,6 +341,8 @@ fn App() -> Element {
         use_context_provider(|| logic::contexts::SourceFiles(Signal::new(vec![]))).0;
     let library_copies =
         use_context_provider(|| logic::contexts::LibraryCopies(Signal::default())).0;
+    let library_loading =
+        use_context_provider(|| logic::contexts::LibraryLoading(Signal::new(true))).0;
     let selected_items: Signal<Vec<SelectedItemRepresentation>> =
         use_context_provider(|| logic::contexts::SelectedItems(Signal::new(vec![]))).0;
 
@@ -401,7 +403,13 @@ fn App() -> Element {
         from_inside: Signal::new(false),
     });
 
-    app_hooks::use_library_scan(settings, source_files, library_copies, library_refresh);
+    app_hooks::use_library_scan(
+        settings,
+        source_files,
+        library_copies,
+        library_loading,
+        library_refresh,
+    );
 
     rsx! {
         document::Link { rel: "stylesheet", href: PICO_CSS }

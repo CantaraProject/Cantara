@@ -123,6 +123,31 @@ test.describe('in the presentation', () => {
     await consoleAt(page, 2);
   });
 
+  test('goes to the ends of the chapter and of the presentation', async ({ page, context }) => {
+    const presentation = await present(page, context);
+    const slides = Number(/\/ (\d+)/.exec(await page.locator('.slide-counter').textContent())[1]);
+
+    await presentation.mouse.click(200, 200, { button: 'right' });
+    for (const name of ['First slide of the chapter', 'First slide of the presentation']) {
+      await expect(entry(presentation, name)).toHaveAttribute('aria-disabled', 'true');
+    }
+    await presentation.keyboard.press('Escape');
+
+    await choose(presentation, 'Last slide of the chapter');
+    // The console follows a moment later.
+    const at = async () => Number(/(\d+) \//.exec(await page.locator('.slide-counter').textContent())[1]);
+    await expect.poll(at).toBeGreaterThan(1);
+    const endOfFirst = await at();
+    expect(endOfFirst).toBeLessThan(slides);
+
+    await choose(presentation, 'Last slide of the presentation');
+    await consoleAt(page, slides);
+    await choose(presentation, 'First slide of the chapter');
+    await consoleAt(page, endOfFirst + 1);
+    await choose(presentation, 'First slide of the presentation');
+    await consoleAt(page, 1);
+  });
+
   test('blacks the screen out and brings it back', async ({ page, context }) => {
     const presentation = await present(page, context);
     const black = presentation.locator('.presentation > div[style*="background-color: black"]');
