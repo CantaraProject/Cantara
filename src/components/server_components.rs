@@ -606,8 +606,9 @@ fn shared_session_web(token: String, view: String) -> Element {
 /// Gets what the slides of a shared presentation name, all of it at once, and
 /// says which of `paths` the server had.
 ///
-/// A picture is fetched. A PDF is not: the viewer in the page reads it from
-/// the server in pieces, the ones the slide on screen needs first, so that a
+/// A picture is fetched, and so is a presentation, which has to be read here to
+/// know what happens on its pages. A PDF is not: the viewer in the page reads it
+/// from the server in pieces, the ones the slide on screen needs first, so that a
 /// large document does not have to arrive before anything is shown. See
 /// [`crate::logic::pdf`].
 #[cfg(target_arch = "wasm32")]

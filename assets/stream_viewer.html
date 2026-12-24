@@ -581,7 +581,7 @@
       picture.src = 'media/' + name;
       fetchedAhead.push({ name: name, picture: picture });
     });
-    fetchedAhead = fetchedAhead.slice(-12);
+    fetchedAhead = fetchedAhead.slice(-48);
   }
 
   function draw(state) {
@@ -644,8 +644,10 @@
         patchWidgets(html);
       } else {
         var playing = currentVideo;
+        var slides = Array.from(stage.querySelectorAll('.office-slide'));
         stage.innerHTML = html;
         currentVideo = adoptVideo(playing);
+        adoptOfficeSlides(slides);
         engraveStaves();
         fitSlides();
       }
@@ -726,6 +728,88 @@
     // the next update to notice.
     fresh.addEventListener('loadedmetadata', applyVideoState);
     return fresh;
+  }
+
+  // ── Pages of PowerPoint and OpenDocument presentations ───────────────────
+  //
+  // Such a page is a stack of pictures, and what happens on it is in the
+  // styles that came with them. What the markup cannot know is what this
+  // viewer has seen: an effect starts from what is on the screen, so the
+  // pictures stay when only the step has changed, and the page before stays
+  // under the next one until that is there. Cantara's own window does the
+  // same; see `presentation_components/office.rs`.
+
+  function adoptOfficeSlides(before) {
+    stage.querySelectorAll('.office-slide').forEach(function (slide, position) {
+      var fresh = slide.querySelector('.office-page');
+      if (!fresh) return;
+      // The first is the one that was up; one on its way out comes after it.
+      var known = before[position] && before[position].querySelector('.office-page');
+      if (!known || known.dataset.office !== fresh.dataset.office) {
+        // Somebody who joins in the middle of a page sees it as it stands.
+        if (fresh.dataset.step !== '0') finishEffects(fresh);
+      } else if (known.dataset.page === fresh.dataset.page) {
+        var next = Number(fresh.dataset.step) === Number(known.dataset.step) + 1;
+        takeOver(known, fresh);
+        fresh.replaceWith(known);
+        if (!next) finishEffects(known);
+        fresh = known;
+      } else {
+        if (Number(fresh.dataset.page) < Number(known.dataset.page)) {
+          finishEffects(fresh);
+          fresh.style.animation = 'none';
+        }
+        finishEffects(known);
+        known.className = 'office-page';
+        known.style.animation = '';
+        known.style.zIndex = '0';
+        if (fresh.dataset.sendsAway && fresh.style.animation !== 'none') {
+          known.style.cssText += fresh.dataset.sendsAway;
+        }
+        slide.appendChild(known);
+      }
+      showWhenLoaded(fresh);
+    });
+  }
+
+  // Gives the pictures that are on the screen the styles of the next step.
+  function takeOver(known, fresh) {
+    known.dataset.step = fresh.dataset.step;
+    known.querySelector('style').textContent = fresh.querySelector('style').textContent;
+    var layers = known.querySelectorAll('[data-layer]');
+    fresh.querySelectorAll('[data-layer]').forEach(function (layer, number) {
+      if (layers[number]) layers[number].setAttribute('style', layer.getAttribute('style'));
+    });
+    // It is here, and does not arrive again for having been put in anew.
+    known.className = 'office-page';
+    known.style.animation = 'none';
+  }
+
+  // Shows a page as its step leaves it: the styles say that, and the
+  // animations are only the way there.
+  function finishEffects(page) {
+    page.querySelectorAll('[data-layer]').forEach(function (layer) {
+      layer.style.animation = 'none';
+    });
+  }
+
+  // A page waits for all its pictures, and what happens on it waits with it.
+  function showWhenLoaded(page) {
+    var pictures = Array.from(page.querySelectorAll('img')).map(function (picture) {
+      return picture.decode().catch(function () { /* what there is, is shown */ });
+    });
+    Promise.all(pictures).then(function () {
+      page.setAttribute('data-drawn', '');
+      return Promise.all(page.getAnimations().map(function (animation) {
+        return animation.finished.catch(function () { /* the page has gone */ });
+      }));
+    }).then(function () {
+      var slide = page.parentElement;
+      if (!slide || slide.querySelector('.office-page') !== page) return;
+      Array.from(slide.querySelectorAll('.office-page')).slice(1).forEach(function (old) {
+        old.remove();
+      });
+    });
   }
 
   // Fits any slide the rendering carries into the box it was given.

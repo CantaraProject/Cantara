@@ -179,6 +179,15 @@ impl SourceFileType {
         (".jpg", SourceFileType::Image),
         (".jpeg", SourceFileType::Image),
         (".pdf", SourceFileType::Pdf),
+        // PowerPoint's and OpenDocument's, see [`crate::logic::office`]. The
+        // old binary `.ppt` is another format altogether, and is not read.
+        (".pptx", SourceFileType::Presentation),
+        (".ppsx", SourceFileType::Presentation),
+        (".pptm", SourceFileType::Presentation),
+        (".ppsm", SourceFileType::Presentation),
+        (".potx", SourceFileType::Presentation),
+        (".odp", SourceFileType::Presentation),
+        (".otp", SourceFileType::Presentation),
         (".md", SourceFileType::Markdown),
         // Only the containers a web view can play by itself. Cantara hands a
         // video to the engine the rest of the program is already drawn by

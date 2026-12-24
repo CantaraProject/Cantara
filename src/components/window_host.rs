@@ -177,6 +177,7 @@ fn head_for_this_window(with_pico: bool) {
             crate::components::presentation_components::SLIDE_FIT_JS,
             crate::components::presentation_components::MORPH_JS,
             crate::logic::pdf::PDF_VIEWER_JS,
+            crate::logic::office::viewer::OFFICE_VIEWER_JS,
         ] {
             document.create_head_element("script", &[("src", src.to_string())], None);
         }
