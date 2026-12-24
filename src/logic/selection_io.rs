@@ -48,6 +48,7 @@
 //! asked before anything of theirs is written to.
 
 use crate::logic::settings::{PresentationDesign, SlideTimerSettings, SlideTransition};
+use crate::logic::song_options::SongOptions;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, SourceReadError};
 use crate::logic::states::{SelectedItemRepresentation, VideoSettings};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -286,6 +287,10 @@ pub struct ManifestItem {
     /// also what a running order written before videos existed means.
     #[serde(default, skip_serializing_if = "is_default_video_settings")]
     pub video_settings: VideoSettings,
+    /// Which verses and languages of a song are shown, and whether as notes.
+    /// Left out when nothing was chosen.
+    #[serde(default, skip_serializing_if = "SongOptions::is_default")]
+    pub song_options: SongOptions,
     /// The item on a Cantara server this element is, in a running order kept
     /// on that server: its lineage (a song's `uuid` tag) and the version it
     /// was saved with. Absent in a `.cantara.zip`, which carries the file
@@ -339,6 +344,8 @@ pub struct DocumentItem {
     pub pdf_pages: String,
     /// How a video is played.
     pub video_settings: VideoSettings,
+    /// Which verses and languages of a song are shown, and whether as notes.
+    pub song_options: SongOptions,
 }
 
 impl DocumentItem {
@@ -358,6 +365,7 @@ impl DocumentItem {
             transition: SlideTransition::default(),
             pdf_pages: String::new(),
             video_settings: VideoSettings::default(),
+            song_options: SongOptions::default(),
         }
     }
 }
@@ -572,6 +580,7 @@ fn build_manifest(
             transition: item.transition_effect,
             pdf_pages: item.pdf_pages.clone(),
             video_settings: item.video_settings,
+            song_options: item.song_options.clone(),
             lineage,
             item_version,
         });
@@ -885,6 +894,7 @@ fn document_of_manifest(
             transition: entry.transition,
             pdf_pages: entry.pdf_pages.clone(),
             video_settings: entry.video_settings,
+            song_options: entry.song_options.clone(),
         });
     }
 
@@ -1057,6 +1067,7 @@ pub fn selected_item_of(
         transition_effect: item.transition,
         pdf_pages: item.pdf_pages.clone(),
         video_settings: item.video_settings,
+        song_options: item.song_options.clone(),
     })
 }
 
@@ -1268,6 +1279,11 @@ mod tests {
         });
         first.transition_effect = SlideTransition::Morph;
         first.timer_settings_option = Some(SlideTimerSettings::default());
+        first
+            .song_options
+            .hidden_parts
+            .insert("verse.2".to_string());
+        let chosen = first.song_options.clone();
         let second = item_of("And Can It Be.song", "/songs/And Can It Be.song");
 
         let written = write_selection(
@@ -1286,6 +1302,8 @@ mod tests {
         assert_eq!(document.items.len(), 2);
         assert_eq!(document.items[0].file_name, "Amazing Grace.song");
         assert_eq!(document.items[0].name, "Amazing Grace");
+        assert_eq!(document.items[0].song_options, chosen);
+        assert_eq!(document.items[1].song_options, SongOptions::default());
         assert_eq!(
             document.items[0].content.as_deref(),
             Some(SONG.as_bytes()),
