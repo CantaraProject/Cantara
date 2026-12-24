@@ -42,12 +42,36 @@ use dioxus::prelude::*;
 #[component]
 pub fn RouteFadeLayout() -> Element {
     let route = use_route::<Route>();
+    #[cfg(feature = "desktop")]
+    use_wanted_console();
 
     rsx! {
         div { key: "{page_key(&route)}", class: "route-fade",
             Outlet::<Route> {}
         }
     }
+}
+
+/// Shows the presenter console when a presentation window asks for it.
+#[cfg(feature = "desktop")]
+fn use_wanted_console() {
+    let nav = navigator();
+    let mut wanted = use_context::<crate::components::window_host::ConsoleWanted>().0;
+    use_effect(move || {
+        if !wanted() {
+            return;
+        }
+        wanted.set(false);
+        spawn(async move {
+            // The question is asked in this window, so it has to be seen.
+            let window = dioxus::desktop::window();
+            window.set_minimized(false);
+            window.set_focus();
+            if crate::components::unsaved_text::may_leave().await {
+                nav.push(Route::PresenterConsolePage {});
+            }
+        });
+    });
 }
 
 /// What tells one page from another for the purpose of the fade.

@@ -1,5 +1,8 @@
 //! This module provides functionality for rendering the slides in HTML for the presentation
 
+use crate::components::context_menu::{
+    ContextMenu, ContextMenuItem, ContextMenuSeparator, MenuPoint,
+};
 use crate::logic::contexts::use_shared_presentations;
 use cantara_songlib::slides::*;
 use dioxus::prelude::*;
@@ -295,9 +298,7 @@ pub fn PresentationPage() -> Element {
         });
 
     // Context menu state
-    let mut show_context_menu = use_signal(|| false);
-    let mut context_menu_x = use_signal(|| 0.0f64);
-    let mut context_menu_y = use_signal(|| 0.0f64);
+    let mut context_menu: Signal<Option<MenuPoint>> = use_signal(|| None);
 
     let mut quit_presentation = move || {
         // Clean up sync state on web
@@ -350,23 +351,14 @@ pub fn PresentationPage() -> Element {
         div {
             tabindex: 0,
             style: PRESENTATION_WINDOW_STYLE,
-            onclick: move |_| {
-                // Close context menu on any click
-                show_context_menu.set(false);
-            },
             oncontextmenu: move |event: Event<MouseData>| {
                 event.prevent_default();
                 if watch_only {
                     return;
                 }
-                let coords = event.page_coordinates();
-                context_menu_x.set(coords.x);
-                context_menu_y.set(coords.y);
-                show_context_menu.set(true);
+                context_menu.set(Some(MenuPoint::of(&event.data())));
             },
             onkeydown: move |event: Event<KeyboardData>| {
-                // Close context menu on any key press
-                show_context_menu.set(false);
                 match event.key() {
                     Key::Named(NamedKey::F5) | Key::Named(NamedKey::F11) => {
                         #[cfg(feature = "desktop")]
@@ -441,23 +433,90 @@ pub fn PresentationPage() -> Element {
                 }
             }
 
-            // Context menu overlay
-            if *show_context_menu.read() {
-                div {
-                    class: "presentation-context-menu",
-                    style: "left: {context_menu_x}px; top: {context_menu_y}px;",
-                    div {
-                        class: "presentation-context-menu-item",
-                        onclick: move |_| {
-                            show_context_menu.set(false);
-                            quit_presentation();
-                        },
-                        {t!("presenter.quit").to_string()}
-                    }
+            if let Some(at) = context_menu() {
+                PresentationMenu {
+                    at,
+                    running_presentation,
+                    onclose: move |()| context_menu.set(None),
+                    onquit: move |()| quit_presentation(),
                 }
             }
         }
     }
+}
+
+/// What a right-click in the presentation offers.
+#[component]
+fn PresentationMenu(
+    at: MenuPoint,
+    running_presentation: Signal<RunningPresentation>,
+    onclose: Callback<()>,
+    onquit: Callback<()>,
+) -> Element {
+    let running = running_presentation.read();
+
+    rsx! {
+        ContextMenu { at, onclose,
+            ContextMenuItem {
+                label: t!("presenter.previous_slide").to_string(),
+                disabled: !running.has_previous_slide(),
+                onselect: move |()| running_presentation.write().previous_slide(),
+            }
+            ContextMenuItem {
+                label: t!("presenter.next_slide").to_string(),
+                disabled: !running.has_next_slide(),
+                onselect: move |()| running_presentation.write().next_slide(),
+            }
+            ContextMenuSeparator {}
+            ContextMenuItem {
+                label: t!("presenter.previous_chapter").to_string(),
+                disabled: !running.has_previous_chapter(),
+                onselect: move |()| running_presentation.write().previous_chapter(),
+            }
+            ContextMenuItem {
+                label: t!("presenter.next_chapter").to_string(),
+                disabled: !running.has_next_chapter(),
+                onselect: move |()| running_presentation.write().next_chapter(),
+            }
+            ContextMenuSeparator {}
+            ContextMenuItem {
+                label: t!("presenter.black_screen").to_string(),
+                checked: running.is_black_screen,
+                onselect: move |()| running_presentation.write().toggle_black_screen(),
+            }
+            OpenConsoleItem {}
+            ContextMenuSeparator {}
+            ContextMenuItem {
+                label: t!("presenter.quit_presentation").to_string(),
+                onselect: onquit,
+            }
+        }
+    }
+}
+
+/// Offers the presenter console while none is open.
+///
+/// On the desktop only: elsewhere the console and the presentation are pages
+/// that take each other's place, and leaving the presentation ends it.
+#[component]
+fn OpenConsoleItem() -> Element {
+    #[cfg(feature = "desktop")]
+    {
+        let settings = use_hook(crate::logic::settings::try_settings);
+        // An open console has the sound, whichever window it is in.
+        let is_open = crate::logic::video::owns_audio(crate::logic::video::AudioOwner::Console);
+        if let Some(settings) = settings.filter(|_| !is_open) {
+            return rsx! {
+                ContextMenuItem {
+                    label: t!("presenter.open_console").to_string(),
+                    onselect: move |()| {
+                        crate::components::selection_components::reopen_console(&settings.peek());
+                    },
+                }
+            };
+        }
+    }
+    rsx! {}
 }
 
 /// What a rendering of a presentation is *for*.

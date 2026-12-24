@@ -71,6 +71,24 @@ presenter:
   quit:
     en: Quit
     de: Beenden
+  quit_presentation:
+    en: End presentation
+    de: Präsentation beenden
+  previous_slide:
+    en: Previous slide
+    de: Vorherige Folie
+  next_slide:
+    en: Next slide
+    de: Nächste Folie
+  previous_chapter:
+    en: Previous chapter
+    de: Vorheriges Kapitel
+  next_chapter:
+    en: Next chapter
+    de: Nächstes Kapitel
+  open_console:
+    en: Open presenter console
+    de: Moderatorenkonsole öffnen
   edit_selection:
     en: Edit Selection
     de: Auswahl bearbeiten

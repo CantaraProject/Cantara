@@ -194,6 +194,22 @@ pub fn is_same_element(one: &SourceFile, other: &SourceFile) -> bool {
         && one.file_name() == other.file_name()
 }
 
+/// Where `file` is in the library.
+///
+/// Something picked earlier may since have been grouped with another copy of
+/// itself, which then stands for both; so what lies elsewhere but is the same
+/// element counts as well.
+pub fn position_of(entries: &[SourceFile], file: &SourceFile) -> Option<usize> {
+    entries
+        .iter()
+        .position(|entry| entry.path == file.path)
+        .or_else(|| {
+            entries
+                .iter()
+                .position(|entry| is_same_element(entry, file))
+        })
+}
+
 /// Works out what the content of each copy is to be compared by.
 ///
 /// For most files that is the hash the scan has already made. A song is read
@@ -400,6 +416,23 @@ mod tests {
         let mut copies = with_contents(copies, &written);
         identify(&mut copies);
         copies
+    }
+
+    #[test]
+    fn a_picked_file_is_found_by_its_place_or_by_what_it_is() {
+        let entries = [
+            copy("folder", false, "A.song", "la").file,
+            copy("folder", false, "B.song", "lo").file,
+        ];
+        // Changed since it was picked.
+        let changed = copy("folder", false, "B.song", "le").file;
+        assert_eq!(position_of(&entries, &changed), Some(1));
+        // Picked where another copy stands for it now.
+        let elsewhere = copy("cloud", true, "B.song", "lo").file;
+        assert_eq!(position_of(&entries, &elsewhere), Some(1));
+
+        let gone = copy("cloud", true, "C.song", "lo").file;
+        assert_eq!(position_of(&entries, &gone), None);
     }
 
     #[test]
