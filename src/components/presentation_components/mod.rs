@@ -470,6 +470,16 @@ fn PresentationMenu(
             }
             ContextMenuSeparator {}
             ContextMenuItem {
+                label: t!("presenter.first_slide_of_chapter").to_string(),
+                disabled: running.is_first_slide_in_chapter(),
+                onselect: move |()| running_presentation.write().restart_current_chapter(),
+            }
+            ContextMenuItem {
+                label: t!("presenter.last_slide_of_chapter").to_string(),
+                disabled: running.is_last_slide_in_chapter(),
+                onselect: move |()| running_presentation.write().last_slide_of_chapter(),
+            }
+            ContextMenuItem {
                 label: t!("presenter.previous_chapter").to_string(),
                 disabled: !running.has_previous_chapter(),
                 onselect: move |()| running_presentation.write().previous_chapter(),
@@ -478,6 +488,17 @@ fn PresentationMenu(
                 label: t!("presenter.next_chapter").to_string(),
                 disabled: !running.has_next_chapter(),
                 onselect: move |()| running_presentation.write().next_chapter(),
+            }
+            ContextMenuSeparator {}
+            ContextMenuItem {
+                label: t!("presenter.first_slide").to_string(),
+                disabled: !running.has_previous_slide(),
+                onselect: move |()| running_presentation.write().first_slide(),
+            }
+            ContextMenuItem {
+                label: t!("presenter.last_slide").to_string(),
+                disabled: !running.has_next_slide(),
+                onselect: move |()| running_presentation.write().last_slide(),
             }
             ContextMenuSeparator {}
             ContextMenuItem {
