@@ -2,7 +2,7 @@
 
 import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
-import { openSelection } from './library.js';
+import { openLibrary, openSelection } from './library.js';
 
 test.use({ baseURL: WEB, locale: 'en-US' });
 
@@ -133,6 +133,31 @@ test.describe('in the presentation', () => {
     await expect(entry(presentation, 'Black Screen')).toHaveAttribute('aria-checked', 'true');
     await entry(presentation, 'Black Screen').click();
     await expect(black).toHaveCount(0);
+  });
+
+  test('fills the screen and gives it back, from the menu and with F11', async ({ page }) => {
+    // In the tab it is started from: the headless browser lets no other one
+    // fill the screen.
+    await openLibrary(page);
+    await page.locator('.splitter').dblclick(); // has the settings written
+    await page.evaluate(() => {
+      const settings = JSON.parse(localStorage.getItem('cantara-settings'));
+      settings.show_presenter_console = false;
+      localStorage.setItem('cantara-settings', JSON.stringify(settings));
+    });
+    await openSelection(page);
+    await inLibrary(page, 'Alas').click();
+    await page.getByRole('button', { name: /start presentation/i }).click();
+    await expect(page.locator('.headline')).toBeVisible();
+    const isFull = () => page.evaluate(() => document.fullscreenElement !== null);
+
+    await choose(page, 'Toggle full screen');
+    await expect.poll(isFull).toBe(true);
+    await choose(page, 'Toggle full screen');
+    await expect.poll(isFull).toBe(false);
+
+    await page.keyboard.press('F11');
+    await expect.poll(isFull).toBe(true);
   });
 
   test('ends the presentation, and Escape only the menu', async ({ page, context }) => {
