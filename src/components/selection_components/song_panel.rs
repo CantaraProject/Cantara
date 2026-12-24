@@ -5,6 +5,7 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
+use crate::components::transposition::TransposeControl;
 use crate::logic::detail::part_label;
 use crate::logic::settings::use_settings;
 use crate::logic::song_options::{
@@ -188,6 +189,14 @@ pub(super) fn SongPanel(
                             }
                         }
                     }
+                }
+                TransposeControl {
+                    file: item.source_file.clone(),
+                    song: song.clone(),
+                    chosen: options.transpose,
+                    onchange: move |semitones| {
+                        change(&|options: &mut SongOptions| options.transpose = semitones);
+                    },
                 }
             } else {
                 small { {t!("selection.song_options.no_notes").to_string()} }
