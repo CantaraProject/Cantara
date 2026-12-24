@@ -15,7 +15,7 @@ use super::{
 };
 use crate::logic::export::ExportCategory;
 use crate::logic::outgoing_files::{self, OutgoingFile};
-use crate::logic::pptx::{PptxConversion, PptxDeck, deck_from_slides};
+use crate::logic::pptx::{Originals, PptxConversion, deck_from_slides};
 use crate::logic::selection_io::{
     SelectionFile, SelectionFormat, SelectionIoError, write_selection,
 };
@@ -174,7 +174,7 @@ fn save_exported_files(
 /// download: the desktop WebView drops the `<a download>` click without an
 /// error, so the export reports success and produces no file.
 fn export_pptx(
-    deck: &PptxDeck,
+    conversion: &PptxConversion,
     file_name: &str,
     mut message: Signal<Option<String>>,
     mut close_dialog: Signal<bool>,
@@ -185,7 +185,7 @@ fn export_pptx(
         return;
     };
 
-    let Ok(deck_json) = serde_json::to_string(deck) else {
+    let Ok(deck_json) = serde_json::to_string(&conversion.deck) else {
         message.set(Some(
             t!("selection.export_error_render", reason = "deck").to_string(),
         ));
@@ -201,6 +201,7 @@ fn export_pptx(
 
     // The task below outlives the borrow.
     let file_name = file_name.to_string();
+    let taken_over = conversion.taken_over.clone();
 
     spawn(async move {
         // The shim returns `{ok, error, data}`; anything else means the
@@ -226,7 +227,7 @@ fn export_pptx(
         };
 
         let outcome = outcome.and_then(|data| {
-            let bytes = decode_deck(&data)?;
+            let bytes = crate::logic::pptx::with_originals(decode_deck(&data)?, &taken_over)?;
             outgoing_files::deliver(
                 destination,
                 vec![OutgoingFile {
@@ -431,7 +432,7 @@ pub(crate) fn ExportMenu(
         if format.is_binary() {
             if let Some(conversion) = conversion.read().clone() {
                 export_pptx(
-                    &conversion.deck,
+                    &conversion,
                     "cantara-presentation.pptx",
                     save_error,
                     show_export_menu,
@@ -746,11 +747,21 @@ fn use_pptx_deck(
         })
     });
 
+    // Which files can be taken over as they are is looked up in them, so it is
+    // done once for a running order and not for every picture that arrives.
+    let originals: Memo<Originals> = use_memo(move || {
+        slides
+            .read()
+            .as_ref()
+            .map(|slides| Originals::among(slides))
+            .unwrap_or_default()
+    });
+
     use_effect(move || {
         let wanted = slides
             .read()
             .as_ref()
-            .map(|slides| crate::logic::pptx::pictures_needed(slides))
+            .map(|slides| crate::logic::pptx::pictures_needed(slides, &originals.read()))
             .unwrap_or_default();
         spawn(async move {
             for key in wanted {
@@ -768,7 +779,12 @@ fn use_pptx_deck(
         let slides = slides.read();
         let slides = slides.as_ref()?;
         let design = settings.read().default_presentation_design();
-        Some(deck_from_slides(slides, &design, &pictures.read()))
+        Some(deck_from_slides(
+            slides,
+            &design,
+            &pictures.read(),
+            &originals.read(),
+        ))
     })
 }
 
@@ -779,6 +795,15 @@ async fn picture_for_deck(key: &str) -> Option<String> {
         == Some(crate::logic::sourcefiles::SourceFileType::Video)
     {
         return video_for_deck(key).await;
+    }
+    if let Some(place) = crate::logic::office::Place::of(key) {
+        return crate::logic::office::viewer::page_picture(
+            &place.path,
+            place.page,
+            place.step,
+            crate::logic::pdf::EXPORT_WIDTH,
+        )
+        .await;
     }
     match crate::logic::pdf::pdf_page_of(key) {
         Some((document, page)) => {
@@ -796,6 +821,15 @@ fn pptx_note(conversion: &PptxConversion) -> String {
         count = conversion.deck.slides.len()
     )
     .to_string();
+    // The slides of a PowerPoint file are not in what the preview shows, and
+    // are in the file with all they had.
+    if !conversion.taken_over.is_empty() {
+        note.push('\n');
+        note.push_str(&t!(
+            "selection.export_pptx_originals_note",
+            count = conversion.taken_over.len()
+        ));
+    }
     // PowerPoint has no way to draw a staff, so a notation
     // layout silently loses it. Say so rather than let the user
     // discover it in the finished file.
