@@ -1,0 +1,88 @@
+version: 0.1
+title: 最美的禮物
+default_language: zh
+tags:
+  arranger: "Sharon Hui"
+score:
+  key: c major
+  time: 4/4
+orders:
+  - name: Standard
+    parts:
+      - intro.1
+      - stanza.1
+      - refrain.1
+parts:
+  - type: intro
+    name: Intro
+    contents:
+    - type: voice
+      number: 1
+      content: |
+        a'4. e'8~ e4 d16 c b a | g4. e'8~ e4 c16 d e f |
+        e4 g c, d | e2. e16 d c b |
+        a4. e'8~ e4 a, | g4. e'8~ e4 c8 d | e4 g c, d | e1
+  - type: stanza
+    name: Verse
+    contents:
+    - type: voice
+      number: 1
+      content: |
+        g'4 g g g | f8( e) f g a2 |
+        f4 f f f | e8( d) e f g2 |
+        g4 g g8 c, e g | b4 a g f |
+        e8( f) g e d4 c8 b | c1 |
+        d4 d d d | e8 d e( f) g2 |
+        d4 d d8 e f a | a4. g8 g2 |
+        a8 c b a b b g4 | f8 g a f g4
+        d8 e | f4 c' b a | g1
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        綠 -- 色 -- 樹 -- 下 -- 堆 -- 滿 -- 禮 -- 物，
+        彩 -- 色 -- 卡 -- 片 -- 圍 -- 繞 -- 火 -- 爐；
+        笑 -- 容 -- 在 -- 人 -- 們 -- 的 -- 臉 -- 上 -- 流 -- 露，
+        喜 -- 樂 -- 從 -- 音 -- 符 -- 滑 -- 出。
+        愛 -- 我 -- 們 -- 的 -- 阿 -- 爸 -- 天 -- 父，
+        差 -- 遣 -- 愛 -- 子 -- 為 -- 寶 -- 貴 -- 救 -- 贖；
+        祂 -- 的 -- 降 -- 臨 -- 揭 -- 開 -- 了 -- 救 -- 恩 -- 的 -- 序 -- 幕，
+        就 -- 是 -- 主 -- 耶 -- 穌 -- 基 -- 督。
+  - type: refrain
+    name: Chorus
+    contents:
+    - type: voice
+      number: 1
+      content: |
+        e4 e e2 | e4 e e2 |
+        e4 g c, d | e2. r4 |
+        a b8 c b4 a | gis e8 d c2 |
+        f8 e f c' b4( a) | g1 |
+        e4 e e2 | e4 e e2 |
+        e4 g c, d | e1 |
+        a4 b8 c b4 a | gis b c
+        d,8 e | f4 e8 d c4 b | c1
+    - type: lyrics
+      number: 1
+      language: zh
+      content: |
+        叮 -- 叮 -- 噹， -- 叮 -- 叮 -- 噹，
+        鈴 -- 聲 -- 多 -- 響 -- 亮；
+        在 -- 這 -- 閃 -- 爍 -- 的 -- 光 -- 彩 -- 之 -- 中，
+        我 -- 心 -- 不 -- 住 -- 歌 -- 頌。
+        叮 -- 叮 -- 噹， -- 叮 -- 叮 -- 噹，
+        鈴 -- 聲 -- 多 -- 響 -- 亮；
+        在 -- 這 -- 永 -- 恒 -- 的 -- 應 -- 許 -- 中，
+        耶 -- 穌 -- 是 -- 最 -- 美 -- 的 -- 禮 -- 物。
+    - type: lyrics
+      number: 1
+      language: en
+      content: |
+        Jin -- gle bells, Jin -- gle bells,
+        Jin -- gle all the way!
+        _ _ _ _ _ _ _ _ _
+        _ _ _ _ _ _
+        Jin -- gle bells, Jin -- gle bells,
+        Jin -- gle all the way!
+        _ _ _ _ _ _ _ _
+        _ _ _ _ _ _ _ _

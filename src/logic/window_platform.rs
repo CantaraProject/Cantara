@@ -23,6 +23,14 @@ pub fn prepare() {
             // See: https://github.com/DioxusLabs/dioxus/issues/3667
             unsafe {
                 // Explicit sync off, for the NVIDIA drivers under Wayland.
+                //
+                // This also turns the GPU off for drawing. Dioxus sets the
+                // same variable unless `with_disable_dma_buf_on_wayland(false)`
+                // says otherwise, so removing it here alone changes nothing.
+                // Turning the GPU on is no cure for slow scrolling: measured
+                // on Intel graphics with WebKitGTK 2.52, the settings scrolled
+                // at 21 to 41 frames a second with it and mostly at about 50
+                // without.
                 std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
             }
         }

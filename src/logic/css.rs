@@ -1,6 +1,8 @@
 //! This module contains structures for building CSS rules which can be used to build a CSS string.
 
-use crate::logic::settings::{CssSize, FontRepresentation, HorizontalAlign};
+use crate::logic::settings::{
+    CssSize, FontOutline, FontRepresentation, FontShadow, HorizontalAlign,
+};
 use rgb::{RGB8, RGBA8};
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
@@ -189,6 +191,53 @@ impl CssHandler {
         );
     }
 
+    /// An outline around the glyphs and a drop shadow behind them.
+    ///
+    /// The outline is a ring of hard shadows here and not a stroke: WebKitGTK,
+    /// the engine of the Linux build, draws no `text-shadow` at all on text
+    /// with a `paint-order`, and a stroke needs one (see [`Self::text_stroke`]).
+    ///
+    /// The stroke is turned off by name because it inherits, and the text
+    /// around this may have one.
+    pub fn outline_and_shadow(&mut self, outline: FontOutline, shadow: FontShadow) {
+        // Half of a stroke lies outside the glyph, which is the half that shows.
+        let radius = outline.width / 2.0;
+        // A copy for every half pixel of the way around, so that the ring has
+        // no gaps and its edge no steps.
+        let copies = (radius * 4.0 * std::f64::consts::PI)
+            .ceil()
+            .clamp(8.0, 64.0) as u32;
+
+        let mut layers: Vec<String> = (0..copies)
+            .map(|copy| {
+                let angle = std::f64::consts::TAU * f64::from(copy) / f64::from(copies);
+                format!(
+                    "{:.2}px {:.2}px 0 {}",
+                    radius * angle.cos(),
+                    radius * angle.sin(),
+                    CssValue::Rgba(outline.color)
+                )
+            })
+            .collect();
+        // Last, because the first layer is the one on top.
+        layers.push(format!(
+            "{}px {}px {}px {}",
+            shadow.offset_x,
+            shadow.offset_y,
+            shadow.blur,
+            CssValue::Rgba(shadow.color)
+        ));
+
+        self.push(
+            "-webkit-text-stroke".to_string(),
+            CssValue::String("0".to_string()),
+        );
+        self.push(
+            "text-shadow".to_string(),
+            CssValue::String(layers.join(", ")),
+        );
+    }
+
     /// A drop shadow behind the text.
     pub fn text_shadow(&mut self, offset_x: f64, offset_y: f64, blur: f64, color: RGBA8) {
         self.push(
@@ -309,15 +358,28 @@ impl From<FontRepresentation> for CssHandler {
             css_handler.hyphens("manual");
         }
 
-        if let Some(outline) = font.outline {
-            css_handler.text_stroke(outline.width, outline.color);
-        }
-
         // The flag used to be carried in the settings without ever reaching the
         // stylesheet, so turning the shadow on did nothing.
-        if font.shadow {
-            let shadow = font.shadow_style;
-            css_handler.text_shadow(shadow.offset_x, shadow.offset_y, shadow.blur, shadow.color);
+        let shadow = font.shadow.then_some(font.shadow_style);
+        match (font.outline, shadow) {
+            // The copies of the ring lie on top of each other, so a translucent
+            // outline would come out solid. It stays a stroke.
+            (Some(outline), Some(shadow)) if outline.color.a == u8::MAX => {
+                css_handler.outline_and_shadow(outline, shadow);
+            }
+            (outline, shadow) => {
+                if let Some(outline) = outline {
+                    css_handler.text_stroke(outline.width, outline.color);
+                }
+                if let Some(shadow) = shadow {
+                    css_handler.text_shadow(
+                        shadow.offset_x,
+                        shadow.offset_y,
+                        shadow.blur,
+                        shadow.color,
+                    );
+                }
+            }
         }
 
         css_handler
@@ -444,6 +506,45 @@ mod tests {
             handler.to_string().as_str(),
             "background-color:rgb(100, 100, 100);color:rgba(255, 255, 255, 1)!important;padding-left:20px;padding-right:20px;padding-top:20px;padding-bottom:20px;"
         );
+    }
+
+    /// WebKitGTK draws no shadow on text with a `paint-order`, so the two
+    /// together must not ask for one.
+    #[test]
+    fn an_outline_does_not_cost_the_shadow() {
+        let font = FontRepresentation {
+            outline: Some(FontOutline::default()),
+            shadow: true,
+            ..FontRepresentation::default()
+        };
+        let css = CssHandler::from(font).to_string();
+
+        assert!(!css.contains("paint-order"), "got: {css}");
+        assert!(css.contains("-webkit-text-stroke:0;"), "got: {css}");
+        assert!(
+            css.contains("0.50px 0.00px 0 rgba(0, 0, 0, 1)"),
+            "the outline, got: {css}"
+        );
+        assert!(
+            css.contains(", 2px 2px 6px rgba("),
+            "the shadow, got: {css}"
+        );
+    }
+
+    /// Without a shadow there is nothing to lose, and a stroke is the cheaper
+    /// and the more exact outline.
+    #[test]
+    fn an_outline_alone_is_a_stroke() {
+        let font = FontRepresentation {
+            outline: Some(FontOutline::default()),
+            shadow: false,
+            ..FontRepresentation::default()
+        };
+        let css = CssHandler::from(font).to_string();
+
+        assert!(css.contains("-webkit-text-stroke:1px"), "got: {css}");
+        assert!(css.contains("paint-order:stroke fill"), "got: {css}");
+        assert!(!css.contains("text-shadow"), "got: {css}");
     }
 
     #[test]
