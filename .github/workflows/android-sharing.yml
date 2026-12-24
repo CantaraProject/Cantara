@@ -14,6 +14,8 @@ on:
   push:
     paths:
       - .github/workflows/android-sharing.yml
+      # A dependency can break the app on Android alone.
+      - Cargo.lock
       - packaging/android/**
       - packaging/scripts/build-android-apk.sh
       - packaging/scripts/test-android-sharing.py
