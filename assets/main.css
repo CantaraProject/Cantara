@@ -2213,6 +2213,15 @@ div.inline-div {
     margin-right: 1rem;
 }
 
+/* The notes on a sheet of their own, with room around them: abcjs draws up to
+   the very edge of what it is given. */
+.detail-song-notation {
+    padding: clamp(0.75rem, 3%, 2rem);
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background: var(--pico-card-background-color);
+}
+
 .pdf-pages-problem {
     display: block;
     color: var(--pico-del-color, #b3261e);
