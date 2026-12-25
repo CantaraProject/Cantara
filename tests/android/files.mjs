@@ -154,8 +154,6 @@ async function exportSelection(page) {
   writeFileSync(join(out, 'selection.pdf'), pdf);
   if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error(`${shared} is no PDF`);
   console.log(`ok: ${shared} is a PDF of ${pdf.length} bytes`);
-  await pause(3);
-  shell('input keyevent KEYCODE_BACK');
 }
 
 async function addFile(page) {
@@ -177,6 +175,8 @@ async function addFile(page) {
   const there = adb('exec-out', `cat ${LIBRARY}/Picked.song.yml`);
   const original = adb('exec-out', 'cat /sdcard/Download/Picked.song.yml');
   if (!there.equals(original)) throw new Error('the file is not what was picked');
+  await page.locator('.modal-overlay').waitFor({ state: 'detached' });
+  await press(page.locator('#view-mode-toggle'));
 }
 
 mkdirSync(out, { recursive: true });
@@ -191,8 +191,9 @@ try {
     return within(200, open(), 'the start');
   });
   const steps = {
-    'a selection as a PDF': () => exportSelection(opened.page),
     'a file into the library': () => addFile(opened.page),
+    // Last, because the share sheet then lies over the app.
+    'a selection as a PDF': () => exportSelection(opened.page),
   };
   for (const [name, step] of Object.entries(steps)) {
     try {
