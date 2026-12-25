@@ -238,6 +238,7 @@ As this is a rewrite, the implementation status is not directly comparable to th
 | Import SongText Files | ✅ Implemented |
 | Export SongText Files | ✅ Implemented |
 | Export pptx Files | ✅ Implemented |
+| Export the Slides as PDF (desktop and Android) | ✅ Implemented |
 
 ## Contributing
 
