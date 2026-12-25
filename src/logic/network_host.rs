@@ -1201,7 +1201,7 @@ mod tests {
             ),
         };
         let mut running = crate::logic::presentation::build_presentation(
-            &vec![item],
+            &[item],
             &PresentationDesign::default(),
             &cantara_songlib::slides::SlideSettings::default(),
             &[
@@ -1314,7 +1314,7 @@ mod tests {
             },
         );
         let mut running = crate::logic::presentation::build_presentation(
-            &vec![item],
+            &[item],
             &PresentationDesign::default(),
             &cantara_songlib::slides::SlideSettings::default(),
             &[

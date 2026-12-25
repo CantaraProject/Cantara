@@ -52,6 +52,7 @@ pub fn run() -> ! {
     dioxus::LaunchBuilder::new()
         .with_cfg(
             dioxus::desktop::Config::new()
+                .with_custom_head(crate::logic::window_edits::HEAD.to_string())
                 .with_window(window)
                 .with_menu(None),
         )

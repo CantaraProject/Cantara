@@ -1817,7 +1817,7 @@ mod tests {
         });
 
         let mut presentation = build_presentation(
-            &vec![item],
+            &[item],
             &PresentationDesign::default(),
             &SlideSettings {
                 max_lines: Some(2),

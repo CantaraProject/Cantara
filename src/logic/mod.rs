@@ -97,7 +97,9 @@ pub mod transposition;
 pub mod typst_pdf;
 // Making a song out of text somebody pasted in.
 pub mod song_notation;
+// Which part of a song each of its slides shows.
 pub mod song_text;
+pub mod sung_parts;
 // What went wrong, in a file that can be sent to somebody.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logbook;
@@ -233,6 +235,14 @@ pub mod office_check;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod sync_check;
 
+// Checking that a window nobody can see does not hold up the others.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod hidden_window_check;
+
+// Checking, in the whole program, that a presentation starts.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod start_check;
+
 // Reading a settings file written by an older Cantara — the one thing this
 // program does that cannot be undone.
 #[cfg(test)]
@@ -254,8 +264,8 @@ pub mod video;
 pub mod video_server;
 
 // Reading a library is thousands of independent file reads, and only the
-// native builds have threads to spread them over.
-#[cfg(not(target_arch = "wasm32"))]
+// native builds have threads to spread them over. In the browser the same
+// calls do the work one after the other.
 pub mod parallel;
 
 // Only the web build has tabs to keep in step; the tests run everywhere.
@@ -317,6 +327,10 @@ pub mod live_windows;
 // What has to be true of the environment before a window is opened.
 #[cfg(feature = "desktop")]
 pub mod window_platform;
+
+// Keeping a window that cannot be seen from holding up the others.
+#[cfg(feature = "desktop")]
+pub mod window_edits;
 
 // Remembering the main window's size between sessions. Only the desktop has
 // a window whose size is the user's to choose.

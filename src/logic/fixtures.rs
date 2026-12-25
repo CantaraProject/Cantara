@@ -201,7 +201,7 @@ pub fn team_service() -> RunningPresentation {
     notes.source_file.name = "Amazing Grace".to_string();
     notes.song_options.hidden_parts = ["verse.2".to_string()].into();
     crate::logic::presentation::build_presentation(
-        &vec![
+        &[
             notes,
             item("Weiß ich den Weg auch nicht.ccli", SourceFileType::Song),
             item("Banner.png", SourceFileType::Image),

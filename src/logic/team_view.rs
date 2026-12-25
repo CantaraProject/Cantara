@@ -54,6 +54,35 @@ impl TeamMode {
     }
 }
 
+/// How the notes of a song are written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotesLayout {
+    /// Every melody once, with all verses under it.
+    #[default]
+    Whole,
+    /// Part after part as it is sung, with every repetition.
+    AsSung,
+}
+
+impl NotesLayout {
+    pub const ALL: [NotesLayout; 2] = [NotesLayout::Whole, NotesLayout::AsSung];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole",
+            NotesLayout::AsSung => "team.notes_as_sung",
+        }
+    }
+
+    pub fn help_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole_help",
+            NotesLayout::AsSung => "team.notes_as_sung_help",
+        }
+    }
+}
+
 /// How large things are drawn, in percent. One size for each mode: notes that
 /// are readable on a music stand say nothing about the size of the slides.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -104,6 +133,7 @@ impl TeamSizes {
 #[serde(default)]
 pub struct TeamPreferences {
     pub mode: TeamMode,
+    pub notes: NotesLayout,
     pub sizes: TeamSizes,
 }
 
@@ -176,6 +206,18 @@ fn key_of(chapter: &SlideChapter) -> ElementKey {
         chapter.source_file.path.clone(),
         chapter.inline_markdown.clone(),
     )
+}
+
+/// Which part of `shown`'s song is being sung, as its position in the order
+/// sung. [`None`] while the room is at another element, or at a slide without
+/// words such as the title.
+pub fn part_being_sung(
+    chapters: &[SlideChapter],
+    shown: usize,
+    live: Option<Place>,
+) -> Option<usize> {
+    let live = live.filter(|live| live.chapter == shown)?;
+    *chapters.get(shown)?.sung_parts.get(live.slide)?
 }
 
 /// Where one reader is.
@@ -375,5 +417,18 @@ mod tests {
         assert_eq!(kept.mode, TeamMode::Text);
         assert_eq!(kept.sizes.of(TeamMode::Notes), TeamSizes::LARGEST);
         assert_eq!(kept.sizes.of(TeamMode::Slides), 100);
+    }
+
+    #[test]
+    fn the_part_being_sung_is_that_of_the_slide_in_the_room() {
+        let mut song = chapter("song", 3);
+        song.sung_parts = vec![None, Some(0), Some(1)];
+        let service = [chapter("before", 1), song];
+        assert_eq!(part_being_sung(&service, 1, Some(at(1, 2))), Some(1));
+        assert_eq!(part_being_sung(&service, 1, Some(at(1, 0))), None);
+        assert_eq!(part_being_sung(&service, 1, Some(at(0, 0))), None);
+        assert_eq!(part_being_sung(&service, 1, None), None);
+        // From a Cantara that does not say.
+        assert_eq!(part_being_sung(&service, 0, Some(at(0, 0))), None);
     }
 }

@@ -7,14 +7,20 @@
 //! presentations and never writes to them, so nobody can move the slides in
 //! the room from here.
 
-use crate::components::detail_components::{SongStaff, SongText};
+use crate::components::detail_components::{SongStaff, SongText, Staff};
 use crate::components::icons::{FaChevronLeft, FaChevronRight, FaMusic, FaXmark, Icon};
 use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
 use crate::components::presentation_components::StaticSlideRendererComponent;
 use crate::logic::contexts::{use_selected_items, use_shared_presentations};
+use crate::logic::presentation::PresentationPlan;
 use crate::logic::settings::use_settings;
+use crate::logic::song_notation::{WordLines, lines_of_part, staff_of, staff_of_part};
 use crate::logic::states::{RunningPresentation, SlideChapter};
-use crate::logic::team_view::{Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes};
+use crate::logic::team_view::{
+    NotesLayout, Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes, part_being_sung,
+};
+use cantara_songlib::exporter::slides::lyrics_for_reading;
+use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
@@ -26,6 +32,9 @@ pub const TEAM_VIEW_CSS: Asset = asset!("/assets/team_view.css");
 
 /// Where a browser or web view keeps the [`TeamPreferences`].
 const PREFERENCES_KEY: &str = "cantara_team_view";
+
+/// See the file itself.
+const FOLLOW_JS: &str = include_str!("../../assets/team_follow_inline.js");
 
 /// Opens the team view: in a window of its own where there are windows, in
 /// place of this page otherwise.
@@ -59,18 +68,35 @@ pub fn TeamViewPage() -> Element {
     let settings = use_settings();
 
     let is_running = use_memo(move || !running.read().is_empty());
-    let prepared = use_memo(move || {
-        if is_running() {
-            return None;
-        }
-        let settings = settings.read();
-        crate::logic::presentation::build_presentation(
-            &crate::logic::transposition::with_saved(&selected_items.read(), &settings),
-            &settings.default_presentation_design(),
-            &settings.default_song_slide_settings(),
-            &[],
-            &settings.tag_mappings,
-        )
+    // Read in the background, like the presentation itself: a selection of
+    // some size takes seconds, and is read again when it changes.
+    let plan = use_memo(move || {
+        (!is_running()).then(|| PresentationPlan {
+            views: Vec::new(),
+            ..PresentationPlan::of(&selected_items.read(), &settings.read())
+        })
+    });
+    let mut prepared: Signal<Option<RunningPresentation>> = use_signal(|| None);
+    let mut preparing = use_signal(|| true);
+    let mut round = use_signal(|| 0_u64);
+    use_effect(move || {
+        let plan = plan.read().clone();
+        round += 1;
+        let this_round = *round.peek();
+        let Some(plan) = plan else {
+            prepared.set(None);
+            preparing.set(false);
+            return;
+        };
+        preparing.set(true);
+        spawn(async move {
+            let built = crate::logic::parallel::in_background(move || plan.build()).await;
+            // What was changed in the meantime is being read already.
+            if *round.peek() == this_round {
+                prepared.set(built.flatten());
+                preparing.set(false);
+            }
+        });
     });
 
     // A window is closed by its frame.
@@ -85,7 +111,7 @@ pub fn TeamViewPage() -> Element {
     };
 
     rsx! {
-        TeamView { prepared: Some(prepared.into()), on_leave }
+        TeamView { prepared: Some(prepared.into()), preparing: preparing(), on_leave }
     }
 }
 
@@ -95,6 +121,9 @@ pub fn TeamView(
     /// What to show while no presentation is running, where that is known.
     #[props(default)]
     prepared: Option<ReadSignal<Option<RunningPresentation>>>,
+    /// Whether that is still being read.
+    #[props(default)]
+    preparing: bool,
     /// Counts up when a picture has arrived after the slide it is on was
     /// drawn, which then has to be drawn again.
     #[props(default)]
@@ -133,14 +162,20 @@ pub fn TeamView(
     });
 
     let mut preferences = use_preferences();
+    use_following(chapters, live, reader, preferences);
 
     let place = reader.read().place();
     let shown = chapters.read();
     let Some(chapter) = shown.get(place.chapter) else {
         return rsx! {
             main { class: "container team-empty",
-                p {
-                    if prepared.is_some() {
+                if preparing {
+                    progress {}
+                }
+                p { role: "status",
+                    if preparing {
+                        { t!("team.preparing").to_string() }
+                    } else if prepared.is_some() {
                         { t!("team.nothing_selected").to_string() }
                     } else {
                         { t!("team.waiting").to_string() }
@@ -178,6 +213,8 @@ pub fn TeamView(
         .map(|chapter| chapter.source_file.name.clone())
         .collect();
     let live_chapter = live().map(|live| live.chapter);
+    let sung = part_being_sung(&shown, place.chapter, live());
+    let notes = preferences.read().notes;
     let live_label = t!("team.live").to_string();
 
     rsx! {
@@ -241,6 +278,21 @@ pub fn TeamView(
                         }
                     }
                 }
+                if mode == TeamMode::Notes {
+                    div { role: "group", class: "detail-tabs team-notes-layout",
+                        for offered in NotesLayout::ALL {
+                            button {
+                                key: "{offered.label_key()}",
+                                r#type: "button",
+                                class: if offered != notes { "outline" },
+                                aria_pressed: if offered == notes { "true" } else { "false" },
+                                title: t!(offered.help_key()).to_string(),
+                                onclick: move |_| preferences.write().notes = offered,
+                                { t!(offered.label_key()).to_string() }
+                            }
+                        }
+                    }
+                }
                 div { class: "team-size", role: "group", aria_label: t!("team.size").to_string(),
                     button {
                         r#type: "button",
@@ -286,16 +338,23 @@ pub fn TeamView(
                 // A place of its own for every page, so that each one is read
                 // from its beginning.
                 main {
-                    key: "{place.chapter}-{mode:?}",
+                    key: "{place.chapter}-{mode:?}-{notes:?}",
                     class: "team-stage",
                     match (mode, chapter.song.as_ref()) {
                         (TeamMode::Notes, Some(song)) => rsx! {
                             h3 { "{song.title}" }
-                            SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
+                            match notes {
+                                NotesLayout::Whole => rsx! {
+                                    SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
+                                },
+                                NotesLayout::AsSung => rsx! {
+                                    SungStaffs { song: (**song).clone(), size, current: sung }
+                                },
+                            }
                         },
                         (TeamMode::Text, Some(song)) => rsx! {
                             div { style: "font-size: {size}%;",
-                                SongText { song: (**song).clone(), editable: false }
+                                SongText { song: (**song).clone(), editable: false, current: sung }
                             }
                         },
                         _ => rsx! {
@@ -303,6 +362,7 @@ pub fn TeamView(
                                 key: "{place.slide}-{media_generation}",
                                 chapter: chapter.clone(),
                                 slide: place.slide,
+                                is_live: live() == Some(place),
                                 layout: layout_size(&running.read()),
                                 size,
                             }
@@ -339,6 +399,100 @@ pub fn TeamView(
     }
 }
 
+/// Marks what is being sung under the notes and, while the reader goes along
+/// with the presentation, scrolls to it. See `team_follow_inline.js`.
+fn use_following(
+    chapters: Memo<Vec<SlideChapter>>,
+    live: Memo<Option<Place>>,
+    reader: Signal<TeamReader>,
+    preferences: Signal<TeamPreferences>,
+) {
+    // Everything that is a reason to look again, and what the script is told.
+    type Following = (
+        bool,
+        Vec<WordLines>,
+        (Option<usize>, usize, TeamMode, NotesLayout),
+    );
+    let following: Memo<Following> = use_memo(move || {
+        let chapters = chapters.read();
+        let shown = reader.read().place().chapter;
+        let synced = reader.read().synced;
+        let TeamPreferences { mode, notes, .. } = preferences();
+        let sung = part_being_sung(&chapters, shown, live());
+        let Some(chapter) = chapters.get(shown) else {
+            return (false, Vec::new(), (sung, shown, mode, notes));
+        };
+
+        let mode = mode.for_chapter(chapter);
+        let mut lines = Vec::new();
+        if mode == TeamMode::Notes
+            && notes == NotesLayout::Whole
+            && let (Some(song), Some(sung)) = (&chapter.song, sung)
+            && let Some(part) = song.ordered_parts().get(sung)
+            && let Ok(abc) = staff_of(song)
+        {
+            lines = lines_of_part(song, &abc, part.id());
+        }
+        let follow = synced && sung.is_some();
+        (follow, lines, (sung, shown, mode, notes))
+    });
+
+    use_effect(move || {
+        let (follow, lines, _) = &*following.read();
+        let script = FOLLOW_JS
+            .replace(
+                "__LINES__",
+                &serde_json::to_string(lines).unwrap_or_default(),
+            )
+            .replace("__FOLLOW__", &follow.to_string());
+        document::eval(&script);
+    });
+}
+
+/// The notes of a song written out: every part as often and in the order it is
+/// sung, each with its own words.
+#[component]
+fn SungStaffs(song: Song, size: u16, current: Option<usize>) -> Element {
+    let parts = use_memo(use_reactive!(|song| {
+        song.ordered_parts()
+            .into_iter()
+            .map(|part| {
+                let words: Vec<String> = part
+                    .all_lyrics()
+                    .map(|(_, words)| lyrics_for_reading(&words.content))
+                    .collect();
+                (
+                    crate::logic::detail::part_label(&song, part),
+                    staff_of_part(&song, part),
+                    words,
+                )
+            })
+            .collect::<Vec<_>>()
+    }));
+
+    rsx! {
+        for (index , (label , staff , words)) in parts.read().iter().cloned().enumerate() {
+            section {
+                key: "{index}",
+                class: "team-part",
+                "data-current": (current == Some(index)).then_some("true"),
+                div { class: "detail-song-part-label", "{label}" }
+                match staff {
+                    Some(abc) => rsx! {
+                        Staff { abc, size: f32::from(size) / 100.0 }
+                    },
+                    // Spoken, or sung to a melody that nobody wrote down.
+                    None => rsx! {
+                        for text in words {
+                            pre { style: "font-size: {size}%;", "{text}" }
+                        }
+                    },
+                }
+            }
+        }
+    }
+}
+
 /// The size slides are laid out at, which is the room's while there is one.
 fn layout_size(running: &[RunningPresentation]) -> (f64, f64) {
     running
@@ -369,7 +523,14 @@ fn LeaveButton(on_leave: Option<EventHandler<()>>) -> Element {
 /// The size is worked out in the stylesheet, which knows the page's; see
 /// `.team-slide`.
 #[component]
-fn TeamSlide(chapter: SlideChapter, slide: usize, layout: (f64, f64), size: u16) -> Element {
+fn TeamSlide(
+    chapter: SlideChapter,
+    slide: usize,
+    /// Whether it is the one the room sees now, and is marked as that.
+    is_live: bool,
+    layout: (f64, f64),
+    size: u16,
+) -> Element {
     let Some(shown) = chapter.slides.get(slide) else {
         return rsx! {
             p { class: "muted", { t!("team.empty_element").to_string() } }
@@ -379,6 +540,7 @@ fn TeamSlide(chapter: SlideChapter, slide: usize, layout: (f64, f64), size: u16)
     rsx! {
         div {
             class: "team-slide slide-scale",
+            "data-current": is_live.then_some("true"),
             style: "--slide-width: {width}; --slide-height: {height}; --size: {f64::from(size) / 100.0};",
             div {
                 class: "slide-scale-inner",
@@ -491,5 +653,29 @@ mod tests {
     #[test]
     fn it_waits_while_nothing_is_running() {
         assert!(drawn(None).contains("No presentation is running"));
+    }
+
+    #[test]
+    fn the_verse_being_sung_is_marked() {
+        #[component]
+        fn Root(song: Song, current: Option<usize>) -> Element {
+            rsx! {
+                SungStaffs { song: song.clone(), size: 100, current }
+                SongText { song, editable: false, current }
+            }
+        }
+        let running = fixtures::team_service();
+        let song = running.presentation[0].song.as_ref().unwrap();
+        let marked = |current| {
+            let song = (**song).clone();
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { song, current });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            assert_eq!(html.matches("data-abc=").count(), 2, "a staff per verse");
+            html.matches("data-current=\"true\"").count()
+        };
+        // Once in the notes and once in the text.
+        assert_eq!(marked(Some(1)), 2);
+        assert_eq!(marked(None), 0);
     }
 }

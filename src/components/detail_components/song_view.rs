@@ -96,6 +96,9 @@ pub(crate) fn SongText(
     song: Song,
     /// Whether the song's file can be written back.
     editable: bool,
+    /// The part to mark as the one being sung, as its position in the order.
+    #[props(default)]
+    current: Option<usize>,
     /// Called with the changed song; the caller saves it.
     #[props(default)]
     on_changed: EventHandler<Song>,
@@ -156,7 +159,10 @@ pub(crate) fn SongText(
             }
 
             for (index , part) in song.ordered_parts().into_iter().enumerate() {
-                div { key: "{index}", class: "detail-song-part",
+                div {
+                    key: "{index}",
+                    class: "detail-song-part",
+                    "data-current": (current == Some(index)).then_some("true"),
                     div { class: "detail-song-part-header",
                         div { class: "detail-song-part-label", {crate::logic::detail::part_label(&song, part)} }
 
@@ -577,11 +583,23 @@ pub(crate) fn SongStaff(
     }));
 
     rsx! {
-        match &*engraved.read() {
+        Staff { abc: engraved.read().clone(), size, zoom }
+    }
+}
+
+/// Notes that have been written already. See [`SongStaff`] for the sizes.
+#[component]
+pub(crate) fn Staff(
+    abc: Result<String, String>,
+    #[props(default = 1.0)] size: f32,
+    #[props(default = 1.0)] zoom: f64,
+) -> Element {
+    rsx! {
+        match abc {
             Ok(abc) => rsx! {
                 div { class: "detail-song-notation",
                     AbcNotationRenderer {
-                        abc_notation: abc.clone(),
+                        abc_notation: abc,
                         notation_font: crate::logic::settings::FontRepresentation::default(),
                         lyrics_font_size: crate::logic::settings::CssSize::Pt(14.0 * size),
                         staff_line_height: 1.0,
@@ -596,7 +614,7 @@ pub(crate) fn SongStaff(
                 }
             },
             Err(error) => rsx! {
-                p { class: "detail-error", {t!("detail.no_notation", reason = error.to_string()).to_string()} }
+                p { class: "detail-error", {t!("detail.no_notation", reason = error).to_string()} }
             },
         }
     }

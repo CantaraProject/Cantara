@@ -95,6 +95,59 @@
     margin-bottom: 0.75rem;
 }
 
+/* What the room is at. Beside the colour there is always a line or a heavier
+   letter, for those who cannot tell the red from the rest. */
+.team-view {
+    --team-current: #c62828;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .team-view {
+        --team-current: #ff6b6b;
+    }
+}
+
+[data-theme="dark"] .team-view {
+    --team-current: #ff6b6b;
+}
+
+.team-stage .detail-song-part,
+.team-part {
+    border-left: 0.25rem solid transparent;
+    padding-left: 0.75rem;
+}
+
+.team-part {
+    margin-bottom: 1rem;
+}
+
+.team-part pre {
+    font-family: inherit;
+    background: none;
+    padding: 0;
+}
+
+.team-stage .detail-song-part[data-current],
+.team-part[data-current] {
+    border-left-color: var(--team-current);
+    color: var(--team-current);
+}
+
+.team-stage [data-current] .detail-song-part-label,
+.team-stage [data-current] pre {
+    color: inherit;
+}
+
+.team-stage .team-sung {
+    fill: var(--team-current);
+    font-weight: 700;
+}
+
+.team-slide[data-current] {
+    outline: 0.25rem solid var(--team-current);
+    outline-offset: 0.2rem;
+}
+
 /* Larger text makes everything that belongs to it larger. */
 .team-stage .detail-song-text h4 {
     font-size: 1.25em;

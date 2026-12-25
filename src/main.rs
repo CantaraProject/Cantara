@@ -211,6 +211,16 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("office") {
                 logic::office_check::run();
             }
+            // With `hidden`, a presentation window goes on while the main one
+            // cannot be seen — see [`logic::hidden_window_check`].
+            if arguments.get(2).map(String::as_str) == Some("hidden") {
+                logic::hidden_window_check::run();
+            }
+            // With `start`, a presentation is started in the program itself —
+            // see [`logic::start_check`].
+            if arguments.get(2).map(String::as_str) == Some("start") {
+                logic::start_check::run();
+            }
             // With `scroll` or `slides`, the surfaces of a service are
             // checked for keeping in step — see [`logic::sync_check`].
             if let Some(check) = arguments
@@ -283,6 +293,7 @@ fn main() {
         dioxus::LaunchBuilder::new()
             .with_cfg(
                 dioxus::desktop::Config::new()
+                    .with_custom_head(crate::logic::window_edits::HEAD.to_string())
                     .with_window(window)
                     .with_menu(None)
                     // A file dropped on the window that the page did not take
@@ -390,6 +401,8 @@ fn App() -> Element {
     let shared_presentations: Signal<Vec<RunningPresentation>> =
         use_context_provider(|| logic::contexts::SharedPresentations(Signal::new(vec![]))).0;
 
+    use_context_provider(components::presentation_start::PresentationStart::new);
+
     app_hooks::use_server_session(shared_presentations);
 
     // The windows a running service has open. They are rendered by
@@ -488,6 +501,9 @@ fn App() -> Element {
         // navigating away still has somewhere to appear. See
         // [`components::dialogs`].
         DialogHost {}
+
+        // That a presentation is being started, for as long as it takes.
+        components::presentation_start::StartNotice {}
 
         {offline_app()}
 

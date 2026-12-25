@@ -962,7 +962,7 @@ mod tests {
             ),
         );
         let mut running = crate::logic::presentation::build_presentation(
-            &vec![item],
+            &[item],
             &settings.default_presentation_design(),
             &settings.default_song_slide_settings(),
             &ViewDefaults::all(&settings),

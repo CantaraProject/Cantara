@@ -1167,6 +1167,11 @@ pub struct SlideChapter {
     /// file to read them from. See [`crate::logic::team_view`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub song: Option<std::sync::Arc<cantara_songlib::song::Song>>,
+    /// Which part of [`song`](Self::song) each slide shows, as its position in
+    /// the order the parts are sung in. [`None`] for a title and for the empty
+    /// slide at the end; empty where it is not known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sung_parts: Vec<Option<usize>>,
 }
 
 impl SlideChapter {
@@ -1188,6 +1193,7 @@ impl SlideChapter {
             transition_option: SlideTransition::default(),
             inline_markdown: None,
             song: None,
+            sung_parts: Vec::new(),
         }
     }
 
