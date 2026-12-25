@@ -414,7 +414,7 @@ fn default_document_name(songs: &[Song]) -> String {
 }
 
 /// Turn a song title into something safe to use as a file name.
-fn file_stem(title: &str) -> String {
+pub(crate) fn file_stem(title: &str) -> String {
     let cleaned: String = title
         .chars()
         .map(|character| match character {

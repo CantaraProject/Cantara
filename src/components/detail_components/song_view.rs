@@ -526,16 +526,33 @@ fn without_title(abc: &str) -> String {
         .join("\n")
 }
 
+/// The key looked at, and the song it was chosen for: this stays when another
+/// song is opened, which is in its own key. Shared by the whole pane, so that
+/// a song is exported in the key it is seen in.
+#[derive(Clone, Copy)]
+pub(super) struct KeyLookedAt(Signal<Option<(std::path::PathBuf, i8)>>);
+
+impl KeyLookedAt {
+    /// Provides it to the views of the open element.
+    pub(super) fn provide() -> KeyLookedAt {
+        use_context_provider(|| KeyLookedAt(Signal::new(None)))
+    }
+
+    /// How far `file` was moved for the look, if it was.
+    pub(super) fn of(self, file: &SourceFile) -> Option<i8> {
+        (self.0)()
+            .filter(|(path, _)| *path == file.path)
+            .map(|(_, semitones)| semitones)
+    }
+}
+
 /// The melody, engraved so it can be played from the screen.
 #[component]
 pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
     let settings = use_settings();
-    // The key looked at, and the song it was chosen for: this stays on screen
-    // when another song is opened, which is in its own key.
-    let mut looked_at: Signal<Option<(std::path::PathBuf, i8)>> = use_signal(|| None);
-    let chosen = looked_at()
-        .filter(|(path, _)| *path == file.path)
-        .map(|(_, semitones)| semitones);
+    let looked_at: KeyLookedAt = use_context();
+    let chosen = looked_at.of(&file);
+    let mut looked_at = looked_at.0;
     let semitones =
         chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
 

@@ -10,6 +10,10 @@ Cantara is a powerful song presentation software designed for churches and small
 **Try it out**:
 You can find a [web browser demo version](https://cantaraproject.github.io/Cantara)  with limited features of Cantara.
 
+**See it at work** (81 seconds, with music):
+
+[![Watch the demo video](docs/demo-video/poster.jpg)](docs/demo-video/cantara-demo.mp4)
+
 ### Key Features
 
 - **Song Lyrics Presentation**: Display song lyrics and scores with configurable formatting
@@ -217,6 +221,11 @@ File formats:
   and its fonts) or a single slide division (`.cantara-slides.json`) to somebody
   else.
 
+Demo video:
+
+- [`docs/demo-video/README.md`](docs/demo-video/README.md): how the video above
+  is made, and how to make it again for a later version.
+
 Configuration:
 
 - [`docs/tag-mapping.md`](docs/tag-mapping.md): reading one collection's tag
@@ -239,6 +248,7 @@ As this is a rewrite, the implementation status is not directly comparable to th
 | Import SongText Files | ✅ Implemented |
 | Export SongText Files | ✅ Implemented |
 | Export pptx Files | ✅ Implemented |
+| Export a Song as PDF (with or without notes) | ✅ Implemented |
 
 ## Contributing
 

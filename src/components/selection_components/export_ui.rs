@@ -85,7 +85,7 @@ fn selection_error_message(error: &SelectionIoError) -> String {
 }
 
 /// Turn an [`ExportError`] into a message in the user's language.
-fn export_error_message(error: &ExportError) -> String {
+pub(crate) fn export_error_message(error: &ExportError) -> String {
     match error {
         ExportError::NoSongs => t!("selection.export_error_no_songs").to_string(),
         ExportError::Unreadable { name, reason } => t!(

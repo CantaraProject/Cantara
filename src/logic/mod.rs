@@ -132,7 +132,9 @@ pub mod pdf_repack;
 // server in a browser; [`network_host`] and [`network_server`], which are the
 // only things that put one up, are gated the same way.
 pub mod export;
+// One element as a PDF, as text or as the file it is.
 pub mod fonts;
+pub mod song_export;
 #[cfg(feature = "network")]
 pub mod stream;
 // Writing the running order to a file and reading one back — Cantara 3's own

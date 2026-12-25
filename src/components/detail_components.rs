@@ -13,6 +13,7 @@ mod editing;
 mod history;
 mod inline_editable;
 mod song_view;
+mod taking_along;
 mod text_editor;
 mod unite;
 mod viewers;
@@ -43,7 +44,8 @@ use editing::{OpenElement, said};
 use history::HistoryButton;
 use inline_editable::InlineEditable;
 use rust_i18n::t;
-use song_view::SongViewer;
+use song_view::{KeyLookedAt, SongViewer};
+use taking_along::{AddToSelectionButton, ExportButton};
 use text_editor::{EditorKind, TextEditor};
 use unite::UniteButtons;
 use viewers::{ImageViewer, MarkdownViewer, PdfViewer, VideoViewer};
@@ -477,6 +479,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
 
     let file = subject.source_file().clone();
     let open_element: OpenElement = use_context();
+    KeyLookedAt::provide();
 
     // A file from a server library that is not kept whole is fetched when it
     // is opened; until it is here, there is nothing to show of it.
@@ -536,6 +539,8 @@ fn DetailPane(subject: DetailSubject) -> Element {
                         }
                     }
                 }
+                AddToSelectionButton { file: file.clone() }
+                ExportButton { file: file.clone() }
             }
         }
 

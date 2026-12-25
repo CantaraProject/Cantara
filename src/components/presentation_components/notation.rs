@@ -27,6 +27,18 @@ fn with_staff_separation(abc: &str, staff_line_height: f64) -> String {
     }
 }
 
+/// Where a page loads abcjs from.
+pub(crate) fn abcjs_url() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        format!("{ABCJS_LIB}")
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        ABCJS_CDN_LIB.to_string()
+    }
+}
+
 /// The box the staff is drawn in: how wide it is and where it sits.
 ///
 /// At 100% it is exactly the box the text rows use, so the staff and the words
@@ -189,10 +201,7 @@ pub(crate) fn AbcNotationRenderer(
     // as `vocalfont` is unless it sits inside `format`.
     let abc_notation = with_staff_separation(&abc_notation, staff_line_height);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    let abcjs_url = format!("{ABCJS_LIB}");
-    #[cfg(target_arch = "wasm32")]
-    let abcjs_url = ABCJS_CDN_LIB.to_string();
+    let abcjs_url = abcjs_url();
 
     // Every value is passed through serde so that quotes and newlines in the
     // notation cannot break out of the script.
