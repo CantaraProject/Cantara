@@ -54,6 +54,24 @@ async function until(condition, what, seconds = 60) {
 // here is not the layout.
 const press = (locator) => locator.evaluate((element) => element.click());
 
+// Taps on what Android itself shows, if it is there: other apps have no page.
+function tapOn(text) {
+  shell('uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true');
+  const screen = shell('cat /sdcard/screen.xml 2>/dev/null || true');
+  writeFileSync(join(out, 'picker.xml'), screen);
+  const node = screen
+    .split('<node ')
+    .find((node) => text.test(node.match(/ text="([^"]*)"/)?.[1] ?? '') && !node.includes(PACKAGE));
+  const box = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
+  if (!box) {
+    const seen = [...screen.matchAll(/ text="([^"]+)"/g)].map((found) => found[1]);
+    console.log(`on the screen: ${seen.slice(0, 25).join(' | ')}`);
+    return false;
+  }
+  shell(`input tap ${(box[0] + box[2]) >> 1} ${(box[1] + box[3]) >> 1}`);
+  return true;
+}
+
 function prepare() {
   adb('wait-for-device');
   adb('root');
@@ -100,10 +118,11 @@ async function open() {
 }
 
 async function exportSelection(page) {
-  for (const name of ['Amazing Grace', 'Banner', 'example']) {
+  const chosen = page.locator('.selection_item.selected-item');
+  for (const [index, name] of ['Amazing Grace', 'Banner', 'example'].entries()) {
     await page.locator('#searchinput').fill(name);
-    await press(page.locator('.search-result').first());
-    await pause(1);
+    await press(page.locator('.search-result-title').first());
+    await until(async () => (await chosen.count()) === index + 1, `${name} is in the running order`);
   }
   const before = processId();
   await press(page.locator('#export-selection'));
@@ -130,17 +149,13 @@ async function exportSelection(page) {
   shell('input keyevent KEYCODE_BACK');
 }
 
-async function addFile(device, page) {
+async function addFile(page) {
   await press(page.locator('#view-mode-toggle'));
   await press(page.locator('#new-element'));
   await press(page.locator('input[name="new-element-kind"]').last());
   // A real click: a page may open a file picker only for one.
   await page.locator('#new-element-files').click();
-  await pause(5);
-  adb('shell', 'uiautomator dump /sdcard/picker.xml');
-  writeFileSync(join(out, 'picker.xml'), shell('cat /sdcard/picker.xml'));
-  writeFileSync(join(out, 'picker.png'), adb('exec-out', 'screencap -p'));
-  await device.tap({ text: /Picked/ }, { timeout: 60_000 });
+  await until(() => tapOn(/Picked/), 'the file is chosen in the picker of Android');
   await until(
     () => page.locator('.export-menu-actions .primary').isEnabled(),
     'the file was handed over',
@@ -163,7 +178,7 @@ try {
   opened = await open();
   const steps = {
     'a selection as a PDF': () => exportSelection(opened.page),
-    'a file into the library': () => addFile(opened.device, opened.page),
+    'a file into the library': () => addFile(opened.page),
   };
   for (const [name, step] of Object.entries(steps)) {
     try {
@@ -173,6 +188,10 @@ try {
     } catch (problem) {
       failed = true;
       console.log(`::error::${name}: ${problem.message}`);
+      const shown = await opened.page
+        .evaluate(() => document.querySelector('.modal-overlay')?.innerText.slice(0, 600))
+        .catch((gone) => String(gone));
+      console.log(`the dialog: ${shown}`);
       console.log(`at ${shell('date +%T')}, process ${processId() || 'gone'}`);
       writeFileSync(join(out, `${name.replaceAll(' ', '-')}.png`), adb('exec-out', 'screencap -p'));
     }
@@ -187,7 +206,7 @@ try {
   if (failed) {
     // The artifact has all of it; this is for a look at the run alone.
     const trouble =
-      /panicked|FATAL|Fatal signal|Abort message|backtrace| F DEBUG|lowmemorykiller|lmkd|(Killing|died|Process|Start proc|ANR|WIN DEATH|finishing).*(antara|webview)|RustStdoutStderr|chromium.*(ERROR|CONSOLE)|Render process/i;
+      /panicked|FATAL|Fatal signal|Abort message|backtrace| F DEBUG|lowmemorykiller|lmkd|(Killing|died|Process|Start proc|ANR|WIN DEATH|finishing).*(antara|webview)|RustStdoutStderr.*(WARN|ERROR|panic)|chromium.*(ERROR|CONSOLE)|Render process/i;
     console.log(log.split('\n').filter((line) => trouble.test(line)).slice(-200).join('\n'));
     console.log('--- what Cantara wrote down');
     console.log(shell(`tail -n 60 ${DATA}/files/cantara/logs/cantara.log || true`));

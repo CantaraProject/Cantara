@@ -509,24 +509,27 @@ pub mod lilypond {
 
     /// The source for another paper and other notes than the exporter's own.
     pub(super) fn printed(source: &str, print: &PrintSettings) -> String {
+        // What LilyPond takes when it is not told, which the exporter leaves
+        // to it.
+        const USUAL_STAFF: f64 = 20.0;
+
         let mut lines: Vec<String> = Vec::new();
         for line in source.lines() {
-            let staff = line
-                .trim()
-                .strip_prefix("#(set-global-staff-size ")
-                .and_then(|rest| rest.strip_suffix(')'))
-                .and_then(|size| size.trim().parse::<f64>().ok());
-            lines.push(if let Some(size) = staff {
-                let size = size * paper::factor(print.notes);
-                format!("#(set-global-staff-size {size:.2})")
-            } else if line.trim().starts_with("#(set-paper-size ") {
+            if line.trim().starts_with("#(set-paper-size ") {
                 // By its name, not by the word behind it: that one turns the
                 // page in the printer, and it is shown lying on its side.
                 let turned = if print.landscape { "landscape" } else { "" };
-                format!("  #(set-paper-size \"{}{turned}\")", print.paper.id())
-            } else {
-                line.to_string()
-            });
+                lines.push(format!(
+                    "  #(set-paper-size \"{}{turned}\")",
+                    print.paper.id()
+                ));
+                continue;
+            }
+            lines.push(line.to_string());
+            if line.starts_with("\\version") && print.notes != paper::NORMAL {
+                let size = USUAL_STAFF * paper::factor(print.notes);
+                lines.push(format!("#(set-global-staff-size {size:.2})"));
+            }
         }
         lines.join("\n")
     }
@@ -674,11 +677,11 @@ mod tests {
             printed.contains("#(set-paper-size \"a5landscape\")"),
             "{printed}"
         );
-        let size = |text: &str| -> f64 {
-            let rest = text.split("#(set-global-staff-size ").nth(1).unwrap();
-            rest.split(')').next().unwrap().trim().parse().unwrap()
-        };
-        assert_eq!(size(&printed), size(source) * 2.0);
+        assert!(printed.contains("#(set-global-staff-size 40.00)"));
+        assert!(!source.contains("set-global-staff-size"));
+
+        let usual = lilypond::printed(source, &PrintSettings::default());
+        assert_eq!(usual.trim(), source.trim());
     }
 
     #[test]
