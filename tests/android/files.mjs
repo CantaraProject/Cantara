@@ -184,7 +184,12 @@ let failed = false;
 let opened;
 try {
   prepare();
-  opened = await within(200, open(), 'the start');
+  // The first web view of a fresh emulator is not always announced.
+  opened = await within(120, open(), 'the start').catch((problem) => {
+    console.log(`once more: ${problem.message}`);
+    shell(`am force-stop ${PACKAGE}`);
+    return within(200, open(), 'the start');
+  });
   const steps = {
     'a selection as a PDF': () => exportSelection(opened.page),
     'a file into the library': () => addFile(opened.page),

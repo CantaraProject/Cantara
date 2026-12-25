@@ -21,6 +21,7 @@ on:
       - src/components/file_input.rs
       - src/logic/android_share.rs
       - src/logic/outgoing_files.rs
+      - src/logic/settings/platform.rs
       - src/logic/typst_pdf.rs
       - tests/android/**
   workflow_dispatch:

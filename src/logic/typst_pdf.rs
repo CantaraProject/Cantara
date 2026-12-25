@@ -50,6 +50,11 @@ pub fn pdf_of(deck: &PptxDeck, paper: Option<(f64, f64)>) -> Result<Vec<u8>, Str
     let mut pictures = Pictures::default();
     let text = document_of(deck, paper, &mut pictures);
     let world = SlidesWorld::new(text, pictures.files)?;
+    // Before Typst asks for them. It moves to a stack of its own when it is
+    // deep in a document, and finding the folder of the imported fonts means
+    // asking Java on Android, which ends the program when a thread comes from
+    // a stack it does not know.
+    fonts_here();
     let made = make(&world);
     // Typst keeps what it has worked out for the next run, the pictures among
     // it. There is none.

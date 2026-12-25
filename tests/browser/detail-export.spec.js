@@ -111,7 +111,7 @@ test('larger notes are broken into more systems, smaller ones into the same', as
   const systems = page.locator('.detail-song-notation .abcjs-staff-wrapper');
   await expect(systems.first()).toBeVisible();
   const usual = await systems.count();
-  const height = async () => (await systems.first().boundingBox()).height;
+  const height = async () => (await systems.first().boundingBox())?.height ?? Infinity;
   const usualHeight = await height();
 
   const size = page.locator('.note-size-control');

@@ -64,6 +64,9 @@ fn mobile_tls_config() -> rustls::ClientConfig {
 /// Uses `ndk-context` to obtain the Android Activity reference, then calls
 /// `Context.getFilesDir().getAbsolutePath()` through JNI to get a persistent,
 /// app-private directory path.
+///
+/// Asked once: it stays the same, and Java can be reached neither from every
+/// stack nor for free.
 #[cfg(target_os = "android")]
 fn get_android_files_dir() -> Option<PathBuf> {
     // `::` because `dioxus::prelude::*` also brings a `jni` into scope; without
@@ -73,6 +76,11 @@ fn get_android_files_dir() -> Option<PathBuf> {
     // jni 0.22 wants method names and signatures pre-encoded rather than as
     // `&str`; both macros do that at compile time.
     use ::jni::{jni_sig, jni_str};
+
+    static FOUND: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(path) = FOUND.get() {
+        return Some(path.clone());
+    }
 
     // The VM, the activity and a Java exception left behind are all
     // [`with_activity`](crate::logic::android_jni::with_activity)'s business,
@@ -106,5 +114,5 @@ fn get_android_files_dir() -> Option<PathBuf> {
     )?;
 
     log::info!("Android files directory: {}", path.display());
-    Some(path)
+    Some(FOUND.get_or_init(|| path).clone())
 }
