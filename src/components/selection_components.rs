@@ -431,6 +431,7 @@ pub fn Selection() -> Element {
                     import_ui::ImportButton { selected_items }
                     crate::components::server_components::ServerSelectionsButton { selected_items }
                     button {
+                        id: "export-selection",
                         class: "outline secondary smaller-buttons",
                         onclick: move |_| {
                             show_export_menu.set(true);

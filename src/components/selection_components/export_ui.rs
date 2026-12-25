@@ -567,6 +567,7 @@ pub(crate) fn ExportMenu(
                             button {
                                 r#type: "button",
                                 key: "{option.label_key()}",
+                                "data-category": option.id(),
                                 class: if *category.read() == *option {
                                     "export-category export-category-active"
                                 } else {

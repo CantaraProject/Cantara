@@ -1,0 +1,191 @@
+// Files in and out of Cantara on a running emulator: a selection as a PDF, and
+// a file from the phone into the library.
+//
+//     node tests/android/files.mjs <cantara.apk> <output dir>
+//
+// Both pass through Android itself, the fonts of the phone, its share sheet
+// and its file picker, so nothing that runs on another system says anything
+// about them. The page is driven through the web view's own debugging port,
+// which an emulator that allows `adb root` opens for every app.
+
+import { _android } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PACKAGE = 'app.cantara.Cantara';
+const DATA = `/data/data/${PACKAGE}`;
+const LIBRARY = '/sdcard/CantaraTest';
+const SONGS = ['Amazing Grace.song.yml', 'Banner.png', 'example.md'];
+
+const [apk, out] = process.argv.slice(2);
+if (!apk || !out) {
+  console.error('usage: node tests/android/files.mjs <cantara.apk> <output dir>');
+  process.exit(2);
+}
+
+const adb = (...parts) =>
+  execFileSync('adb', parts, { maxBuffer: 256 * 1024 * 1024, timeout: 120_000 });
+const shell = (command) => adb('shell', command).toString().trim();
+const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+const processId = () => {
+  try {
+    return shell(`pidof ${PACKAGE}`);
+  } catch {
+    return '';
+  }
+};
+
+async function until(condition, what, seconds = 60) {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    const found = await condition();
+    if (found) {
+      console.log(`ok: ${what}`);
+      return found;
+    }
+    await pause(1);
+  }
+  throw new Error(`not so after ${seconds}s: ${what}`);
+}
+
+// A tap where the element is, wherever it has scrolled to: what is tested
+// here is not the layout.
+const press = (locator) => locator.evaluate((element) => element.click());
+
+function prepare() {
+  adb('wait-for-device');
+  adb('root');
+  adb('wait-for-device');
+  adb('install', '-r', apk);
+  shell(`am force-stop ${PACKAGE}`);
+  shell(`pm clear ${PACKAGE}`);
+  shell(`appops set ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
+  shell('settings put global hide_error_dialogs 1');
+
+  shell(`rm -rf ${LIBRARY} /sdcard/Download/Picked.song.yml && mkdir -p ${LIBRARY}`);
+  for (const song of SONGS) adb('push', `testfiles/${song}`, `${LIBRARY}/${song}`);
+  adb('push', 'testfiles/Sei nicht stolz auf das, was du bist.song.yml', '/sdcard/Download/Picked.song.yml');
+
+  const settings = {
+    repositories: [
+      {
+        name: 'Songs',
+        removable: true,
+        writing_permissions: true,
+        repository_type: { LocaleFilePath: LIBRARY },
+      },
+    ],
+    wizard_completed: true,
+  };
+  const local = join(mkdtempSync(join(tmpdir(), 'cantara-')), 'settings.json');
+  writeFileSync(local, JSON.stringify(settings));
+  shell(`mkdir -p ${DATA}/files/cantara`);
+  adb('push', local, `${DATA}/files/cantara/settings.json`);
+  shell(`chown -R $(stat -c %u:%g ${DATA}) ${DATA}/files && restorecon -R ${DATA}/files`);
+  adb('logcat', '-c');
+}
+
+async function open() {
+  shell('input keyevent KEYCODE_WAKEUP');
+  shell('wm dismiss-keyguard');
+  shell(`am start -W -n ${PACKAGE}/dev.dioxus.main.MainActivity`);
+  const [device] = await _android.devices();
+  device.setDefaultTimeout(120_000);
+  const page = await (await device.webView({ pkg: PACKAGE })).page();
+  page.setDefaultTimeout(60_000);
+  await page.locator('.selection_item').first().waitFor({ state: 'attached' });
+  return { device, page };
+}
+
+async function exportSelection(page) {
+  for (const name of ['Amazing Grace', 'Banner', 'example']) {
+    await page.locator('#searchinput').fill(name);
+    await press(page.locator('.search-result').first());
+    await pause(1);
+  }
+  const before = processId();
+  await press(page.locator('#export-selection'));
+  await press(page.locator('.export-category[data-category="pdf"]'));
+  await until(
+    () => page.locator('.export-menu-actions .primary').isEnabled(),
+    'the slides are ready',
+    120,
+  );
+  await press(page.locator('.export-menu-actions .primary'));
+  const shared = await until(
+    () => {
+      if (processId() !== before) throw new Error('Cantara was gone while the PDF was made');
+      return shell(`ls ${DATA}/cache/shared 2>/dev/null || true`);
+    },
+    'a file is offered to be shared',
+    180,
+  );
+  const pdf = adb('exec-out', `cat '${DATA}/cache/shared/${shared.split('\n')[0]}'`);
+  writeFileSync(join(out, 'selection.pdf'), pdf);
+  if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error(`${shared} is no PDF`);
+  console.log(`ok: ${shared} is a PDF of ${pdf.length} bytes`);
+  await pause(3);
+  shell('input keyevent KEYCODE_BACK');
+}
+
+async function addFile(device, page) {
+  await press(page.locator('#view-mode-toggle'));
+  await press(page.locator('#new-element'));
+  await press(page.locator('input[name="new-element-kind"]').last());
+  // A real tap: a page may open a file picker only for one.
+  await page.locator('#new-element-files').tap();
+  await pause(5);
+  adb('shell', 'uiautomator dump /sdcard/picker.xml');
+  writeFileSync(join(out, 'picker.xml'), shell('cat /sdcard/picker.xml'));
+  writeFileSync(join(out, 'picker.png'), adb('exec-out', 'screencap -p'));
+  await device.tap({ text: /Picked/ }, { timeout: 60_000 });
+  await until(
+    () => page.locator('.export-menu-actions .primary').isEnabled(),
+    'the file was handed over',
+  );
+  await press(page.locator('.export-menu-actions .primary'));
+  await until(
+    () => shell(`ls ${LIBRARY}`).includes('Picked.song.yml'),
+    'the file is in the library',
+  );
+  const there = adb('exec-out', `cat ${LIBRARY}/Picked.song.yml`);
+  const original = adb('exec-out', 'cat /sdcard/Download/Picked.song.yml');
+  if (!there.equals(original)) throw new Error('the file is not what was picked');
+}
+
+mkdirSync(out, { recursive: true });
+let failed = false;
+let opened;
+try {
+  prepare();
+  opened = await open();
+  const steps = {
+    'a selection as a PDF': () => exportSelection(opened.page),
+    'a file into the library': () => addFile(opened.device, opened.page),
+  };
+  for (const [name, step] of Object.entries(steps)) {
+    try {
+      if (!processId()) opened = await open();
+      await step();
+    } catch (problem) {
+      failed = true;
+      console.log(`::error::${name}: ${problem.message}`);
+      writeFileSync(join(out, `${name.replaceAll(' ', '-')}.png`), adb('exec-out', 'screencap -p'));
+    }
+  }
+} catch (problem) {
+  failed = true;
+  console.log(`::error::${problem.stack}`);
+} finally {
+  const log = adb('logcat', '-d').toString();
+  writeFileSync(join(out, 'logcat.txt'), log);
+  writeFileSync(join(out, 'screenshot.png'), adb('exec-out', 'screencap -p'));
+  if (failed) {
+    const trouble = /panicked|FATAL|Fatal signal|Abort message|backtrace|^.* F DEBUG|lowmemorykiller.*antara/i;
+    console.log(log.split('\n').filter((line) => trouble.test(line)).slice(-80).join('\n'));
+  }
+  await opened?.device.close();
+}
+process.exit(failed ? 1 : 0);

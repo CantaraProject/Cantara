@@ -59,6 +59,18 @@ impl ExportCategory {
         ExportCategory::Pdf,
     ];
 
+    /// Names it in the page, for the tests.
+    pub fn id(self) -> &'static str {
+        match self {
+            ExportCategory::Selection => "selection",
+            ExportCategory::Markup => "markup",
+            ExportCategory::Notation => "notation",
+            ExportCategory::Powerpoint => "powerpoint",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportCategory::Pdf => "pdf",
+        }
+    }
+
     /// The translation key of the category's label.
     pub fn label_key(self) -> &'static str {
         match self {
