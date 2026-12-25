@@ -143,6 +143,17 @@ jobs:
           OPENSSL_LIB_DIR: /usr/lib/x86_64-linux-gnu
           OPENSSL_INCLUDE_DIR: /usr/include
         run: cargo clippy --all-targets --features test-harness -- -D warnings
+      # Before the tests rather than by them: Playwright gives a server so many
+      # minutes to answer, and on a slow runner compiling took all of them, so
+      # that no test was run at all.
+      - name: Build the harness
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          OPENSSL_ROOT_DIR: /usr
+          OPENSSL_DIR: /usr
+          OPENSSL_LIB_DIR: /usr/lib/x86_64-linux-gnu
+          OPENSSL_INCLUDE_DIR: /usr/include
+        run: cargo build --features test-harness
       # Only the browser itself: `npm install` above already brought in
       # `@playwright/test` along with everything else this project needs.
       - name: Install the browser the tests drive
