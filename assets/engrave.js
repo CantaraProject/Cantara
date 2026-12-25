@@ -1,7 +1,7 @@
 // Draws one tune with abcjs, the way every page of Cantara shows notes.
 //
-// Put into the scripts that need it (`abc_render_inline.js`, `song_pdf.js` and
-// `stream_viewer.html`) where they say CANTARA_ENGRAVE, so that a phone in the
+// Put into the scripts that need it (`abc_render_inline.js`, `song_pdf.js`,
+// `staff_export_inline.js` and `stream_viewer.html`) where they say CANTARA_ENGRAVE, so that a phone in the
 // network shows the staff the projection shows.
 function engraveAbc(ABCJS, element, abc, vocalFont, scale) {
     // The size of the words, in the units abcjs draws in.

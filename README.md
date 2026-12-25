@@ -249,6 +249,7 @@ As this is a rewrite, the implementation status is not directly comparable to th
 | Export SongText Files | ✅ Implemented |
 | Export pptx Files | ✅ Implemented |
 | Export a Song as PDF (with or without notes) | ✅ Implemented |
+| Export the Slides as PDF (desktop and Android) | ✅ Implemented |
 
 ## Contributing
 

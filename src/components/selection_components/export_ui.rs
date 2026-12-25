@@ -15,12 +15,13 @@ use super::{
 };
 use crate::logic::export::ExportCategory;
 use crate::logic::outgoing_files::{self, OutgoingFile};
-use crate::logic::pptx::{Originals, PptxConversion, deck_from_slides};
+use crate::logic::pptx::{
+    DeckChapter, Originals, PptxConversion, StaffDrawing, deck_from_chapters,
+};
 use crate::logic::selection_io::{
     SelectionFile, SelectionFormat, SelectionIoError, write_selection,
 };
 use crate::logic::settings::{Settings, use_settings};
-use cantara_songlib::slides::Slide;
 use dioxus::prelude::*;
 use rust_i18n::t;
 use std::collections::HashMap;
@@ -251,6 +252,63 @@ fn export_pptx(
     });
 }
 
+/// Writes the current selection as a PDF.
+///
+/// Typst is quick, but a service with many pictures takes it seconds, and the
+/// window must not stand still for that long.
+#[cfg(not(target_arch = "wasm32"))]
+fn export_pdf(
+    conversion: &PptxConversion,
+    file_name: &str,
+    mut message: Signal<Option<String>>,
+    mut close_dialog: Signal<bool>,
+    mut writing: Signal<bool>,
+) {
+    let Some(destination) = outgoing_files::ask_for_file(file_name) else {
+        return;
+    };
+    let file_name = file_name.to_string();
+    let deck = conversion.deck.clone();
+    let (tell, told) = futures_channel::oneshot::channel();
+    let started = std::thread::Builder::new()
+        .name("cantara-pdf".to_string())
+        .spawn(move || {
+            // Nobody left to tell: the dialog was closed meanwhile.
+            let _ = tell.send(crate::logic::typst_pdf::pdf_of(&deck));
+        });
+    if let Err(error) = started {
+        message.set(Some(
+            t!("selection.export_error_render", reason = error.to_string()).to_string(),
+        ));
+        return;
+    }
+    writing.set(true);
+
+    spawn(async move {
+        let outcome = told
+            .await
+            .unwrap_or_else(|_| Err("the PDF was given up".to_string()))
+            .and_then(|bytes| {
+                let file = OutgoingFile {
+                    name: file_name,
+                    bytes,
+                };
+                outgoing_files::deliver(destination, vec![file], &t!("selection.export"))
+                    .map_err(|error| error.to_string())
+            });
+        writing.set(false);
+        match outcome {
+            Ok(_) => close_dialog.set(false),
+            Err(reason) => {
+                log::error!("could not write the PDF: {reason}");
+                message.set(Some(
+                    t!("selection.export_error_render", reason = reason).to_string(),
+                ));
+            }
+        }
+    });
+}
+
 /// The deck PptxGenJS produced, from the base64 it hands back.
 ///
 /// An export that produced nothing says so: an empty file is one PowerPoint
@@ -350,8 +408,13 @@ pub(crate) fn ExportMenu(
             .count()
     });
 
-    // The deck and the pictures it carries, when the format is PowerPoint.
-    let conversion = use_pptx_deck(export_format, settings, selected_items);
+    // The deck and the pictures it carries, when the format is one of slides.
+    let Deck {
+        conversion,
+        preparing,
+    } = use_deck(export_format, settings, selected_items);
+    // While a PDF is being set, which must not be started twice.
+    let writing = use_signal(|| false);
 
     // The document is rendered as soon as the dialog opens and again whenever
     // the format or the template changes, so the preview always shows what
@@ -360,13 +423,17 @@ pub(crate) fn ExportMenu(
     let rendered: Memo<Result<Vec<ExportedFile>, String>> = use_memo(move || {
         let format = *export_format.read();
 
-        if format == ExportFormat::Pptx {
+        if format.is_of_slides() {
             return match &*conversion.read() {
                 Some(conversion) if !conversion.deck.is_empty() => {
-                    let note = pptx_note(conversion);
+                    let note = if preparing() {
+                        t!("selection.export_preparing").to_string()
+                    } else {
+                        deck_note(conversion, format)
+                    };
                     Ok(vec![ExportedFile {
                         name: "cantara-presentation".to_string(),
-                        content: format!("{}\n\n{}", note, conversion.deck.to_json()),
+                        content: format!("{}\n\n{}", note, conversion.deck.to_readable_json()),
                     }])
                 }
                 _ => Err(export_error_message(&ExportError::NoSongs)),
@@ -428,16 +495,24 @@ pub(crate) fn ExportMenu(
 
         let format = *export_format.read();
 
-        // The binary formats are written by the browser, not by Rust.
-        if format.is_binary() {
-            if let Some(conversion) = conversion.read().clone() {
-                export_pptx(
-                    &conversion,
-                    "cantara-presentation.pptx",
+        if format.is_of_slides() {
+            let conversion = conversion.read();
+            let Some(conversion) = conversion.as_ref() else {
+                return;
+            };
+            let file_name = format!("cantara-presentation.{}", format.extension());
+            #[cfg(not(target_arch = "wasm32"))]
+            if format == ExportFormat::Pdf {
+                export_pdf(
+                    conversion,
+                    &file_name,
                     save_error,
                     show_export_menu,
+                    writing,
                 );
+                return;
             }
+            export_pptx(conversion, &file_name, save_error, show_export_menu);
             return;
         }
 
@@ -465,7 +540,7 @@ pub(crate) fn ExportMenu(
     // Whether the button at the bottom could do anything at all.
     let can_export = move || match *category.read() {
         ExportCategory::Selection => !selected_items.read().is_empty(),
-        _ => rendered.read().is_ok(),
+        _ => rendered.read().is_ok() && !preparing() && !writing(),
     };
 
     rsx! {
@@ -650,6 +725,7 @@ pub(crate) fn ExportMenu(
                     button {
                         class: "primary",
                         disabled: !can_export(),
+                        aria_busy: (preparing() || writing()).to_string(),
                         onclick: handle_export,
                         {t!("selection.export_save").to_string()}
                     }
@@ -673,14 +749,15 @@ pub(crate) fn ExportMenu(
 /// forty megabytes of text to build, hold and parse. See
 /// [`MAX_EMBEDDED_VIDEO_BYTES`](crate::logic::pptx::MAX_EMBEDDED_VIDEO_BYTES).
 #[cfg(not(target_arch = "wasm32"))]
-async fn video_for_deck(path: &str) -> Option<String> {
+async fn video_for_deck(path: &str, format: ExportFormat) -> Option<String> {
     use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
     let small_enough = std::fs::metadata(path)
         .map(|data| data.len() <= crate::logic::pptx::MAX_EMBEDDED_VIDEO_BYTES)
         .unwrap_or(false);
 
-    if small_enough
+    if format == ExportFormat::Pptx
+        && small_enough
         && crate::logic::pptx::powerpoint_can_play(path)
         && let Ok(bytes) = std::fs::read(path)
     {
@@ -694,17 +771,25 @@ async fn video_for_deck(path: &str) -> Option<String> {
 /// The web build keeps its library in memory and has no video support yet, so
 /// there is nothing to put in a deck.
 #[cfg(target_arch = "wasm32")]
-async fn video_for_deck(_path: &str) -> Option<String> {
+async fn video_for_deck(_path: &str, _format: ExportFormat) -> Option<String> {
     None
 }
 
-/// The PowerPoint deck of the running order, and the pictures it carries.
+/// What [`use_deck`] keeps.
+struct Deck {
+    /// The slides as they will be written, or `None` for a format of songs.
+    conversion: Memo<Option<PptxConversion>>,
+    /// Whether pictures and staves are still being drawn. A file written now
+    /// would be without them.
+    preparing: ReadSignal<bool>,
+}
+
+/// The slides of the running order as a deck, and the pictures it carries.
 ///
 /// The presentation is built once, as a presentation of it would be: from it
-/// come the pictures the deck needs, which are rendered in the background
-/// (a PDF page, a picture file, a video or a still of it), and the deck
-/// itself, which is built again as each picture arrives. Nothing is built
-/// while another format is chosen.
+/// come the pictures the deck needs, which are rendered in the background (a
+/// PDF page, a picture file, a staff, a video or a still of it), and with them
+/// the deck is built again. Nothing is built while another format is chosen.
 ///
 /// A slide that is a picture — or a page of a PDF, which is one — cannot be
 /// turned into a shape: it has to be *rendered*, and for a PDF that means
@@ -715,15 +800,20 @@ async fn video_for_deck(_path: &str) -> Option<String> {
 /// Nothing has to be on screen for this. The page is drawn beside whatever
 /// the window is showing and comes back as a picture, which is what lets a
 /// deck be exported without the presentation ever being started.
-fn use_pptx_deck(
+fn use_deck(
     export_format: Signal<ExportFormat>,
     settings: Signal<Settings>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
-) -> Memo<Option<PptxConversion>> {
+) -> Deck {
     let mut pictures: Signal<HashMap<String, String>> = use_signal(HashMap::new);
+    let mut preparing = use_signal(|| false);
+    // Which preparation is the current one. Another format does not wait for
+    // the pictures of the one before, which may be other pictures: a film in
+    // a PowerPoint file is a still in a PDF.
+    let mut preparation = use_signal(|| 0u32);
 
-    let slides: Memo<Option<Vec<Slide>>> = use_memo(move || {
-        if *export_format.read() != ExportFormat::Pptx {
+    let chapters: Memo<Option<Vec<DeckChapter>>> = use_memo(move || {
+        if !export_format.read().is_of_slides() {
             return None;
         }
         // The same design and division a presentation would use, so what is
@@ -742,59 +832,84 @@ fn use_pptx_deck(
             presentation
                 .presentation
                 .iter()
-                .flat_map(|chapter| chapter.slides.clone())
+                .map(|chapter| DeckChapter {
+                    slides: chapter.slides.clone(),
+                    // The element's own, if it was given one.
+                    design: chapter
+                        .presentation_design_option
+                        .clone()
+                        .unwrap_or_else(|| settings.default_presentation_design()),
+                })
                 .collect()
         })
     });
 
     // Which files can be taken over as they are is looked up in them, so it is
-    // done once for a running order and not for every picture that arrives.
-    let originals: Memo<Originals> = use_memo(move || {
-        slides
-            .read()
-            .as_ref()
-            .map(|slides| Originals::among(slides))
-            .unwrap_or_default()
+    // done once for a running order and not again when the pictures arrive.
+    // Only PowerPoint can take over slides of PowerPoint.
+    let originals: Memo<Originals> = use_memo(move || match &*chapters.read() {
+        Some(chapters) if *export_format.read() == ExportFormat::Pptx => {
+            Originals::among(chapters.iter().flat_map(|chapter| &chapter.slides))
+        }
+        _ => Originals::default(),
     });
 
     use_effect(move || {
-        let wanted = slides
+        let format = *export_format.read();
+        let wanted = chapters
             .read()
             .as_ref()
-            .map(|slides| crate::logic::pptx::pictures_needed(slides, &originals.read()))
+            .map(|chapters| {
+                deck_from_chapters(chapters, &HashMap::new(), &originals.read()).pictures
+            })
             .unwrap_or_default();
+        let current = preparation.peek().wrapping_add(1);
+        preparation.set(current);
+        pictures.set(HashMap::new());
+        preparing.set(!wanted.is_empty());
         spawn(async move {
+            let mut ready = HashMap::new();
             for key in wanted {
-                if pictures.peek().contains_key(&key) {
-                    continue;
+                let data = picture_for_deck(&key, format).await;
+                if *preparation.peek() != current {
+                    return;
                 }
-                if let Some(data) = picture_for_deck(&key).await {
-                    pictures.write().insert(key, data);
+                if let Some(data) = data {
+                    ready.insert(key, data);
                 }
             }
+            if !ready.is_empty() {
+                pictures.set(ready);
+            }
+            preparing.set(false);
         });
     });
 
-    use_memo(move || {
-        let slides = slides.read();
-        let slides = slides.as_ref()?;
-        let design = settings.read().default_presentation_design();
-        Some(deck_from_slides(
-            slides,
-            &design,
+    let conversion = use_memo(move || {
+        let chapters = chapters.read();
+        Some(deck_from_chapters(
+            chapters.as_ref()?,
             &pictures.read(),
             &originals.read(),
         ))
-    })
+    });
+
+    Deck {
+        conversion,
+        preparing: preparing.into(),
+    }
 }
 
 /// What a deck shows for `key`: a PDF names a page, a video is carried whole
-/// or as a still, and anything else is a picture file.
-async fn picture_for_deck(key: &str) -> Option<String> {
+/// or as a still, a staff is drawn, and anything else is a picture file.
+async fn picture_for_deck(key: &str, format: ExportFormat) -> Option<String> {
+    if let Some(drawing) = StaffDrawing::of_key(key) {
+        return crate::components::presentation_components::staff_picture(&drawing).await;
+    }
     if crate::logic::sourcefiles::SourceFileType::of(key)
         == Some(crate::logic::sourcefiles::SourceFileType::Video)
     {
-        return video_for_deck(key).await;
+        return video_for_deck(key, format).await;
     }
     if let Some(place) = crate::logic::office::Place::of(key) {
         return crate::logic::office::viewer::page_picture(
@@ -815,11 +930,13 @@ async fn picture_for_deck(key: &str) -> Option<String> {
 
 /// What the preview says above a deck: how many slides, and what could not
 /// go into it.
-fn pptx_note(conversion: &PptxConversion) -> String {
-    let mut note = t!(
-        "selection.export_pptx_note",
-        count = conversion.deck.slides.len()
-    )
+fn deck_note(conversion: &PptxConversion, format: ExportFormat) -> String {
+    let count = conversion.deck.slides.len();
+    let mut note = match format {
+        #[cfg(not(target_arch = "wasm32"))]
+        ExportFormat::Pdf => t!("selection.export_pdf_note", count = count),
+        _ => t!("selection.export_pptx_note", count = count),
+    }
     .to_string();
     // The slides of a PowerPoint file are not in what the preview shows, and
     // are in the file with all they had.
@@ -830,8 +947,7 @@ fn pptx_note(conversion: &PptxConversion) -> String {
             count = conversion.taken_over.len()
         ));
     }
-    // PowerPoint has no way to draw a staff, so a notation
-    // layout silently loses it. Say so rather than let the user
+    // A staff that could not be drawn. Say so rather than let the user
     // discover it in the finished file.
     if conversion.skipped_notation > 0 {
         note.push('\n');
@@ -840,13 +956,12 @@ fn pptx_note(conversion: &PptxConversion) -> String {
             count = conversion.skipped_notation
         ));
     }
-    // A picture slide whose picture is not there yet. Saying so
-    // is the difference between waiting a moment and saving a
-    // deck with blank slides in it without knowing why.
+    // Otherwise somebody has a deck with blank slides in it without
+    // knowing why.
     if conversion.missing_pictures > 0 {
         note.push('\n');
         note.push_str(&t!(
-            "selection.export_pptx_pictures_pending",
+            "selection.export_pptx_pictures_missing",
             count = conversion.missing_pictures
         ));
     }

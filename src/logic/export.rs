@@ -43,6 +43,9 @@ pub enum ExportCategory {
     Notation,
     /// A PowerPoint deck.
     Powerpoint,
+    /// The same slides on paper.
+    #[cfg(not(target_arch = "wasm32"))]
+    Pdf,
 }
 
 impl ExportCategory {
@@ -52,6 +55,8 @@ impl ExportCategory {
         ExportCategory::Markup,
         ExportCategory::Notation,
         ExportCategory::Powerpoint,
+        #[cfg(not(target_arch = "wasm32"))]
+        ExportCategory::Pdf,
     ];
 
     /// The translation key of the category's label.
@@ -61,6 +66,8 @@ impl ExportCategory {
             ExportCategory::Markup => "selection.export_category_markup",
             ExportCategory::Notation => "selection.export_category_notation",
             ExportCategory::Powerpoint => "selection.export_category_powerpoint",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportCategory::Pdf => "selection.export_category_pdf",
         }
     }
 
@@ -71,6 +78,8 @@ impl ExportCategory {
             ExportCategory::Markup => "selection.export_category_markup_description",
             ExportCategory::Notation => "selection.export_category_notation_description",
             ExportCategory::Powerpoint => "selection.export_category_powerpoint_description",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportCategory::Pdf => "selection.export_category_pdf_description",
         }
     }
 
@@ -89,6 +98,8 @@ impl ExportCategory {
             ],
             ExportCategory::Notation => &[ExportFormat::LilyPond, ExportFormat::Abc],
             ExportCategory::Powerpoint => &[ExportFormat::Pptx],
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportCategory::Pdf => &[ExportFormat::Pdf],
         }
     }
 
@@ -108,6 +119,8 @@ impl ExportCategory {
             | ExportFormat::Handlebars => ExportCategory::Markup,
             ExportFormat::LilyPond | ExportFormat::Abc => ExportCategory::Notation,
             ExportFormat::Pptx => ExportCategory::Powerpoint,
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => ExportCategory::Pdf,
         }
     }
 
@@ -118,7 +131,7 @@ impl ExportCategory {
 
     /// Whether the category offers a choice of format at all.
     ///
-    /// PowerPoint is one thing, so its list would be a list of one.
+    /// PowerPoint is one thing, and so is PDF, so its list would be a list of one.
     pub fn has_format_choice(self) -> bool {
         self.formats().len() > 1
     }
@@ -142,6 +155,9 @@ pub enum ExportFormat {
     Handlebars,
     /// A PowerPoint deck built from the presentation slides.
     Pptx,
+    /// A PDF of the presentation slides — see `crate::logic::typst_pdf`.
+    #[cfg(not(target_arch = "wasm32"))]
+    Pdf,
 }
 
 impl ExportFormat {
@@ -154,6 +170,8 @@ impl ExportFormat {
         ExportFormat::Abc,
         ExportFormat::Handlebars,
         ExportFormat::Pptx,
+        #[cfg(not(target_arch = "wasm32"))]
+        ExportFormat::Pdf,
     ];
 
     /// The value used in the menu's `<select>`, and what settings persist.
@@ -166,6 +184,8 @@ impl ExportFormat {
             ExportFormat::Abc => "abc",
             ExportFormat::Handlebars => "handlebars",
             ExportFormat::Pptx => "pptx",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => "pdf",
         }
     }
 
@@ -174,10 +194,20 @@ impl ExportFormat {
         matches!(self, ExportFormat::Handlebars)
     }
 
-    /// Whether the file is binary and therefore built in the browser rather
-    /// than as text in Rust. See [`ExportFormat::Pptx`].
-    pub fn is_binary(self) -> bool {
-        matches!(self, ExportFormat::Pptx)
+    /// Whether the file is made of the slides as they are shown, rather than
+    /// of the songs as text.
+    pub fn is_of_slides(self) -> bool {
+        match self {
+            ExportFormat::Pptx => true,
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => true,
+            ExportFormat::PlainText
+            | ExportFormat::Telegram
+            | ExportFormat::Markdown
+            | ExportFormat::LilyPond
+            | ExportFormat::Abc
+            | ExportFormat::Handlebars => false,
+        }
     }
 
     /// A starting point for the template of [`ExportFormat::Handlebars`].
@@ -198,6 +228,8 @@ impl ExportFormat {
             ExportFormat::Abc => "selection.export_format_abc",
             ExportFormat::Handlebars => "selection.export_format_handlebars",
             ExportFormat::Pptx => "selection.export_format_pptx",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => "selection.export_format_pdf",
         }
     }
 
@@ -210,6 +242,8 @@ impl ExportFormat {
             ExportFormat::Abc => "abc",
             ExportFormat::Handlebars => "txt",
             ExportFormat::Pptx => "pptx",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => "pdf",
         }
     }
 
@@ -222,6 +256,8 @@ impl ExportFormat {
             | ExportFormat::Markdown
             | ExportFormat::Handlebars
             | ExportFormat::Pptx => false,
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => false,
             ExportFormat::LilyPond | ExportFormat::Abc => true,
         }
     }
@@ -246,10 +282,10 @@ impl ExportFormat {
             ExportFormat::Telegram => text(TextFormat::Telegram),
             ExportFormat::Markdown => text(TextFormat::Markdown),
             ExportFormat::Handlebars => text(TextFormat::Custom(template.to_string())),
-            // Built in the browser from the presentation slides, not here.
-            ExportFormat::Pptx => Err(ExportError::Render(
-                "a PowerPoint deck is built from the slides, not from a song".to_string(),
-            )),
+            // Built from the presentation slides, not here.
+            ExportFormat::Pptx => Err(of_slides()),
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => Err(of_slides()),
             ExportFormat::LilyPond => lilypond_from_song(song, &LilypondSettings::default())
                 .map_err(|error| ExportError::SongFailed {
                     title: song.title.clone(),
@@ -310,13 +346,11 @@ impl ExportFormat {
                     "sheet music cannot be joined into one document".to_string(),
                 ));
             }
-            // A deck is assembled from the presentation slides in the browser;
-            // `PptxDeck` handles it, not this text pipeline.
-            ExportFormat::Pptx => {
-                return Err(ExportError::Render(
-                    "a PowerPoint deck is built from the slides, not from songs".to_string(),
-                ));
-            }
+            // Assembled from the presentation slides; `PptxDeck` handles it,
+            // not this text pipeline.
+            ExportFormat::Pptx => return Err(of_slides()),
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportFormat::Pdf => return Err(of_slides()),
         };
 
         let content = text_from_songs(songs, &TextSettings::with_format(format))
@@ -327,6 +361,11 @@ impl ExportFormat {
             content,
         }])
     }
+}
+
+/// Why a deck cannot be had from the text pipeline.
+fn of_slides() -> ExportError {
+    ExportError::Render("this format is built from the slides, not from songs".to_string())
 }
 
 /// One file the export produced.

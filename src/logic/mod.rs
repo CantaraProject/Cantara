@@ -93,6 +93,8 @@ pub mod detail;
 pub mod tag_mapping;
 // Showing a song in another key than the one it is written in.
 pub mod transposition;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod typst_pdf;
 // Making a song out of text somebody pasted in.
 pub mod song_text;
 // Where a file can be put, on this computer and on a server.
