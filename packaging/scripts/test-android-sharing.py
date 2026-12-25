@@ -135,6 +135,13 @@ def wait_until(condition, what, seconds=30):
     raise RuntimeError(f"not so: {what}")
 
 
+def wifi_is_in_use():
+    """Whether Android sends what goes to the internet over the wi-fi."""
+    # Reserved for documentation, and nothing is sent to it.
+    route = adb("shell", "ip", "route", "get", "203.0.113.1", check=False)
+    return re.search(r"\bdev wlan0\b", route) is not None
+
+
 def console_status():
     try:
         address = f"http://127.0.0.1:{FORWARDED}/console"
@@ -220,6 +227,10 @@ def test(apk):
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     adb("shell", "cmd", "uimode", "night", "no", check=False)
+    # Of several networks Cantara shows the one with internet first. The
+    # emulator's mobile network is called `eth0` like a cable, and is that one
+    # until the wi-fi is up.
+    wait_until(wifi_is_in_use, "the wi-fi is in use", 90)
     adb("logcat", "-c")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
