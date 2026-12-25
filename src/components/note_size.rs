@@ -33,7 +33,7 @@ pub fn NoteSizeControl(size: u16, onchange: EventHandler<u16>) -> Element {
         div { class: "transpose-control note-size-control", role: "group", aria_label: "{label}",
             span { class: "transpose-label", "{label}" }
             {button(smaller, "−", t!("note_size.smaller").to_string())}
-            output { class: "transpose-key", aria_live: "polite", strong { "{size} %" } }
+            output { class: "note-size", aria_live: "polite", strong { "{size} %" } }
             {button(larger, "+", t!("note_size.larger").to_string())}
             if size != NORMAL {
                 button {

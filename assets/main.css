@@ -2260,7 +2260,8 @@ div.inline-div {
 
 /* As wide as the longest name of a key, so that the button beside it stays
    under the finger that presses it several times. */
-.transpose-key {
+.transpose-key,
+.note-size {
     min-width: 7em;
     text-align: center;
 }

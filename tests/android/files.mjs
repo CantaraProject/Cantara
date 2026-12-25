@@ -50,6 +50,15 @@ async function until(condition, what, seconds = 60) {
   throw new Error(`not so after ${seconds}s: ${what}`);
 }
 
+// What does not come to an end by itself, as a page that Android has paused.
+function within(seconds, promise, what) {
+  let timer;
+  const late = new Promise((_, refuse) => {
+    timer = setTimeout(() => refuse(new Error(`${what} took more than ${seconds}s`)), seconds * 1000);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 // A tap where the element is, wherever it has scrolled to: what is tested
 // here is not the layout.
 const press = (locator) => locator.evaluate((element) => element.click());
@@ -175,22 +184,23 @@ let failed = false;
 let opened;
 try {
   prepare();
-  opened = await open();
+  opened = await within(200, open(), 'the start');
   const steps = {
     'a selection as a PDF': () => exportSelection(opened.page),
     'a file into the library': () => addFile(opened.page),
   };
   for (const [name, step] of Object.entries(steps)) {
     try {
-      if (!processId()) opened = await open();
+      if (!processId()) opened = await within(200, open(), 'the start');
       console.log(`${name}: from ${shell('date +%T')}, process ${processId()}`);
-      await step();
+      await within(400, step(), name);
     } catch (problem) {
       failed = true;
       console.log(`::error::${name}: ${problem.message}`);
-      const shown = await opened.page
-        .evaluate(() => document.querySelector('.modal-overlay')?.innerText.slice(0, 600))
-        .catch((gone) => String(gone));
+      const dialog = opened.page.evaluate(
+        () => document.querySelector('.modal-overlay')?.innerText.slice(0, 600),
+      );
+      const shown = await within(10, dialog, 'the page').catch(String);
       console.log(`the dialog: ${shown}`);
       console.log(`at ${shell('date +%T')}, process ${processId() || 'gone'}`);
       writeFileSync(join(out, `${name.replaceAll(' ', '-')}.png`), adb('exec-out', 'screencap -p'));
@@ -211,6 +221,5 @@ try {
     console.log('--- what Cantara wrote down');
     console.log(shell(`tail -n 60 ${DATA}/files/cantara/logs/cantara.log || true`));
   }
-  await opened?.device.close();
 }
 process.exit(failed ? 1 : 0);
