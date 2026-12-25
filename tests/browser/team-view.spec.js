@@ -98,7 +98,7 @@ test('it follows to the next element', async ({ page, request }) => {
 test('the size is chosen on the device and stays there', async ({ page }) => {
   await openTeam(page);
   const width = async () =>
-    (await page.locator('.team-stage .abc-notation-container svg').boundingBox()).height;
+    (await page.locator('.team-stage .abc-notation-container svg').boundingBox())?.height ?? 0;
   await expect(page.locator('.team-stage .abc-notation-container svg')).toBeVisible();
   const before = await width();
   const larger = page.locator('.team-size button').last();
