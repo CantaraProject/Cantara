@@ -154,6 +154,9 @@ pub mod dialogs;
 // Saying, once, that a Cantara 2 installation was taken over.
 pub mod legacy_import_notice;
 
+// Saying, once, that the settings could not be read as they were.
+pub mod settings_notice;
+
 // Serving video files to the window that plays them.
 pub mod video_host;
 

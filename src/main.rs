@@ -475,6 +475,10 @@ fn App() -> Element {
         // Closing the window, or the tab, with something unsaved in the editor.
         components::unsaved_text::UnsavedTextGuard {}
 
+        // On the start where it happened: that the settings could not be read
+        // as they were. See [`logic::settings::safety`].
+        crate::components::settings_notice::SettingsNotice {}
+
         // And, on the one start where it happened, what was taken over from a
         // Cantara 2 installation on this machine. See
         // [`logic::legacy_import`].
