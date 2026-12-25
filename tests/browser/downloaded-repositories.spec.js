@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
 import { openLibrary } from './library.js';
 
-const JSZip = createRequire(import.meta.url)('jszip');
+const JSZip = createRequire(createRequire(__filename).resolve('pptxgenjs'))('jszip');
 
 test.use({ baseURL: WEB, locale: 'en-US' });
 
