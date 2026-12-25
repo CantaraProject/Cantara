@@ -849,6 +849,19 @@ div.inline-div {
     padding: 1rem;
 }
 
+/* That a presentation is on its way. Clicks are held off at once, but it is
+   only seen if it takes longer than somebody notices. */
+.start-notice {
+    animation: start-notice 0.15s 0.3s backwards;
+    text-align: center;
+}
+
+@keyframes start-notice {
+    from {
+        opacity: 0;
+    }
+}
+
 .export-menu-modal {
     background: var(--pico-card-background-color, var(--pico-background-color, #fff));
     color: var(--pico-color, inherit);

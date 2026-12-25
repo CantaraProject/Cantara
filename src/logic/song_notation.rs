@@ -1,7 +1,9 @@
 //! The notes of a song as a page to read from, rather than as slides.
 
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
-use cantara_songlib::song::{Song, SongPart, SongPartType};
+use cantara_songlib::song::{Song, SongPart, SongPartId, SongPartType};
+use serde::Serialize;
+use std::ops::Range;
 
 /// The whole song as one ABC tune, without its title and with every verse
 /// numbered as the song numbers it.
@@ -40,6 +42,143 @@ fn with_verse_number(line: &str, numbers: &[u32]) -> String {
         Some(format!("w:{}.~{text}", numbers.get(index)?))
     };
     relabelled().unwrap_or_else(|| line.to_string())
+}
+
+/// One part by itself, with the melody it is sung to: for a page that writes
+/// the song out as it is sung, with every repetition.
+///
+/// [`None`] for a part that has no melody.
+pub fn staff_of_part(song: &Song, part: &SongPart) -> Option<Result<String, String>> {
+    let voice = song.voice_for_part(part)?;
+
+    // As the only verse of a song of its own, because the song library sets a
+    // refrain or a bridge apart from the verses, even where there are none.
+    let mut alone = Song::new(&song.title);
+    alone.default_language = song.default_language.clone();
+    alone.score = song.score.clone();
+    let mut verse = SongPart::new(SongPartId::new(SongPartType::Verse, 1));
+    verse.contents = std::iter::once(voice)
+        .chain(song.chords_for_part(part))
+        .chain(
+            part.contents
+                .iter()
+                .filter(|content| content.content_type.is_lyrics()),
+        )
+        .cloned()
+        .collect();
+    if let Err(error) = alone.add_part(verse) {
+        return Some(Err(error.to_string()));
+    }
+
+    let number = (part.part_type == SongPartType::Verse).then_some(part.number);
+    Some(abc_from_song(&alone, &AbcSettings::default()).map(|abc| {
+        abc.lines()
+            .filter(|line| !line.starts_with("T:"))
+            .map(|line| match number {
+                Some(number) => with_verse_number(line, &vec![number; part.contents.len()]),
+                None => without_number(line),
+            })
+            .collect::<Vec<String>>()
+            .join("\n")
+    }))
+}
+
+/// `w:1.~Text` as `w:Text`.
+fn without_number(line: &str) -> String {
+    line.strip_prefix("w:")
+        .and_then(|words| words.split_once(".~"))
+        .filter(|(counted, _)| counted.parse::<usize>().is_ok())
+        .map_or_else(|| line.to_string(), |(_, text)| format!("w:{text}"))
+}
+
+/// Lines of words under one system of a staff, counted from nought.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct WordLines {
+    pub system: usize,
+    pub from: usize,
+    pub to: usize,
+}
+
+/// Where the words of a part stand in `abc`, the notes of the whole song as
+/// [`staff_of`] writes them.
+///
+/// The song library puts all verses under one melody, and the refrain under
+/// its own or, if it has none, below the verses. A part that it leaves out has
+/// no lines, and neither has a system where a verse has run out of words: its
+/// lines cannot be told apart.
+pub fn lines_of_part(song: &Song, abc: &str, part: SongPartId) -> Vec<WordLines> {
+    lines_in(song, abc, part).unwrap_or_default()
+}
+
+fn lines_in(song: &Song, abc: &str, part: SongPartId) -> Option<Vec<WordLines>> {
+    let rows = |part: &SongPart| part.all_lyrics().count();
+
+    let mut verses: Vec<&SongPart> = song.parts_of_type(SongPartType::Verse).collect();
+    verses.sort_by_key(|verse| verse.number);
+    if verses.iter().all(|verse| rows(verse) == 0) {
+        verses = song.parts().iter().collect();
+    }
+    let verse_rows: usize = verses.iter().map(|verse| rows(verse)).sum();
+
+    let refrain = song.chorus_like_parts().find(|part| rows(part) > 0);
+    let refrain_apart = song
+        .chorus_like_parts()
+        .any(|part| part.own_voice().is_some());
+
+    // The section, how many lines it has, and which of them it is.
+    let (is_refrain, count, wanted): (bool, usize, Range<usize>) =
+        if refrain.is_some_and(|refrain| refrain.id() == part) {
+            match refrain_apart {
+                true => (true, 1, 0..1),
+                false => (false, verse_rows + 1, verse_rows..verse_rows + 1),
+            }
+        } else {
+            let index = verses.iter().position(|verse| verse.id() == part)?;
+            let before: usize = verses[..index].iter().map(|verse| rows(verse)).sum();
+            let count = verse_rows + usize::from(refrain.is_some() && !refrain_apart);
+            (false, count, before..before + rows(verses[index]))
+        };
+    let refrain_first = song
+        .part_orders
+        .first()
+        .is_some_and(|order| order.is_refrain_first());
+    let section = usize::from(refrain_apart && is_refrain != refrain_first);
+
+    Some(
+        systems_of(abc)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (at, lines))| *at == section && *lines == count)
+            .map(|(system, _)| WordLines {
+                system,
+                from: wanted.start,
+                to: wanted.end,
+            })
+            .collect(),
+    )
+}
+
+/// The systems of a tune: which section each belongs to and how many lines of
+/// words it has. The song library sets sections apart with an empty comment.
+fn systems_of(abc: &str) -> Vec<(usize, usize)> {
+    let mut systems = Vec::new();
+    let mut section = 0;
+    let music = abc
+        .lines()
+        .skip_while(|line| !line.starts_with("V:"))
+        .skip(1);
+    for line in music {
+        if line.trim() == "%" {
+            section += 1;
+        } else if line.starts_with("w:") {
+            if let Some((_, words)) = systems.last_mut() {
+                *words += 1;
+            }
+        } else if !line.starts_with('%') && !line.trim().is_empty() {
+            systems.push((section, 0));
+        }
+    }
+    systems
 }
 
 #[cfg(test)]
@@ -82,5 +221,88 @@ mod tests {
         let abc = staff_of(&song).expect("the melody of the first verse is still there");
         assert_eq!(labels(&abc).first(), Some(&"2"));
         assert!(!labels(&abc).contains(&"1"));
+    }
+
+    fn with_refrain() -> Song {
+        let name = "Sei nicht stolz auf das, was du bist.song.yml";
+        let content = std::fs::read_to_string(format!("testfiles/{name}")).unwrap();
+        crate::logic::export::song_from_content(name, &content).unwrap()
+    }
+
+    /// The words of the lines a part was found in, as they stand in the tune.
+    fn words_at(abc: &str, lines: &[WordLines]) -> String {
+        let mut systems: Vec<Vec<&str>> = Vec::new();
+        for line in abc
+            .lines()
+            .skip_while(|line| !line.starts_with("V:"))
+            .skip(1)
+        {
+            match line.strip_prefix("w:") {
+                Some(words) => systems.last_mut().unwrap().push(words),
+                None if !line.starts_with('%') => systems.push(Vec::new()),
+                None => {}
+            }
+        }
+        lines
+            .iter()
+            .flat_map(|line| systems[line.system][line.from..line.to].to_vec())
+            .collect::<Vec<&str>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn the_words_of_a_verse_are_found_under_the_notes() {
+        let song = grace();
+        let abc = staff_of(&song).unwrap();
+        for (index, begins) in ["1.~A-ma", "2.~Twas", "3.~Through"].iter().enumerate() {
+            let lines = lines_of_part(&song, &abc, song.ordered_parts()[index].id());
+            assert_eq!(lines.len(), systems_of(&abc).len(), "{abc}");
+            assert!(words_at(&abc, &lines).starts_with(begins), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_verse_and_the_refrain_are_told_apart() {
+        let song = with_refrain();
+        let abc = staff_of(&song).unwrap();
+        let parts = song.ordered_parts();
+        let refrain = parts
+            .iter()
+            .find(|part| part.part_type.is_chorus_like())
+            .unwrap();
+        let verse = parts
+            .iter()
+            .find(|part| part.part_type == SongPartType::Verse)
+            .unwrap();
+        let of = |part: &SongPart| words_at(&abc, &lines_of_part(&song, &abc, part.id()));
+        let first = |part: &SongPart| {
+            let (_, words) = part.all_lyrics().next().unwrap();
+            words.content.split_whitespace().next().unwrap().to_string()
+        };
+        assert!(of(verse).contains(&first(verse)), "{abc}");
+        assert!(of(refrain).contains(&first(refrain)), "{abc}");
+        assert_ne!(of(verse), of(refrain));
+    }
+
+    #[test]
+    fn every_part_has_a_staff_of_its_own_as_it_is_sung() {
+        let song = grace();
+        let second = staff_of_part(&song, song.ordered_parts()[1])
+            .unwrap()
+            .unwrap();
+        assert_eq!(labels(&second), ["2"]);
+        assert!(!second.contains("A-ma"));
+
+        let song = with_refrain();
+        for part in song.ordered_parts() {
+            let abc = staff_of_part(&song, part).unwrap().unwrap();
+            assert_eq!(
+                labels(&abc).is_empty(),
+                part.part_type != SongPartType::Verse,
+                "only a verse has a number: {abc}"
+            );
+            assert!(systems_of(&abc).iter().all(|(section, _)| *section == 0));
+            assert!(!abc.contains("Refrain"), "{abc}");
+        }
     }
 }

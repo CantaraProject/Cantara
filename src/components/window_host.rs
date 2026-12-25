@@ -22,6 +22,7 @@
 //! are already the new service's.
 
 use crate::components::presentation_components::PresentationPage;
+use crate::components::presentation_start::PresentationStart;
 use crate::components::presenter_console_components::PresenterConsolePage;
 use crate::components::selection_components::ShownView;
 use crate::components::team_view::TeamViewPage;
@@ -111,6 +112,7 @@ pub fn WindowHost() -> Element {
             Window {
                 key: "{request.id}",
                 config: WindowConfig::new()
+                    .with_custom_head(crate::logic::window_edits::HEAD.to_string())
                     .with_menu(None)
                     .with_disable_drag_drop_handler(true)
                     // Nothing in these windows takes a dropped file; it must
@@ -214,7 +216,44 @@ fn ViewWindow(view: uuid::Uuid, target: WindowTarget, on: Option<String>) -> Ele
     use_context_provider(|| ShownView(view));
     head_for_this_window(false);
     remember_this_window(target, on);
+    say_that_it_is_there();
     rsx! { PresentationPage {} }
+}
+
+/// Takes the notice of a starting presentation away once this window's page
+/// answers, which it does when it has been loaded and drawn into.
+fn say_that_it_is_there() {
+    let start = use_context::<PresentationStart>();
+    use_future(move || async move {
+        let _ = dioxus::document::eval("return true;").await;
+        start.opened();
+    });
+}
+
+/// Whether the presentation in the window of `view` is the one whose size the
+/// others are laid out for.
+///
+/// Exactly one is. Windows on screens of different sizes that all reported
+/// theirs took turns in changing it, and everything was drawn again each time.
+/// It is the reference view, or the first one open where that has no window.
+pub fn sets_the_layout(view: uuid::Uuid) -> bool {
+    let Some(windows) = try_consume_context::<OpenWindows>() else {
+        return true;
+    };
+    let windows = windows.0.peek();
+    let open: Vec<uuid::Uuid> = windows
+        .iter()
+        .filter_map(|window| match window.page {
+            WindowPage::View(view) => Some(view),
+            _ => None,
+        })
+        .collect();
+    let reference = crate::logic::settings::try_settings()
+        .and_then(|settings| settings.peek().reference_view().map(|view| view.id));
+    reference
+        .filter(|reference| open.contains(reference))
+        .or(open.first().copied())
+        .is_none_or(|chosen| chosen == view)
 }
 
 #[component]
@@ -225,6 +264,7 @@ fn ConsoleWindow(target: WindowTarget, on: Option<String>) -> Element {
     use_context_provider(|| ConsoleHost::SeparateWindow);
     head_for_this_window(true);
     remember_this_window(target, on);
+    say_that_it_is_there();
     rsx! { PresenterConsolePage {} }
 }
 

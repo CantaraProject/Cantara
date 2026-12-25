@@ -92,6 +92,29 @@ where
     produced.into_iter().map(|(_, value)| value).collect()
 }
 
+/// Does `work` on a thread of its own, so that the window goes on being drawn
+/// and answers clicks in the meantime. `None` if the work panicked.
+///
+/// In the browser, which has no threads, it is done here and now.
+pub async fn in_background<R: Send + 'static>(
+    work: impl FnOnce() -> R + Send + 'static,
+) -> Option<R> {
+    #[cfg(target_arch = "wasm32")]
+    return Some(work());
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (tell, told) = futures_channel::oneshot::channel();
+        std::thread::Builder::new()
+            .name("cantara-background".to_string())
+            .spawn(move || {
+                let _ = tell.send(work());
+            })
+            .ok()?;
+        told.await.ok()
+    }
+}
+
 /// How many threads to spread `items` over.
 fn worker_count(items: usize) -> usize {
     if items <= 1 {

@@ -18,6 +18,21 @@ team:
   slides:
     en: "Slides"
     de: "Folien"
+  notes_whole:
+    en: "Compact"
+    de: "Kompakt"
+  notes_whole_help:
+    en: "Every melody once, with all verses under it"
+    de: "Jede Melodie einmal, mit allen Strophen darunter"
+  notes_as_sung:
+    en: "As sung"
+    de: "Wie gesungen"
+  notes_as_sung_help:
+    en: "Every verse and refrain in the order it is sung, with all repetitions"
+    de: "Alle Strophen und Refrains in der gesungenen Reihenfolge, mit allen Wiederholungen"
+  preparing:
+    en: "The selected elements are being read …"
+    de: "Die ausgewählten Elemente werden gelesen …"
   slide_of:
     en: "Slide %{slide} of %{count}"
     de: "Folie %{slide} von %{count}"
@@ -25,8 +40,8 @@ team:
     en: "Follow the presentation"
     de: "Mit Präsentation synchronisieren"
   sync_help:
-    en: "Goes to the current element by itself. Paging by hand switches it off."
-    de: "Blättert von selbst zum aktuellen Element. Eigenes Blättern schaltet es aus."
+    en: "Goes to the current element and verse by itself. Paging by hand switches it off."
+    de: "Blättert von selbst zum aktuellen Element und scrollt zur aktuellen Strophe. Eigenes Blättern schaltet es aus."
   live:
     en: "Being presented now"
     de: "Wird gerade präsentiert"

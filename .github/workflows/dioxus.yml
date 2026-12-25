@@ -195,7 +195,7 @@ jobs:
       - name: Check that the windows keep in step
         if: matrix.os == 'ubuntu-latest'
         run: |-
-          for check in slides scroll; do
+          for check in slides scroll hidden start; do
             xvfb-run -a --server-args="-screen 0 1600x1000x24" \
               ./target/debug/cantara --test-harness "$check"
           done

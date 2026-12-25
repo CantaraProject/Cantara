@@ -29,13 +29,13 @@ use self::source_items::{
     ItemClickAction, LibraryLoadingNotice, SourceDetailView, SourceItems, process_dropped_files,
 };
 use crate::Route;
+use crate::components::presentation_start::PresentationStart;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::contexts::use_source_files;
 use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
-use crate::logic::presentation;
+use crate::logic::presentation::{self, PresentationPlan};
 use crate::logic::search::{SearchResult, search_source_files};
-use crate::logic::settings::PresentationDesign;
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::Settings;
 use crate::logic::settings::use_settings;
@@ -46,12 +46,10 @@ use crate::logic::sync::{
     SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
     SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT,
 };
-use crate::logic::transposition::with_saved;
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
 
 use crate::components::icons::{FaFileExport, FaGear, FaPlay, Icon};
-use cantara_songlib::slides::SlideSettings;
 use cantara_songlib::song::Song;
 #[cfg(feature = "desktop")]
 use dioxus::desktop::tao;
@@ -135,21 +133,26 @@ pub fn Selection() -> Element {
         active_detailed_item_id,
     };
 
-    // Which of the configured designs and divisions that is, is the service's
-    // choice — made in the general half of the presentation options.
-    let default_presentation_design_memo =
-        use_memo(move || settings.read().default_presentation_design());
+    let start = use_context::<PresentationStart>();
+    // What is still being prepared belongs to this page.
+    use_drop(move || start.give_up());
 
-    let default_song_slide_settings_memo =
-        use_memo(move || settings.read().default_song_slide_settings());
-
-    // What the phones are shown, generally: the service's choice, resolved
-    // from the design and slide-settings lists the user maintains.
-    let view_defaults_memo =
-        use_memo(move || crate::logic::stream_view::ViewDefaults::all(&settings.read()));
-
-    // The installation's tag reading rules, which the slides are built with.
-    let tag_mappings_memo = use_memo(move || settings.read().tag_mappings.clone());
+    // Takes the selection as it is now into the presentation that is running,
+    // and goes to the console afterwards if asked to.
+    let update = move |and_to_the_console: bool| {
+        let plan = PresentationPlan::of(&selected_items.read(), &settings.read());
+        start.prepare(plan, move |chapters| {
+            presentation::update_presentation(chapters, &mut running_presentations);
+            // It may have been ended in the meantime.
+            if and_to_the_console && !running_presentations.peek().is_empty() {
+                nav.push(crate::Route::PresenterConsolePage {});
+            }
+        });
+    };
+    let console_is_in_this_window = move || {
+        let settings = settings.read();
+        settings.presenter_console_in_main_window && settings.show_presenter_console
+    };
 
     let element_menu = ElementMenu::provide();
 
@@ -218,34 +221,13 @@ pub fn Selection() -> Element {
                     span { {t!("selection.presentation_running").to_string()} }
                     button {
                         class: "outline",
-                        onclick: move |_| {
-                            presentation::update_presentation(
-                                &with_saved(&selected_items.read(), &settings.read()),
-                                &mut running_presentations,
-                                &default_presentation_design_memo(),
-                                &default_song_slide_settings_memo(),
-                                &view_defaults_memo(),
-                                &tag_mappings_memo(),
-                            );
-                        },
+                        onclick: move |_| update(false),
                         {t!("selection.update_presentation").to_string()}
                     }
-                    if settings.read().presenter_console_in_main_window
-                        && settings.read().show_presenter_console
-                    {
+                    if console_is_in_this_window() {
                         button {
-                            onclick: move |_| {
-                                // Update the presentation with current selection before returning
-                                presentation::update_presentation(
-                                    &with_saved(&selected_items.read(), &settings.read()),
-                                    &mut running_presentations,
-                                    &default_presentation_design_memo(),
-                                    &default_song_slide_settings_memo(),
-                                    &view_defaults_memo(),
-                                    &tag_mappings_memo(),
-                                );
-                                nav.push(crate::Route::PresenterConsolePage {});
-                            },
+                            // With the current selection, before returning.
+                            onclick: move |_| update(true),
                             {t!("selection.return_to_presenter").to_string()}
                         }
                     }
@@ -446,27 +428,13 @@ pub fn Selection() -> Element {
                         onclick: move |_| {
                             if running_presentations.read().is_empty() {
                                 start_presentation(
-                                    &selected_items.read().clone(),
-                                    &mut running_presentations,
-                                    &default_presentation_design_memo(),
-                                    &default_song_slide_settings_memo(),
-                                    &view_defaults_memo(),
+                                    start,
+                                    &selected_items.read(),
+                                    running_presentations,
                                     &settings.read(),
                                 );
                             } else {
-                                presentation::update_presentation(
-                                    &with_saved(&selected_items.read(), &settings.read()),
-                                    &mut running_presentations,
-                                    &default_presentation_design_memo(),
-                                    &default_song_slide_settings_memo(),
-                                    &view_defaults_memo(),
-                                    &tag_mappings_memo(),
-                                );
-                                if settings.read().presenter_console_in_main_window
-                                    && settings.read().show_presenter_console
-                                {
-                                    nav.push(crate::Route::PresenterConsolePage {});
-                                }
+                                update(console_is_in_this_window());
                             }
                         },
                         span { class: "mobile-only",
@@ -733,15 +701,13 @@ pub(crate) fn reopen_console(settings: &Settings) {
     }
 }
 
-/// Helper function to start a presentation from the selection page.
-/// Supports multiscreen placement and optional presenter console.
+/// Starts a presentation of the selected elements: builds it in the
+/// background, then opens the windows the settings ask for.
 #[cfg(feature = "desktop")]
 fn start_presentation(
+    start: PresentationStart,
     selected_items: &[SelectedItemRepresentation],
-    running_presentations: &mut Signal<Vec<RunningPresentation>>,
-    default_presentation_design: &PresentationDesign,
-    default_slide_settings: &SlideSettings,
-    view_defaults: &[crate::logic::stream_view::ViewDefaults],
+    mut running_presentations: Signal<Vec<RunningPresentation>>,
     settings_read: &Settings,
 ) {
     use crate::logic::screens::{enumerate_monitors, place_screen_views, resolve_monitor};
@@ -750,99 +716,116 @@ fn start_presentation(
         "a presentation of {} element(s) starts",
         selected_items.len()
     );
-    let selected_items = &with_saved(selected_items, settings_read);
+    let nav = navigator();
+    let settings = settings_read.clone();
+    let plan = PresentationPlan::of(selected_items, settings_read);
 
-    if presentation::add_presentation(
-        selected_items,
-        running_presentations,
-        default_presentation_design,
-        default_slide_settings,
-        view_defaults,
-        &settings_read.tag_mappings,
-    )
-    .is_some()
-    {
-        let desktop = dioxus::desktop::window();
-        let monitors = enumerate_monitors(&desktop);
+    start.prepare(plan, move |chapters| {
+        if chapters.is_empty() {
+            return;
+        }
+        let monitors = enumerate_monitors(&dioxus::desktop::window());
 
         // Which views get a window, and on which screen. One rule, in
         // [`crate::logic::screens::place_screen_views`], rather than a screen
         // resolved per output here — see docs/specs/0003-add-monitor-view.md.
-        let placements = place_screen_views(&settings_read.views, &monitors);
+        let placements = place_screen_views(&settings.views, &monitors);
 
         // The presentation is laid out for the reference view's screen: that
         // is the sequence of slides everything else is described against, and
         // what the console's preview has to break its lines the same way as.
-        let reference_index = settings_read.reference_view().and_then(|reference| {
-            settings_read
-                .views
-                .iter()
-                .position(|view| view == reference)
-        });
+        let mut presentation = RunningPresentation::new(chapters);
         if let Some(monitor) = placements
             .iter()
-            .find(|placement| Some(placement.index) == reference_index)
+            .find(|placement| Some(placement.index) == settings.reference_view_position())
             .and_then(|placement| placement.monitor.as_ref())
-            && let Some(rp) = running_presentations.write().last_mut()
         {
-            rp.presentation_resolution = monitor.size;
+            presentation.presentation_resolution = monitor.size;
         }
-
-        let presenter_monitor = resolve_monitor(&monitors, &settings_read.presenter_screen, true);
-
-        let show_presenter_console = settings_read.show_presenter_console;
-        let always_fullscreen = settings_read.always_start_fullscreen;
+        // Right now, we only allow one running presentation at the same time.
+        // Later, Cantara is going to support multiple presentations.
+        running_presentations.set(vec![presentation]);
 
         for placement in &placements {
-            if let Some(view) = settings_read.views.get(placement.index) {
-                open_view_window(placement, view.id, always_fullscreen);
+            if let Some(view) = settings.views.get(placement.index) {
+                open_view_window(placement, view.id, settings.always_start_fullscreen);
+                start.opening();
             }
         }
 
-        if show_presenter_console {
-            if settings_read.presenter_console_in_main_window {
-                let nav = navigator();
+        if settings.show_presenter_console {
+            if settings.presenter_console_in_main_window {
                 nav.push(crate::Route::PresenterConsolePage {});
             } else {
-                open_console_window(presenter_monitor.as_ref());
+                open_console_window(
+                    resolve_monitor(&monitors, &settings.presenter_screen, true).as_ref(),
+                );
+                start.opening();
             }
         }
-    }
+    });
 }
 
-#[cfg(not(feature = "desktop"))]
+/// Starts a presentation of the selected elements in this window.
+///
+/// Built here and now in the browser: it opens the tab with the presentation
+/// only during the click, and the files are in memory already.
+#[cfg(target_arch = "wasm32")]
 fn start_presentation(
+    _start: PresentationStart,
     selected_items: &[SelectedItemRepresentation],
-    running_presentations: &mut Signal<Vec<RunningPresentation>>,
-    default_presentation_design: &PresentationDesign,
-    default_slide_settings: &SlideSettings,
-    view_defaults: &[crate::logic::stream_view::ViewDefaults],
+    running_presentations: Signal<Vec<RunningPresentation>>,
     settings_read: &Settings,
 ) {
     log::info!(
         "a presentation of {} element(s) starts",
         selected_items.len()
     );
-    let selected_items = &with_saved(selected_items, settings_read);
+    if let Some(rp) = PresentationPlan::of(selected_items, settings_read).build() {
+        show_presentation(rp, running_presentations, settings_read, navigator());
+    }
+}
 
-    // Build the presentation data without writing to any signal yet.
-    // On web, window.open() must be called BEFORE signal writes because
-    // window.open() can trigger synchronous browser callbacks (e.g. focus/blur)
-    // that re-enter the Dioxus diff engine. If signals are dirty at that point,
-    // the diff engine tries to process the dirty component whose scope is still
-    // borrowed from the current event handler, causing a "RefCell already
-    // borrowed" panic.
-    let Some(rp) = presentation::build_presentation(
-        selected_items,
-        default_presentation_design,
-        default_slide_settings,
-        view_defaults,
-        &settings_read.tag_mappings,
-    ) else {
-        return;
-    };
-
+/// Starts a presentation of the selected elements in this window.
+#[cfg(not(any(feature = "desktop", target_arch = "wasm32")))]
+fn start_presentation(
+    start: PresentationStart,
+    selected_items: &[SelectedItemRepresentation],
+    running_presentations: Signal<Vec<RunningPresentation>>,
+    settings_read: &Settings,
+) {
+    log::info!(
+        "a presentation of {} element(s) starts",
+        selected_items.len()
+    );
     let nav = navigator();
+    let settings = settings_read.clone();
+    start.prepare(
+        PresentationPlan::of(selected_items, settings_read),
+        move |chapters| {
+            if !chapters.is_empty() {
+                let rp = RunningPresentation::new(chapters);
+                show_presentation(rp, running_presentations, &settings, nav);
+            }
+        },
+    );
+}
+
+/// Shows a presentation that has been built where there are no windows to open.
+///
+/// On web, window.open() must be called BEFORE signal writes because
+/// window.open() can trigger synchronous browser callbacks (e.g. focus/blur)
+/// that re-enter the Dioxus diff engine. If signals are dirty at that point,
+/// the diff engine tries to process the dirty component whose scope is still
+/// borrowed from the current event handler, causing a "RefCell already
+/// borrowed" panic.
+#[cfg(not(feature = "desktop"))]
+fn show_presentation(
+    rp: RunningPresentation,
+    mut running_presentations: Signal<Vec<RunningPresentation>>,
+    settings_read: &Settings,
+    nav: dioxus::router::Navigator,
+) {
     if settings_read.show_presenter_console {
         // Store the presentation data in localStorage for the new-tab presentation
         #[cfg(target_arch = "wasm32")]

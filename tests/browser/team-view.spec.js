@@ -2,7 +2,7 @@
 // sing from it. See `docs/specs/0011-team-view.md`.
 
 import { test, expect } from '@playwright/test';
-import { show, next, serveAssets, teamOn, teamOff } from './service.js';
+import { show, next, previous, serveAssets, teamOn, teamOff } from './service.js';
 
 const PASSWORD = 'band';
 const list = (page) => page.locator('.jump-sidebar-list');
@@ -58,6 +58,11 @@ test('a song is shown with its notes and the verses that are sung', async ({ pag
 test('it goes along with the presentation until somebody pages by hand', async ({ page, request }) => {
   await openTeam(page);
   await expect(current(page)).toContainText('Amazing Grace');
+  // Lines of text, not Pico's filled buttons: the list has its stylesheet.
+  await expect(page.locator('.jump-sidebar-entry:not(.active)').first()).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
 
   await page.keyboard.press('ArrowRight');
   await expect(sync(page)).toBeChecked();
@@ -162,4 +167,100 @@ test('switching it off closes it', async ({ page, request }) => {
   await openTeam(page);
   await teamOff(request);
   await expect(page.locator('.team-view')).toHaveCount(0);
+});
+
+const layout = (page, name) => page.locator('.team-notes-layout').getByRole('button', { name });
+const RED = 'rgb(198, 40, 40)';
+
+/// How far the marked verse is from the top of the page it is read on.
+const distance = (page, selector) =>
+  page.evaluate((selector) => {
+    const stage = document.querySelector('.team-stage').getBoundingClientRect();
+    const found = document.querySelector(selector)?.getBoundingClientRect();
+    return found ? { top: found.top - stage.top, room: stage.height - (found.top - stage.top) } : null;
+  }, selector);
+const inView = async (page, selector) => {
+  const at = await distance(page, selector);
+  return at !== null && at.top >= 0 && at.room > 20;
+};
+
+test('the verse being sung is marked in the text and scrolled to', async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 800, height: 400 });
+  await openTeam(page);
+  await mode(page, /Text/).click();
+  // The title belongs to no verse.
+  await expect(page.locator('.team-stage .detail-song-part')).toHaveCount(2);
+  await expect(page.locator('.team-stage [data-current]')).toHaveCount(0);
+
+  await next(request);
+  const marked = page.locator('.team-stage .detail-song-part[data-current="true"]');
+  await expect(marked).toContainText('How sweet the sound');
+  await expect(marked).toHaveCSS('border-left-color', RED);
+  await next(request);
+  await expect(marked).toContainText('Through many dangers');
+  await expect(marked).toHaveCount(1);
+  await expect.poll(() => inView(page, '[data-current="true"]')).toBe(true);
+
+  // Without following, the mark goes on and the page stays.
+  await sync(page).click();
+  await page.locator('.team-stage').evaluate((stage) => stage.scrollTo(0, 0));
+  await previous(request);
+  await next(request);
+  await expect(marked).toContainText('Through many dangers');
+  await page.waitForTimeout(600);
+  expect(await page.locator('.team-stage').evaluate((stage) => stage.scrollTop)).toBe(0);
+});
+
+test('the words being sung are marked under the notes', async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openTeam(page);
+  await expect(page.locator('.team-stage svg')).toBeVisible();
+  await expect(page.locator('.team-sung')).toHaveCount(0);
+  const words = async () => (await page.locator('.team-sung').allTextContents()).join(' ');
+
+  await next(request);
+  await expect.poll(words).toContain('zing');
+  expect(await words()).not.toContain('Through');
+  await expect(page.locator('.team-sung').first()).toHaveCSS('fill', RED);
+  await next(request);
+  await expect.poll(words).toContain('Through');
+  expect(await words()).not.toContain('zing');
+
+  // The notes are drawn anew at another size, and marked again.
+  await page.locator('.team-size button').last().click();
+  await expect.poll(words).toContain('Through');
+});
+
+test('the notes can be written out as they are sung', async ({ page, request }) => {
+  await page.setViewportSize({ width: 900, height: 420 });
+  await openTeam(page);
+  await expect(page.locator('.team-stage svg')).toHaveCount(1);
+  await layout(page, /Wie gesungen|As sung/).click();
+  await expect(page.locator('.team-part svg')).toHaveCount(2);
+
+  await next(request);
+  await next(request);
+  const marked = page.locator('.team-part[data-current="true"]');
+  await expect(marked).toHaveCount(1);
+  await expect(marked.locator('svg')).toContainText('Through');
+  await expect.poll(() => inView(page, '.team-part[data-current="true"]')).toBe(true);
+  expect(await page.locator('.team-stage').evaluate((stage) => stage.scrollTop)).toBeGreaterThan(0);
+
+  // Remembered on the device, and in the right place from the start.
+  await page.reload();
+  await expect(page.locator('.team-part svg')).toHaveCount(2);
+  await expect.poll(() => inView(page, '.team-part[data-current="true"]')).toBe(true);
+});
+
+test('the slide in the room is marked', async ({ page, request }) => {
+  await openTeam(page);
+  await mode(page, /Folien|Slides/).click();
+  await expect(page.locator('.team-slide[data-current="true"]')).toBeVisible();
+  // Another one, looked at in the meantime.
+  await page.locator('.team-paging button').last().click();
+  await expect(page.locator('.team-slide')).toBeVisible();
+  await expect(page.locator('.team-slide[data-current="true"]')).toHaveCount(0);
+  await next(request);
+  await expect(page.locator('.team-slide[data-current="true"]')).toBeVisible();
 });

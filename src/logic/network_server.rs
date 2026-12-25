@@ -203,7 +203,7 @@ const RECONNECT_JS: &str = include_str!("../../assets/console_reconnect.js");
 /// None of these sheets refers to a font or a picture by URL, so there is
 /// nothing left dangling.
 ///
-/// All four of them, and that took a second try. `main.css` holds Cantara's
+/// All of them, and that took a second try. `main.css` holds Cantara's
 /// own rules *on top of* PicoCSS, which `App` registers separately — and the
 /// helper never runs `App`. With only Cantara's own rules the console arrived
 /// looking like an unstyled document with a few things in the right places,
@@ -214,6 +214,7 @@ const PICO_CSS: &str = include_str!("../../node_modules/@picocss/pico/css/pico.m
 const MAIN_CSS: &str = include_str!("../../assets/main.css");
 const PRESENTATION_CSS: &str = include_str!("../../assets/presentation.css");
 const CONSOLE_CSS: &str = include_str!("../../assets/presenter_console.css");
+const JUMP_SIDEBAR_CSS: &str = include_str!("../../assets/jump_sidebar.css");
 const TEAM_CSS: &str = include_str!("../../assets/team_view.css");
 
 /// Shortens the spoiler of a slide that is too tall for its box. In the page
@@ -1131,6 +1132,7 @@ fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response 
         <style>{MAIN_CSS}</style>
         <style>{PRESENTATION_CSS}</style>
         <style>{CONSOLE_CSS}</style>
+        <style>{JUMP_SIDEBAR_CSS}</style>
         <style>{TEAM_CSS}</style>
         <script>{SLIDE_FIT_JS}</script>
     </head>

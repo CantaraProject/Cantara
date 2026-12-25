@@ -329,6 +329,12 @@ selection:
       morph:
         en: Morph (transform between slides)
         de: Morphen (Übergang durch Verwandlung)
+  preparing_presentation:
+    en: "The presentation is being prepared …"
+    de: "Die Präsentation wird vorbereitet …"
+  opening_presentation:
+    en: "The presentation is being opened …"
+    de: "Die Präsentation wird geöffnet …"
   presentation_running:
     en: A presentation is currently running.
     de: Eine Präsentation läuft gerade.

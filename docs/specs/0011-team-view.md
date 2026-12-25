@@ -53,6 +53,25 @@ field, and a chapter without it is shown as slides.
 The staff and the text are the ones of the detail view (`SongStaff`,
 `SongText`).
 
+## Where the presentation is
+
+What the room is at is marked in red: the slide, the verse in the text, and the
+words under the notes. While the view follows the presentation it also scrolls
+there; somebody who scrolls by hand is left alone until the next verse.
+
+Slides do not say which verse they show. `SlideChapter::sung_parts` does, worked
+out where the slides are made ([`logic::sung_parts`](../../src/logic/sung_parts.rs)).
+Where it is not known, or the slide has no words, nothing is marked.
+
+The notes are written in one of two ways, chosen in the view:
+
+- **Compact**: every melody once, with all verses under it.
+- **As sung**: every verse and refrain with its own staff, as often and in the
+  order it is sung.
+
+The words in the compact notes are drawn by abcjs, so they are marked in the
+page, by [`team_follow_inline.js`](../../assets/team_follow_inline.js).
+
 ## Who may open it
 
 In the local network the view has a switch and a password of its own, apart from
@@ -67,6 +86,6 @@ a login asks for it here too. There is no separate password.
 
 ## What a device remembers
 
-The way of looking and the size of each are kept in the browser's
+The way of looking, how notes are written and the size of each are kept in the browser's
 `localStorage`. They are not settings of Cantara: those belong to the computer
 at the front, and every music stand has a screen of its own.

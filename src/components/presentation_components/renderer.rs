@@ -118,21 +118,31 @@ pub fn PresentationRendererComponent(
     // and breaks its lines in the same places.
     //
     // Only the window the audience is looking at does this: it is the one
-    // whose layout everything else has to match. Watched rather than measured
+    // whose layout everything else has to match — and only one of them where
+    // there are several, see `sets_the_layout`. Watched rather than measured
     // once, because a window that is not fullscreen can be resized in the
     // middle of a presentation.
+    #[cfg(feature = "desktop")]
+    let sets_the_layout = {
+        let shown =
+            use_hook(try_consume_context::<crate::components::selection_components::ShownView>);
+        move || shown.is_none_or(|view| crate::components::window_host::sets_the_layout(view.0))
+    };
+    #[cfg(not(feature = "desktop"))]
+    let sets_the_layout = || true;
     use_effect(move || {
         if !role.is_audience_view() {
             return;
         }
         spawn(async move {
             loop {
-                if let Ok(measured) = document::eval(
-                    "var el = document.querySelector('.presentation');
+                if sets_the_layout()
+                    && let Ok(measured) = document::eval(
+                        "var el = document.querySelector('.presentation');
                      if (!el) return null;
                      return { w: el.clientWidth, h: el.clientHeight };",
-                )
-                .await
+                    )
+                    .await
                     && let (Some(width), Some(height)) = (
                         measured.get("w").and_then(|w| w.as_f64()),
                         measured.get("h").and_then(|h| h.as_f64()),

@@ -97,6 +97,7 @@ pub mod screen_map;
 pub mod element_creation;
 
 pub mod presentation_components;
+pub mod presentation_start;
 
 // The screen the people making the service happen look at, as opposed to the
 // one the congregation does.

@@ -238,41 +238,53 @@ impl SongOptions {
             return text.to_string();
         }
         let shown = self.sung_parts(song);
-        let lines_of = |text: &str| -> Vec<String> {
-            text.lines().map(|line| line.trim().to_string()).collect()
+        // Read differently than the library read it. Showing a verse too many
+        // is better than losing the wrong one.
+        let Some(blocks) = parts_of_blocks(song, text) else {
+            return text.to_string();
         };
-
-        let mut parts = song.ordered_parts().into_iter();
-        // What is still to come of the part being read, and whether it stays.
-        let mut rest: Vec<String> = Vec::new();
-        let mut stays = true;
-
-        let mut kept: Vec<String> = Vec::new();
-        for block in blocks_of(text) {
-            if block.trim_start().starts_with('#') {
-                kept.push(block);
-                continue;
-            }
-            if rest.is_empty() {
-                let Some(part) = parts.next() else {
-                    return text.to_string();
-                };
-                rest = lines_of(&text_of(part));
-                stays = shown.contains(&part.id());
-            }
-            let lines = lines_of(&block);
-            if !rest.starts_with(&lines) {
-                // Read differently than the library read it. Showing a verse
-                // too many is better than losing the wrong one.
-                return text.to_string();
-            }
-            rest.drain(..lines.len());
-            if stays {
-                kept.push(block);
-            }
-        }
-        kept.join("\n\n")
+        let parts = song.ordered_parts();
+        blocks
+            .into_iter()
+            .filter(|(_, part)| part.is_none_or(|part| shown.contains(&parts[part].id())))
+            .map(|(block, _)| block)
+            .collect::<Vec<String>>()
+            .join("\n\n")
     }
+}
+
+/// The blocks of a classic `.song` file, each with the part it belongs to, as
+/// its position in the order sung. A block of tags belongs to none.
+///
+/// [`None`] if the text does not read as `song`.
+pub fn parts_of_blocks(song: &Song, text: &str) -> Option<Vec<(String, Option<usize>)>> {
+    let lines_of =
+        |text: &str| -> Vec<String> { text.lines().map(|line| line.trim().to_string()).collect() };
+
+    let mut parts = song.ordered_parts().into_iter().enumerate();
+    // What is still to come of the part being read, and which one it is.
+    let mut rest: Vec<String> = Vec::new();
+    let mut current = 0;
+
+    let mut read = Vec::new();
+    for block in blocks_of(text) {
+        if block.trim_start().starts_with('#') {
+            read.push((block, None));
+            continue;
+        }
+        if rest.is_empty() {
+            let (index, part) = parts.next()?;
+            rest = lines_of(&text_of(part));
+            current = index;
+        }
+        let lines = lines_of(&block);
+        if !rest.starts_with(&lines) {
+            return None;
+        }
+        rest.drain(..lines.len());
+        read.push((block, Some(current)));
+    }
+    Some(read)
 }
 
 /// What the slide settings show, for a song that has notes.

@@ -1,7 +1,7 @@
 //! This module contains functions for creating presentations
 
 use super::{
-    settings::PresentationDesign,
+    settings::{PresentationDesign, Settings},
     sourcefiles::{SourceFile, SourceFileType},
     states::{
         RunningPresentation, RunningPresentationPosition, SelectedItemRepresentation, SlideChapter,
@@ -9,10 +9,12 @@ use super::{
     },
     stream_view::{ViewDefaults, map_slides, slides_nest, stream_slide_settings},
     timer::Timestamp,
+    transposition::with_saved,
 };
 
 use crate::logic::language::StatedLanguages;
 use crate::logic::song_options::SongOptions;
+use crate::logic::sung_parts;
 use crate::logic::tag_mapping::TagMapping;
 use cantara_songlib::exporter::slides::slides_from_song;
 use cantara_songlib::importer::classic_song::slides_from_classic_song;
@@ -22,9 +24,6 @@ use cantara_songlib::slides::{
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use std::{error::Error, path::PathBuf, sync::Arc};
-// Only the desktop reads a PDF from a path; the web build hands over its bytes.
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::Path;
 use uuid::Uuid;
 
 /// Prefix marker used to identify slides containing rendered Markdown HTML
@@ -63,20 +62,8 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
             }
         }
 
-        let designs = chapter.presentation_design_option.iter().chain(
-            chapter
-                .view_slides
-                .values()
-                .filter_map(|view| view.design.as_ref()),
-        );
-        for design in designs {
-            if let Some(picture) = design
-                .presentation_design_settings
-                .template()
-                .and_then(|template| template.background_image.as_ref())
-            {
-                add(picture.as_source().path.to_string_lossy().to_string());
-            }
+        for picture in designs_of(chapter).filter_map(background_of) {
+            add(picture.to_string_lossy().to_string());
         }
     }
 
@@ -130,13 +117,6 @@ pub fn get_picture_path(picture_slide: &SimplePictureSlide) -> String {
             String::new()
         }
     }
-}
-
-/// Returns the number of pages in a PDF file using lopdf (desktop only).
-#[cfg(not(target_arch = "wasm32"))]
-fn get_pdf_page_count(path: &Path) -> Result<usize, Box<dyn Error>> {
-    let doc = lopdf::Document::load(path)?;
-    Ok(doc.get_pages().len())
 }
 
 /// Returns the number of pages in a PDF stored in the web VFS (WASM only).
@@ -322,14 +302,19 @@ fn read_song(
             .as_ref()
             .map(|song| options.apply_to_classic_text(song, content));
         let content = shortened.as_deref().unwrap_or(content);
+        let slides = slides_from_classic_song(content, slide_settings, backup_title.to_string());
+        let song = song.map(|mut song| {
+            options.apply_to_song(&mut song);
+            Arc::new(options.as_sung(&song, slide_settings))
+        });
         return Ok(ElementContent {
-            slides: slides_from_classic_song(content, slide_settings, backup_title.to_string()),
+            sung_parts: song.as_ref().map_or_else(Vec::new, |song| {
+                sung_parts::of_classic_slides(song, content, slide_settings, slides.len())
+            }),
+            slides,
             // This format has no place to state a language in.
             languages: StatedLanguages::default(),
-            song: song.map(|mut song| {
-                options.apply_to_song(&mut song);
-                Arc::new(options.as_sung(&song, slide_settings))
-            }),
+            song,
         });
     }
 
@@ -338,8 +323,10 @@ fn read_song(
     let mut song = crate::logic::tag_mapping::apply(&song, tag_mappings);
     let slide_settings = options.apply_to_settings(&song, slide_settings);
     options.apply_to_song(&mut song);
+    let slides = slides_from_song(&song, &slide_settings);
     Ok(ElementContent {
-        slides: slides_from_song(&song, &slide_settings),
+        sung_parts: sung_parts::of_slides(&song, &slide_settings, slides.len()),
+        slides,
         languages: StatedLanguages::of_song(&song),
         song: Some(Arc::new(options.as_sung(&song, &slide_settings))),
     })
@@ -352,6 +339,8 @@ struct ElementContent {
     languages: StatedLanguages,
     /// See [`SlideChapter::song`].
     song: Option<Arc<Song>>,
+    /// See [`SlideChapter::sung_parts`].
+    sung_parts: Vec<Option<usize>>,
 }
 
 fn create_presentation_slides(
@@ -362,6 +351,7 @@ fn create_presentation_slides(
     let mut presentation: Vec<Slide> = vec![];
     let mut languages = StatedLanguages::default();
     let mut song = None;
+    let mut parts_of_slides = Vec::new();
 
     let slide_settings = selected_item
         .slide_settings_option
@@ -384,6 +374,7 @@ fn create_presentation_slides(
         presentation.extend(read.slides);
         languages = read.languages;
         song = read.song;
+        parts_of_slides = read.sung_parts;
     }
 
     if selected_item.source_file.file_type == SourceFileType::Image {
@@ -439,8 +430,8 @@ fn create_presentation_slides(
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let page_count = get_pdf_page_count(&selected_item.source_file.path)?;
-            for page in wanted.pages(page_count as u32) {
+            let page_count = crate::logic::pdf::pages_of(&selected_item.source_file.path)?;
+            for page in wanted.pages(page_count) {
                 let page_path = format!("{path_str}#page={page}");
                 let picture_slide: SimplePictureSlide =
                     serde_json::from_value(serde_json::json!({"picture_path": page_path}))?;
@@ -509,7 +500,7 @@ fn create_presentation_slides(
             return Ok(ElementContent {
                 slides: presentation,
                 languages,
-                song,
+                ..ElementContent::default()
             });
         }
 
@@ -537,6 +528,7 @@ fn create_presentation_slides(
         slides: presentation,
         languages,
         song,
+        sung_parts: parts_of_slides,
     })
 }
 
@@ -698,6 +690,7 @@ fn assemble_chapter(
         slides,
         languages,
         song,
+        sung_parts,
     } = content;
     // One division per view that is shown something other than the projection.
     // A view that asked for nothing gets no entry at all, which is what keeps
@@ -733,6 +726,7 @@ fn assemble_chapter(
         languages: languages.of_slides(&slides),
         slides,
         song,
+        sung_parts,
         source_file: selected_item.source_file.clone(),
         presentation_design_option: Some(used_presentation_design),
         slide_settings_option: Some(used_slide_settings),
@@ -802,89 +796,145 @@ fn preview_chapter(
     )
 }
 
-/// Adds a presentation to the global running presentations signal
-/// Returns the number (id) of the created presentation
-/// Builds a [RunningPresentation] from the selected items without writing to
-/// any signal. This is the pure computation step used by [add_presentation]
-/// and by the web `start_presentation` (which needs the data before opening
-/// the presentation tab, i.e. before any signal writes).
-pub fn build_presentation(
-    selected_items: &Vec<SelectedItemRepresentation>,
+/// Everything a presentation is built from, detached from the signals it was
+/// read from, so that it can be built on another thread.
+#[derive(Clone, PartialEq)]
+pub struct PresentationPlan {
+    pub items: Vec<SelectedItemRepresentation>,
+    pub design: PresentationDesign,
+    pub slide_settings: SlideSettings,
+    pub views: Vec<ViewDefaults>,
+    pub tag_mappings: Vec<TagMapping>,
+}
+
+impl PresentationPlan {
+    /// The selection as the settings have it shown, in the key each song is
+    /// saved in.
+    pub fn of(items: &[SelectedItemRepresentation], settings: &Settings) -> Self {
+        PresentationPlan {
+            items: with_saved(items, settings),
+            design: settings.default_presentation_design(),
+            slide_settings: settings.default_song_slide_settings(),
+            views: ViewDefaults::all(settings),
+            tag_mappings: settings.tag_mappings.clone(),
+        }
+    }
+
+    pub fn chapters(&self) -> Vec<SlideChapter> {
+        build_chapters(
+            &self.items,
+            &self.design,
+            &self.slide_settings,
+            &self.views,
+            &self.tag_mappings,
+        )
+    }
+
+    /// `None` if there is nothing to show.
+    pub fn build(&self) -> Option<RunningPresentation> {
+        Some(self.chapters())
+            .filter(|chapters| !chapters.is_empty())
+            .map(RunningPresentation::new)
+    }
+}
+
+/// The elements as chapters. Several are read at a time: most of the work is
+/// waiting for files, and one large document should not hold up the rest.
+fn build_chapters(
+    selected_items: &[SelectedItemRepresentation],
     default_presentation_design: &PresentationDesign,
     default_slide_settings: &SlideSettings,
     view_defaults: &[ViewDefaults],
     tag_mappings: &[TagMapping],
-) -> Option<RunningPresentation> {
-    let mut presentation: Vec<SlideChapter> = vec![];
-
-    for selected_item in selected_items {
-        match chapter_for(
+) -> Vec<SlideChapter> {
+    crate::logic::parallel::map_parallel(selected_items, |selected_item| {
+        chapter_for(
             selected_item,
             default_presentation_design,
             default_slide_settings,
             tag_mappings,
             StreamView::Build(view_defaults),
-        ) {
-            Ok(chapter) => presentation.push(chapter),
-            Err(error) => {
-                // Skipped, and the rest of the service is built around it. A
-                // damaged handout must not cost the four songs on either side
-                // of it — see the tests below.
-                //
-                // Said out loud, at least in the log. It used to be passed
-                // over in silence, and silence is the worst of the available
-                // behaviours: the element the operator put in the order is
-                // simply not there on Sunday, with nothing anywhere to say
-                // why, and the natural conclusion is that they forgot to add
-                // it.
-                //
-                // A log line is not enough — this belongs in front of the
-                // person building the order, at the moment they build it, and
-                // that is still open. It is recorded as such in
-                // `docs/specs/0004-testing-playwright.md`. What is fixed here
-                // is that the information now exists somewhere.
-                log::error!(
-                    "{} could not be read and is not in the presentation: {error}",
-                    selected_item.source_file.path.display()
-                );
-            }
-        }
-    }
-
-    if !presentation.is_empty() {
-        Some(RunningPresentation::new(presentation))
-    } else {
-        None
-    }
+        )
+        .map_err(|error| {
+            // Skipped, and the rest of the service is built around it. A
+            // damaged handout must not cost the four songs on either side
+            // of it — see the tests below.
+            //
+            // Said out loud, at least in the log. It used to be passed
+            // over in silence, and silence is the worst of the available
+            // behaviours: the element the operator put in the order is
+            // simply not there on Sunday, with nothing anywhere to say
+            // why, and the natural conclusion is that they forgot to add
+            // it.
+            //
+            // A log line is not enough — this belongs in front of the
+            // person building the order, at the moment they build it, and
+            // that is still open. It is recorded as such in
+            // `docs/specs/0004-testing-playwright.md`. What is fixed here
+            // is that the information now exists somewhere.
+            log::error!(
+                "{} could not be read and is not in the presentation: {error}",
+                selected_item.source_file.path.display()
+            );
+        })
+        .ok()
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
-#[cfg(feature = "desktop")]
-pub fn add_presentation(
-    selected_items: &Vec<SelectedItemRepresentation>,
-    running_presentations: &mut Signal<Vec<RunningPresentation>>,
+/// Builds a [RunningPresentation] from the selected items without writing to
+/// any signal.
+pub fn build_presentation(
+    selected_items: &[SelectedItemRepresentation],
     default_presentation_design: &PresentationDesign,
     default_slide_settings: &SlideSettings,
     view_defaults: &[ViewDefaults],
     tag_mappings: &[TagMapping],
-) -> Option<usize> {
-    // Right now, we only allow one running presentation at the same time.
-    // Later, Cantara is going to support multiple presentations.
-    if running_presentations.len() > 0 {
-        running_presentations.write().clear();
+) -> Option<RunningPresentation> {
+    PresentationPlan {
+        items: selected_items.to_vec(),
+        design: default_presentation_design.clone(),
+        slide_settings: default_slide_settings.clone(),
+        views: view_defaults.to_vec(),
+        tag_mappings: tag_mappings.to_vec(),
     }
+    .build()
+}
 
-    if let Some(rp) = build_presentation(
-        selected_items,
-        default_presentation_design,
-        default_slide_settings,
-        view_defaults,
-        tag_mappings,
-    ) {
-        running_presentations.write().push(rp);
-        return Some(running_presentations.len() - 1);
+/// Reads the pictures the first slide needs before there is a window to wait
+/// for them: a design's background is otherwise read and encoded while the
+/// slide is being drawn, which for a photograph is a second in which nothing
+/// else is.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_pictures_ahead(presentation: &[SlideChapter]) {
+    let mut pictures: Vec<PathBuf> = Vec::new();
+    for design in presentation.iter().flat_map(designs_of) {
+        if let Some(picture) = background_of(design)
+            && !pictures.contains(&picture)
+        {
+            pictures.push(picture);
+        }
     }
+    crate::logic::parallel::map_parallel(&pictures, |picture| {
+        crate::logic::images::image_data_url(picture);
+    });
+}
 
-    None
+/// The designs a chapter is shown in: its own and those of the views.
+fn designs_of(chapter: &SlideChapter) -> impl Iterator<Item = &PresentationDesign> {
+    chapter.presentation_design_option.iter().chain(
+        chapter
+            .view_slides
+            .values()
+            .filter_map(|view| view.design.as_ref()),
+    )
+}
+
+fn background_of(design: &PresentationDesign) -> Option<PathBuf> {
+    let template = design.presentation_design_settings.template()?;
+    Some(template.background_image.as_ref()?.as_source().path.clone())
 }
 
 /// Creates a preview presentation from a single selected item with its settings.
@@ -959,19 +1009,12 @@ pub fn create_amazing_grace_presentation(
 /// viewing position is restored by matching the old chapter's UUID to the
 /// new chapter set. If the current chapter was removed, the position falls
 /// back to the first chapter or `None` if no chapters remain.
-/// Pure computation for [`update_presentation`]: regenerates chapters from
-/// `selected_items` and computes the new position, preserving all other fields
-/// from `old_rp` (black screen state, resolution, scroll position).
-///
-/// Separated from the signal-mutating wrapper so it can be unit-tested without
-/// a Dioxus runtime.
-fn apply_presentation_update(
+/// The pure computation of [`update_presentation`]: takes in `new_chapters` and
+/// works out the new position, preserving all other fields from `old_rp`
+/// (black screen state, resolution, scroll position).
+fn with_new_chapters(
     old_rp: RunningPresentation,
-    selected_items: &[SelectedItemRepresentation],
-    default_presentation_design: &PresentationDesign,
-    default_slide_settings: &SlideSettings,
-    view_defaults: &[ViewDefaults],
-    tag_mappings: &[TagMapping],
+    mut new_chapters: Vec<SlideChapter>,
 ) -> RunningPresentation {
     // Remember current position for restoration
     let old_position = old_rp.position.clone();
@@ -988,7 +1031,6 @@ fn apply_presentation_update(
     // user may have changed settings (style, max lines, etc.) and the slides
     // are fully regenerated. The old UUID is only used to find which new
     // chapter corresponds to the one the user was viewing.
-    let mut new_chapters: Vec<SlideChapter> = vec![];
 
     // Build a fingerprint → queue mapping for position tracking.
     //
@@ -1013,31 +1055,18 @@ fn apply_presentation_update(
         old_key_ids.entry(key).or_default().push_back(ch.id);
     }
 
-    for selected_item in selected_items {
-        match chapter_for(
-            selected_item,
-            default_presentation_design,
-            default_slide_settings,
-            tag_mappings,
-            StreamView::Build(view_defaults),
-        ) {
-            Ok(mut chapter) => {
-                // Carry the old UUID for this content fingerprint (FIFO within
-                // identical fingerprints) so we can restore the viewing
-                // position. Temporary: a fresh UUID is assigned once the
-                // position-restore step below has found the chapter again.
-                let key: ChapterKey = (
-                    selected_item.source_file.path.clone(),
-                    selected_item.source_file.md5_hash.clone(),
-                    selected_item.inline_markdown.clone(),
-                );
-                if let Some(carried_id) = old_key_ids.get_mut(&key).and_then(|q| q.pop_front()) {
-                    chapter.id = carried_id;
-                }
-
-                new_chapters.push(chapter);
-            }
-            Err(_) => { /* skip failed items */ }
+    for chapter in &mut new_chapters {
+        // Carry the old UUID for this content fingerprint (FIFO within
+        // identical fingerprints) so we can restore the viewing position.
+        // Temporary: a fresh UUID is assigned once the position-restore step
+        // below has found the chapter again.
+        let key: ChapterKey = (
+            chapter.source_file.path.clone(),
+            chapter.source_file.md5_hash.clone(),
+            chapter.inline_markdown.clone(),
+        );
+        if let Some(carried_id) = old_key_ids.get_mut(&key).and_then(|q| q.pop_front()) {
+            chapter.id = carried_id;
         }
     }
 
@@ -1118,34 +1147,28 @@ fn apply_presentation_update(
     }
 }
 
+/// Takes the chapters built from the current selection into the presentation
+/// that is running.
+///
+/// They are built beforehand, which may take a while. The position is the one
+/// the presentation has now, not the one it had when the building began.
 pub fn update_presentation(
-    selected_items: &[SelectedItemRepresentation],
+    chapters: Vec<SlideChapter>,
     running_presentations: &mut Signal<Vec<RunningPresentation>>,
-    default_presentation_design: &PresentationDesign,
-    default_slide_settings: &SlideSettings,
-    view_defaults: &[ViewDefaults],
-    tag_mappings: &[TagMapping],
 ) {
     // Must have a running presentation to update
     let Some(old_rp) = running_presentations.peek().first().cloned() else {
         return;
     };
 
-    let updated = apply_presentation_update(
-        old_rp,
-        selected_items,
-        default_presentation_design,
-        default_slide_settings,
-        view_defaults,
-        tag_mappings,
-    );
+    let updated = with_new_chapters(old_rp, chapters);
 
     // Update the running presentation in-place (preserves window state)
     if let Some(first) = running_presentations.write().first_mut() {
         first.presentation = updated.presentation;
         first.position = updated.position;
         // Which chapter is up may have changed, and with it when that chapter
-        // was entered. `apply_presentation_update` has already decided whether
+        // was entered. `with_new_chapters` has already decided whether
         // the clock carries on or starts again — this only has to not throw
         // that answer away.
         first.chapter_entered_at = updated.chapter_entered_at;
@@ -1214,6 +1237,22 @@ mod tests {
     };
 
     use super::*;
+
+    /// An update as the program makes it: built, then taken in.
+    fn apply_presentation_update(
+        old_rp: RunningPresentation,
+        items: &[SelectedItemRepresentation],
+        design: &PresentationDesign,
+        slide_settings: &SlideSettings,
+        views: &[ViewDefaults],
+        tag_mappings: &[TagMapping],
+    ) -> RunningPresentation {
+        with_new_chapters(
+            old_rp,
+            build_chapters(items, design, slide_settings, views, tag_mappings),
+        )
+    }
+
     use cantara_songlib::slides::LanguageConfiguration;
 
     /// The slides alone, which is what most of these tests are about.
@@ -1322,7 +1361,7 @@ mod tests {
     fn a_damaged_pdf_contributes_nothing_rather_than_a_blank_slide() {
         for (name, damaged) in damaged_elements() {
             let running = build_presentation(
-                &vec![damaged],
+                &[damaged],
                 &PresentationDesign::default(),
                 &SlideSettings::default(),
                 &[],
@@ -1354,7 +1393,7 @@ mod tests {
         });
 
         let running = build_presentation(
-            &vec![a_song_that_works(), missing],
+            &[a_song_that_works(), missing],
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
@@ -1381,7 +1420,7 @@ mod tests {
         });
 
         let running = build_presentation(
-            &vec![a_song_that_works(), broken],
+            &[a_song_that_works(), broken],
             &PresentationDesign::default(),
             &SlideSettings::default(),
             &[],
@@ -1672,7 +1711,7 @@ mod tests {
         };
 
         let rp = build_presentation(
-            &vec![item],
+            &[item],
             &PresentationDesign::default(),
             &projection,
             &[ViewDefaults {
@@ -1725,7 +1764,7 @@ mod tests {
         };
 
         let rp = build_presentation(
-            &vec![amazing_grace()],
+            &[amazing_grace()],
             &PresentationDesign::default(),
             &settings,
             &[ViewDefaults {
@@ -1752,7 +1791,7 @@ mod tests {
         });
 
         let rp = build_presentation(
-            &vec![item],
+            &[item],
             &PresentationDesign::default(),
             &SlideSettings {
                 max_lines: Some(2),
@@ -1817,7 +1856,7 @@ mod tests {
         }];
         let build = |item: &SelectedItemRepresentation| {
             build_presentation(
-                &vec![item.clone()],
+                std::slice::from_ref(item),
                 &PresentationDesign::default(),
                 &settings,
                 &view,
@@ -1853,7 +1892,7 @@ mod tests {
         };
 
         let rp = build_presentation(
-            &vec![amazing_grace()],
+            &[amazing_grace()],
             &PresentationDesign::default(),
             &SlideSettings {
                 max_lines: Some(2),
@@ -2248,7 +2287,7 @@ mod tests {
     fn build_rp(items: &[SelectedItemRepresentation]) -> RunningPresentation {
         let design = PresentationDesign::default();
         let settings = SlideSettings::default();
-        let rp = build_presentation(&items.to_vec(), &design, &settings, &[], &[]);
+        let rp = build_presentation(items, &design, &settings, &[], &[]);
         rp.expect("build_presentation should succeed for inline markdown items")
     }
 

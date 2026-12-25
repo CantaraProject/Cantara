@@ -21,7 +21,7 @@ mod viewers;
 // Asked for by the dialog that creates an element.
 pub use song_view::tag_label;
 // A song to read from is the same in the team view.
-pub(crate) use song_view::{SongStaff, SongText};
+pub(crate) use song_view::{SongStaff, SongText, Staff};
 
 use crate::components::dialogs::message_box;
 use crate::components::icons::{FaCircleInfo, FaGear, FaList, Icon};

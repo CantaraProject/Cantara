@@ -452,18 +452,49 @@ pub fn prepare_page_count(path: PathBuf) {
     std::thread::spawn(count);
 }
 
+/// When a file was changed and how long it is: what tells a count apart from
+/// that of the file that has replaced it.
+#[cfg(not(target_arch = "wasm32"))]
+type Stamp = (Option<std::time::SystemTime>, u64);
+
+/// How many pages the document has, read if need be.
+///
+/// Parsing a document of some megabytes takes a noticeable part of a second,
+/// and every start and every update of a presentation asks for it. So a count
+/// is kept for as long as the file stays the same.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn pages_of(path: &Path) -> Result<u32, Box<dyn std::error::Error>> {
+    static COUNTED: OnceLock<Mutex<HashMap<PathBuf, (Stamp, u32)>>> = OnceLock::new();
+    let counted = COUNTED.get_or_init(Default::default);
+
+    let about = std::fs::metadata(path)?;
+    let stamp = (about.modified().ok(), about.len());
+    if let Ok(counted) = counted.lock()
+        && let Some((known, pages)) = counted.get(path)
+        && *known == stamp
+    {
+        return Ok(*pages);
+    }
+
+    // Not under the lock: other documents are counted at the same time.
+    let pages = u32::try_from(lopdf::Document::load(path)?.get_pages().len())?;
+    if let Ok(mut counted) = counted.lock() {
+        counted.insert(path.to_path_buf(), (stamp, pages));
+    }
+    Ok(pages)
+}
+
 /// Opens the document and counts its pages.
 fn read_page_count(path: &Path) -> Option<u32> {
     #[cfg(target_arch = "wasm32")]
-    let document = {
+    {
         let bytes = crate::logic::settings::RepositoryType::web_read_file(&path.to_string_lossy())?;
-        lopdf::Document::load_mem(&bytes).ok()?
-    };
+        let document = lopdf::Document::load_mem(&bytes).ok()?;
+        u32::try_from(document.get_pages().len()).ok()
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
-    let document = lopdf::Document::load(path).ok()?;
-
-    u32::try_from(document.get_pages().len()).ok()
+    pages_of(path).ok()
 }
 
 #[cfg(test)]

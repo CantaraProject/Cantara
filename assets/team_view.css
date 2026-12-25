@@ -95,6 +95,59 @@
     margin-bottom: 0.75rem;
 }
 
+/* What the room is at. Beside the colour there is always a line or a heavier
+   letter, for those who cannot tell the red from the rest. */
+.team-view {
+    --team-current: #c62828;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .team-view {
+        --team-current: #ff6b6b;
+    }
+}
+
+[data-theme="dark"] .team-view {
+    --team-current: #ff6b6b;
+}
+
+.team-stage .detail-song-part,
+.team-part {
+    border-left: 0.25rem solid transparent;
+    padding-left: 0.75rem;
+}
+
+.team-part {
+    margin-bottom: 1rem;
+}
+
+.team-part pre {
+    font-family: inherit;
+    background: none;
+    padding: 0;
+}
+
+.team-stage .detail-song-part[data-current],
+.team-part[data-current] {
+    border-left-color: var(--team-current);
+    color: var(--team-current);
+}
+
+.team-stage [data-current] .detail-song-part-label,
+.team-stage [data-current] pre {
+    color: inherit;
+}
+
+.team-stage .team-sung {
+    fill: var(--team-current);
+    font-weight: 700;
+}
+
+.team-slide[data-current] {
+    outline: 0.25rem solid var(--team-current);
+    outline-offset: 0.2rem;
+}
+
 /* Larger text makes everything that belongs to it larger. */
 .team-stage .detail-song-text h4 {
     font-size: 1.25em;
@@ -133,11 +186,24 @@
 /* The slide is laid out at the size it has in the room and scaled to the page
    as a whole; see `.slide-scale`. It fits the page both ways at 100 percent.
    The arc tangent and back is how a length is divided by a length: `scale()`
-   takes a number. */
+   takes a number.
+
+   The angle is registered so that `tan()` is given a finished one. Nested in
+   one expression with the container units, WebKit — the web view of the
+   program on Linux — takes its degrees for radians, and the slide is drawn at
+   any size at all or, mirrored, outside of its box. The width is not
+   registered instead: WebKit then applies the zoom of the page to it twice. */
+@property --slide-angle {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 45deg;
+}
+
 .team-slide {
     --shown-width: calc(
         min(100cqw, 100cqh * var(--slide-width) / var(--slide-height)) * var(--size)
     );
+    --slide-angle: atan2(var(--shown-width), var(--slide-width) * 1px);
     width: var(--shown-width);
     height: calc(var(--shown-width) * var(--slide-height) / var(--slide-width));
     margin-inline: auto;
@@ -146,7 +212,7 @@
 .team-slide > .slide-scale-inner {
     width: calc(var(--slide-width) * 1px);
     height: calc(var(--slide-height) * 1px);
-    transform: scale(tan(atan2(var(--shown-width), var(--slide-width) * 1px)));
+    transform: scale(tan(var(--slide-angle)));
 }
 
 .team-paging {
