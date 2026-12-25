@@ -889,6 +889,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
+ "tracing-subscriber",
  "typst",
  "typst-kit",
  "typst-layout",

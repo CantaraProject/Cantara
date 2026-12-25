@@ -97,6 +97,9 @@ pub mod transposition;
 pub mod typst_pdf;
 // Making a song out of text somebody pasted in.
 pub mod song_text;
+// What went wrong, in a file that can be sent to somebody.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod logbook;
 // Where a file can be put, on this computer and on a server.
 pub mod library_target;
 // Putting a file into a repository, and moving it between them. A browser has

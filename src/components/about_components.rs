@@ -74,6 +74,8 @@ pub fn AboutPage() -> Element {
                     // else is in `logic::about`.
                     div { class: "about-text", dangerous_inner_html: "{prose}" }
                 }
+
+                {log_card()}
             }
 
             footer { class: "bottom-bar",
@@ -124,6 +126,52 @@ pub fn AboutPage() -> Element {
                     },
                     {t!("about.back").to_string()}
                 }
+            }
+        }
+    }
+}
+
+/// A browser keeps the messages itself, and no file.
+#[cfg(target_arch = "wasm32")]
+fn log_card() -> Element {
+    rsx! {}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn log_card() -> Element {
+    rsx! { LogCard {} }
+}
+
+/// Saves the log as one file, to be sent to whoever is to look at it.
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+fn LogCard() -> Element {
+    use crate::logic::outgoing_files::{OutgoingFile, save_file};
+
+    let mut failed: Signal<Option<String>> = use_signal(|| None);
+
+    rsx! {
+        article { class: "about-card",
+            h3 { {t!("about.log_headline").to_string()} }
+            p { {t!("about.log_description").to_string()} }
+            button {
+                id: "about-save-log",
+                class: "outline",
+                onclick: move |_| {
+                    let file = OutgoingFile {
+                        name: "cantara-log.txt".to_string(),
+                        bytes: crate::logic::logbook::collected().into_bytes(),
+                    };
+                    failed.set(
+                        save_file(file, &t!("about.log_save"))
+                            .err()
+                            .map(|error| error.to_string()),
+                    );
+                },
+                {t!("about.log_save").to_string()}
+            }
+            if let Some(reason) = failed() {
+                p { role: "alert", {t!("about.log_failed", reason = reason).to_string()} }
             }
         }
     }

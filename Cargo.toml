@@ -159,6 +159,9 @@ typst = "0.15"
 typst-layout = "0.15"
 typst-pdf = "0.15"
 typst-kit = { version = "0.15", default-features = false, features = ["scan-fonts"] }
+# Writes the log file, see `logic/logbook.rs`. Dioxus logs through it already;
+# `tracing-log` takes in what the program says with `log`.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "env-filter", "fmt", "registry", "std", "tracing-log"] }
 # The memory of typst, to empty it.
 comemo = "0.5"
 dioxus-liveview = { version = "=0.8.0-alpha.4", features = ["axum"] }
