@@ -1333,6 +1333,9 @@ div.inline-div {
 
 .detail-header {
     display: flex;
+    /* The buttons go below a name that leaves no room for them, rather than
+       piling up beside it. */
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
@@ -1341,6 +1344,7 @@ div.inline-div {
 .detail-header h3 { margin: 0; }
 .detail-header-actions {
     display: flex;
+    margin-left: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.4rem;
