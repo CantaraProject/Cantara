@@ -209,9 +209,8 @@ impl ExportFormat {
     /// Whether it has pages of a size that can be chosen.
     pub fn is_on_paper(self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        if self == ExportFormat::Pdf {
-            return true;
-        }
+        return self == ExportFormat::Pdf;
+        #[cfg(target_arch = "wasm32")]
         false
     }
 
