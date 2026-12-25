@@ -1,0 +1,72 @@
+# 0011 — The team view
+
+Status: **built.** A view of the presentation for those who play and sing from
+it: every element, as notes, text or slides, to page through at one's own pace
+or in step with the room.
+
+## What was asked for
+
+- Musicians can reach every element of the presentation, and page through it
+  by themselves.
+- They can switch following the presentation on and off. While it is on, the
+  view goes to the current element by itself.
+- The size of the notes and everything else is set on the spot.
+- The verses are the ones chosen for the presentation.
+- It opens from "General" in the options of the presentation, and can be shared
+  in the local network, with a password, and online.
+- It looks like the rest of the program, dark theme included.
+
+## One component, four places
+
+[`TeamView`](../../src/components/team_view.rs) reads the shared presentations
+and writes nothing to them. Where they come from is the only difference:
+
+| Place | Around it |
+| --- | --- |
+| Desktop | a window of its own (`WindowPage::Team`) |
+| Phone and browser build | the page `/team-view` |
+| Local network | `RemoteTeamRoot`, `/team-view` on the helper |
+| Cantara server | the link of the presentation with `?view=team` |
+
+On the computer itself the view shows the selection while nothing is running,
+so that it can be used to rehearse. Elsewhere it waits for the presentation.
+
+Which element is shown, what paging does and when following ends is in
+[`logic::team_view`](../../src/logic/team_view.rs), without any drawing:
+
+- Paging by hand ends the synchronisation while a presentation is running;
+  otherwise the next slide in the room would take the page away again.
+- An update of the running presentation keeps the element that is being read,
+  wherever it has moved to.
+- A song shown as notes or text is one page, so paging goes to the next
+  element. Slides are paged through one by one.
+
+## The song travels with the chapter
+
+Slides have lost what notes need: which verse belongs to which note, and the
+melody of a part that is only named again. So a `SlideChapter` carries the song
+as it is sung (`SongOptions::as_sung`): the chosen parts in the chosen order and
+languages, already transposed. A device in the network has no library to read it
+from, and this way nothing else has to be sent. An older Cantara ignores the
+field, and a chapter without it is shown as slides.
+
+The staff and the text are the ones of the detail view (`SongStaff`,
+`SongText`).
+
+## Who may open it
+
+In the local network the view has a switch and a password of its own, apart from
+those of the presenter console: it shows what the congregation has not seen yet,
+but its password does not let anybody control the presentation. The two pages
+are the variants of `RemotePage`, and share the login page, the cookie, the lock
+against guessing and the switch in the user interface.
+
+Online, whoever has the link of the presentation can open the team view as well.
+The link is the secret, as it is for the other views, and a server that asks for
+a login asks for it here too. There is no separate password.
+
+## What a device remembers
+
+The way of looking and the size of each are kept in the browser's
+`localStorage`. They are not settings of Cantara: those belong to the computer
+at the front, and every music stand has a screen of its own.

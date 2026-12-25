@@ -1,13 +1,13 @@
 //! Starting, feeding and stopping Cantara's network side.
 //!
 //! The counterpart to [`crate::logic::network_server`], which explains why
-//! that is a process of its own. This half is what the two switches in the
+//! that is a process of its own. This half is what the switches in the
 //! presentation options talk to: it starts the helper, tells it what to offer,
 //! hands it the presentation and the pictures whenever they change, applies
 //! what a remote operator does, and stops it again.
 //!
-//! Both services — the stream to the pews and the console — are one helper on
-//! one port. Either switch starts it; the last one to go off stops it.
+//! The stream to the pews, the console and the team view are one helper on one
+//! port. Any of the switches starts it; the last one to go off stops it.
 //!
 //! Everything here is best-effort by design. A helper that will not start is
 //! reported to the user and changes nothing else; a helper that dies mid
@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock};
 
 #[cfg(feature = "desktop")]
 use super::network_server::FLAG;
-use super::network_server::{Configuration, Offer, ToChild, ToParent};
+use super::network_server::{Configuration, Offer, RemotePage, ToChild, ToParent};
 use super::remote_console::{self, ConsoleCommand};
 use super::states::RunningPresentation;
 
@@ -158,37 +158,37 @@ pub fn serve_views(views: Vec<super::network_server::ServedView>) {
     }
 }
 
-/// Stops offering it. The helper stays up while the console is still on.
+/// Stops offering it. The helper stays up while a page is still on.
 pub fn disable_viewer() {
     let _ = offer(0, |offer| offer.viewer = None);
 }
 
-/// Starts offering the presenter console, and says where to find it.
+/// Starts offering a page of the program, and says where to find it.
 ///
 /// `password` may be empty. What that means is the operator's decision — see
 /// [`Offer`] — and the panel with the switch says it plainly rather than
 /// refusing to switch on.
-pub fn enable_console(port: u16, password: String) -> Result<String, String> {
-    offer(port, |offer| offer.console = Some(password.clone()))
-        .map(|address| format!("{address}/console"))
+pub fn enable_page(page: RemotePage, port: u16, password: String) -> Result<String, String> {
+    offer(port, |offer| offer.set_page(page, Some(password)))
+        .map(|address| format!("{address}{}", page.path()))
 }
 
-/// Asks for another password from now on, if the console is on. Whoever has it
+/// Asks for another password from now on, if the page is on. Whoever has it
 /// open has to give the new one.
-pub fn change_console_password(password: String) {
-    if is_console_enabled() {
-        let _ = offer(0, |offer| offer.console = Some(password));
+pub fn change_page_password(page: RemotePage, password: String) {
+    if is_page_enabled(page) {
+        let _ = offer(0, |offer| offer.set_page(page, Some(password)));
     }
 }
 
-/// Stops offering it. The helper stays up while the stream is still on.
-pub fn disable_console() {
-    let _ = offer(0, |offer| offer.console = None);
+/// Stops offering it. The helper stays up while anything else is still on.
+pub fn disable_page(page: RemotePage) {
+    let _ = offer(0, |offer| offer.set_page(page, None));
 }
 
 /// Changes what is on offer, starting or stopping the helper as that requires.
 ///
-/// One function for both switches, because they are one server: the first one
+/// One function for every switch, because they are one server: the first one
 /// on starts it, the last one off stops it, and in between a switch is a
 /// message rather than a restart — a service being streamed does not stop
 /// being streamed because somebody opened the console.
@@ -200,7 +200,7 @@ fn offer(port: u16, change: impl FnOnce(&mut Offer)) -> Result<String, String> {
     if let Some(running) = held.as_mut() {
         change(&mut running.offer);
 
-        if running.offer.viewer.is_none() && running.offer.console.is_none() {
+        if running.offer.is_empty() {
             // Nothing left to serve. Dropping the helper stops it and gives
             // the port back.
             held.take();
@@ -218,7 +218,7 @@ fn offer(port: u16, change: impl FnOnce(&mut Offer)) -> Result<String, String> {
 
     let mut wanted = Offer::default();
     change(&mut wanted);
-    if wanted.viewer.is_none() && wanted.console.is_none() {
+    if wanted.is_empty() {
         // Switching off something that was never on.
         return Ok(String::new());
     }
@@ -484,14 +484,19 @@ fn proves_itself(stream: &TcpStream, token: &str) -> Result<bool, std::io::Error
     Ok(given.trim() == token)
 }
 
+/// Whether anything is being offered to other devices.
+pub fn is_sharing() -> bool {
+    with_helper(|helper| !helper.offer.is_empty()).unwrap_or(false)
+}
+
 /// Whether the stream is being offered to viewers.
 pub fn is_viewer_enabled() -> bool {
     with_helper(|helper| helper.offer.viewer.is_some()).unwrap_or(false)
 }
 
-/// Whether the console is being offered.
-pub fn is_console_enabled() -> bool {
-    with_helper(|helper| helper.offer.console.is_some()).unwrap_or(false)
+/// Whether a page of the program is being offered.
+pub fn is_page_enabled(page: RemotePage) -> bool {
+    with_helper(|helper| helper.offer.page(page).is_some()).unwrap_or(false)
 }
 
 /// The address a viewer types, if there is one to type.
@@ -510,14 +515,13 @@ pub fn viewer_addresses() -> Vec<String> {
     port.map(addresses_at).unwrap_or_default()
 }
 
-/// Every address the console is at — see [`viewer_addresses`].
-pub fn console_addresses() -> Vec<String> {
-    let port =
-        with_helper(|helper| helper.offer.console.is_some().then_some(helper.port)).flatten();
+/// Every address a page of the program is at — see [`viewer_addresses`].
+pub fn page_addresses(page: RemotePage) -> Vec<String> {
+    let port = with_helper(|helper| helper.offer.page(page).map(|_| helper.port)).flatten();
     port.map(addresses_at)
         .unwrap_or_default()
         .into_iter()
-        .map(|address| format!("{address}/console"))
+        .map(|address| format!("{address}{}", page.path()))
         .collect()
 }
 
@@ -548,7 +552,7 @@ fn tell(helper: &mut Helper, message: ToChild) -> bool {
     helper.to_child.write_all(encoded.as_bytes()).is_ok()
 }
 
-/// How many browsers have it open.
+/// How many browsers have the console open.
 pub fn connected() -> usize {
     CONNECTED.load(Ordering::Relaxed)
 }
@@ -923,7 +927,7 @@ mod tests {
                 .status()
         };
         assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
-        enable_console(0, String::new()).expect("the console goes on");
+        enable_page(RemotePage::Console, 0, String::new()).expect("the console goes on");
         assert!(console().is_success(), "the console was not served");
 
         let drawn = tokio::runtime::Runtime::new()
@@ -943,10 +947,27 @@ mod tests {
             "the console was not drawn: {drawn:?}"
         );
 
-        disable_console();
+        disable_page(RemotePage::Console);
         assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
 
+        // The team view has a switch of its own, and is enough to keep the
+        // server up.
+        let team = enable_page(RemotePage::Team, 0, "band".to_string()).expect("it goes on");
+        assert_eq!(team, format!("{address}/team-view"));
+        assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
+        let login = |password: &str| {
+            client
+                .post(format!("http://127.0.0.1:{port}/team-view/login"))
+                .json(&serde_json::json!({ "password": password }))
+                .send()
+                .expect("the server answers")
+                .status()
+        };
+        assert_eq!(login("wrong"), reqwest::StatusCode::UNAUTHORIZED);
+        assert!(login("band").is_success());
         disable_viewer();
+        assert!(is_page_enabled(RemotePage::Team));
+        disable_page(RemotePage::Team);
         assert!(!is_viewer_enabled(), "the switch says it is off");
 
         // The thread notices the closed socket and takes the server with it.
@@ -1072,15 +1093,19 @@ mod tests {
         assert_eq!(unknown.status(), reqwest::StatusCode::NOT_FOUND);
 
         // And the console shares it, rather than taking one of its own.
-        let console = enable_console(0, "control".to_string()).expect("the console goes on");
+        let console = enable_page(RemotePage::Console, 0, "control".to_string())
+            .expect("the console goes on");
         assert_eq!(console, format!("{address}/console"));
 
         disable_viewer();
         assert!(!is_viewer_enabled());
-        assert!(is_console_enabled(), "the console is left running");
+        assert!(
+            is_page_enabled(RemotePage::Console),
+            "the console is left running"
+        );
 
-        disable_console();
-        assert!(!is_console_enabled());
+        disable_page(RemotePage::Console);
+        assert!(!is_page_enabled(RemotePage::Console));
         assert!(
             viewer_address().is_none(),
             "with both switches off there is no address"

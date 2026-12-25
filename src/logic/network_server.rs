@@ -112,14 +112,80 @@ fn offering_viewers(viewers: bool) {
     }
 }
 
-/// The name of the cookie a browser is given once it has proved it may drive
-/// the presentation.
-const CONSOLE_COOKIE: &str = "cantara_console";
+/// A page of the program that a browser in the network may open: drawn here
+/// over a socket, and each behind a switch and a password of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RemotePage {
+    /// The presenter console, which drives the presentation.
+    Console,
+    /// The view for the team, which follows it and drives nothing.
+    Team,
+}
+
+impl RemotePage {
+    const ALL: [RemotePage; 2] = [RemotePage::Console, RemotePage::Team];
+
+    /// Where a browser finds it. The constants the view settings validate
+    /// against, so that "which paths are taken" is stated once.
+    pub fn path(self) -> &'static str {
+        match self {
+            RemotePage::Console => crate::logic::settings::CONSOLE_PATH,
+            RemotePage::Team => crate::logic::settings::TEAM_PATH,
+        }
+    }
+
+    /// The name of the cookie a browser is given once it has proved it may
+    /// open the page. One for each, because the password of the one says
+    /// nothing about the other.
+    fn cookie(self) -> &'static str {
+        match self {
+            RemotePage::Console => "cantara_console",
+            RemotePage::Team => "cantara_team",
+        }
+    }
+
+    fn open_label(self) -> String {
+        match self {
+            RemotePage::Console => t!("presenter.remote.open"),
+            RemotePage::Team => t!("team.open"),
+        }
+        .to_string()
+    }
+
+    fn switched_off_label(self) -> String {
+        match self {
+            RemotePage::Console => t!("presenter.remote.switched_off"),
+            RemotePage::Team => t!("team.switched_off"),
+        }
+        .to_string()
+    }
+
+    fn unreachable_label(self) -> String {
+        match self {
+            RemotePage::Console => t!("presenter.remote.unreachable"),
+            RemotePage::Team => t!("team.unreachable"),
+        }
+        .to_string()
+    }
+
+    /// What is drawn in the browser.
+    fn root(self) -> fn() -> dioxus::prelude::Element {
+        match self {
+            RemotePage::Console => crate::components::remote_console::RemoteConsoleRoot,
+            RemotePage::Team => crate::components::remote_console::RemoteTeamRoot,
+        }
+    }
+
+    /// Opens the page again when its connection has ended.
+    fn reconnect_js(self) -> String {
+        RECONNECT_JS.replace("{path}", self.path())
+    }
+}
 
 /// The page that asks for the password.
 const LOGIN_PAGE: &str = include_str!("../../assets/console_login.html");
 
-/// Opens the console again when its connection has ended.
+/// See [`RemotePage::reconnect_js`].
 const RECONNECT_JS: &str = include_str!("../../assets/console_reconnect.js");
 
 /// The program's stylesheets, put straight into the page.
@@ -148,6 +214,7 @@ const PICO_CSS: &str = include_str!("../../node_modules/@picocss/pico/css/pico.m
 const MAIN_CSS: &str = include_str!("../../assets/main.css");
 const PRESENTATION_CSS: &str = include_str!("../../assets/presentation.css");
 const CONSOLE_CSS: &str = include_str!("../../assets/presenter_console.css");
+const TEAM_CSS: &str = include_str!("../../assets/team_view.css");
 
 /// Shortens the spoiler of a slide that is too tall for its box. In the page
 /// for the reason the stylesheets are: the console's previews have to show
@@ -209,7 +276,7 @@ pub struct Configuration {
     pub offer: Offer,
 }
 
-/// Which of the two services are being offered, and what each asks for.
+/// Which of the services are being offered, and what each asks for.
 ///
 /// `None` means switched off. An empty password means no password: for the
 /// stream that is the ordinary case in a hall, and for the console it is the
@@ -232,6 +299,30 @@ pub struct Offer {
     #[serde(default)]
     pub views: Vec<ServedView>,
     pub console: Option<String>,
+    #[serde(default)]
+    pub team: Option<String>,
+}
+
+impl Offer {
+    /// What a page of the program asks for, or `None` while it is off.
+    pub fn page(&self, page: RemotePage) -> Option<&String> {
+        match page {
+            RemotePage::Console => self.console.as_ref(),
+            RemotePage::Team => self.team.as_ref(),
+        }
+    }
+
+    pub fn set_page(&mut self, page: RemotePage, password: Option<String>) {
+        match page {
+            RemotePage::Console => self.console = password,
+            RemotePage::Team => self.team = password,
+        }
+    }
+
+    /// Whether everything is switched off.
+    pub fn is_empty(&self) -> bool {
+        self.viewer.is_none() && self.console.is_none() && self.team.is_none()
+    }
 }
 
 /// One address the stream is served at, and the view it shows.
@@ -407,11 +498,7 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         .build()
         .map_err(|error| format!("no runtime for the network server: {error}"))?;
 
-    let shared = Arc::new(Shared {
-        door: tokio::sync::watch::Sender::new(Door::with(configuration.offer.console)),
-        // Nothing is running yet, so there is nothing to serve.
-        videos: RwLock::new(std::collections::HashSet::new()),
-    });
+    let shared = Arc::new(Shared::offering(&configuration.offer));
 
     socket
         .set_nonblocking(true)
@@ -605,7 +692,7 @@ struct Shown {
 }
 
 impl Shown {
-    fn apply(&mut self, message: ToChild, server: &mut StreamServer, console: &Arc<Shared>) {
+    fn apply(&mut self, message: ToChild, server: &mut StreamServer, shared: &Arc<Shared>) {
         match message {
             ToChild::Presentation {
                 presentation,
@@ -630,7 +717,7 @@ impl Shown {
                 // driving. Set here rather than read from `self` in the
                 // handler because the handler is on another task and this is
                 // the one place the presentation changes.
-                console.set_videos(video_paths(self.presentation.as_ref()));
+                shared.set_videos(video_paths(self.presentation.as_ref()));
                 self.register_videos(server);
                 self.publish(server);
             }
@@ -671,13 +758,13 @@ impl Shown {
                 // being driven from a browser has to hear about it — it shows
                 // the stream only while there is one.
                 offering_viewers(offer.viewer.is_some());
-                server.set_viewer(offer.viewer);
+                server.set_viewer(offer.viewer.clone());
                 // The addresses and the per-view states both come out of the
                 // offer, so a change to it has to reach them. Without this a
                 // view renamed mid-service would keep answering at its old
                 // address and not at its new one.
                 self.publish(server);
-                console.set_password(offer.console);
+                shared.take_passwords(&offer);
             }
         }
     }
@@ -770,11 +857,11 @@ impl Shown {
     }
 }
 
-/// Who is let into the console.
+/// Who is let into a [`RemotePage`].
 struct Door {
     /// What a browser has to type. Empty means anyone who can reach the
-    /// address may drive the presentation, and `None` means the console is
-    /// switched off — see [`Offer`].
+    /// address is let in, and `None` means the page is switched off — see
+    /// [`Offer`].
     password: Option<String>,
     /// Handed out once it has been typed. Made anew with every password:
     /// somebody who was let in with the old one has not given the new one.
@@ -790,12 +877,13 @@ impl Door {
     }
 }
 
-/// What the console's routes share.
+/// What the routes of the program's pages share.
 struct Shared {
-    /// Watched by every open console: a socket is only asked for its session
+    /// Watched by every open page: a socket is only asked for its session
     /// when it opens, so without this a console stayed in control after the
     /// operator had switched it off or set a password.
-    door: tokio::sync::watch::Sender<Door>,
+    console: tokio::sync::watch::Sender<Door>,
+    team: tokio::sync::watch::Sender<Door>,
     /// The video files of the service that is running, and the only ones this
     /// server will read from the disk.
     ///
@@ -815,28 +903,48 @@ struct Shared {
 }
 
 impl Shared {
+    /// Nothing is running yet, so there is no video to serve.
+    fn offering(offer: &Offer) -> Self {
+        let door = |page| tokio::sync::watch::Sender::new(Door::with(offer.page(page).cloned()));
+        Shared {
+            console: door(RemotePage::Console),
+            team: door(RemotePage::Team),
+            videos: RwLock::new(std::collections::HashSet::new()),
+        }
+    }
+
+    fn door(&self, page: RemotePage) -> &tokio::sync::watch::Sender<Door> {
+        match page {
+            RemotePage::Console => &self.console,
+            RemotePage::Team => &self.team,
+        }
+    }
+
     /// Takes what is asked for from now on. The same password again changes
     /// nothing: the offer also arrives when only the stream was switched.
-    fn set_password(&self, password: Option<String>) {
-        self.door.send_if_modified(|door| {
-            let changed = door.password != password;
-            if changed {
-                *door = Door::with(password);
-            }
-            changed
-        });
+    fn take_passwords(&self, offer: &Offer) {
+        for page in RemotePage::ALL {
+            let password = offer.page(page).cloned();
+            self.door(page).send_if_modified(|door| {
+                let changed = door.password != password;
+                if changed {
+                    *door = Door::with(password);
+                }
+                changed
+            });
+        }
     }
 
-    /// Whether the console is on offer at all.
-    fn is_offered(&self) -> bool {
-        self.door.borrow().password.is_some()
+    /// Whether the page is on offer at all.
+    fn is_offered(&self, page: RemotePage) -> bool {
+        self.door(page).borrow().password.is_some()
     }
 
-    /// Whether a request may drive the presentation.
-    fn may_control(&self, headers: &HeaderMap) -> bool {
-        let door = self.door.borrow();
+    /// Whether a request may open the page.
+    fn may_open(&self, page: RemotePage, headers: &HeaderMap) -> bool {
+        let door = self.door(page).borrow();
         match door.password.as_deref() {
-            // Switched off: there is no console here to drive.
+            // Switched off: there is nothing here to open.
             None => false,
             Some("") => true,
             Some(_) => headers
@@ -845,8 +953,16 @@ impl Shared {
                 .filter_map(|value| value.to_str().ok())
                 .flat_map(|value| value.split(';'))
                 .filter_map(|cookie| cookie.trim().split_once('='))
-                .any(|(name, value)| name == CONSOLE_COOKIE && value == door.session),
+                .any(|(name, value)| name == page.cookie() && value == door.session),
         }
+    }
+
+    /// Whether a request may fetch what the pages are made of. Both show the
+    /// same slides from the same files, so either is enough.
+    fn may_fetch(&self, headers: &HeaderMap) -> bool {
+        RemotePage::ALL
+            .into_iter()
+            .any(|page| self.may_open(page, headers))
     }
 
     /// Whether `path` is one of the videos of the service that is running.
@@ -937,24 +1053,41 @@ fn router(shared: Arc<Shared>) -> Router {
     // console is at `/console`, which is what the panel shows. Two handlers
     // for one path is a panic in the server thread, and the helper goes on
     // reporting itself as up while answering nothing.
-    // The paths are named by the constants the view settings validate against,
-    // so that "which paths are taken" is stated once. A path this router
-    // claims but that list does not know about is a path a user can be allowed
-    // to type — and then this function panics, at the moment a service starts.
-    Router::new()
-        .route(crate::logic::settings::CONSOLE_PATH, get(page))
-        .route(
-            &format!("{}/login", crate::logic::settings::CONSOLE_PATH),
-            post(login),
-        )
-        .route(
-            &format!("{}/ws", crate::logic::settings::CONSOLE_PATH),
-            get(
-                move |upgrade: WebSocketUpgrade, headers: HeaderMap, State(shared)| {
-                    socket(pool, shared, upgrade, headers)
-                },
-            ),
-        )
+    // The paths are named by the constants the view settings validate against.
+    // A path this router claims but that list does not know about is a path a
+    // user can be allowed to type — and then this function panics, at the
+    // moment a service starts.
+    let mut pages = Router::new();
+    for page in RemotePage::ALL {
+        let pool = Arc::clone(&pool);
+        let path = page.path();
+        pages = pages
+            .route(
+                path,
+                get(
+                    move |State(shared): State<Arc<Shared>>, headers: HeaderMap| async move {
+                        document(page, &shared, &headers)
+                    },
+                ),
+            )
+            .route(
+                &format!("{path}/login"),
+                post(
+                    move |State(shared): State<Arc<Shared>>, Json(given): Json<Password>| {
+                        login(page, shared, given)
+                    },
+                ),
+            )
+            .route(
+                &format!("{path}/ws"),
+                get(
+                    move |upgrade: WebSocketUpgrade, headers: HeaderMap, State(shared)| {
+                        socket(page, pool, shared, upgrade, headers)
+                    },
+                ),
+            );
+    }
+    pages
         .route(
             &format!("{}/{{*path}}", crate::logic::settings::ASSETS_PREFIX),
             get(asset),
@@ -966,27 +1099,27 @@ fn router(shared: Arc<Shared>) -> Router {
         .with_state(shared)
 }
 
-/// The console page: the glue that connects the browser to the socket, or the
-/// form that asks for the password first.
-async fn page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response {
-    if !shared.is_offered() {
+/// What the address of a page answers with: the glue that connects the browser
+/// to the socket, or the form that asks for the password first.
+fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response {
+    if !shared.is_offered(page) {
         return (
             StatusCode::NOT_FOUND,
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            switched_off_page(),
+            switched_off_page(page),
         )
             .into_response();
     }
-    if !shared.may_control(&headers) {
+    if !shared.may_open(page, headers) {
         return (
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            login_page(),
+            login_page(page),
         )
             .into_response();
     }
 
-    let glue = dioxus_liveview::interpreter_glue("/console/ws");
-    let page = format!(
+    let glue = dioxus_liveview::interpreter_glue(&format!("{}/ws", page.path()));
+    let html = format!(
         r#"<!DOCTYPE html>
 <html>
     <head>
@@ -998,33 +1131,36 @@ async fn page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -> Response
         <style>{MAIN_CSS}</style>
         <style>{PRESENTATION_CSS}</style>
         <style>{CONSOLE_CSS}</style>
+        <style>{TEAM_CSS}</style>
         <script>{SLIDE_FIT_JS}</script>
     </head>
     <body>
         <div id="main"></div>
         <p id="console-lost" role="alert" hidden>{lost}</p>
     </body>
-    <script>{RECONNECT_JS}</script>
+    <script>{reconnect}</script>
     {glue}
 </html>"#,
         lost = t!("presenter.remote.lost"),
+        reconnect = page.reconnect_js(),
     );
 
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], page).into_response()
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
 }
 
 /// The page that asks for the password, in the language of the program.
-fn login_page() -> String {
+fn login_page(page: RemotePage) -> String {
     LOGIN_PAGE
+        .replace("{path}", page.path())
         .replace("{password}", &t!("presenter.remote.password"))
-        .replace("{open}", &t!("presenter.remote.open"))
+        .replace("{open}", &page.open_label())
         .replace("{wrong}", &t!("presenter.remote.wrong_password"))
-        .replace("{unreachable}", &t!("presenter.remote.unreachable"))
+        .replace("{unreachable}", &page.unreachable_label())
 }
 
-/// What the address says while the console is switched off. It opens by itself
-/// as soon as the console is on again.
-fn switched_off_page() -> String {
+/// What the address says while the page is switched off. It opens by itself
+/// as soon as the page is on again.
+fn switched_off_page(page: RemotePage) -> String {
     format!(
         r#"<!DOCTYPE html>
 <html>
@@ -1036,10 +1172,11 @@ fn switched_off_page() -> String {
     </head>
     <body>
         <main class="container"><p>{text}</p></main>
-        <script>{RECONNECT_JS} cantaraReopen();</script>
+        <script>{reconnect} cantaraReopen();</script>
     </body>
 </html>"#,
-        text = t!("presenter.remote.switched_off"),
+        text = page.switched_off_label(),
+        reconnect = page.reconnect_js(),
     )
 }
 
@@ -1049,9 +1186,9 @@ struct Password {
 }
 
 /// Takes the password and, if it is the right one, hands out a session.
-async fn login(State(shared): State<Arc<Shared>>, Json(given): Json<Password>) -> Response {
+async fn login(page: RemotePage, shared: Arc<Shared>, given: Password) -> Response {
     let (password, session) = {
-        let door = shared.door.borrow();
+        let door = shared.door(page).borrow();
         let Some(password) = door.password.clone() else {
             return (StatusCode::NOT_FOUND, "not found").into_response();
         };
@@ -1065,32 +1202,36 @@ async fn login(State(shared): State<Arc<Shared>>, Json(given): Json<Password>) -
         return (StatusCode::UNAUTHORIZED, "wrong password").into_response();
     }
 
-    let cookie = format!("{CONSOLE_COOKIE}={session}; Path=/; SameSite=Lax; HttpOnly");
+    let cookie = format!(
+        "{}={session}; Path=/; SameSite=Lax; HttpOnly",
+        page.cookie()
+    );
     match HeaderValue::from_str(&cookie) {
         Ok(cookie) => ([(header::SET_COOKIE, cookie)], "welcome").into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
-/// One browser, one console.
+/// One browser, one page.
 async fn socket(
+    page: RemotePage,
     pool: Arc<dioxus_liveview::LiveViewPool>,
     shared: Arc<Shared>,
     upgrade: WebSocketUpgrade,
     headers: HeaderMap,
 ) -> Response {
     // Before the question below, so that no change can fall between the two.
-    let mut door = shared.door.subscribe();
-    if !shared.may_control(&headers) {
+    let mut door = shared.door(page).subscribe();
+    if !shared.may_open(page, &headers) {
         return locked();
     }
 
     upgrade.on_upgrade(move |socket| async move {
         use futures_util::StreamExt;
 
-        // The console hears the end of its socket, and the browser that of the
-        // console: its page then asks for the password again, or says that the
-        // console is switched off.
+        // The page hears the end of its socket, and the browser that of the
+        // page: it then asks for the password again, or says that the page is
+        // switched off.
         let closed = Box::pin(async move {
             let _ = door.changed().await;
         });
@@ -1098,15 +1239,13 @@ async fn socket(
 
         // Counted for as long as the socket is open, so the panel with the
         // switch in it can say how many consoles are out there.
-        let _connected = remote_console::Connection::open();
+        let _connected = (page == RemotePage::Console).then(remote_console::Connection::open);
 
         let _ = pool
             .launch_virtualdom(socket, move || {
                 #[cfg(not(feature = "desktop"))]
                 crate::logic::console_events::this_thread_draws_a_console();
-                dioxus::prelude::VirtualDom::new(
-                    crate::components::remote_console::RemoteConsoleRoot,
-                )
+                dioxus::prelude::VirtualDom::new(page.root())
             })
             .await;
     })
@@ -1118,7 +1257,7 @@ async fn asset(
     headers: HeaderMap,
     Path(path): Path<String>,
 ) -> Response {
-    if !shared.may_control(&headers) {
+    if !shared.may_fetch(&headers) {
         return locked();
     }
 
@@ -1149,7 +1288,7 @@ async fn video(
     headers: HeaderMap,
     Path(path): Path<String>,
 ) -> Response {
-    if !shared.may_control(&headers) {
+    if !shared.may_fetch(&headers) {
         return locked();
     }
 
@@ -1206,26 +1345,26 @@ fn new_session_token() -> String {
 mod tests {
     use super::*;
 
+    /// A console with this password, and no page for the team.
     fn shared_with(password: &str) -> Shared {
-        Shared {
-            door: tokio::sync::watch::Sender::new(Door {
-                password: Some(password.to_string()),
-                session: "c0nsole-session".to_string(),
-            }),
-            videos: RwLock::new(std::collections::HashSet::new()),
+        let shared = shared_switched_off();
+        shared.console.send_replace(Door {
+            password: Some(password.to_string()),
+            session: "c0nsole-session".to_string(),
+        });
+        shared
+    }
+
+    impl Shared {
+        fn may_control(&self, headers: &HeaderMap) -> bool {
+            self.may_open(RemotePage::Console, headers)
         }
     }
 
     /// A console that is switched off is not there for anybody, cookie or no
     /// cookie — the stream may still be being served from the same socket.
     fn shared_switched_off() -> Shared {
-        Shared {
-            door: tokio::sync::watch::Sender::new(Door {
-                password: None,
-                session: "c0nsole-session".to_string(),
-            }),
-            videos: RwLock::new(std::collections::HashSet::new()),
-        }
+        Shared::offering(&Offer::default())
     }
 
     fn cookies(value: &str) -> HeaderMap {
@@ -1290,29 +1429,70 @@ mod tests {
     #[test]
     fn a_new_password_ends_the_consoles_that_are_open() {
         let shared = shared_with("control");
-        let mut open = shared.door.subscribe();
+        let mut open = shared.console.subscribe();
+        let set_password = |console: Option<&str>| {
+            shared.take_passwords(&Offer {
+                console: console.map(str::to_string),
+                // Switched at the same time, and nothing to the console.
+                team: Some("band".to_string()),
+                ..Offer::default()
+            })
+        };
         let session = cookies("cantara_console=c0nsole-session");
 
-        shared.set_password(Some("control".to_string()));
+        set_password(Some("control"));
         assert!(!open.has_changed().expect("the door is still there"));
         assert!(shared.may_control(&session));
 
-        shared.set_password(Some("another".to_string()));
+        set_password(Some("another"));
         assert!(open.has_changed().expect("the door is still there"));
         assert!(!shared.may_control(&session));
 
         open.mark_unchanged();
-        shared.set_password(None);
+        set_password(None);
         assert!(open.has_changed().expect("the door is still there"));
-        assert!(!shared.is_offered());
+        assert!(!shared.is_offered(RemotePage::Console));
+        assert!(shared.is_offered(RemotePage::Team));
+    }
+
+    /// Whoever may read along must not be able to drive the presentation with
+    /// the same session, and what both are made of is served to either.
+    #[test]
+    fn the_page_for_the_team_does_not_open_the_console() {
+        let shared = shared_with("control");
+        shared.team.send_replace(Door {
+            password: Some("band".to_string()),
+            session: "team-session".to_string(),
+        });
+
+        let team = cookies("cantara_team=team-session");
+        assert!(shared.may_open(RemotePage::Team, &team));
+        assert!(shared.may_fetch(&team));
+        assert!(!shared.may_open(RemotePage::Console, &team));
+        assert!(!shared.may_open(
+            RemotePage::Console,
+            &cookies("cantara_console=team-session")
+        ));
+
+        let console = cookies("cantara_console=c0nsole-session");
+        assert!(!shared.may_open(RemotePage::Team, &console));
+        assert!(shared.may_fetch(&console));
+        assert!(!shared.may_fetch(&HeaderMap::new()));
     }
 
     #[test]
     fn the_login_page_has_all_of_its_words() {
-        let page = login_page();
-        for place in ["{password}", "{open}", "{wrong}", "{unreachable}"] {
-            assert!(LOGIN_PAGE.contains(place), "{place} is not in the page");
-            assert!(!page.contains(place), "{place} was left in the page");
+        for page in RemotePage::ALL {
+            let html = login_page(page);
+            for place in ["{path}", "{password}", "{open}", "{wrong}", "{unreachable}"] {
+                assert!(LOGIN_PAGE.contains(place), "{place} is not in the page");
+                assert!(!html.contains(place), "{place} was left in the page");
+            }
+            assert!(html.contains(&format!("fetch(\"{}/login\"", page.path())));
+            assert!(
+                page.reconnect_js()
+                    .contains(&format!("fetch(\"{}\"", page.path()))
+            );
         }
     }
 
@@ -1439,6 +1619,7 @@ mod tests {
 
         for claimed in [
             crate::logic::settings::CONSOLE_PATH,
+            crate::logic::settings::TEAM_PATH,
             crate::logic::settings::ASSETS_PREFIX,
             &format!("/{}", crate::logic::video::VIDEO_HANDLER),
         ] {

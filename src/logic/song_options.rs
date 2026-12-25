@@ -12,8 +12,8 @@ use std::collections::BTreeSet;
 use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::slides::{LanguageConfiguration, SlideElement, SlideSettings};
 use cantara_songlib::song::{
-    LyricLanguage, PartOrder, PartOrderName, PartOrderRule, Song, SongPart, SongPartContentType,
-    SongPartId,
+    LyricLanguage, PartOrder, PartOrderName, PartOrderRule, Song, SongPart, SongPartContent,
+    SongPartContentType, SongPartId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,55 @@ impl SongOptions {
             name_unlabelled_lyrics(song);
         }
         crate::logic::transposition::apply(song, self.transpose.unwrap_or(0));
+    }
+
+    /// The song with nothing in it but what is sung: the parts in its order
+    /// and the languages shown. For reading and playing from, after
+    /// [`apply_to_song`](Self::apply_to_song).
+    ///
+    /// A part that has its music from one that goes gets a copy of it.
+    pub fn as_sung(&self, song: &Song, settings: &SlideSettings) -> Song {
+        let languages = self.shown_languages(song, settings);
+        let sung: Vec<SongPartId> = parts_of(song).iter().map(|part| part.id()).collect();
+        let unsung: Vec<SongPartId> = song
+            .parts()
+            .iter()
+            .map(|part| part.id())
+            .filter(|id| !sung.is_empty() && !sung.contains(id))
+            .collect();
+
+        let mut as_sung = song.clone();
+        for part in as_sung.parts_mut() {
+            if part.is_repetition_of.is_some_and(|id| unsung.contains(&id)) {
+                let music: Vec<_> = [song.voice_for_part(part), song.chords_for_part(part)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|music| part.content(&music.content_type).is_none())
+                    .cloned()
+                    .collect();
+                part.contents.extend(music);
+                part.is_repetition_of = None;
+            }
+
+            let is_shown = |content: &SongPartContent| match &content.content_type {
+                SongPartContentType::Lyrics { language } => languages
+                    .iter()
+                    .any(|wanted| language.matches(wanted, song.default_language.as_deref())),
+                _ => true,
+            };
+            // A part that was never translated is sung as it is.
+            if part
+                .contents
+                .iter()
+                .any(|content| content.content_type.is_lyrics() && is_shown(content))
+            {
+                part.contents.retain(is_shown);
+            }
+        }
+        for id in &unsung {
+            as_sung = crate::logic::detail::editing::remove_part(&as_sung, id);
+        }
+        as_sung
     }
 
     /// The slide settings as they are to be used for this song.
@@ -601,5 +650,50 @@ mod tests {
             serde_json::from_str::<SongOptions>(&written).unwrap(),
             options
         );
+    }
+
+    /// What is read and played from has what is on the slides, and nothing
+    /// that is not.
+    #[test]
+    fn the_song_as_sung_has_what_was_chosen_and_nothing_else() {
+        let as_sung = |options: &SongOptions, settings: &SlideSettings| {
+            let mut song = bilingual();
+            options.apply_to_song(&mut song);
+            options.as_sung(&song, settings)
+        };
+        let lyrics = |song: &Song| -> Vec<String> {
+            song.parts()
+                .iter()
+                .flat_map(|part| part.all_lyrics())
+                .map(|(_, content)| content.content.clone())
+                .collect()
+        };
+
+        let second = as_sung(&hiding(&["verse.1"]), &bare());
+        assert_eq!(lyrics(&second), ["Deutsch zwei"]);
+        let part = &second.parts()[0];
+        assert!(part.is_repetition_of.is_none());
+        assert_eq!(part.own_voice().unwrap().content, "c4 d e f");
+        assert_eq!(part.own_chords().unwrap().content, "c1");
+
+        let both = SongOptions {
+            languages: vec!["en".to_string(), "de".to_string()],
+            ..hiding(&["verse.2"])
+        };
+        assert_eq!(
+            lyrics(&as_sung(&both, &bare())),
+            ["Deutsch eins", "English eins"]
+        );
+    }
+
+    /// A classic song and one without a language are not emptied by the
+    /// question which languages are shown.
+    #[test]
+    fn a_song_that_names_no_language_keeps_its_words() {
+        let content = std::fs::read_to_string("testfiles/Amazing Grace.song").unwrap();
+        let song = song_from_content("Amazing Grace.song", &content).unwrap();
+        let sung = SongOptions::default().as_sung(&song, &bare());
+        assert_eq!(sung.parts().len(), parts_of(&song).len());
+        assert!(sung.has_lyrics_content());
     }
 }

@@ -1,5 +1,6 @@
 use super::song_panel::SongPanel;
 use crate::components::shared_components::SelectedItemPreview;
+use crate::components::team_view::OpenTeamView;
 use crate::logic::settings::{
     AfterLastSlide, PathProblem, PresentationDesign, Settings, SlideTimerSettings, SlideTransition,
     View, ViewOutput, check_network_path, use_settings,
@@ -148,6 +149,7 @@ pub(crate) fn PresentationOptions(
                 rsx! {
                     DefaultDesignSettings {}
                     ViewList {}
+                    OpenTeamView {}
                     crate::components::sharing_components::SharePanel {}
                 }
             }

@@ -1,16 +1,17 @@
-// Opens the presenter console in the browser again when its connection ends.
+// Opens the presenter console or the team view in the browser again when its
+// connection ends. `{path}` is where it is.
 //
-// The console is drawn over a socket, and without one its buttons do nothing.
-// The socket ends when a phone sleeps or loses the wi-fi, when the console is
+// The page is drawn over a socket, and without one its buttons do nothing.
+// The socket ends when a phone sleeps or loses the wi-fi, when the page is
 // switched off, and when its password changes. Loading the page again is right
-// for all of them: it shows the console, or asks for the password.
+// for all of them: it shows the page, or asks for the password.
 
 function cantaraReopen() {
   const notice = document.getElementById("console-lost");
   if (notice) notice.hidden = false;
   const attempt = async () => {
     try {
-      const answer = await fetch("/console", { cache: "no-store" });
+      const answer = await fetch("{path}", { cache: "no-store" });
       // Not found is a console that is switched off, and its page is worth
       // showing in place of one that no longer does anything.
       if (answer.ok || (notice && answer.status === 404)) {
