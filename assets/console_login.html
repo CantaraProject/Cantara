@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cantara</title>
 <!--
-  The page that asks for the console password.
+  The page that asks for the password of the console or of the team view.
 
   Self-contained on purpose, like the stream viewer's own login: it is served
   before anybody has proved anything, and every asset of the program — the
@@ -61,14 +61,14 @@
     problem.textContent = "";
     submit.disabled = true;
     try {
-      const answer = await fetch("/console/login", {
+      const answer = await fetch("{path}/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: password.value }),
       });
       if (answer.ok) {
-        // The cookie is set; the same address now serves the console itself.
-        window.location.replace("/console");
+        // The cookie is set; the same address now serves the page itself.
+        window.location.replace("{path}");
         return;
       }
       if (answer.status === 404) {

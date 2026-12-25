@@ -51,6 +51,8 @@ pub enum WindowTarget {
     View(uuid::Uuid),
     /// The presenter console, when it has a window of its own.
     PresenterConsole,
+    /// The team view, which no setting gives a screen to.
+    TeamView,
 }
 
 /// A window and the screen it is on, as a [`screen_key`]. `None` is a window
@@ -143,6 +145,20 @@ mod live {
         });
     }
 
+    /// Brings a window that is open to the front, and says whether it is.
+    pub fn focus(target: WindowTarget) -> bool {
+        OPEN.with_borrow(|open| {
+            open.iter()
+                .filter(|live| live.target == target)
+                .find_map(|live| live.window.upgrade())
+                .map(|window| {
+                    window.set_minimized(false);
+                    window.set_focus();
+                })
+                .is_some()
+        })
+    }
+
     /// What the running service has open, and where each of them is.
     pub fn open_windows() -> Vec<WindowScreen> {
         OPEN.with_borrow_mut(|open| {
@@ -183,7 +199,9 @@ mod live {
 
                 match live.target {
                     WindowTarget::View(_) => put_fullscreen_on(&window, monitor),
-                    WindowTarget::PresenterConsole => put_maximised_on(&window, monitor),
+                    WindowTarget::PresenterConsole | WindowTarget::TeamView => {
+                        put_maximised_on(&window, monitor)
+                    }
                 }
                 live.on = should_be.clone();
             }
@@ -236,7 +254,7 @@ mod live {
 }
 
 #[cfg(feature = "desktop")]
-pub use live::{move_to, open_windows, remember};
+pub use live::{focus, move_to, open_windows, remember};
 
 /// A build with no windows of its own has none to move. The browser build is
 /// one: it draws the map for the Playwright tests (D8) and has no presentation

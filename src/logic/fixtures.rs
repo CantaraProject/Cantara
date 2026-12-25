@@ -189,6 +189,31 @@ pub fn song_service() -> RunningPresentation {
     service_of(slides, "Amazing Grace.song", SourceFileType::Song)
 }
 
+/// A whole running order, built the way the program builds one: a song with
+/// notes whose second verse is left out, one with words only, and a picture.
+pub fn team_service() -> RunningPresentation {
+    let item = |name: &str, kind| {
+        crate::logic::states::SelectedItemRepresentation::new_with_sourcefile(source_file(
+            name, kind,
+        ))
+    };
+    let mut notes = item("Amazing Grace.song.yml", SourceFileType::Song);
+    notes.source_file.name = "Amazing Grace".to_string();
+    notes.song_options.hidden_parts = ["verse.2".to_string()].into();
+    crate::logic::presentation::build_presentation(
+        &vec![
+            notes,
+            item("Weiß ich den Weg auch nicht.ccli", SourceFileType::Song),
+            item("Banner.png", SourceFileType::Image),
+        ],
+        &PresentationDesign::default(),
+        &SlideSettings::default(),
+        &[],
+        &[],
+    )
+    .expect("the fixtures build into a presentation")
+}
+
 /// The same song, moved on to the first slide of words.
 pub fn song_service_on_the_words() -> RunningPresentation {
     let mut running = song_service();

@@ -42,8 +42,22 @@
 
         element.removeAttribute('data-abc-error');
         element.innerHTML = '';
+        // Measured without what the last drawing asked for.
+        element.style.width = '';
+        var room = element.clientWidth;
 
         engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__);
+
+        // Words that need more than the page are drawn as wide as the page,
+        // whatever the scale, so on a phone it would change nothing. Where the
+        // page can be moved sideways the tune is as many times wider instead.
+        if (__MAY_OVERFLOW__ && room > 0) {
+            var drawn = element.querySelector('svg').viewBox.baseVal.width;
+            var wider = __SCALE__ * Math.min(1, drawn / room);
+            if (wider > 1.01) {
+                element.style.width = wider * 100 + '%';
+            }
+        }
     } catch (error) {
         fail(String(error && error.message ? error.message : error));
     }

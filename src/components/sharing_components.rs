@@ -14,7 +14,11 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
+#[cfg(feature = "network")]
+use crate::logic::network_server::RemotePage;
 use crate::logic::server::{ServerInstance, client_for, session};
+#[cfg(feature = "network")]
+use crate::logic::settings::StreamSettings;
 use crate::logic::settings::{Settings, use_settings};
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -51,9 +55,7 @@ pub fn SharePanel() -> Element {
 /// Whether the presentation is being offered to another device right now.
 pub fn is_sharing() -> bool {
     #[cfg(feature = "network")]
-    if crate::logic::network_host::is_viewer_enabled()
-        || crate::logic::network_host::is_console_enabled()
-    {
+    if crate::logic::network_host::is_sharing() {
         return true;
     }
     session::status().is_some()
@@ -185,19 +187,47 @@ fn ShareFailure(reason: Option<String>) -> Element {
 struct LocalShare {
     watching: bool,
     watch_addresses: Vec<String>,
-    controlling: bool,
-    control_addresses: Vec<String>,
+    console: SharedPage,
+    team: SharedPage,
     consoles: usize,
+}
+
+/// One of the program's pages, as it is shared at the moment.
+#[cfg(feature = "network")]
+#[derive(Clone, PartialEq, Default)]
+struct SharedPage {
+    is_on: bool,
+    addresses: Vec<String>,
+}
+
+#[cfg(feature = "network")]
+impl SharedPage {
+    fn now(page: RemotePage) -> Self {
+        SharedPage {
+            is_on: crate::logic::network_host::is_page_enabled(page),
+            addresses: crate::logic::network_host::page_addresses(page),
+        }
+    }
 }
 
 #[cfg(feature = "network")]
 impl LocalShare {
     /// Shared, but at no address anybody could open.
     fn is_out_of_reach(&self) -> bool {
-        if self.controlling && self.control_addresses.is_empty() {
-            return true;
+        [
+            (self.watching, &self.watch_addresses),
+            (self.console.is_on, &self.console.addresses),
+            (self.team.is_on, &self.team.addresses),
+        ]
+        .into_iter()
+        .any(|(is_on, addresses)| is_on && addresses.is_empty())
+    }
+
+    fn page(&self, page: RemotePage) -> &SharedPage {
+        match page {
+            RemotePage::Console => &self.console,
+            RemotePage::Team => &self.team,
         }
-        self.watching && self.watch_addresses.is_empty()
     }
 
     fn now() -> Self {
@@ -205,8 +235,8 @@ impl LocalShare {
         LocalShare {
             watching: network_host::is_viewer_enabled(),
             watch_addresses: network_host::viewer_addresses(),
-            controlling: network_host::is_console_enabled(),
-            control_addresses: network_host::console_addresses(),
+            console: SharedPage::now(RemotePage::Console),
+            team: SharedPage::now(RemotePage::Team),
             consoles: network_host::connected(),
         }
     }
@@ -317,7 +347,8 @@ fn LocalShareCard() -> Element {
             for (label , address) in watching {
                 ShareAddress { key: "{address}", label, address }
             }
-            LocalControlSwitch { share, failure }
+            LocalPageSwitch { page: RemotePage::Console, share, failure }
+            LocalPageSwitch { page: RemotePage::Team, share, failure }
             if shown.is_out_of_reach() {
                 p { class: "stream-copy-failed", { t!("selection.share_no_network").to_string() } }
             }
@@ -326,35 +357,83 @@ fn LocalShareCard() -> Element {
     }
 }
 
-/// Controlling the presentation from a browser in the local network.
+/// What the switch of a page and what belongs to it are called.
+#[cfg(feature = "network")]
+struct PageLabels {
+    switch: &'static str,
+    password: &'static str,
+    without_password: &'static str,
+    address: &'static str,
+}
+
+#[cfg(feature = "network")]
+impl PageLabels {
+    fn of(page: RemotePage) -> PageLabels {
+        match page {
+            RemotePage::Console => PageLabels {
+                switch: "selection.share_control",
+                password: "selection.share_control_password",
+                without_password: "selection.share_control_without_password",
+                address: "selection.share_control_address",
+            },
+            RemotePage::Team => PageLabels {
+                switch: "selection.share_team",
+                password: "selection.share_team_password",
+                without_password: "selection.share_team_without_password",
+                address: "selection.share_team_address",
+            },
+        }
+    }
+}
+
+/// The setting that holds the password of a page.
+#[cfg(feature = "network")]
+fn password_of(stream: &mut StreamSettings, page: RemotePage) -> &mut String {
+    match page {
+        RemotePage::Console => &mut stream.remote_password,
+        RemotePage::Team => &mut stream.team_password,
+    }
+}
+
+#[cfg(feature = "network")]
+fn use_password(page: RemotePage) -> Memo<String> {
+    let settings = use_settings();
+    use_memo(move || password_of(&mut settings.read().stream.clone(), page).clone())
+}
+
+/// A page of the program for the browsers in the local network: the console,
+/// to control the presentation, or the team view, to read along.
 #[cfg(feature = "network")]
 #[component]
-fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>) -> Element {
+fn LocalPageSwitch(
+    page: RemotePage,
+    share: Signal<LocalShare>,
+    failure: Signal<Option<String>>,
+) -> Element {
     use crate::logic::network_host;
 
     let mut share = share;
     let mut failure = failure;
     let settings = use_settings();
+    let password = use_password(page);
     let mut starting = use_signal(|| false);
-    // Handed over as soon as the console is on, for the reason the generation
+    // Handed over as soon as the page is on, for the reason the generation
     // is bumped above.
     let running_presentations = crate::logic::contexts::use_shared_presentations();
-    let without_password = use_memo(move || settings.read().stream.remote_password.is_empty());
 
-    let control = move |wanted: bool| {
+    let switch = move |wanted: bool| {
         failure.set(None);
         if !wanted {
-            network_host::disable_console();
+            network_host::disable_page(page);
             share.set(LocalShare::now());
             return;
         }
-        let stream = settings.read().stream.clone();
+        let port = settings.read().stream.port;
+        let password = password();
         starting.set(true);
         spawn(async move {
-            let started = starting_a_helper(move || {
-                network_host::enable_console(stream.port, stream.remote_password)
-            })
-            .await;
+            let started =
+                starting_a_helper(move || network_host::enable_page(page, port, password)).await;
             if started.is_ok() {
                 network_host::publish(running_presentations.read().first());
             }
@@ -364,28 +443,30 @@ fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>
         });
     };
 
+    let labels = PageLabels::of(page);
     let shown = share();
+    let SharedPage { is_on, addresses } = shown.page(page).clone();
     rsx! {
         ShareSwitch {
-            label: t!("selection.share_control").to_string(),
-            checked: shown.controlling,
+            label: t!(labels.switch).to_string(),
+            checked: is_on,
             busy: starting(),
-            onchange: control,
+            onchange: switch,
         }
-        // Here as well as in the settings, and before the console is on: it is
+        // Here as well as in the settings, and before the page is on: it is
         // decided together with switching it on.
-        ControlPassword { label: t!("selection.share_control_password").to_string() }
-        if shown.controlling && without_password() {
-            small { class: "muted", { t!("selection.share_control_without_password").to_string() } }
+        PagePassword { page, label: t!(labels.password).to_string() }
+        if is_on && password.read().is_empty() {
+            small { class: "muted", { t!(labels.without_password).to_string() } }
         }
-        for address in shown.control_addresses.clone() {
+        for address in addresses {
             ShareAddress {
                 key: "{address}",
-                label: t!("selection.share_control_address").to_string(),
+                label: t!(labels.address).to_string(),
                 address,
             }
         }
-        if shown.controlling {
+        if is_on && page == RemotePage::Console {
             small { class: "muted",
                 { t!("selection.share_controlling_devices", count = shown.consoles).to_string() }
             }
@@ -393,13 +474,13 @@ fn LocalControlSwitch(share: Signal<LocalShare>, failure: Signal<Option<String>>
     }
 }
 
-/// The password of the console in the local network. A change applies at once,
-/// also to the devices that have the console open.
+/// The password of a page in the local network. A change applies at once, also
+/// to the devices that have the page open.
 #[cfg(feature = "network")]
 #[component]
-fn ControlPassword(label: String, help: Option<String>) -> Element {
+fn PagePassword(page: RemotePage, label: String, help: Option<String>) -> Element {
     let mut settings = use_settings();
-    let password = use_memo(move || settings.read().stream.remote_password.clone());
+    let password = use_password(page);
     rsx! {
         label { class: "share-password",
             { label }
@@ -410,9 +491,9 @@ fn ControlPassword(label: String, help: Option<String>) -> Element {
                 onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
                 value: "{password}",
                 onchange: move |event| {
-                    settings.write().stream.remote_password = event.value();
+                    *password_of(&mut settings.write().stream, page) = event.value();
                     settings.read().save();
-                    crate::logic::network_host::change_console_password(event.value());
+                    crate::logic::network_host::change_page_password(page, event.value());
                 },
             }
             if let Some(help) = help {
@@ -420,14 +501,6 @@ fn ControlPassword(label: String, help: Option<String>) -> Element {
             }
         }
     }
-}
-
-/// A page in a browser shares nothing in the local network.
-#[cfg(not(feature = "network"))]
-#[component]
-fn ControlPassword(label: String, help: Option<String>) -> Element {
-    let _ = (label, help);
-    rsx! {}
 }
 
 /// A page in a browser cannot be a server for others.
@@ -548,6 +621,10 @@ fn ServerShareCard() -> Element {
                             {
                                 ShareAddress { key: "{address}", label, address }
                             }
+                            ShareAddress {
+                                label: t!("selection.share_team_address").to_string(),
+                                address: session::team_address(&link),
+                            }
                         }
                         if let Some(address) = current.session.control_link.clone() {
                             ShareAddress { label: t!("selection.share_control_address").to_string(), address }
@@ -631,6 +708,30 @@ pub fn NetworkSettings() -> Element {
     }
 }
 
+#[cfg(feature = "network")]
+#[component]
+fn PagePasswords() -> Element {
+    rsx! {
+        PagePassword {
+            page: RemotePage::Console,
+            label: t!("settings.network_control_password").to_string(),
+            help: t!("settings.network_control_password_help").to_string(),
+        }
+        PagePassword {
+            page: RemotePage::Team,
+            label: t!("settings.network_team_password").to_string(),
+            help: t!("settings.network_team_password_help").to_string(),
+        }
+    }
+}
+
+/// A page in a browser shares nothing in the local network.
+#[cfg(not(feature = "network"))]
+#[component]
+fn PagePasswords() -> Element {
+    rsx! {}
+}
+
 #[component]
 fn LocalNetworkSettings() -> Element {
     let mut settings = use_settings();
@@ -650,10 +751,7 @@ fn LocalNetworkSettings() -> Element {
             }
             small { { t!("settings.network_watch_password_help").to_string() } }
         }
-        ControlPassword {
-            label: t!("settings.network_control_password").to_string(),
-            help: t!("settings.network_control_password_help").to_string(),
-        }
+        PagePasswords {}
         label {
             { t!("settings.network_port").to_string() }
             input {

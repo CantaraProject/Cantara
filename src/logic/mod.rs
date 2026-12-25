@@ -96,6 +96,7 @@ pub mod transposition;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod typst_pdf;
 // Making a song out of text somebody pasted in.
+pub mod song_notation;
 pub mod song_text;
 // What went wrong, in a file that can be sent to somebody.
 #[cfg(not(target_arch = "wasm32"))]
@@ -168,6 +169,8 @@ pub mod search;
 pub mod about;
 
 // Waiting a moment, on the platform's clock rather than the page's.
+// What the view for the team shows, and where in the presentation it is.
+pub mod team_view;
 pub mod timer;
 
 // Whether the files of a phone's shared storage may be read, and asking for

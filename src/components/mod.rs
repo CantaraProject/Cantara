@@ -143,6 +143,8 @@ pub mod wizard_components;
 pub mod song_slide_settings_components;
 
 pub mod presenter_console_components;
+// The presentation for those who play and sing from it.
+pub mod team_view;
 // The presenter console as a browser on the network sees it. There is no
 // server inside a browser, so the web build has no remote console.
 #[cfg(not(target_arch = "wasm32"))]

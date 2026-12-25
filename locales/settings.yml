@@ -726,6 +726,12 @@ settings:
   network_control_password_help:
     en: "For the console at /console. If empty, controlling requires no password."
     de: "Für die Konsole unter /console. Bleibt das Feld leer, ist zum Steuern kein Passwort nötig."
+  network_team_password:
+    en: "Password for the team view"
+    de: "Passwort für die Mitarbeiteransicht"
+  network_team_password_help:
+    en: "For the view at /team-view, with the notes and texts of the whole presentation. If empty, it requires no password."
+    de: "Für die Ansicht unter /team-view mit Noten und Texten der ganzen Präsentation. Bleibt das Feld leer, ist kein Passwort nötig."
   network_port:
     en: "Port"
     de: "Port"

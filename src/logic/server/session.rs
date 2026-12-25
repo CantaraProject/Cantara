@@ -82,6 +82,14 @@ pub fn watch_address(link: &str, view: Uuid) -> String {
     format!("{link}?view={view}")
 }
 
+/// What stands in place of the id of a view for the team view.
+pub const TEAM_VIEW: &str = "team";
+
+/// The address of the team view of a shared presentation.
+pub fn team_address(link: &str) -> String {
+    format!("{link}?view={TEAM_VIEW}")
+}
+
 fn handle(message: SessionServerMessage) {
     let Ok(mut guard) = SHARED.lock() else { return };
     let Some(shared) = guard.as_mut() else { return };

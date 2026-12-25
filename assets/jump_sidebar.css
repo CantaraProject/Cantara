@@ -146,3 +146,8 @@
     background-color: var(--pico-card-sectioning-background-color);
 }
 
+
+/* A mark behind an entry, such as where the presentation is. */
+.jump-sidebar-mark {
+    color: var(--pico-primary);
+}

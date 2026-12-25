@@ -48,6 +48,7 @@ use crate::components::selection_components::Selection;
 use crate::components::server_components::SharedSession;
 use crate::components::settings_components::SettingsPage;
 use crate::components::song_slide_settings_components::SongSlideSettingsPage;
+use crate::components::team_view::{TEAM_VIEW_CSS, TeamViewPage};
 use crate::components::wizard_components::Wizard;
 use dioxus::prelude::*;
 use logic::settings::*;
@@ -126,6 +127,10 @@ mod routes {
         /// The presenter console shown in the main window during a presentation
         #[route("/presenter")]
         PresenterConsolePage {},
+
+        /// The team view, where it has no window of its own.
+        #[route("/team-view")]
+        TeamViewPage {},
 
         /// The presentation view shown in the same tab (when presenter console is disabled)
         /// or opened in a new tab (when presenter console is enabled, on web).
@@ -449,6 +454,7 @@ fn App() -> Element {
         // registrations always arrive.
         document::Link { rel: "stylesheet", href: PRESENTATION_CSS }
         document::Link { rel: "stylesheet", href: PRESENTER_CONSOLE_CSS }
+        document::Link { rel: "stylesheet", href: TEAM_VIEW_CSS }
         document::Script { src: PRESENTATION_JS }
         document::Script { src: SLIDE_FIT_JS }
         document::Script { src: MORPH_JS }

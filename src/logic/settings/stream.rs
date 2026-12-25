@@ -32,6 +32,14 @@ pub struct StreamSettings {
     #[serde(default)]
     pub remote_password: String,
 
+    /// What someone has to type before they are shown the team view.
+    ///
+    /// Not [`Self::password`] either: the team sees the whole running order,
+    /// also what the congregation has not been shown yet. Empty means that the
+    /// view is open to anyone who can reach the address.
+    #[serde(default)]
+    pub team_password: String,
+
     /// Which of [`Settings::presentation_designs`] the phones are shown, as an
     /// index into that list. `None` — the ordinary case — means they are shown
     /// the same design as the projection.
@@ -59,6 +67,7 @@ impl Default for StreamSettings {
             port: default_stream_port(),
             password: String::new(),
             remote_password: String::new(),
+            team_password: String::new(),
             design_index: None,
             slide_settings_index: None,
         }
@@ -199,6 +208,9 @@ pub enum ViewFocus {
 /// strings.
 pub const CONSOLE_PATH: &str = "/console";
 
+/// Where the team view is served from. See [`CONSOLE_PATH`].
+pub const TEAM_PATH: &str = "/team-view";
+
 /// Where the helper serves Cantara's own assets from. See [`CONSOLE_PATH`].
 pub const ASSETS_PREFIX: &str = "/assets";
 
@@ -228,6 +240,7 @@ pub const ASSETS_PREFIX: &str = "/assets";
 )]
 const RESERVED_PATHS: &[&str] = &[
     CONSOLE_PATH,
+    TEAM_PATH,
     ASSETS_PREFIX,
     // The stream's own routes, merged onto the same socket.
     "/state",

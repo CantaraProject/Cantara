@@ -157,6 +157,11 @@ pub(crate) fn AbcNotationRenderer(
     #[props(default = 1.0)]
     zoom: f64,
 
+    /// Whether the staff may become wider than its box to be as large as
+    /// asked for. For a page that can be scrolled; a slide cannot.
+    #[props(default)]
+    may_overflow: bool,
+
     /// Take the surrounding text colour instead of the font's own.
     ///
     /// A presentation font is chosen for a slide — white, as a rule, because
@@ -252,6 +257,10 @@ pub(crate) fn AbcNotationRenderer(
         .replace(
             "__ZOOM__",
             &serde_json::to_string(&zoom).unwrap_or_default(),
+        )
+        .replace(
+            "__MAY_OVERFLOW__",
+            &serde_json::to_string(&may_overflow).unwrap_or_default(),
         );
 
     // Drawn once the container is there, and again whenever there is something

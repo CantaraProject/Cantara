@@ -1,0 +1,62 @@
+# The team view: the presentation for those who play and sing from it.
+#
+# Every file under `locales/` is read and merged, so this one is
+# reached without being registered anywhere. The version has to be a
+# whole number: `2.0` is read as version 1 and the file silently
+# stops working.
+_version: 2
+team:
+  title:
+    en: "Team view"
+    de: "Mitarbeiteransicht"
+  open:
+    en: "Open the team view"
+    de: "Mitarbeiteransicht öffnen"
+  description:
+    en: "Notes, texts and slides of all elements, to page through independently or in step with the presentation."
+    de: "Noten, Texte und Folien aller Elemente, zum eigenen Blättern oder im Gleichlauf mit der Präsentation."
+  slides:
+    en: "Slides"
+    de: "Folien"
+  slide_of:
+    en: "Slide %{slide} of %{count}"
+    de: "Folie %{slide} von %{count}"
+  sync:
+    en: "Follow the presentation"
+    de: "Mit Präsentation synchronisieren"
+  sync_help:
+    en: "Goes to the current element by itself. Paging by hand switches it off."
+    de: "Blättert von selbst zum aktuellen Element. Eigenes Blättern schaltet es aus."
+  live:
+    en: "Being presented now"
+    de: "Wird gerade präsentiert"
+  size:
+    en: "Size"
+    de: "Größe"
+  smaller:
+    en: "Smaller"
+    de: "Kleiner"
+  larger:
+    en: "Larger"
+    de: "Größer"
+  size_reset:
+    en: "Reset to normal size"
+    de: "Auf normale Größe zurücksetzen"
+  leave:
+    en: "Close the team view"
+    de: "Mitarbeiteransicht schließen"
+  waiting:
+    en: "No presentation is running. It appears here as soon as it starts."
+    de: "Zurzeit läuft keine Präsentation. Sie erscheint hier, sobald sie beginnt."
+  nothing_selected:
+    en: "Nothing has been selected for the presentation yet."
+    de: "Für die Präsentation ist noch nichts ausgewählt."
+  empty_element:
+    en: "This element has no slides."
+    de: "Dieses Element hat keine Folien."
+  switched_off:
+    en: "The team view is switched off. It opens here as soon as it is switched on in Cantara."
+    de: "Die Mitarbeiteransicht ist ausgeschaltet. Sie öffnet sich hier, sobald sie in Cantara eingeschaltet wird."
+  unreachable:
+    en: "The team view could not be reached."
+    de: "Die Mitarbeiteransicht ist nicht erreichbar."
