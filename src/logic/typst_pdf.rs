@@ -41,14 +41,20 @@ fn others_like(family: &str) -> &'static str {
 /// PDF, so nothing else is handed to it.
 const PICTURE_FORMATS: [&str; 5] = ["png", "jpeg", "gif", "webp", "svg+xml"];
 
-/// The deck as a PDF, one page for a slide.
+/// The deck as a PDF, one page for a slide: as large as the slide, or of
+/// `paper`, given in points, with the slide in its middle.
 ///
 /// Takes a moment, and longer the first time, when the fonts are looked up.
 /// Not for the thread that draws.
-pub fn pdf_of(deck: &PptxDeck) -> Result<Vec<u8>, String> {
+pub fn pdf_of(deck: &PptxDeck, paper: Option<(f64, f64)>) -> Result<Vec<u8>, String> {
     let mut pictures = Pictures::default();
-    let text = document_of(deck, &mut pictures);
+    let text = document_of(deck, paper, &mut pictures);
     let world = SlidesWorld::new(text, pictures.files)?;
+    // Before Typst asks for them. It moves to a stack of its own when it is
+    // deep in a document, and finding the folder of the imported fonts means
+    // asking Java on Android, which ends the program when a thread comes from
+    // a stack it does not know.
+    fonts_here();
     let made = make(&world);
     // Typst keeps what it has worked out for the next run, the pictures among
     // it. There is none.
@@ -117,17 +123,24 @@ const PREAMBLE: &str = r#"
 "#;
 
 /// The document, and the pictures it names.
-fn document_of(deck: &PptxDeck, pictures: &mut Pictures) -> String {
+fn document_of(deck: &PptxDeck, paper: Option<(f64, f64)>, pictures: &mut Pictures) -> String {
     let mut text = PREAMBLE.to_string();
     let (width, height) = (points(deck.width), points(deck.height));
+    let (across, down) = paper.unwrap_or((deck.width * 72.0, deck.height * 72.0));
+    let factor = (across / (deck.width * 72.0)).min(down / (deck.height * 72.0));
     // Writing to a string does not fail.
     let _ = writeln!(
         text,
-        "#set page(width: {width}, height: {height}, margin: 0pt)"
+        "#set page(width: {across:.3}pt, height: {down:.3}pt, margin: 0pt)"
+    );
+    let _ = writeln!(
+        text,
+        "#let slide(color, body) = page(align(center + horizon, scale({:.4}%, reflow: true, block(width: {width}, height: {height}, fill: color, align(top + left, body)))))",
+        factor * 100.0
     );
 
     for slide in &deck.slides {
-        let _ = writeln!(text, "#page(fill: rgb(\"{}\"))[", slide.background.hex());
+        let _ = writeln!(text, "#slide(rgb(\"{}\"))[", slide.background.hex());
         let backdrop = slide
             .backdrop
             .and_then(|number| deck.backdrops.get(number))
@@ -476,8 +489,14 @@ mod tests {
         let conversion = deck_from_chapters(&[chapter], &pictures, &Originals::default());
         assert_eq!(conversion.missing_pictures, 0);
 
-        let bytes = pdf_of(&conversion.deck).expect("the document is set");
+        let bytes = pdf_of(&conversion.deck, None).expect("the document is set");
 
+        let pdf = lopdf::Document::load_mem(&bytes).expect("it is a PDF");
+        assert_eq!(pdf.get_pages().len(), 4);
+
+        // And on paper, however long the text on the slide is.
+        let paper = crate::logic::paper::Paper::A5.points(true);
+        let bytes = pdf_of(&conversion.deck, Some(paper)).expect("the document is set");
         let pdf = lopdf::Document::load_mem(&bytes).expect("it is a PDF");
         assert_eq!(pdf.get_pages().len(), 4);
     }

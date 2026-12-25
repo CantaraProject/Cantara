@@ -1,0 +1,48 @@
+# Said once when the settings file could not be read as it was.
+_version: 2
+settings_notice:
+  title:
+    en: "Your settings could not be read completely"
+    de: "Ihre Einstellungen konnten nicht vollständig gelesen werden"
+  partly_backup:
+    en: "The following comes from the last start on which everything could be read. Please check it. Everything else is as you left it."
+    de: "Das Folgende stammt vom letzten Start, bei dem alles lesbar war. Bitte prüfen Sie es. Alles andere ist, wie Sie es verlassen haben."
+  partly_defaults:
+    en: "The following had to be reset to the defaults. Everything else is as you left it."
+    de: "Das Folgende musste auf die Standardwerte zurückgesetzt werden. Alles andere ist, wie Sie es verlassen haben."
+  all_backup:
+    en: "The settings file is damaged. Cantara uses the settings from the last start on which they could be read. Changes made after that are missing."
+    de: "Die Einstellungsdatei ist beschädigt. Cantara verwendet die Einstellungen vom letzten Start, bei dem sie lesbar waren. Spätere Änderungen fehlen."
+  all_defaults:
+    en: "The settings file could not be read and there is no backup. Cantara starts with the defaults. Your songs are not affected."
+    de: "Die Einstellungsdatei konnte nicht gelesen werden, und es gibt keine Sicherung. Cantara startet mit den Standardwerten. Ihre Lieder sind davon nicht betroffen."
+  kept_at:
+    en: "The original file was kept: %{path}"
+    de: "Die ursprüngliche Datei wurde aufbewahrt: %{path}"
+  close:
+    en: "OK"
+    de: "OK"
+  repositories:
+    en: "Song libraries"
+    de: "Liedbibliotheken"
+  presentation_designs:
+    en: "Presentation designs"
+    de: "Präsentationsdesigns"
+  song_slide_settings:
+    en: "Slide settings"
+    de: "Folien-Einstellungen"
+  views:
+    en: "Views"
+    de: "Darstellungen"
+  stream:
+    en: "Sharing on the local network"
+    de: "Freigabe im lokalen Netzwerk"
+  server_instances:
+    en: "Cantara servers"
+    de: "Cantara-Server"
+  tag_mappings:
+    en: "Names of the song information"
+    de: "Bezeichnungen der Liedangaben"
+  others:
+    en: "Other settings"
+    de: "Weitere Einstellungen"

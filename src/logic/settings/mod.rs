@@ -33,6 +33,7 @@ mod monitor;
 mod platform;
 mod presenter;
 mod repository;
+pub mod safety;
 mod shipped_designs;
 mod stream;
 
@@ -192,6 +193,14 @@ pub struct Settings {
     #[serde(default = "default_detail_list_percent")]
     pub detail_list_percent: f64,
 
+    /// How large notes are shown in the detail view, in percent.
+    #[serde(default = "default_notation_size")]
+    pub notation_size: u16,
+
+    /// The paper of the last export, offered again for the next one.
+    #[serde(default)]
+    pub print: crate::logic::paper::PrintSettings,
+
     /// How a running presentation is offered to browsers on the network.
     ///
     /// Whether it *is* offered is not kept here: streaming is switched on for
@@ -260,6 +269,10 @@ fn default_detail_list_percent() -> f64 {
     50.0
 }
 
+fn default_notation_size() -> u16 {
+    crate::logic::paper::NORMAL
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -281,6 +294,8 @@ impl Default for Settings {
             sidebar_order: default_sidebar_order(),
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),
+            notation_size: default_notation_size(),
+            print: Default::default(),
             tag_mappings: Vec::new(),
             transpositions: BTreeMap::new(),
             views: Vec::new(),
@@ -327,9 +342,8 @@ fn default_presenter_console_in_main_window() -> bool {
 /// replaced that with a struct of three independent flags so that the title
 /// slide became selectable on its own.
 ///
-/// Without this step the whole settings file would fail to parse and
-/// [`Settings::load`] would fall back to the defaults, silently discarding
-/// every repository, presentation design and font the user had set up.
+/// Without this step the settings file would fail to parse, and the user would
+/// be told about damage where there is only age.
 fn migrate_settings_json(json: &str) -> String {
     let Ok(mut document) = serde_json::from_str::<serde_json::Value>(json) else {
         // Not valid JSON at all; leave it to the caller's error handling.
@@ -422,9 +436,7 @@ impl Settings {
 
         #[cfg(target_arch = "wasm32")]
         {
-            let mut settings = crate::logic::web_storage::text(SETTINGS_KEY)
-                .and_then(|stored| Self::from_stored(&stored))
-                .unwrap_or_else(Self::started_fresh);
+            let mut settings = safety::load(SETTINGS_KEY);
             settings.ensure_bundled_repos();
             // The web build a server serves is set up by that server: its
             // libraries are the repositories, and there is nothing for the
@@ -439,26 +451,7 @@ impl Settings {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            // A settings file that cannot be read or understood is not worth
-            // reporting: the defaults are a working configuration, and the
-            // wizard picks the user up from there.
-            //
-            // Whether there *is* one is a different question from whether it
-            // could be read, and the two are kept apart here: a file that is
-            // there but unreadable is not a first start, and must not lead to
-            // a Cantara 2 configuration being imported over settings that are
-            // merely damaged. Only a file which is plainly not there is a
-            // first start; if not even the path can be determined, nothing
-            // could be written out afterwards either, so no import is run.
-            let read = get_settings_file().map(std::fs::read_to_string);
-            let first_start = matches!(
-                &read,
-                Some(Err(error)) if error.kind() == std::io::ErrorKind::NotFound
-            );
-            let mut settings = read
-                .and_then(|result| result.ok())
-                .and_then(|content| Self::from_stored(&content))
-                .unwrap_or_else(Self::started_fresh);
+            let (mut settings, first_start) = safety::load(get_settings_file().as_deref());
 
             // Nobody starts with an empty program if they have been using
             // Cantara 2: their library, design and metadata line are on this
@@ -488,11 +481,10 @@ impl Settings {
     /// exactly the arrangement [`bring_up_to_date`](Self::bring_up_to_date)
     /// was written to end and only got half of.
     ///
-    /// `None` when the document cannot be understood at all. That is not an
-    /// error worth reporting: the defaults are a working configuration and the
-    /// wizard picks the user up from there. It *is* worth keeping separate
-    /// from a file that is simply not there, which is a first start and means
-    /// something else entirely — see [`load`](Self::load).
+    /// `None` when any of the document cannot be understood. What becomes of
+    /// it then is the business of [`safety`]. That is separate from a file that
+    /// is simply not there, which is a first start and means something else
+    /// entirely.
     ///
     /// This is also the only way the migration can be tested as the one thing
     /// it is. Testing the steps separately says nothing about the order they
@@ -559,6 +551,11 @@ impl Settings {
                     source,
                 })?;
             }
+
+            safety::make_way(&file).map_err(|source| SaveError::Write {
+                file: file.clone(),
+                source,
+            })?;
 
             // Not `std::fs::write`: that empties the file before it writes,
             // and a save cut short would lose every setting there is.

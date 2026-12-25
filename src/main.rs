@@ -172,16 +172,18 @@ fn main() {
     {
         let arguments: Vec<String> = std::env::args().collect();
         if arguments.get(1).map(String::as_str) == Some(logic::network_server::FLAG) {
+            logic::logbook::start(logic::logbook::NETWORK_HELPER);
+            logic::logbook::open();
             let port = arguments.get(2).and_then(|port| port.parse::<u16>().ok());
             match (port, arguments.get(3)) {
                 (Some(port), Some(token)) => {
                     if let Err(reason) = logic::network_server::run(port, token) {
-                        eprintln!("{reason}");
+                        log::error!("{reason}");
                         std::process::exit(1);
                     }
                 }
                 _ => {
-                    eprintln!("the console helper needs a port and a token");
+                    log::error!("the console helper needs a port and a token");
                     std::process::exit(2);
                 }
             }
@@ -224,8 +226,12 @@ fn main() {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    logic::logbook::start(logic::logbook::PROGRAM);
+
     #[cfg(feature = "desktop")]
     fn launch_app() {
+        logic::logbook::open();
         logic::window_platform::prepare();
 
         use dioxus::desktop::tao;
@@ -315,6 +321,11 @@ fn offline_app() -> Element {
 
 #[component]
 fn App() -> Element {
+    // Not before there is a window: Android does not say where the app's files
+    // are any earlier.
+    #[cfg(not(any(target_arch = "wasm32", feature = "desktop")))]
+    use_hook(logic::logbook::open);
+
     #[cfg(all(feature = "network", not(feature = "desktop")))]
     use_hook(logic::console_events::share_with_the_window);
 
@@ -480,6 +491,10 @@ fn App() -> Element {
 
         // Closing the window, or the tab, with something unsaved in the editor.
         components::unsaved_text::UnsavedTextGuard {}
+
+        // On the start where it happened: that the settings could not be read
+        // as they were. See [`logic::settings::safety`].
+        crate::components::settings_notice::SettingsNotice {}
 
         // And, on the one start where it happened, what was taken over from a
         // Cantara 2 installation on this machine. See

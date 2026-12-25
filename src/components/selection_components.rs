@@ -431,6 +431,7 @@ pub fn Selection() -> Element {
                     import_ui::ImportButton { selected_items }
                     crate::components::server_components::ServerSelectionsButton { selected_items }
                     button {
+                        id: "export-selection",
                         class: "outline secondary smaller-buttons",
                         onclick: move |_| {
                             show_export_menu.set(true);
@@ -745,6 +746,10 @@ fn start_presentation(
 ) {
     use crate::logic::screens::{enumerate_monitors, place_screen_views, resolve_monitor};
 
+    log::info!(
+        "a presentation of {} element(s) starts",
+        selected_items.len()
+    );
     let selected_items = &with_saved(selected_items, settings_read);
 
     if presentation::add_presentation(
@@ -814,6 +819,10 @@ fn start_presentation(
     view_defaults: &[crate::logic::stream_view::ViewDefaults],
     settings_read: &Settings,
 ) {
+    log::info!(
+        "a presentation of {} element(s) starts",
+        selected_items.len()
+    );
     let selected_items = &with_saved(selected_items, settings_read);
 
     // Build the presentation data without writing to any signal yet.

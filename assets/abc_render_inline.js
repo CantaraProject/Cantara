@@ -46,7 +46,7 @@
         element.style.width = '';
         var room = element.clientWidth;
 
-        engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__);
+        engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__);
 
         // Words that need more than the page are drawn as wide as the page,
         // whatever the scale, so on a phone it would change nothing. Where the

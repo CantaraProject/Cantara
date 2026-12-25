@@ -15,6 +15,7 @@ use super::{
 };
 use crate::logic::export::ExportCategory;
 use crate::logic::outgoing_files::{self, OutgoingFile};
+use crate::logic::paper::Paper;
 use crate::logic::pptx::{
     DeckChapter, Originals, PptxConversion, StaffDrawing, deck_from_chapters,
 };
@@ -259,6 +260,7 @@ fn export_pptx(
 #[cfg(not(target_arch = "wasm32"))]
 fn export_pdf(
     conversion: &PptxConversion,
+    paper: Option<Paper>,
     file_name: &str,
     mut message: Signal<Option<String>>,
     mut close_dialog: Signal<bool>,
@@ -274,7 +276,10 @@ fn export_pdf(
         .name("cantara-pdf".to_string())
         .spawn(move || {
             // Nobody left to tell: the dialog was closed meanwhile.
-            let _ = tell.send(crate::logic::typst_pdf::pdf_of(&deck));
+            let _ = tell.send(crate::logic::typst_pdf::pdf_of(
+                &deck,
+                paper.map(|paper| paper.points(true)),
+            ));
         });
     if let Err(error) = started {
         message.set(Some(
@@ -505,6 +510,7 @@ pub(crate) fn ExportMenu(
             if format == ExportFormat::Pdf {
                 export_pdf(
                     conversion,
+                    settings.peek().print.slides,
                     &file_name,
                     save_error,
                     show_export_menu,
@@ -567,6 +573,7 @@ pub(crate) fn ExportMenu(
                             button {
                                 r#type: "button",
                                 key: "{option.label_key()}",
+                                "data-category": option.id(),
                                 class: if *category.read() == *option {
                                     "export-category export-category-active"
                                 } else {
@@ -656,6 +663,10 @@ pub(crate) fn ExportMenu(
                                     }
                                 }
 
+                                if export_format.read().is_on_paper() {
+                                    PaperOfSlides {}
+                                }
+
                                 if export_format.read().needs_template() {
                                     label {
                                         {t!("selection.export_template").to_string()}
@@ -728,6 +739,36 @@ pub(crate) fn ExportMenu(
                         aria_busy: (preparing() || writing()).to_string(),
                         onclick: handle_export,
                         {t!("selection.export_save").to_string()}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The paper the slides are put on.
+#[component]
+fn PaperOfSlides() -> Element {
+    let mut settings = use_settings();
+    let chosen = settings.read().print.slides;
+    rsx! {
+        label {
+            {t!("paper.size").to_string()}
+            select {
+                id: "export-slides-paper",
+                onchange: move |event: Event<FormData>| {
+                    settings.write().print.slides = Paper::of_id(&event.value());
+                    settings.peek().save();
+                },
+                option { value: "", selected: chosen.is_none(),
+                    {t!("paper.as_slides").to_string()}
+                }
+                for paper in Paper::ALL.iter().copied() {
+                    option {
+                        key: "{paper.id()}",
+                        value: paper.id(),
+                        selected: chosen == Some(paper),
+                        {t!("paper.slides_on", paper = paper.label()).to_string()}
                     }
                 }
             }

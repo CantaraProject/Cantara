@@ -46,7 +46,7 @@ use editing::{OpenElement, said};
 use history::HistoryButton;
 use inline_editable::InlineEditable;
 use rust_i18n::t;
-use song_view::{KeyLookedAt, SongViewer};
+use song_view::SongViewer;
 use taking_along::{AddToSelectionButton, ExportButton};
 use text_editor::{EditorKind, TextEditor};
 use unite::UniteButtons;
@@ -481,7 +481,6 @@ fn DetailPane(subject: DetailSubject) -> Element {
 
     let file = subject.source_file().clone();
     let open_element: OpenElement = use_context();
-    KeyLookedAt::provide();
 
     // A file from a server library that is not kept whole is fetched when it
     // is opened; until it is here, there is nothing to show of it.

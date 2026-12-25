@@ -67,6 +67,70 @@ test('a song is exported in the key it is seen in', async ({ page }) => {
   expect(bytes.toString()).toContain('\nK:E\n');
 });
 
+test('the key is kept while other songs are looked at, and goes into the running order', async ({ page }) => {
+  await open(page, SONG);
+  await page.locator('.detail-tabs button').nth(1).click();
+  const higher = page.locator('.transpose-control').getByRole('button', { name: 'Half a tone higher' });
+  // Twice at the same place: a button that moves away puts another one there.
+  const before = await higher.boundingBox();
+  await higher.click();
+  await expect(page.locator('.transpose-key').first()).toHaveText('Eb (+1)');
+  expect((await higher.boundingBox()).x).toBeCloseTo(before.x, 0);
+  await higher.click();
+
+  await page.locator('#searchinput').fill('MultiPage');
+  await page.locator('.search-result').first().click();
+  await expect(page.locator('.detail-header')).toContainText('MultiPage');
+  await open(page, SONG, { again: true });
+  await page.locator('.detail-tabs button').nth(1).click();
+  await expect(page.locator('.transpose-key').first()).toHaveText('E (+2)');
+
+  await page.locator('#detail-add-to-selection').click();
+  await page.locator('#view-mode-toggle').click();
+  await page.locator('.selected-item, .selected_item').filter({ hasText: SONG }).click();
+  await page.getByRole('button', { name: 'Specific' }).click();
+  await expect(page.locator('.transpose-key').first()).toHaveText('E (+2)');
+});
+
+test('the paper of a PDF can be chosen, and is offered again', async ({ page }) => {
+  await open(page, SONG);
+  await page.locator('#detail-export').click();
+  await page.locator('[data-export="pdf-notes"]').click();
+  await page.locator('#export-paper').selectOption('a5');
+  await page.locator('#export-orientation').selectOption('landscape');
+  await page.locator('.element-export .note-size-control').getByRole('button', { name: 'Larger notes' }).click();
+  await page.locator('.element-export .export-menu-actions .outline').click();
+
+  const { bytes } = await exported(page, 'pdf-notes');
+  expect(bytes.toString('latin1')).toContain('/MediaBox [0 0 595.28 419.53]');
+});
+
+test('larger notes are broken into more systems, smaller ones into the same', async ({ page }) => {
+  await open(page, SONG);
+  await page.locator('.detail-tabs button').nth(1).click();
+  const systems = page.locator('.detail-song-notation .abcjs-staff-wrapper');
+  await expect(systems.first()).toBeVisible();
+  const usual = await systems.count();
+  const height = async () => (await systems.first().boundingBox())?.height ?? Infinity;
+  const usualHeight = await height();
+
+  const size = page.locator('.note-size-control');
+  for (let step = 0; step < 4; step += 1) {
+    await size.getByRole('button', { name: 'Larger notes' }).click();
+  }
+  await expect(size.locator('output')).toHaveText('200 %');
+  await expect.poll(() => systems.count()).toBeGreaterThan(usual);
+
+  await size.getByRole('button', { name: 'Normal size' }).click();
+  await expect.poll(() => systems.count()).toBe(usual);
+  for (let step = 0; step < 5; step += 1) {
+    await size.getByRole('button', { name: 'Smaller notes' }).click();
+  }
+  await expect(size.locator('output')).toHaveText('50 %');
+  await expect.poll(height).toBeLessThan(usualHeight * 0.7);
+  expect(await systems.count()).toBe(usual);
+});
+
 test('an element that is no song is exported as its file', async ({ page }) => {
   await page.locator('#searchinput').fill('MultiPage');
   await page.locator('.search-result').first().click();

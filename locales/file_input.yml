@@ -1,0 +1,9 @@
+# Choosing files where the program itself has no file dialog.
+_version: 2
+file_input:
+  reading:
+    en: Reading the files …
+    de: Die Dateien werden gelesen …
+  failed:
+    en: "The files could not be read: %{reason}"
+    de: "Die Dateien konnten nicht gelesen werden: %{reason}"

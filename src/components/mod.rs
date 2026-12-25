@@ -62,6 +62,12 @@ pub mod splitter;
 /// Choosing the key a song is shown in.
 pub mod transposition;
 
+// Making notes larger and smaller.
+pub mod note_size;
+
+// A field for files that works where Dioxus has no file dialog.
+pub mod file_input;
+
 // Starting the web build without a network.
 #[cfg(target_arch = "wasm32")]
 pub mod offline_app;
@@ -155,6 +161,9 @@ pub mod dialogs;
 
 // Saying, once, that a Cantara 2 installation was taken over.
 pub mod legacy_import_notice;
+
+// Saying, once, that the settings could not be read as they were.
+pub mod settings_notice;
 
 // Serving video files to the window that plays them.
 pub mod video_host;

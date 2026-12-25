@@ -47,14 +47,14 @@ detail:
     en: PDF with notes
     de: PDF mit Noten
   export_pdf_notes_description:
-    en: "The title, the notes and the words below them on A4 pages, ready to print."
-    de: "Titel, Noten und der Text darunter auf A4-Seiten, fertig zum Drucken."
+    en: "The title, the notes and the words below them on pages ready to print."
+    de: "Titel, Noten und der Text darunter auf Seiten, fertig zum Drucken."
   export_pdf_text:
     en: PDF without notes
     de: PDF ohne Noten
   export_pdf_text_description:
-    en: "The title and the words on A4 pages, ready to print. A refrain is printed once."
-    de: "Titel und Liedtext auf A4-Seiten, fertig zum Drucken. Ein Refrain wird einmal gedruckt."
+    en: "The title and the words on pages ready to print. A refrain is printed once."
+    de: "Titel und Liedtext auf Seiten, fertig zum Drucken. Ein Refrain wird einmal gedruckt."
   export_pdf_lilypond:
     en: PDF by LilyPond
     de: PDF über LilyPond

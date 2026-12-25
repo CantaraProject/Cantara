@@ -12,6 +12,7 @@
 //! server is logged in to: a button that can only report that there is nowhere
 //! to put anything is worse than no button.
 
+use crate::components::file_input::FileInput;
 use crate::components::icons::{FaPlus, Icon};
 use crate::components::shared_components::translate;
 use crate::logic::contexts::use_library_copies;
@@ -343,11 +344,10 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
                             { t!("detail.add_files_label").to_string() }
                             // No `accept`: phones know nothing of `.song.yml`
                             // and would not let one be picked.
-                            input {
+                            FileInput {
                                 id: "new-element-files",
-                                r#type: "file",
                                 multiple: true,
-                                onchange: move |event| picked.set(event.files()),
+                                onfiles: move |files| picked.set(files),
                             }
                             small { { t!("detail.add_files_hint").to_string() } }
                         }

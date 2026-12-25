@@ -3,12 +3,35 @@
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
+use std::collections::HashMap;
+use std::path::PathBuf;
 
 use crate::logic::settings::use_settings;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::transposition::{FURTHEST, is_possible, key_name, save, saved};
 
 rust_i18n::i18n!("locales", fallback = "en");
+
+/// The key each song was last looked at in, by its file and in semitones, for
+/// as long as the program runs. Songs that follow the settings are not in it.
+///
+/// One for the whole program, so that a song is found in the key it was left
+/// in, and is exported and put into the running order in the key it is seen in.
+static LOOKED_AT: GlobalSignal<HashMap<PathBuf, i8>> = Signal::global(HashMap::new);
+
+/// How far `file` was moved for the last look at it, if it was.
+pub fn looked_at(file: &SourceFile) -> Option<i8> {
+    LOOKED_AT.read().get(&file.path).copied()
+}
+
+/// Keeps in mind how far `file` is moved, or that it follows the settings.
+pub fn look_at(file: &SourceFile, semitones: Option<i8>) {
+    let mut looked_at = LOOKED_AT.write();
+    match semitones {
+        Some(semitones) => looked_at.insert(file.path.clone(), semitones),
+        None => looked_at.remove(&file.path),
+    };
+}
 
 /// How far, with its sign: `+2`, `−3`.
 pub fn distance_label(semitones: i8) -> String {

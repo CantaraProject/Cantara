@@ -59,6 +59,18 @@ impl ExportCategory {
         ExportCategory::Pdf,
     ];
 
+    /// Names it in the page, for the tests.
+    pub fn id(self) -> &'static str {
+        match self {
+            ExportCategory::Selection => "selection",
+            ExportCategory::Markup => "markup",
+            ExportCategory::Notation => "notation",
+            ExportCategory::Powerpoint => "powerpoint",
+            #[cfg(not(target_arch = "wasm32"))]
+            ExportCategory::Pdf => "pdf",
+        }
+    }
+
     /// The translation key of the category's label.
     pub fn label_key(self) -> &'static str {
         match self {
@@ -192,6 +204,14 @@ impl ExportFormat {
     /// Whether the format needs a template from the user.
     pub fn needs_template(self) -> bool {
         matches!(self, ExportFormat::Handlebars)
+    }
+
+    /// Whether it has pages of a size that can be chosen.
+    pub fn is_on_paper(self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self == ExportFormat::Pdf;
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// Whether the file is made of the slides as they are shown, rather than

@@ -3,8 +3,9 @@
 use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
 use crate::components::icons::{FaPlus, Icon};
+use crate::components::note_size::NoteSizeControl;
 use crate::components::presentation_components::AbcNotationRenderer;
-use crate::components::transposition::TransposeControl;
+use crate::components::transposition::{TransposeControl, look_at, looked_at};
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
 use crate::logic::settings::use_settings;
@@ -526,48 +527,32 @@ fn language_label(
     }
 }
 
-/// The key looked at, and the song it was chosen for: this stays when another
-/// song is opened, which is in its own key. Shared by the whole pane, so that
-/// a song is exported in the key it is seen in.
-#[derive(Clone, Copy)]
-pub(super) struct KeyLookedAt(Signal<Option<(std::path::PathBuf, i8)>>);
-
-impl KeyLookedAt {
-    /// Provides it to the views of the open element.
-    pub(super) fn provide() -> KeyLookedAt {
-        use_context_provider(|| KeyLookedAt(Signal::new(None)))
-    }
-
-    /// How far `file` was moved for the look, if it was.
-    pub(super) fn of(self, file: &SourceFile) -> Option<i8> {
-        (self.0)()
-            .filter(|(path, _)| *path == file.path)
-            .map(|(_, semitones)| semitones)
-    }
-}
-
 /// The melody, engraved so it can be played from the screen.
 #[component]
 pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
-    let settings = use_settings();
-    let looked_at: KeyLookedAt = use_context();
-    let chosen = looked_at.of(&file);
-    let mut looked_at = looked_at.0;
+    let mut settings = use_settings();
+    let chosen = looked_at(&file);
     let semitones =
         chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
-
-    let path = file.path.clone();
+    let size = settings.read().notation_size;
 
     rsx! {
         TransposeControl {
-            file,
+            file: file.clone(),
             song: song.clone(),
             chosen,
-            onchange: move |chosen: Option<i8>| {
-                looked_at.set(chosen.map(|semitones| (path.clone(), semitones)));
-            },
+            onchange: move |chosen: Option<i8>| look_at(&file, chosen),
         }
-        SongStaff { song, semitones }
+        if song.has_voice_content() {
+            NoteSizeControl {
+                size,
+                onchange: move |size: u16| {
+                    settings.write().notation_size = size;
+                    settings.peek().save();
+                },
+            }
+        }
+        SongStaff { song, semitones, zoom: crate::logic::paper::factor(size) }
     }
 }
 
@@ -576,9 +561,14 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
 pub(crate) fn SongStaff(
     song: Song,
     #[props(default)] semitones: i8,
-    /// How large the notes and the words under them are drawn.
+    /// How large the notes and the words under them are drawn. The systems
+    /// stay as they are, and the page may have to be moved sideways.
     #[props(default = 1.0)]
     size: f32,
+    /// The same, but the systems are broken again, so that all of it stays on
+    /// the page.
+    #[props(default = 1.0)]
+    zoom: f64,
 ) -> Element {
     let engraved = use_memo(use_reactive!(|(song, semitones)| {
         let mut song = song;
@@ -596,6 +586,7 @@ pub(crate) fn SongStaff(
                         lyrics_font_size: crate::logic::settings::CssSize::Pt(14.0 * size),
                         staff_line_height: 1.0,
                         scale: f64::from(size),
+                        zoom,
                         may_overflow: true,
                         // This is a page, not a slide: the staff takes the
                         // page's text colour so it stays legible in both the

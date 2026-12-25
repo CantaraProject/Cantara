@@ -39,3 +39,16 @@ about:
   back:
     en: Back
     de: Zurück
+  # Saving the log, for whoever is to find out what went wrong.
+  log_headline:
+    en: If something goes wrong
+    de: Wenn etwas nicht funktioniert
+  log_description:
+    en: "Cantara keeps a log of errors on this device. Save it and send it along when you report a problem. It contains no passwords, but it can contain names of files and servers."
+    de: "Cantara führt auf diesem Gerät ein Protokoll über Fehler. Speichern Sie es und schicken Sie es mit, wenn Sie ein Problem melden. Es enthält keine Passwörter, kann aber Namen von Dateien und Servern enthalten."
+  log_save:
+    en: Save the log…
+    de: Protokoll speichern…
+  log_failed:
+    en: "The log could not be saved: %{reason}"
+    de: "Das Protokoll konnte nicht gespeichert werden: %{reason}"

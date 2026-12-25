@@ -5,7 +5,7 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-use crate::components::transposition::TransposeControl;
+use crate::components::transposition::{TransposeControl, look_at};
 use crate::logic::detail::part_label;
 use crate::logic::settings::use_settings;
 use crate::logic::song_options::{
@@ -70,6 +70,7 @@ pub(super) fn SongPanel(
         .collect();
     let shown_parts = parts.iter().filter(|(.., shown)| *shown).count();
 
+    let file = item.source_file.clone();
     let has_notes = song.has_voice_content();
     let mut contents = vec![SongContent::Text, SongContent::Notes];
     // Kept on offer where it was chosen, or the list would show something else
@@ -195,6 +196,7 @@ pub(super) fn SongPanel(
                     song: song.clone(),
                     chosen: options.transpose,
                     onchange: move |semitones| {
+                        look_at(&file, semitones);
                         change(&|options: &mut SongOptions| options.transpose = semitones);
                     },
                 }

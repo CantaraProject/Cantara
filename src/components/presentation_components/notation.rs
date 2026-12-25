@@ -151,6 +151,11 @@ pub(crate) fn AbcNotationRenderer(
     /// How large the notes are, as a multiple of the engraver's own size.
     #[props(default = 1.0)]
     scale: f64,
+    /// How much larger than they would be here. Unlike `scale`, which leaves
+    /// the words as large as a design wants them, this enlarges both and
+    /// breaks the systems again.
+    #[props(default = 1.0)]
+    zoom: f64,
 
     /// Whether the staff may become wider than its box to be as large as
     /// asked for. For a page that can be scrolled; a slide cannot.
@@ -248,6 +253,10 @@ pub(crate) fn AbcNotationRenderer(
         .replace(
             "__SCALE__",
             &serde_json::to_string(&scale).unwrap_or_default(),
+        )
+        .replace(
+            "__ZOOM__",
+            &serde_json::to_string(&zoom).unwrap_or_default(),
         )
         .replace(
             "__MAY_OVERFLOW__",

@@ -1,12 +1,14 @@
 //! What can be done with the open element beside reading and changing it:
 //! putting it into the running order, and exporting it.
 
-use super::song_view::KeyLookedAt;
+use crate::components::note_size::NoteSizeControl;
 use crate::components::selection_components::export_ui::export_error_message;
+use crate::components::transposition::looked_at;
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::export::{ExportError, song_from_content};
 use crate::logic::outgoing_files::{self, OutgoingFile};
+use crate::logic::paper::{Paper, PrintSettings};
 use crate::logic::settings::use_settings;
 use crate::logic::song_export::{ElementExport, lilypond};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, read_source_file};
@@ -21,7 +23,8 @@ rust_i18n::i18n!("locales", fallback = "en");
 /// Puts the open element at the end of the running order.
 ///
 /// The running order is not on screen here, so the button says how often the
-/// element is in it: that is what shows that the click did something.
+/// element is in it: that is what shows that the click did something. A song
+/// is put there in the key it is looked at in.
 #[component]
 pub(super) fn AddToSelectionButton(file: SourceFile) -> Element {
     let mut selected_items = use_selected_items();
@@ -37,9 +40,9 @@ pub(super) fn AddToSelectionButton(file: SourceFile) -> Element {
             class: "outline secondary smaller-buttons",
             title: if count > 0 { t!("detail.in_selection", count = count).to_string() },
             onclick: move |_| {
-                selected_items
-                    .write()
-                    .push(SelectedItemRepresentation::new_with_sourcefile(file.clone()));
+                let mut item = SelectedItemRepresentation::new_with_sourcefile(file.clone());
+                item.song_options.transpose = looked_at(&file);
+                selected_items.write().push(item);
             },
             {t!("detail.add_to_selection").to_string()}
             if count > 0 {
@@ -93,16 +96,13 @@ fn song_of(file: &SourceFile, semitones: i8) -> Result<Option<Song>, ExportError
 
 #[component]
 fn ExportDialog(file: SourceFile, on_close: EventHandler<()>) -> Element {
-    let settings = use_settings();
-    let looked_at: KeyLookedAt = use_context();
+    let mut settings = use_settings();
     let mut chosen: Signal<Option<ElementExport>> = use_signal(|| None);
     let mut busy = use_signal(|| false);
 
     // Read once: the dialog lies over everything that could change it.
     let semitones = use_hook(|| {
-        looked_at
-            .of(&file)
-            .unwrap_or_else(|| transposition::saved(&settings.peek(), &file))
+        looked_at(&file).unwrap_or_else(|| transposition::saved(&settings.peek(), &file))
     });
     let read = use_hook(|| song_of(&file, semitones).map_err(|error| export_error_message(&error)));
     let has_lilypond = use_hook(|| lilypond::program().is_some());
@@ -116,6 +116,11 @@ fn ExportDialog(file: SourceFile, on_close: EventHandler<()>) -> Element {
         .as_ref()
         .filter(|song| current.has_notes() && transposition::is_possible(song))
         .and_then(|song| transposition::key_name(song, 0));
+    let print = settings.read().print;
+    let mut set_print = move |change: &dyn Fn(&mut PrintSettings)| {
+        change(&mut settings.write().print);
+        settings.peek().save();
+    };
     let title = t!("detail.export_of", name = file.name).to_string();
 
     let export = move |_| {
@@ -129,7 +134,7 @@ fn ExportDialog(file: SourceFile, on_close: EventHandler<()>) -> Element {
                 return;
             };
             busy.set(true);
-            let outcome = match current.make(&file, song.as_ref()).await {
+            let outcome = match current.make(&file, song.as_ref(), &print).await {
                 Ok(made) => deliver(destination, made),
                 Err(error) => Err(error),
             };
@@ -186,6 +191,51 @@ fn ExportDialog(file: SourceFile, on_close: EventHandler<()>) -> Element {
                         if let Some(key) = key {
                             p { class: "export-category-summary",
                                 {t!("detail.export_key", key = key).to_string()}
+                            }
+                        }
+                        if current.has_pages() {
+                            div { class: "grid",
+                                label {
+                                    {t!("paper.size").to_string()}
+                                    select {
+                                        id: "export-paper",
+                                        onchange: move |event: Event<FormData>| {
+                                            if let Some(paper) = Paper::of_id(&event.value()) {
+                                                set_print(&|print| print.paper = paper);
+                                            }
+                                        },
+                                        for paper in Paper::ALL.iter().copied() {
+                                            option {
+                                                key: "{paper.id()}",
+                                                value: paper.id(),
+                                                selected: paper == print.paper,
+                                                {paper.label()}
+                                            }
+                                        }
+                                    }
+                                }
+                                label {
+                                    {t!("paper.orientation").to_string()}
+                                    select {
+                                        id: "export-orientation",
+                                        onchange: move |event: Event<FormData>| {
+                                            let landscape = event.value() == "landscape";
+                                            set_print(&|print| print.landscape = landscape);
+                                        },
+                                        option { value: "portrait", selected: !print.landscape,
+                                            {t!("paper.portrait").to_string()}
+                                        }
+                                        option { value: "landscape", selected: print.landscape,
+                                            {t!("paper.landscape").to_string()}
+                                        }
+                                    }
+                                }
+                            }
+                            if current.has_notes() {
+                                NoteSizeControl {
+                                    size: print.notes,
+                                    onchange: move |size: u16| set_print(&|print| print.notes = size),
+                                }
                             }
                         }
                     }

@@ -291,11 +291,12 @@ fn ImportDialog(
                 if !file_dialogs::has_file_dialog() {
                     label {
                         {t!("selection.import_choose_file").to_string()}
-                        input {
-                            r#type: "file",
-                            accept: ".zip,.songtex,.json",
-                            onchange: move |event: Event<FormData>| async move {
-                                let Some(chosen) = event.files().first().cloned() else {
+                        crate::components::file_input::FileInput {
+                            // Nothing for Android, which does not know what a
+                            // `.songtex` is and would not let one be chosen.
+                            accept: (!cfg!(target_os = "android")).then(|| ".zip,.songtex,.json".to_string()),
+                            onfiles: move |files: Vec<dioxus::html::FileData>| async move {
+                                let Some(chosen) = files.first().cloned() else {
                                     return;
                                 };
                                 match chosen.read_bytes().await {
