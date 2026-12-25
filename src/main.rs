@@ -36,6 +36,7 @@ use crate::components::about_components::AboutPage;
 use crate::components::admin_components::AdminPage;
 use crate::components::detail_components::Detail;
 use crate::components::dialogs::DialogHost;
+use crate::components::jump_sidebar::JUMP_SIDEBAR_CSS;
 use crate::components::presentation_components::PresentationPage;
 use crate::components::presentation_components::{
     BundledFontFaces, MORPH_JS, PRESENTATION_CSS, PRESENTATION_JS, SLIDE_FIT_JS,
@@ -454,6 +455,7 @@ fn App() -> Element {
         // registrations always arrive.
         document::Link { rel: "stylesheet", href: PRESENTATION_CSS }
         document::Link { rel: "stylesheet", href: PRESENTER_CONSOLE_CSS }
+        document::Link { rel: "stylesheet", href: JUMP_SIDEBAR_CSS }
         document::Link { rel: "stylesheet", href: TEAM_VIEW_CSS }
         document::Script { src: PRESENTATION_JS }
         document::Script { src: SLIDE_FIT_JS }

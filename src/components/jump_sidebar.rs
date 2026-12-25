@@ -30,9 +30,10 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 /// The sidebar's own styles.
 ///
-/// Carried by the component rather than added to `main.css`, so that a view
-/// which uses it gets its appearance with it — including the presenter console,
-/// which is a window of its own on the desktop.
+/// Registered by whoever hosts the views — [`App`](crate::App), a window of its
+/// own, the page in the network — and not by the component: a view is mounted
+/// inside a route transition first and dropped, and its stylesheet was lost
+/// with it. See the comment in [`App`](crate::App).
 pub(crate) const JUMP_SIDEBAR_CSS: Asset = asset!("/assets/jump_sidebar.css");
 
 /// One place the sidebar can take the reader to.
@@ -95,8 +96,6 @@ pub fn JumpSidebar(
     let heading = title.unwrap_or_else(|| t!("general.jump_to").to_string());
 
     rsx! {
-        document::Stylesheet { href: JUMP_SIDEBAR_CSS }
-
         // An `aside` carrying the navigation role rather than a `nav`. Pico
         // styles a `nav`'s list as a row of inline items — which is what a
         // navigation bar is, and the opposite of what this is. Winning that on

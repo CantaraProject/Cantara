@@ -58,6 +58,11 @@ test('a song is shown with its notes and the verses that are sung', async ({ pag
 test('it goes along with the presentation until somebody pages by hand', async ({ page, request }) => {
   await openTeam(page);
   await expect(current(page)).toContainText('Amazing Grace');
+  // Lines of text, not Pico's filled buttons: the list has its stylesheet.
+  await expect(page.locator('.jump-sidebar-entry:not(.active)').first()).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
 
   await page.keyboard.press('ArrowRight');
   await expect(sync(page)).toBeChecked();

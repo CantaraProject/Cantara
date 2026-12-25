@@ -131,6 +131,11 @@ test('changing the running order leaves the presentation at its slide', async ({
     .click();
 
   await expect(page.locator('.jump-sidebar').first()).toContainText('Sei nicht stolz');
+  // Lines of text, not Pico's filled buttons: the list has its stylesheet.
+  await expect(page.locator('.jump-sidebar-entry:not(.active)').first()).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
   await consoleAt(page, 3);
   await presentation.waitForTimeout(SETTLED);
   expect(await words(presentation)).toBe(before);
