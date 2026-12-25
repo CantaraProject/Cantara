@@ -84,8 +84,9 @@ slide settings and running orders, and lets a running presentation be watched
 and controlled from anywhere through a link. The desktop program logs in to
 one or several servers under *Settings → Network*. Their libraries
 then become repositories, cached on the computer so that they keep working
-offline. The server also serves the browser version of Cantara, which works
-with what is on that server. What it is and why it is built this way is
+offline. (GitHub and ZIP repositories, which need no server, are kept offline
+the same way.) The server also serves the browser version of Cantara, which
+works with what is on that server. What it is and why it is built this way is
 explained in [`docs/specs/0008-server-version.md`](docs/specs/0008-server-version.md).
 
 ```bash

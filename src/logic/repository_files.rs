@@ -11,9 +11,9 @@
 //!   content gets a free one beside it — `Amazing Grace (2).song.yml`. A
 //!   library is somebody's own work; an operation here may add to it and may
 //!   move something the user pointed at, never replace something they did not.
-//! - **Only local folders.** A remote repository is a download, unpacked fresh
-//!   on every start. Writing into it would be writing into a temporary
-//!   directory, which is worse than refusing. Whether a repository can be
+//! - **Only local folders.** A remote repository is a download that every
+//!   update replaces. Writing into it would be writing into a cache, which is
+//!   worse than refusing. Whether a repository can be
 //!   written to is [`Settings::writable_repositories`] to answer; this module
 //!   takes the folder it is given.
 //! - **A move that cannot finish leaves the original alone.** The copy is made

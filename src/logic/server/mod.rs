@@ -193,16 +193,11 @@ pub struct Client {
 }
 
 fn http_client() -> reqwest::Client {
-    #[allow(unused_mut)]
-    let mut builder = reqwest::Client::builder();
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    {
-        builder = builder.use_preconfigured_tls(crate::logic::settings::mobile_tls_config());
-    }
+    #[cfg(target_arch = "wasm32")]
+    let builder = reqwest::Client::builder();
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        builder = builder.user_agent(concat!("Cantara/", env!("CARGO_PKG_VERSION")));
-    }
+    let builder = crate::logic::settings::http_client_builder()
+        .user_agent(concat!("Cantara/", env!("CARGO_PKG_VERSION")));
     builder.build().unwrap_or_default()
 }
 

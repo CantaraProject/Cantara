@@ -7,33 +7,6 @@ pub(super) fn get_settings_file() -> Option<PathBuf> {
     get_settings_folder().map(|settings_folder| settings_folder.join("settings.json"))
 }
 
-/// Creates a new temporary directory in a platform-appropriate location.
-///
-/// On Android, the standard `/tmp` directory does not exist. The `tempfile` crate's
-/// `TempDir::new()` would fail because `std::env::temp_dir()` returns `/tmp` when
-/// `TMPDIR` is not set. Instead, we create temporary directories inside the app's
-/// private storage obtained via JNI (`Context.getFilesDir()`).
-///
-/// On other platforms, this delegates to `TempDir::new()` which uses the system's
-/// standard temp directory.
-pub(super) fn create_temp_dir() -> Result<TempDir, String> {
-    // On Android, use the app's private files directory as the temp base
-    #[cfg(target_os = "android")]
-    {
-        if let Some(base) = get_android_files_dir() {
-            let tmp_base = base.join("tmp");
-            std::fs::create_dir_all(&tmp_base)
-                .map_err(|e| format!("Failed to create Android temp base directory: {}", e))?;
-            return TempDir::new_in(&tmp_base)
-                .map_err(|e| format!("Failed to create temporary directory on Android: {}", e));
-        }
-        return Err("Failed to obtain Android files directory for temp storage".to_string());
-    }
-
-    #[allow(unreachable_code)]
-    TempDir::new().map_err(|e| format!("Failed to create temporary directory: {e}"))
-}
-
 pub fn get_settings_folder() -> Option<PathBuf> {
     // On Android, the `dirs` crate cannot resolve standard config/data directories
     // because the HOME and XDG_* environment variables are not set by the Android runtime.
@@ -52,6 +25,19 @@ pub fn get_settings_folder() -> Option<PathBuf> {
         .map(|dir| dir.join("cantara"))
 }
 
+/// How long to wait for a server to pick up. Offline this usually fails at
+/// once; behind a network that swallows everything it would take minutes,
+/// with the library waiting although it is cached.
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// What every HTTP client of the program starts from.
+pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let builder = builder.use_preconfigured_tls(mobile_tls_config());
+    builder
+}
+
 /// Creates a rustls `ClientConfig` using embedded Mozilla root certificates
 /// (from the `webpki-root-certs` crate) instead of the platform verifier.
 ///
@@ -65,7 +51,7 @@ pub fn get_settings_folder() -> Option<PathBuf> {
 /// the platform verifier entirely, while still verifying server certificates
 /// against Mozilla's trusted root CA bundle.
 #[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn mobile_tls_config() -> rustls::ClientConfig {
+fn mobile_tls_config() -> rustls::ClientConfig {
     let mut root_store = rustls::RootCertStore::empty();
     root_store.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
     rustls::ClientConfig::builder()

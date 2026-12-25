@@ -253,7 +253,7 @@ pub struct SourceFile {
 
     /// The file path where Cantara can access the file, this does not necessarily be its origin.
     /// For example, remote repositories might be accessible at any http/https URL, but in this case the file path
-    /// would be the temporary folder where Cantara has downloaded the repository content.
+    /// would be the folder where Cantara keeps the downloaded repository content.
     pub path: PathBuf,
 
     /// The file type of the file, indicating its content.
@@ -268,7 +268,7 @@ pub struct SourceFile {
     /// without a leading one — `Lieder/Amazing Grace.song`.
     ///
     /// [`path`](Self::path) cannot answer this: a downloaded repository is
-    /// unpacked into a new temporary directory on every start, and the web
+    /// unpacked into a new directory with every update, and the web
     /// build addresses its files through a VFS scheme instead of a file system
     /// at all. The position within the repository is the one part that stays
     /// the same, which is why the identifier the detail view puts into the URL

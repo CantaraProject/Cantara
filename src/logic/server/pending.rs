@@ -60,7 +60,7 @@ const STORAGE_KEY: &str = "cantara-server-pending";
 fn load() -> Vec<PendingChange> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        super::cache::cache_root()
+        crate::logic::disk_cache::root()
             .and_then(|root| std::fs::read_to_string(root.join("pending.json")).ok())
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
@@ -74,7 +74,7 @@ fn load() -> Vec<PendingChange> {
 fn persist(queue: &[PendingChange]) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let Some(root) = super::cache::cache_root() else {
+        let Some(root) = crate::logic::disk_cache::root() else {
             return;
         };
         let written = std::fs::create_dir_all(&root).and_then(|()| {
