@@ -234,8 +234,8 @@ def test(apk):
 
     # The options are the last of three panels, and sharing is at their end.
     tap("Section 3")
-    tap("Show and control on other devices", 60, between=scroll_down)
-    tap("For watching", 60, between=scroll_down)
+    tap("Show and control on other devices", 60, between=scroll_down, above=0.8)
+    tap("For watching", 60, between=scroll_down, above=0.8)
 
     adb("forward", f"tcp:{FORWARDED}", f"tcp:{PORT}")
     wait_until(answers, "the presentation is shared")
