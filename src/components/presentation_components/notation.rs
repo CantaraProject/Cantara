@@ -20,7 +20,7 @@ pub(crate) fn staff_separation(staff_line_height: f64) -> Option<f64> {
 }
 
 /// Prefixes the tune with a `%%staffsep` directive for the wanted line height.
-fn with_staff_separation(abc: &str, staff_line_height: f64) -> String {
+pub(crate) fn with_staff_separation(abc: &str, staff_line_height: f64) -> String {
     match staff_separation(staff_line_height) {
         Some(separation) => format!("%%staffsep {separation}\n{abc}"),
         None => abc.to_string(),
@@ -95,6 +95,37 @@ pub(super) fn scope_handle() -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     dioxus::core::current_scope_id().hash(&mut hasher);
     hasher.finish()
+}
+
+/// Where abcjs is loaded from.
+fn abcjs_url() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        format!("{ABCJS_LIB}")
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        ABCJS_CDN_LIB.to_string()
+    }
+}
+
+/// A staff as a PNG in a data URL, for the exports. Drawn out of sight, so no
+/// presentation has to be running.
+pub(crate) async fn staff_picture(drawing: &crate::logic::pptx::StaffDrawing) -> Option<String> {
+    let script = include_str!("../../../assets/staff_export_inline.js")
+        .replace(ENGRAVE_MARKER, ENGRAVE_JS)
+        .replace("__DRAWING__", &serde_json::to_string(drawing).ok()?)
+        .replace("__ABCJS_URL__", &serde_json::to_string(&abcjs_url()).ok()?);
+    match document::eval(&script).await {
+        Ok(answer) => {
+            if let Some(data) = answer.get("data").and_then(|data| data.as_str()) {
+                return Some(data.to_string());
+            }
+            log::error!("could not draw a staff for the export: {answer}");
+        }
+        Err(error) => log::error!("could not draw a staff for the export: {error:?}"),
+    }
+    None
 }
 
 /// Renders one ABC notation snippet with [abcjs](https://abcjs.net).
@@ -189,11 +220,6 @@ pub(crate) fn AbcNotationRenderer(
     // as `vocalfont` is unless it sits inside `format`.
     let abc_notation = with_staff_separation(&abc_notation, staff_line_height);
 
-    #[cfg(not(target_arch = "wasm32"))]
-    let abcjs_url = format!("{ABCJS_LIB}");
-    #[cfg(target_arch = "wasm32")]
-    let abcjs_url = ABCJS_CDN_LIB.to_string();
-
     // Every value is passed through serde so that quotes and newlines in the
     // notation cannot break out of the script.
     let script = ABC_RENDER_JS
@@ -204,7 +230,7 @@ pub(crate) fn AbcNotationRenderer(
         )
         .replace(
             "__ABCJS_URL__",
-            &serde_json::to_string(&abcjs_url).unwrap_or_default(),
+            &serde_json::to_string(&abcjs_url()).unwrap_or_default(),
         )
         .replace(
             "__ABC_NOTATION__",

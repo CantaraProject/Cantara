@@ -154,6 +154,13 @@ tempfile = "3"
 # Unpacks the notation library for the rare viewer that does not take gzip.
 # Already in the tree under zip. MIT OR Apache-2.0.
 flate2 = "1"
+# Sets the PDF export. Not in the browser build, see `logic/typst_pdf.rs`.
+typst = "0.15"
+typst-layout = "0.15"
+typst-pdf = "0.15"
+typst-kit = { version = "0.15", default-features = false, features = ["scan-fonts"] }
+# The memory of typst, to empty it.
+comemo = "0.5"
 dioxus-liveview = { version = "=0.8.0-alpha.4", features = ["axum"] }
 
 # Mobile (Android, iOS) dependencies: PDF, encoding, and TLS libraries

@@ -379,6 +379,12 @@ selection:
   export_category_powerpoint_description:
     en: "The slides as a PowerPoint deck, laid out the way the presentation would show them."
     de: "Die Folien als PowerPoint-Präsentation, so gestaltet wie in der Präsentation."
+  export_category_pdf:
+    en: PDF
+    de: PDF
+  export_category_pdf_description:
+    en: "The slides as a PDF, one page for each, laid out the way the presentation would show them."
+    de: "Die Folien als PDF, eine Seite je Folie, so gestaltet wie in der Präsentation."
   export_format:
     en: Export Format
     de: Export-Format
@@ -552,14 +558,20 @@ selection:
     en: "%{count} slides come from PowerPoint files and are taken over as they are, with their animations."
     de: "%{count} Folien stammen aus PowerPoint-Dateien und werden unverändert übernommen, samt Animationen."
   export_pptx_notation_note:
-    en: "%{count} slides contain notation, which PowerPoint cannot show. Their lyrics are kept."
-    de: "%{count} Folien enthalten Noten, die PowerPoint nicht darstellen kann. Ihr Text bleibt erhalten."
-  export_pptx_pictures_pending:
-    en: "%{count} slides are pictures still being rendered. They will be included once they are ready."
-    de: "%{count} Folien sind Bilder, die noch gerendert werden. Sie kommen hinzu, sobald sie fertig sind."
+    en: "The notation of %{count} slides could not be drawn. Their lyrics are kept."
+    de: "Die Noten von %{count} Folien konnten nicht gezeichnet werden. Ihr Text bleibt erhalten."
+  export_pptx_pictures_missing:
+    en: "The pictures of %{count} slides could not be read. These slides stay empty."
+    de: "Die Bilder von %{count} Folien konnten nicht gelesen werden. Diese Folien bleiben leer."
   export_format_pdf:
-    en: PDF (coming soon)
-    de: PDF (demnächst)
+    en: PDF document (.pdf)
+    de: PDF-Dokument (.pdf)
+  export_pdf_note:
+    en: "A PDF with %{count} pages will be written. The preview shows the description of the pages."
+    de: "Es wird ein PDF mit %{count} Seiten geschrieben. Die Vorschau zeigt die Beschreibung der Seiten."
+  export_preparing:
+    en: "Pictures and notation are being prepared …"
+    de: "Bilder und Noten werden vorbereitet …"
   export_button:
     en: Export
     de: Exportieren
