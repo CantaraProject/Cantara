@@ -19,6 +19,13 @@ ignore = [
     # operation, with no private key in the server to leak. No fixed release
     # of the 0.9 series exists; drop this once `openidconnect` moves to one.
     { id = "RUSTSEC-2023-0071", reason = "only public-key signature checks through openidconnect; no private RSA key in the server" },
+    # Both are about an XML file made to use up time or memory. The old
+    # `quick-xml` comes in only through `typst`, which reads the citation style
+    # of a bibliography with it. The PDF export writes the document itself,
+    # without a bibliography, and nothing of a song or a picture is read as XML
+    # there. No `citationberg` with a newer one exists; drop both once it does.
+    { id = "RUSTSEC-2026-0194", reason = "only typst's citation styles; the PDF export has no bibliography" },
+    { id = "RUSTSEC-2026-0195", reason = "only typst's citation styles; the PDF export has no bibliography" },
     { id = "RUSTSEC-2026-0543", reason = "unmaintained, no successor release; replacing it is a separate piece of work" },
 ]
 
