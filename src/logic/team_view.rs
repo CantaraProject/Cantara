@@ -424,6 +424,7 @@ mod tests {
         assert_eq!(kept.mode, TeamMode::Text);
         assert_eq!(kept.sizes.of(TeamMode::Notes), TeamSizes::LARGEST);
         assert_eq!(kept.sizes.of(TeamMode::Slides), 100);
+        assert_eq!(kept.sizes.of(TeamMode::Overview), 100, "older than it");
     }
 
     #[test]

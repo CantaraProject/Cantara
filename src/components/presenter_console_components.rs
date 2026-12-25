@@ -1642,6 +1642,34 @@ fn PresenterControlBar(
 mod tests {
     use super::*;
 
+    /// Every verse has its staff once, at the slide it begins with, whether it
+    /// is on one slide or on several.
+    #[test]
+    fn a_verse_has_its_notes_where_it_begins() {
+        let running = crate::logic::fixtures::team_service();
+        let mut chapter = running.presentation[0].clone();
+        let shown = |staffs: &SlideStaffs| (staffs.0.is_some(), staffs.1.len());
+
+        // The title, and two verses with a slide each.
+        let staffs = staffs_of(&chapter);
+        assert_eq!(staffs.len(), chapter.slides.len());
+        assert_eq!(shown(&staffs[0]), (false, 0));
+        assert_eq!(shown(&staffs[1]), (false, 1));
+        assert_eq!(staffs.iter().filter(|staff| shown(staff).1 == 1).count(), 2);
+
+        // The first verse on two slides: its staff stands over them.
+        chapter.slides.insert(1, chapter.slides[1].clone());
+        chapter.sung_parts.insert(1, chapter.sung_parts[1]);
+        let staffs = staffs_of(&chapter);
+        assert_eq!(shown(&staffs[1]), (true, 0));
+        assert_eq!(shown(&staffs[2]), (false, 0));
+
+        // Without a melody there is nothing to show.
+        assert!(!chapter_has_notes(&running.presentation[1]));
+        let staffs = staffs_of(&running.presentation[1]);
+        assert!(staffs.iter().all(|staff| shown(staff) == (false, 0)));
+    }
+
     /// Switching between the text view and the overview must not rebuild the
     /// preview panel.
     ///

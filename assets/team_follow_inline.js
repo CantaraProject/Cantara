@@ -42,38 +42,50 @@
     }
 
     // In parts of the drawing's own box, so that it stays right when the
-    // drawing grows or shrinks with the page.
+    // drawing grows or shrinks with the page. From where the letters are in
+    // the drawing: asked for the place of one line on the page, WebKit answers
+    // with that of all verses.
     function frame(words) {
-        var sheet = words.length && words[0].closest('.abc-notation-container');
-        if (!sheet) return;
-        var around = sheet.getBoundingClientRect();
-        var boxes = words.map(function (word) { return word.getBoundingClientRect(); })
-            .filter(function (box) { return box.width > 0; });
-        if (!boxes.length || !around.width || !around.height) return;
-        function outermost(which, side) {
-            return which.apply(null, boxes.map(function (box) { return box[side]; }));
-        }
-        var left = Math.max(outermost(Math.min, 'left') - 6, around.left);
-        var right = Math.min(outermost(Math.max, 'right') + 6, around.right);
-        var top = outermost(Math.min, 'top');
-        var bottom = Math.min(outermost(Math.max, 'bottom'), around.bottom);
+        var svg = words.length && words[0].ownerSVGElement;
+        var sheet = svg && svg.closest('.abc-notation-container');
+        var view = svg && svg.viewBox.baseVal;
+        if (!sheet || !view || !view.width || !view.height) return;
+        var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        words.forEach(function (word) {
+            var letters = word.getNumberOfChars();
+            if (!letters || !word.textContent.trim()) return;
+            // See `engraveAbc`, which stretches a system a little.
+            var system = word.closest('.abcjs-staff-wrapper');
+            var stretch = /scale\(([\d.]+)/.exec(system && system.getAttribute('transform') || '');
+            stretch = stretch ? parseFloat(stretch[1]) : 1;
+            [word.getExtentOfChar(0), word.getExtentOfChar(letters - 1)].forEach(function (at) {
+                left = Math.min(left, at.x * stretch);
+                right = Math.max(right, (at.x + at.width) * stretch);
+                top = Math.min(top, at.y);
+                bottom = Math.max(bottom, at.y + at.height);
+            });
+        });
+        if (right <= left) return;
+        left = Math.max(left - 5, 0);
+        right = Math.min(right + 5, view.width);
+        bottom = Math.min(bottom, view.height);
         var box = document.createElement('div');
         box.className = 'team-sung-frame';
-        box.style.left = (left - around.left) / around.width * 100 + '%';
-        box.style.top = (top - around.top) / around.height * 100 + '%';
-        box.style.width = (right - left) / around.width * 100 + '%';
-        box.style.height = (bottom - top) / around.height * 100 + '%';
+        box.style.left = left / view.width * 100 + '%';
+        box.style.top = top / view.height * 100 + '%';
+        box.style.width = (right - left) / view.width * 100 + '%';
+        box.style.height = (bottom - top) / view.height * 100 + '%';
         sheet.appendChild(box);
     }
 
     function reveal() {
         if (!follow || moved || Date.now() > until) return;
-        var target = stage.querySelector('[data-current="true"], .team-sung');
+        var target = stage.querySelector('[data-current="true"], .team-sung-frame');
         if (!target) return;
         var room = stage.getBoundingClientRect();
         var box = target.getBoundingClientRect();
         // Words have their staff above them, which has to be seen as well.
-        var above = target.classList.contains('team-sung') ? room.height / 3 : 16;
+        var above = target.classList.contains('team-sung-frame') ? room.height / 3 : 16;
         // In the middle where it fits, from its beginning where it does not.
         above = Math.max(above, (room.height - box.height) / 3);
         var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

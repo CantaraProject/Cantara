@@ -119,13 +119,21 @@ test('larger notes are larger on a phone too', async ({ page }) => {
   await openTeam(page);
   const staff = page.locator('.team-stage .abc-notation-container svg');
   await expect(staff).toBeVisible();
-  const width = async () => (await staff.boundingBox()).width;
+  // Without a size for the moment in which it is drawn anew.
+  const width = async () => (await staff.boundingBox())?.width ?? 0;
   const before = await width();
   expect(before).toBeLessThanOrEqual(390);
   for (let press = 0; press < 10; press += 1) {
     await page.locator('.team-size button').last().click();
   }
   await expect.poll(width).toBeGreaterThan(before * 1.9);
+  // And none of it is cut off at the bottom.
+  const missing = () => page.locator('.team-stage .abc-notation-container').evaluate((sheet) => {
+    const drawing = sheet.querySelector('svg').viewBox.baseVal;
+    const box = sheet.getBoundingClientRect();
+    return (box.width * drawing.height) / drawing.width - box.height;
+  });
+  await expect.poll(missing).toBeLessThan(1);
   // Moved to by scrolling the notes, not the page around them.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
@@ -196,7 +204,10 @@ test('the verse being sung is marked in the text and scrolled to', async ({ page
   await next(request);
   const marked = page.locator('.team-stage .detail-song-part[data-current="true"]');
   await expect(marked).toContainText('How sweet the sound');
-  await expect(marked).toHaveCSS('border-left-color', RED);
+  // The frame, and not what is in it.
+  await expect(marked).toHaveCSS('border-top-color', RED);
+  await expect(marked).toHaveCSS('border-right-color', RED);
+  await expect(marked.locator('pre').first()).not.toHaveCSS('color', RED);
   await next(request);
   await expect(marked).toContainText('Through many dangers');
   await expect(marked).toHaveCount(1);
@@ -212,7 +223,7 @@ test('the verse being sung is marked in the text and scrolled to', async ({ page
   expect(await page.locator('.team-stage').evaluate((stage) => stage.scrollTop)).toBe(0);
 });
 
-test('the words being sung are marked under the notes', async ({ page, request }) => {
+test('the words being sung have a frame under the notes', async ({ page, request }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openTeam(page);
   await expect(page.locator('.team-stage svg')).toBeVisible();
@@ -222,7 +233,21 @@ test('the words being sung are marked under the notes', async ({ page, request }
   await next(request);
   await expect.poll(words).toContain('zing');
   expect(await words()).not.toContain('Through');
-  await expect(page.locator('.team-sung').first()).toHaveCSS('fill', RED);
+  await expect(page.locator('.team-sung').first()).not.toHaveCSS('fill', RED);
+  const frames = page.locator('.team-sung-frame');
+  await expect(frames.first()).toHaveCSS('border-top-color', RED);
+  // Around every word that is sung, and nothing of the verse under it.
+  const around = () => page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.team-sung-frame')].map((frame) => frame.getBoundingClientRect());
+    const inside = (word) => {
+      const box = word.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      return boxes.some((frame) => x > frame.left && x < frame.right && y > frame.top && y < frame.bottom);
+    };
+    const words = [...document.querySelectorAll('.abcjs-lyric tspan')].filter((word) => word.textContent.trim());
+    return words.every((word) => inside(word) === word.classList.contains('team-sung'));
+  });
+  await expect.poll(around).toBe(true);
   await next(request);
   await expect.poll(words).toContain('Through');
   expect(await words()).not.toContain('zing');
@@ -230,6 +255,45 @@ test('the words being sung are marked under the notes', async ({ page, request }
   // The notes are drawn anew at another size, and marked again.
   await page.locator('.team-size button').last().click();
   await expect.poll(words).toContain('Through');
+  await expect.poll(around).toBe(true);
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect.poll(around).toBe(true);
+});
+
+test('verses are spaced in numbers, which WebKit does not shrink with the zoom', async ({ page }) => {
+  await openTeam(page);
+  await expect(page.locator('.team-stage svg')).toBeVisible();
+  const spaces = await page.locator('.team-stage svg .abcjs-lyric tspan[dy]').evaluateAll((spans) =>
+    spans.map((span) => span.getAttribute('dy')));
+  expect(spaces.length).toBeGreaterThan(0);
+  expect(spaces.filter((space) => !/^\d+(\.\d+)?$/.test(space))).toEqual([]);
+});
+
+test('the overview shows every slide and leads to it', async ({ page, request }) => {
+  await page.setViewportSize({ width: 900, height: 420 });
+  await openTeam(page);
+  await mode(page, /Übersicht|Overview/).click();
+  const tiles = page.locator('.team-stage .presenter-grid-slide');
+  await expect(page.locator('.team-stage .presenter-grid-chapter')).toHaveCount(3);
+  expect(await tiles.count()).toBeGreaterThan(5);
+  const room = page.locator('.team-stage .presenter-grid-slide[data-current="true"]');
+  await expect(room).toHaveCount(1);
+
+  // It goes along with the room, into the next element as well.
+  for (let slide = 0; slide < 8; slide += 1) await next(request);
+  await expect.poll(() => inView(page, '.presenter-grid-slide[data-current="true"]')).toBe(true);
+  await expect(sync(page)).toBeChecked();
+
+  const width = async () => (await tiles.first().boundingBox()).width;
+  const before = await width();
+  await page.locator('.team-size button').last().click();
+  await expect.poll(width).toBeGreaterThan(before);
+
+  await tiles.last().click();
+  await expect(page.locator('.team-slide')).toBeVisible();
+  await expect(current(page)).toContainText('Banner');
+  await expect(sync(page)).not.toBeChecked();
+  await expect(page.locator('.team-slide[data-current="true"]')).toHaveCount(0);
 });
 
 test('the notes can be written out as they are sung', async ({ page, request }) => {

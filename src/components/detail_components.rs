@@ -35,7 +35,7 @@ use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::use_library_copies;
 use crate::logic::contexts::use_selected_items;
 use crate::logic::contexts::use_source_files;
-use crate::logic::detail::{DetailMode, DetailSubject};
+use crate::logic::detail::{DetailMode, DetailSubject, DetailTab};
 use crate::logic::library::{self, LibraryCopy};
 use crate::logic::settings::{SelectionSidebarType, use_settings};
 use crate::logic::sourcefiles::SourceFile;
@@ -456,7 +456,15 @@ pub fn ViewModeToggle() -> Element {
 /// One opened element: its heading, its tabs, and the viewer or editor.
 #[component]
 fn DetailPane(subject: DetailSubject) -> Element {
-    let tabs = subject.tabs();
+    // Only a song that has notes can be looked at as such. What was chosen is
+    // kept: the next song that has some is shown with them again.
+    let has_notes = use_signal(|| false);
+    let tabs: Vec<DetailTab> = subject
+        .tabs()
+        .iter()
+        .copied()
+        .filter(|tab| *tab != DetailTab::Notation || has_notes())
+        .collect();
     let mut active_tab = use_signal(|| tabs[0]);
     // Text that was left behind unsaved is come back to where it can be seen.
     let mut mode = use_signal(|| {
@@ -568,6 +576,9 @@ fn DetailPane(subject: DetailSubject) -> Element {
         // Every element type decides here what it looks like. Adding a variant
         // to `DetailSubject` makes this match incomplete, so a new type cannot
         // silently fall through to a blank pane.
+        // In an element of its own, which changes nothing about how it is laid
+        // out; for the reason see `SongNotation`.
+        div { style: "display: contents;",
         match (&subject, mode()) {
             (DetailSubject::Image(file), _) => rsx! { ImageViewer { file: file.clone() } },
             (DetailSubject::Pdf(file), _) => rsx! { PdfViewer { file: file.clone() } },
@@ -584,11 +595,12 @@ fn DetailPane(subject: DetailSubject) -> Element {
                 TextEditor { file: file.clone(), kind: EditorKind::Markdown }
             },
             (DetailSubject::Song(file), DetailMode::View) => rsx! {
-                SongViewer { file: file.clone(), tab: current_tab }
+                SongViewer { file: file.clone(), tab: active_tab(), has_notes }
             },
             (DetailSubject::Song(file), DetailMode::Edit) => rsx! {
                 TextEditor { file: file.clone(), kind: EditorKind::Song }
             },
+        }
         }
     }
 }
