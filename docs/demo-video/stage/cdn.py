@@ -9,4 +9,4 @@ class H(http.server.BaseHTTPRequestHandler):
         for k,v in (('Content-Type','text/javascript'),('Access-Control-Allow-Origin','*'),('Content-Length',str(len(b)))): s.send_header(k,v)
         s.end_headers(); s.wfile.write(b)
     def log_message(s,*a): pass
-h=http.server.ThreadingHTTPServer(('127.0.0.1',8443),H); c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain('run/c.pem','run/k.pem'); h.socket=c.wrap_socket(h.socket,server_side=True); h.serve_forever()
+h=http.server.ThreadingHTTPServer(('127.0.0.1',8443),H); c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.minimum_version=ssl.TLSVersion.TLSv1_2; c.load_cert_chain('run/c.pem','run/k.pem'); h.socket=c.wrap_socket(h.socket,server_side=True); h.serve_forever()
