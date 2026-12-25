@@ -126,3 +126,23 @@ test('languages, notes and chords are chosen for the song', async ({ page }) => 
   await expect(slide(page)).toContainText('One little line');
   await expect(slide(page).locator('svg')).toHaveCount(0);
 });
+
+test('the team view shows the verses that are chosen', async ({ page }) => {
+  await openSelection(page);
+  await drop(page, 'Zwei Sprachen.song.yml', BILINGUAL);
+  await openOptions(page);
+  await panel(page).locator('.song-options-parts input').first().uncheck();
+
+  await page.getByRole('button', { name: 'General' }).click();
+  await page.getByRole('button', { name: 'Open the team view' }).click();
+  await expect(page).toHaveURL(/\/team-view/);
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  const text = page.locator('.team-stage .detail-song-text');
+  await expect(text).toContainText('Noch eine Zeile');
+  await expect(text).not.toContainText('Eine Zeile');
+  // The second language is not chosen for the slides either.
+  await expect(text).not.toContainText('Yet another');
+
+  await page.getByRole('button', { name: 'Close the team view' }).click();
+  await expect(page.locator('.selected-item')).toBeVisible();
+});

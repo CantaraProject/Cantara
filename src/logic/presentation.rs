@@ -19,8 +19,9 @@ use cantara_songlib::importer::classic_song::slides_from_classic_song;
 use cantara_songlib::slides::{
     SimplePictureSlide, SingleLanguageMainContentSlide, Slide, SlideContent, SlideSettings,
 };
+use cantara_songlib::song::Song;
 use dioxus::prelude::*;
-use std::{error::Error, path::PathBuf};
+use std::{error::Error, path::PathBuf, sync::Arc};
 // Only the desktop reads a PDF from a path; the web build hands over its bytes.
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -303,28 +304,33 @@ pub fn html_to_plain_text(html: &str) -> String {
 /// way to the slides and never to the file. A classic `.song` has no tags to
 /// map, so they do not reach that branch.
 ///
-/// With the slides comes what the song says about its languages.
-fn slides_and_languages_of_song(
+/// With the slides comes what the song says about its languages, and the song
+/// itself for the pages that show it as words or notes.
+fn read_song(
     content: &str,
     file_name: &str,
     slide_settings: &SlideSettings,
     backup_title: &str,
     tag_mappings: &[TagMapping],
     options: &SongOptions,
-) -> Result<(Vec<Slide>, StatedLanguages), Box<dyn Error>> {
+) -> Result<ElementContent, Box<dyn Error>> {
     if file_name.to_lowercase().ends_with(".song") {
-        // Reading it as a song is only needed to know its parts, and a file
-        // that cannot be read that way is shown whole.
-        let shortened = (!options.hidden_parts.is_empty())
-            .then(|| crate::logic::export::song_from_content(file_name, content).ok())
-            .flatten()
-            .map(|song| options.apply_to_classic_text(&song, content));
+        // The slides do not need it read as a song, and a file that cannot be
+        // read that way is shown whole.
+        let song = crate::logic::export::song_from_content(file_name, content).ok();
+        let shortened = song
+            .as_ref()
+            .map(|song| options.apply_to_classic_text(song, content));
         let content = shortened.as_deref().unwrap_or(content);
-        // This format has no place to state a language in.
-        return Ok((
-            slides_from_classic_song(content, slide_settings, backup_title.to_string()),
-            StatedLanguages::default(),
-        ));
+        return Ok(ElementContent {
+            slides: slides_from_classic_song(content, slide_settings, backup_title.to_string()),
+            // This format has no place to state a language in.
+            languages: StatedLanguages::default(),
+            song: song.map(|mut song| {
+                options.apply_to_song(&mut song);
+                Arc::new(options.as_sung(&song, slide_settings))
+            }),
+        });
     }
 
     let song = crate::logic::export::song_from_content(file_name, content)
@@ -332,19 +338,30 @@ fn slides_and_languages_of_song(
     let mut song = crate::logic::tag_mapping::apply(&song, tag_mappings);
     let slide_settings = options.apply_to_settings(&song, slide_settings);
     options.apply_to_song(&mut song);
-    Ok((
-        slides_from_song(&song, &slide_settings),
-        StatedLanguages::of_song(&song),
-    ))
+    Ok(ElementContent {
+        slides: slides_from_song(&song, &slide_settings),
+        languages: StatedLanguages::of_song(&song),
+        song: Some(Arc::new(options.as_sung(&song, &slide_settings))),
+    })
+}
+
+/// What an element of the running order comes to once its file has been read.
+#[derive(Default)]
+struct ElementContent {
+    slides: Vec<Slide>,
+    languages: StatedLanguages,
+    /// See [`SlideChapter::song`].
+    song: Option<Arc<Song>>,
 }
 
 fn create_presentation_slides(
     selected_item: &SelectedItemRepresentation,
     default_song_slide_settings: &SlideSettings,
     tag_mappings: &[TagMapping],
-) -> Result<(Vec<Slide>, StatedLanguages), Box<dyn Error>> {
+) -> Result<ElementContent, Box<dyn Error>> {
     let mut presentation: Vec<Slide> = vec![];
     let mut languages = StatedLanguages::default();
+    let mut song = None;
 
     let slide_settings = selected_item
         .slide_settings_option
@@ -356,8 +373,7 @@ fn create_presentation_slides(
         // path: the web build has no path to hand over, and the tag mappings
         // and the options have to reach the song while it is still a song.
         let content = crate::logic::sourcefiles::read_source_file(&selected_item.source_file)?;
-        let slides;
-        (slides, languages) = slides_and_languages_of_song(
+        let read = read_song(
             &content,
             selected_item.source_file.file_name(),
             &slide_settings,
@@ -365,7 +381,9 @@ fn create_presentation_slides(
             tag_mappings,
             &selected_item.song_options,
         )?;
-        presentation.extend(slides);
+        presentation.extend(read.slides);
+        languages = read.languages;
+        song = read.song;
     }
 
     if selected_item.source_file.file_type == SourceFileType::Image {
@@ -488,7 +506,11 @@ fn create_presentation_slides(
         if let Some(ref inline_content) = selected_item.inline_markdown {
             let slides = slides_from_markdown(inline_content);
             presentation.extend(slides);
-            return Ok((presentation, languages));
+            return Ok(ElementContent {
+                slides: presentation,
+                languages,
+                song,
+            });
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -511,7 +533,11 @@ fn create_presentation_slides(
         }
     }
 
-    Ok((presentation, languages))
+    Ok(ElementContent {
+        slides: presentation,
+        languages,
+        song,
+    })
 }
 
 /// What the network stream is given for one element of the service: a design
@@ -602,7 +628,7 @@ fn view_division_of(
             break;
         }
         match create_presentation_slides(&item_of_view, &attempt, tag_mappings) {
-            Ok((slides, _)) if !slides.is_empty() => {
+            Ok(ElementContent { slides, .. }) if !slides.is_empty() => {
                 let map = map_slides(projection_slides, &slides);
                 if slides_nest(projection_slides, &slides) {
                     return (design, Some(slides), map);
@@ -664,11 +690,15 @@ fn assemble_chapter(
     selected_item: &SelectedItemRepresentation,
     used_presentation_design: PresentationDesign,
     used_slide_settings: SlideSettings,
-    slides: Vec<Slide>,
-    stated: &StatedLanguages,
+    content: ElementContent,
     tag_mappings: &[TagMapping],
     stream: StreamView<'_>,
 ) -> SlideChapter {
+    let ElementContent {
+        slides,
+        languages,
+        song,
+    } = content;
     // One division per view that is shown something other than the projection.
     // A view that asked for nothing gets no entry at all, which is what keeps
     // the ordinary service free of second sets of slides.
@@ -700,8 +730,9 @@ fn assemble_chapter(
 
     SlideChapter {
         id: Uuid::new_v4(),
-        languages: stated.of_slides(&slides),
+        languages: languages.of_slides(&slides),
         slides,
+        song,
         source_file: selected_item.source_file.clone(),
         presentation_design_option: Some(used_presentation_design),
         slide_settings_option: Some(used_slide_settings),
@@ -729,15 +760,13 @@ fn chapter_for(
         default_presentation_design,
         default_slide_settings,
     );
-    let (slides, stated) =
-        create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)?;
+    let content = create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)?;
 
     Ok(assemble_chapter(
         selected_item,
         used_presentation_design,
         used_slide_settings,
-        slides,
-        &stated,
+        content,
         tag_mappings,
         stream,
     ))
@@ -760,16 +789,14 @@ fn preview_chapter(
         default_presentation_design,
         default_slide_settings,
     );
-    let (slides, stated) =
-        create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)
-            .unwrap_or_default();
+    let content = create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)
+        .unwrap_or_default();
 
     assemble_chapter(
         selected_item,
         used_presentation_design,
         used_slide_settings,
-        slides,
-        &stated,
+        content,
         tag_mappings,
         StreamView::Skip,
     )
@@ -1149,7 +1176,7 @@ pub fn update_presentation(
     }
 }
 
-/// The slides of [`slides_and_languages_of_song`] alone.
+/// The slides of [`read_song`] alone.
 #[cfg(any(test, feature = "test-harness"))]
 pub fn slides_from_song_content(
     content: &str,
@@ -1158,7 +1185,7 @@ pub fn slides_from_song_content(
     backup_title: &str,
     tag_mappings: &[TagMapping],
 ) -> Result<Vec<Slide>, Box<dyn Error>> {
-    slides_and_languages_of_song(
+    read_song(
         content,
         file_name,
         slide_settings,
@@ -1166,7 +1193,7 @@ pub fn slides_from_song_content(
         tag_mappings,
         &SongOptions::default(),
     )
-    .map(|(slides, _)| slides)
+    .map(|read| read.slides)
 }
 
 #[cfg(test)]
@@ -1196,7 +1223,7 @@ mod tests {
         tag_mappings: &[TagMapping],
     ) -> Result<Vec<Slide>, Box<dyn Error>> {
         super::create_presentation_slides(selected_item, slide_settings, tag_mappings)
-            .map(|(slides, _)| slides)
+            .map(|content| content.slides)
     }
 
     // ── What a damaged file does to a service ──────────────────────────

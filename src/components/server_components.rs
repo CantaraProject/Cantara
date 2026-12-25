@@ -366,7 +366,8 @@ mod viewer {
 #[component]
 pub fn SharedSession(
     token: String,
-    /// The id of the view to show, or nothing for what the projection shows.
+    /// The id of the view to show, nothing for what the projection shows, or
+    /// [`TEAM_VIEW`](crate::logic::server::session::TEAM_VIEW).
     view: String,
 ) -> Element {
     #[cfg(target_arch = "wasm32")]
@@ -384,7 +385,9 @@ pub fn SharedSession(
 fn shared_session_web(token: String, view: String) -> Element {
     use crate::components::presentation_components::PresentationPage;
     use crate::components::presenter_console_components::PresenterConsolePage;
+    use crate::components::team_view::TeamView;
     use crate::logic::server::SAME_ORIGIN;
+    use crate::logic::server::session::TEAM_VIEW;
     use crate::logic::states::{Division, RunningPresentation};
     use cantara_api::{SessionAccess, SessionClientMessage, diff_top_level};
     use viewer::VIEWER;
@@ -408,11 +411,20 @@ fn shared_session_web(token: String, view: String) -> Element {
         }
     });
 
+    // Reads along whatever the link would allow.
+    let is_team = view == TEAM_VIEW;
+
     use_future(move || {
         let token = token.clone();
         // A view the presentation has nothing of its own for shows what the
         // projection shows — see [`Division`].
         let division = Uuid::parse_str(&view).map_or(Division::Projection, Division::View);
+        // Encoded, so that the view stays part of where to go next.
+        let next = match (is_team, division) {
+            (true, _) => format!("/s/{token}%3Fview%3D{TEAM_VIEW}"),
+            (false, Division::Projection) => format!("/s/{token}"),
+            (false, Division::View(id)) => format!("/s/{token}%3Fview%3D{id}"),
+        };
         async move {
             let Some(client) = client_for(SAME_ORIGIN) else {
                 return;
@@ -423,11 +435,6 @@ fn shared_session_web(token: String, view: String) -> Element {
             };
             if link.login_required && client.me().await.is_err() {
                 if let Some(window) = web_sys::window() {
-                    // Encoded, so that the view stays part of where to go next.
-                    let next = match division {
-                        Division::Projection => format!("/s/{token}"),
-                        Division::View(id) => format!("/s/{token}%3Fview%3D{id}"),
-                    };
                     let _ = window.location().set_href(&format!("/login?next={next}"));
                 }
                 return;
@@ -589,6 +596,9 @@ fn shared_session_web(token: String, view: String) -> Element {
                 p { aria_busy: "true", { t!("selection.server_share_waiting").to_string() } }
             }
         };
+    }
+    if is_team {
+        return rsx! { TeamView { media_generation: media_generation() } };
     }
     // A picture that arrived after its slide was drawn needs the slide drawn
     // again, and the same slide in the same place is not. Two different

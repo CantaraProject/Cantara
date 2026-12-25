@@ -75,6 +75,31 @@ test('each view of a shared presentation has an address of its own', async ({ br
   await context.close();
 });
 
+test('the team view of a shared presentation follows it', async ({ browser, request }) => {
+  const link = await harness(request, '/server-share?service=team');
+  const context = await browser.newContext({ locale: 'en-US' });
+  const page = await context.newPage();
+  await page.goto(`${link}?view=team`);
+  const current = page.locator('.jump-sidebar-list [aria-current="true"]');
+  await expect(current).toContainText('Amazing Grace', { timeout: 30000 });
+  await expect(page.locator('.team-stage [data-abc]')).toBeAttached();
+
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  const text = page.locator('.team-stage .detail-song-text');
+  await expect(text).toContainText('Through many dangers');
+  await expect(text).not.toContainText('taught my heart to fear');
+
+  // Paged by hand it stays, and catches up when asked to.
+  await page.locator('.team-paging button').last().click();
+  await expect(current).toContainText('Weiß ich den Weg');
+  await harness(request, '/next');
+  await page.waitForTimeout(500);
+  await expect(current).toContainText('Weiß ich den Weg');
+  await page.locator('.team-sync input').click();
+  await expect(current).toContainText('Amazing Grace');
+  await context.close();
+});
+
 test('a shared document is read from the server in pieces on another device', async ({ browser, request }) => {
   const link = await harness(request, '/server-share?service=pdf%20page');
 

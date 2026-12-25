@@ -21,6 +21,7 @@ You can find a [web browser demo version](https://cantaraproject.github.io/Canta
 - **Presentation Styling**: Customize the appearance of your presentations
 - **Multi-platform**: Works on Windows, macOS, and Linux as well as the Web. Android and iOS are going to be implemented soon.
 - **Network Streaming**: Cantara natively implements network streaming of the presentation and a presentation console for remote control
+- **Team View**: Musicians and singers follow the presentation on their own devices, with notes, texts or slides in the size they need, or page through it by themselves
 - **User-friendly Interface**: Easy to use for both technical and non-technical users
 - **Repository Management**: Organize songs and other presentation types from multiple sources
 - **Remote Repository Support**: Download and use song collections from remote sources

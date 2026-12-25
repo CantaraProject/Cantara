@@ -43,6 +43,27 @@ export async function previous(request) {
   return control(request, '/previous');
 }
 
+/// Hands out the program's own scripts and stylesheets.
+///
+/// A packaged Cantara serves them itself. The harness is not packaged, so its
+/// pages name them by where they are in the source tree.
+export async function serveAssets(page) {
+  const root = `${process.cwd()}/`;
+  await page.route(
+    (url) => decodeURIComponent(url.pathname).startsWith(root),
+    (route) => route.fulfill({ path: decodeURIComponent(new URL(route.request().url()).pathname) }),
+  );
+}
+
+/// Throws the switch of the team view.
+export async function teamOn(request, password) {
+  return control(request, `/team-on?password=${encodeURIComponent(password)}`);
+}
+
+export async function teamOff(request) {
+  return control(request, '/team-off');
+}
+
 /// The three addresses the harness serves, and what each is set to show.
 ///
 /// Named here rather than written into each test, because what makes them

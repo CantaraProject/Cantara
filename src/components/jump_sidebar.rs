@@ -72,6 +72,10 @@ pub fn JumpSidebar(
     /// Which target the view is currently at.
     #[props(default)]
     active: Option<usize>,
+    /// A target with a mark behind it, and what the mark says: the element the
+    /// presentation is at, where the reader may be at another.
+    #[props(default)]
+    marked: Option<(usize, String)>,
     on_select: EventHandler<usize>,
     /// Whether the reader may fold the list away. Off by default.
     #[props(default)]
@@ -151,6 +155,16 @@ pub fn JumpSidebar(
                                 },
                                 onclick: move |_| on_select.call(index),
                                 "{target.label}"
+                                if let Some((_, says)) = marked.as_ref().filter(|(at, _)| *at == index) {
+                                    " "
+                                    span {
+                                        class: "jump-sidebar-mark",
+                                        role: "img",
+                                        title: "{says}",
+                                        aria_label: "{says}",
+                                        "●"
+                                    }
+                                }
                             }
                         }
                     }

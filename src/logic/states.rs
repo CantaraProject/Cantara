@@ -1158,6 +1158,15 @@ pub struct SlideChapter {
     /// library's, and one of its text slides does not say.
     #[serde(default)]
     pub languages: Vec<SlideLanguages>,
+    /// The song as it is sung: the chosen parts in their order, in the
+    /// languages shown and in the key it is sung in. [`None`] for everything
+    /// that is no song.
+    ///
+    /// Slides are cut for a wall. Somebody who plays from the page needs the
+    /// words and the notes in one piece, and on another device there is no
+    /// file to read them from. See [`crate::logic::team_view`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song: Option<std::sync::Arc<cantara_songlib::song::Song>>,
 }
 
 impl SlideChapter {
@@ -1178,6 +1187,7 @@ impl SlideChapter {
             timer_settings_option: None,
             transition_option: SlideTransition::default(),
             inline_markdown: None,
+            song: None,
         }
     }
 

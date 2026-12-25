@@ -120,6 +120,9 @@ fn service_named(name: &str) -> Option<RunningPresentation> {
     if name == "song" {
         return Some(fixtures::song_service());
     }
+    if name == "team" {
+        return Some(fixtures::team_service());
+    }
     if let Some((_, running)) = fixtures::crowded_slides()
         .into_iter()
         .chain(fixtures::typeset_slides())
@@ -282,6 +285,18 @@ fn handle(mut stream: TcpStream) -> Instruction {
             show(&service, widgets).map(|()| format!("showing {service}"))
         }
         "/next" => advance(1).map(|position| format!("at slide {position}")),
+        // The switch of the team view, with the password that is set for it.
+        "/team-on" => crate::logic::network_host::enable_page(
+            crate::logic::network_server::RemotePage::Team,
+            STREAM_PORT,
+            parameters.get("password").cloned().unwrap_or_default(),
+        ),
+        "/team-off" => {
+            crate::logic::network_host::disable_page(
+                crate::logic::network_server::RemotePage::Team,
+            );
+            Ok("the team view is off".to_string())
+        }
         "/previous" => advance(-1).map(|position| format!("at slide {position}")),
         "/server-login" => parameters
             .get("url")

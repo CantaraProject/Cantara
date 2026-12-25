@@ -625,6 +625,18 @@ selection:
   share_control_without_login:
     en: "Control without logging in"
     de: "Steuern ohne Anmeldung"
+  share_team:
+    en: "For playing and singing along (team view)"
+    de: "Zum Mitspielen und Mitsingen (Mitarbeiteransicht)"
+  share_team_password:
+    en: "Password of the team view (optional)"
+    de: "Passwort der Mitarbeiteransicht (optional)"
+  share_team_without_password:
+    en: "No password is set. Every device in the network can open the team view."
+    de: "Es ist kein Passwort festgelegt. Jedes Gerät im Netzwerk kann die Mitarbeiteransicht öffnen."
+  share_team_address:
+    en: "Address of the team view"
+    de: "Adresse der Mitarbeiteransicht"
   share_connected_devices:
     en: "Connected devices: %{count}"
     de: "Verbundene Geräte: %{count}"

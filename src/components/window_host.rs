@@ -24,12 +24,16 @@
 use crate::components::presentation_components::PresentationPage;
 use crate::components::presenter_console_components::PresenterConsolePage;
 use crate::components::selection_components::ShownView;
+use crate::components::team_view::TeamViewPage;
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::live_windows::WindowTarget;
 use dioxus::desktop::tao::window::WindowBuilder;
 use dioxus::desktop::{Window, WindowConfig};
 use dioxus::prelude::*;
+use rust_i18n::t;
+
+rust_i18n::i18n!("locales", fallback = "en");
 
 /// What a requested window shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -38,6 +42,8 @@ pub enum WindowPage {
     View(uuid::Uuid),
     /// The presenter console, in a window of its own.
     Console,
+    /// The team view.
+    Team,
 }
 
 /// A window that has been asked for and not yet closed.
@@ -134,6 +140,9 @@ pub fn WindowHost() -> Element {
                     WindowPage::Console => rsx! {
                         ConsoleWindow { target: request.target, on: request.on }
                     },
+                    WindowPage::Team => rsx! {
+                        TeamWindow { target: request.target, on: request.on }
+                    },
                 }
             }
         }
@@ -152,12 +161,12 @@ pub fn WindowHost() -> Element {
 /// margin. The window's own document is asked directly instead, which has no
 /// such memory.
 ///
-/// `with_pico` is for the console only. It is drawn with Pico everywhere else
-/// it appears — in the main window, which [`App`](crate::App) styles, and over
-/// the network, where the page brings its own copy — and was the one host
-/// without it. The presentation is not given Pico: it styles `body`, and what
-/// the audience sees should not change because a stylesheet for buttons was
-/// loaded behind it.
+/// `with_pico` is for the console and the team view. The console is drawn with
+/// Pico everywhere else it appears — in the main window, which
+/// [`App`](crate::App) styles, and over the network, where the page brings its
+/// own copy — and was the one host without it. The presentation is not given
+/// Pico: it styles `body`, and what the audience sees should not change because
+/// a stylesheet for buttons was loaded behind it.
 fn head_for_this_window(with_pico: bool) {
     let document = use_hook(dioxus::document::document);
     // After the render, as the document's own `create_link` does: the web view
@@ -170,6 +179,7 @@ fn head_for_this_window(with_pico: bool) {
             crate::components::presenter_console_components::PRESENTER_CONSOLE_CSS,
             crate::components::jump_sidebar::JUMP_SIDEBAR_CSS,
             crate::components::monitor_view::MONITOR_VIEW_CSS,
+            crate::components::team_view::TEAM_VIEW_CSS,
         ]) {
             document.create_head_element(
                 "link",
@@ -216,4 +226,31 @@ fn ConsoleWindow(target: WindowTarget, on: Option<String>) -> Element {
     head_for_this_window(true);
     remember_this_window(target, on);
     rsx! { PresenterConsolePage {} }
+}
+
+/// Opens the team view, or brings the one that is open to the front.
+///
+/// Beside the main window and not over the whole screen: it is for reading
+/// along at this computer, not for the room.
+pub fn open_team_window() {
+    if crate::logic::live_windows::focus(WindowTarget::TeamView) {
+        return;
+    }
+    let builder = WindowBuilder::new()
+        .with_title(format!("Cantara – {}", t!("team.title")))
+        .with_inner_size(dioxus::desktop::tao::dpi::LogicalSize::new(1100.0, 800.0));
+    consume_context::<OpenWindows>().open(WindowRequest::new(
+        WindowTarget::TeamView,
+        WindowPage::Team,
+        builder,
+        None,
+    ));
+}
+
+#[component]
+fn TeamWindow(target: WindowTarget, on: Option<String>) -> Element {
+    head_for_this_window(true);
+    remember_this_window(target, on);
+    crate::app_hooks::use_system_theme();
+    rsx! { TeamViewPage {} }
 }

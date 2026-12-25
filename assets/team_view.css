@@ -1,0 +1,169 @@
+/* The team view: the presentation for those who play and sing from it. See
+   `components::team_view`. Drawn with Pico's variables throughout, so that it
+   follows the light and the dark theme like the rest of the program. */
+
+.team-view {
+    outline: none;
+    background-color: var(--pico-background-color);
+}
+
+/* The two bars. Nothing in them may take the room the notes are to have, so
+   Pico's margins and its full-width controls go. */
+.team-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.team-bar button,
+.team-bar select,
+.team-bar label,
+.team-bar [role="group"] {
+    width: auto;
+    margin: 0;
+}
+
+.team-bar button {
+    padding: 0.35rem 0.75rem;
+}
+
+.team-sync {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.team-sync > input {
+    flex: none;
+    margin-block: 0;
+}
+
+.team-size {
+    /* At the end of the bar, together with the way out. */
+    margin-left: auto !important;
+}
+
+.team-size-now {
+    min-width: 4.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.team-bar > .team-elements {
+    flex: 1 1 100%;
+    min-width: 0;
+    height: auto;
+    padding-block: 0.35rem;
+}
+
+.team-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+}
+
+.team-body > .jump-sidebar {
+    flex: 0 0 15rem;
+    padding: 1rem 0 1rem 0.75rem;
+    /* A column of its own, which scrolls by itself. */
+    position: static;
+    max-height: none;
+}
+
+.team-body > .jump-sidebar.collapsed {
+    flex-basis: auto;
+}
+
+/* From here on there is a list beside the page (see `.jump-sidebar`). */
+@media (min-width: 62rem) {
+    .team-bar > .team-elements {
+        display: none;
+    }
+}
+
+.team-stage {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 1rem;
+    /* What a slide is measured against. */
+    container-type: size;
+}
+
+.team-stage h3 {
+    margin-bottom: 0.75rem;
+}
+
+/* Larger text makes everything that belongs to it larger. */
+.team-stage .detail-song-text h4 {
+    font-size: 1.25em;
+}
+
+.team-stage .detail-song-text pre {
+    font-family: inherit;
+    font-size: 1em;
+}
+
+/* Notes larger than the page are scrolled to rather than cut off. */
+.team-stage .detail-song-notation {
+    overflow-x: auto;
+}
+
+/* On a phone the controls fit beside each other, and the notes have the rest. */
+@media (max-width: 40rem) {
+    .team-bar {
+        gap: 0.4rem 0.75rem;
+        padding: 0.4rem 0.5rem;
+    }
+
+    .team-bar button {
+        padding: 0.3rem 0.5rem;
+    }
+
+    .team-size-now {
+        min-width: 3.75rem;
+    }
+
+    .team-stage {
+        padding: 0.5rem;
+    }
+}
+
+/* The slide is laid out at the size it has in the room and scaled to the page
+   as a whole; see `.slide-scale`. It fits the page both ways at 100 percent.
+   The arc tangent and back is how a length is divided by a length: `scale()`
+   takes a number. */
+.team-slide {
+    --shown-width: calc(
+        min(100cqw, 100cqh * var(--slide-width) / var(--slide-height)) * var(--size)
+    );
+    width: var(--shown-width);
+    height: calc(var(--shown-width) * var(--slide-height) / var(--slide-width));
+    margin-inline: auto;
+}
+
+.team-slide > .slide-scale-inner {
+    width: calc(var(--slide-width) * 1px);
+    height: calc(var(--slide-height) * 1px);
+    transform: scale(tan(atan2(var(--shown-width), var(--slide-width) * 1px)));
+}
+
+.team-paging {
+    justify-content: space-between;
+    border-top: 1px solid var(--pico-border-color);
+}
+
+.team-empty {
+    padding-block: 2rem;
+}
+
+/* The way to it, in the options of the presentation. */
+.team-open {
+    margin: 1.5rem 0 0;
+}
+
+.team-open > small {
+    display: block;
+    margin-top: 0.35rem;
+}

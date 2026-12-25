@@ -1,0 +1,379 @@
+//! What the team view shows, and where in the presentation it is.
+//!
+//! The view for those who play and sing: every element of the presentation, to
+//! page through at one's own pace or in step with the room. It reads the
+//! presentation and never changes it — what is here is the state of one
+//! reader. See [`crate::components::team_view`] for how it is drawn.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use super::states::SlideChapter;
+
+/// What an element is shown as.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TeamMode {
+    /// The melody with the words of every verse under it.
+    #[default]
+    Notes,
+    Text,
+    /// What the room sees.
+    Slides,
+}
+
+impl TeamMode {
+    pub fn label_key(self) -> &'static str {
+        match self {
+            TeamMode::Notes => "detail.tab_notation",
+            TeamMode::Text => "detail.tab_text",
+            TeamMode::Slides => "team.slides",
+        }
+    }
+
+    /// How an element can be shown, the most useful for playing first.
+    pub fn available_for(chapter: &SlideChapter) -> Vec<TeamMode> {
+        match &chapter.song {
+            Some(song) if song.has_voice_content() => {
+                vec![TeamMode::Notes, TeamMode::Text, TeamMode::Slides]
+            }
+            Some(_) => vec![TeamMode::Text, TeamMode::Slides],
+            None => vec![TeamMode::Slides],
+        }
+    }
+
+    /// This one where the element has it, and the nearest thing where it has
+    /// not. The choice itself stays, for the next element that has it.
+    pub fn for_chapter(self, chapter: &SlideChapter) -> TeamMode {
+        let available = Self::available_for(chapter);
+        match available.contains(&self) {
+            true => self,
+            false => available.first().copied().unwrap_or(TeamMode::Slides),
+        }
+    }
+}
+
+/// How large things are drawn, in percent. One size for each mode: notes that
+/// are readable on a music stand say nothing about the size of the slides.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TeamSizes {
+    pub notes: u16,
+    pub text: u16,
+    pub slides: u16,
+}
+
+impl Default for TeamSizes {
+    fn default() -> Self {
+        TeamSizes {
+            notes: 100,
+            text: 100,
+            slides: 100,
+        }
+    }
+}
+
+impl TeamSizes {
+    pub const SMALLEST: u16 = 50;
+    pub const LARGEST: u16 = 300;
+    pub const STEP: u16 = 10;
+
+    pub fn of(self, mode: TeamMode) -> u16 {
+        let size = match mode {
+            TeamMode::Notes => self.notes,
+            TeamMode::Text => self.text,
+            TeamMode::Slides => self.slides,
+        };
+        // What a browser has kept may be anything.
+        size.clamp(Self::SMALLEST, Self::LARGEST)
+    }
+
+    pub fn set(&mut self, mode: TeamMode, size: u16) {
+        let size = size.clamp(Self::SMALLEST, Self::LARGEST);
+        match mode {
+            TeamMode::Notes => self.notes = size,
+            TeamMode::Text => self.text = size,
+            TeamMode::Slides => self.slides = size,
+        }
+    }
+}
+
+/// What a device remembers for the next time the view is opened on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TeamPreferences {
+    pub mode: TeamMode,
+    pub sizes: TeamSizes,
+}
+
+/// A slide of an element, both counted from nought.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Place {
+    pub chapter: usize,
+    pub slide: usize,
+}
+
+/// Which way to page, and how far.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Step {
+    NextSlide,
+    PreviousSlide,
+    NextElement,
+    PreviousElement,
+}
+
+impl Place {
+    /// The place one step from here, or `None` at the end.
+    pub fn after(self, step: Step, chapters: &[SlideChapter]) -> Option<Place> {
+        let slides = |chapter: usize| chapters.get(chapter).map_or(0, |found| found.slides.len());
+        match step {
+            Step::NextSlide if self.slide + 1 < slides(self.chapter) => Some(Place {
+                slide: self.slide + 1,
+                ..self
+            }),
+            Step::NextSlide | Step::NextElement => {
+                (self.chapter + 1 < chapters.len()).then_some(Place {
+                    chapter: self.chapter + 1,
+                    slide: 0,
+                })
+            }
+            Step::PreviousSlide if self.slide > 0 => Some(Place {
+                slide: self.slide - 1,
+                ..self
+            }),
+            Step::PreviousSlide => {
+                let chapter = self.chapter.checked_sub(1)?;
+                Some(Place {
+                    chapter,
+                    slide: slides(chapter).saturating_sub(1),
+                })
+            }
+            Step::PreviousElement => Some(Place {
+                chapter: self.chapter.checked_sub(1)?,
+                slide: 0,
+            }),
+        }
+    }
+
+    /// The nearest place there is.
+    fn within(self, chapters: &[SlideChapter]) -> Place {
+        let chapter = self.chapter.min(chapters.len().saturating_sub(1));
+        let slides = chapters.get(chapter).map_or(0, |found| found.slides.len());
+        Place {
+            chapter,
+            slide: self.slide.min(slides.saturating_sub(1)),
+        }
+    }
+}
+
+/// What an element is recognised by after the presentation was updated, which
+/// gives every chapter a new id: its file, and the text of one that has none.
+type ElementKey = (PathBuf, Option<String>);
+
+fn key_of(chapter: &SlideChapter) -> ElementKey {
+    (
+        chapter.source_file.path.clone(),
+        chapter.inline_markdown.clone(),
+    )
+}
+
+/// Where one reader is.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TeamReader {
+    /// Whether the view goes where the presentation goes.
+    pub synced: bool,
+    place: Place,
+    element: Option<ElementKey>,
+}
+
+impl Default for TeamReader {
+    fn default() -> Self {
+        TeamReader {
+            synced: true,
+            place: Place::default(),
+            element: None,
+        }
+    }
+}
+
+impl TeamReader {
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    /// Takes in where the presentation is now, `None` while none is running,
+    /// and what is in it.
+    pub fn settled(mut self, chapters: &[SlideChapter], live: Option<Place>) -> TeamReader {
+        let wanted = match live.filter(|_| self.synced) {
+            Some(live) => live,
+            None => self.found_again(chapters),
+        };
+        self.put(wanted, chapters);
+        self
+    }
+
+    /// Goes to a place because the reader asked for it. That ends the
+    /// synchronisation: the next slide in the room would otherwise take the
+    /// page away again. While nothing is running there is nothing to end.
+    pub fn go_to(&mut self, place: Place, chapters: &[SlideChapter], live: Option<Place>) {
+        if live.is_some_and(|live| live != place) {
+            self.synced = false;
+        }
+        self.put(place, chapters);
+    }
+
+    fn put(&mut self, place: Place, chapters: &[SlideChapter]) {
+        self.place = place.within(chapters);
+        // Kept while there is nothing: the same presentation may come back.
+        if let Some(chapter) = chapters.get(self.place.chapter) {
+            self.element = Some(key_of(chapter));
+        }
+    }
+
+    /// Where the element being read has gone, if elements were added, removed
+    /// or moved.
+    fn found_again(&self, chapters: &[SlideChapter]) -> Place {
+        let Some(element) = &self.element else {
+            return self.place;
+        };
+        let is_it = |chapter: &SlideChapter| key_of(chapter) == *element;
+        if chapters.get(self.place.chapter).is_some_and(is_it) {
+            return self.place;
+        }
+        chapters
+            .iter()
+            .position(is_it)
+            .map_or(self.place, |chapter| Place {
+                chapter,
+                ..self.place
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+    use cantara_songlib::slides::Slide;
+    use std::sync::Arc;
+
+    fn chapter(name: &str, slides: usize) -> SlideChapter {
+        SlideChapter::new(
+            vec![Slide::new_empty_slide(false); slides],
+            SourceFile {
+                name: name.to_string(),
+                path: name.into(),
+                file_type: SourceFileType::Song,
+                md5_hash: None,
+                relative_path: None,
+            },
+            None,
+            None,
+        )
+    }
+
+    fn at(chapter: usize, slide: usize) -> Place {
+        Place { chapter, slide }
+    }
+
+    fn service() -> Vec<SlideChapter> {
+        vec![chapter("a", 2), chapter("b", 3), chapter("c", 1)]
+    }
+
+    #[test]
+    fn it_goes_where_the_presentation_goes() {
+        let service = service();
+        let reader = TeamReader::default().settled(&service, Some(at(1, 2)));
+        assert_eq!(reader.place(), at(1, 2));
+        let reader = reader.settled(&service, Some(at(2, 0)));
+        assert_eq!(reader.place(), at(2, 0));
+    }
+
+    #[test]
+    fn paging_by_hand_ends_the_synchronisation() {
+        let service = service();
+        let mut reader = TeamReader::default().settled(&service, Some(at(0, 0)));
+        reader.go_to(at(2, 0), &service, Some(at(0, 0)));
+        assert!(!reader.synced);
+        let mut reader = reader.settled(&service, Some(at(0, 1)));
+        assert_eq!(reader.place(), at(2, 0));
+
+        // Switched on again, it is where the room is at once.
+        reader.synced = true;
+        assert_eq!(reader.settled(&service, Some(at(0, 1))).place(), at(0, 1));
+    }
+
+    /// Before the service there is nothing to be in step with, and somebody
+    /// who looks through the songs then still wants to follow when it starts.
+    #[test]
+    fn paging_before_the_presentation_leaves_the_synchronisation_on() {
+        let service = service();
+        let mut reader = TeamReader::default().settled(&service, None);
+        reader.go_to(at(1, 0), &service, None);
+        assert!(reader.synced);
+        let reader = reader.settled(&service, None);
+        assert_eq!(reader.place(), at(1, 0));
+        assert_eq!(reader.settled(&service, Some(at(0, 0))).place(), at(0, 0));
+    }
+
+    #[test]
+    fn the_element_being_read_is_found_after_an_update() {
+        let mut service = service();
+        let mut reader = TeamReader::default().settled(&service, Some(at(0, 0)));
+        reader.go_to(at(1, 2), &service, Some(at(0, 0)));
+
+        service.insert(0, chapter("new", 1));
+        let reader = reader.settled(&service, Some(at(0, 0)));
+        assert_eq!(reader.place(), at(2, 2));
+
+        // Taken out: what stands in its place, and never beyond the end.
+        service.truncate(1);
+        assert_eq!(reader.settled(&service, None).place(), at(0, 0));
+        assert_eq!(TeamReader::default().settled(&[], None).place(), at(0, 0));
+    }
+
+    #[test]
+    fn paging_reaches_every_slide_and_stops_at_the_ends() {
+        let service = service();
+        let all = |step, mut place: Place| {
+            let mut seen = vec![place];
+            while let Some(next) = place.after(step, &service) {
+                place = next;
+                seen.push(place);
+            }
+            seen
+        };
+        let slides = [at(0, 0), at(0, 1), at(1, 0), at(1, 1), at(1, 2), at(2, 0)];
+        assert_eq!(all(Step::NextSlide, at(0, 0)), slides);
+        let mut backwards = all(Step::PreviousSlide, at(2, 0));
+        backwards.reverse();
+        assert_eq!(backwards, slides);
+        assert_eq!(
+            all(Step::NextElement, at(0, 1)),
+            [at(0, 1), at(1, 0), at(2, 0)]
+        );
+        assert_eq!(all(Step::PreviousElement, at(1, 2)), [at(1, 2), at(0, 0)]);
+    }
+
+    #[test]
+    fn an_element_without_notes_is_shown_as_what_it_has() {
+        let mut song = chapter("song", 1);
+        assert_eq!(TeamMode::Notes.for_chapter(&song), TeamMode::Slides);
+
+        let mut words = cantara_songlib::song::Song::new("Words");
+        words.add_part_of_type(cantara_songlib::song::SongPartType::Verse, None);
+        song.song = Some(Arc::new(words));
+        assert_eq!(TeamMode::Notes.for_chapter(&song), TeamMode::Text);
+        assert_eq!(TeamMode::Slides.for_chapter(&song), TeamMode::Slides);
+    }
+
+    #[test]
+    fn sizes_stay_within_reason() {
+        let kept: TeamPreferences =
+            serde_json::from_str(r#"{"sizes": {"notes": 9000}, "mode": "text"}"#).unwrap();
+        assert_eq!(kept.mode, TeamMode::Text);
+        assert_eq!(kept.sizes.of(TeamMode::Notes), TeamSizes::LARGEST);
+        assert_eq!(kept.sizes.of(TeamMode::Slides), 100);
+    }
+}

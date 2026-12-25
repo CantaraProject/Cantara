@@ -8,8 +8,9 @@ use crate::components::transposition::TransposeControl;
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
 use crate::logic::settings::use_settings;
+use crate::logic::song_notation::staff_of;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
-use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
+use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
@@ -90,11 +91,12 @@ pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
 /// The lyrics, with the parts in the order they are sung and every language of
 /// a part side by side.
 #[component]
-pub(super) fn SongText(
+pub(crate) fn SongText(
     song: Song,
     /// Whether the song's file can be written back.
     editable: bool,
     /// Called with the changed song; the caller saves it.
+    #[props(default)]
     on_changed: EventHandler<Song>,
 ) -> Element {
     let default_language = song.default_language.clone();
@@ -173,7 +175,14 @@ pub(super) fn SongText(
                                     {language_label(language, default_language.as_deref())}
                                 }
                                 InlineEditable {
-                                    value: content.content.clone(),
+                                    // As it is stored where it is
+                                    // edited, and without the marks for the
+                                    // notes where it is only read.
+                                    value: if editable {
+                                        content.content.clone()
+                                    } else {
+                                        lyrics_for_reading(&content.content)
+                                    },
                                     multiline: true,
                                     editable,
                                     on_commit: {
@@ -517,15 +526,6 @@ fn language_label(
     }
 }
 
-/// A tune without its title, which stands above it as the heading of the page.
-/// abcjs writes it in a single line, and a long one runs out of a narrow page.
-fn without_title(abc: &str) -> String {
-    abc.lines()
-        .filter(|line| !line.starts_with("T:"))
-        .collect::<Vec<&str>>()
-        .join("\n")
-}
-
 /// The key looked at, and the song it was chosen for: this stays when another
 /// song is opened, which is in its own key. Shared by the whole pane, so that
 /// a song is exported in the key it is seen in.
@@ -573,11 +573,17 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
 
 /// The notes of a song, moved by `semitones`.
 #[component]
-pub(super) fn SongStaff(song: Song, #[props(default)] semitones: i8) -> Element {
+pub(crate) fn SongStaff(
+    song: Song,
+    #[props(default)] semitones: i8,
+    /// How large the notes and the words under them are drawn.
+    #[props(default = 1.0)]
+    size: f32,
+) -> Element {
     let engraved = use_memo(use_reactive!(|(song, semitones)| {
         let mut song = song;
         crate::logic::transposition::apply(&mut song, semitones);
-        abc_from_song(&song, &AbcSettings::default()).map(|abc| without_title(&abc))
+        staff_of(&song)
     }));
 
     rsx! {
@@ -587,8 +593,10 @@ pub(super) fn SongStaff(song: Song, #[props(default)] semitones: i8) -> Element 
                     AbcNotationRenderer {
                         abc_notation: abc.clone(),
                         notation_font: crate::logic::settings::FontRepresentation::default(),
-                        lyrics_font_size: crate::logic::settings::CssSize::Pt(12.0),
+                        lyrics_font_size: crate::logic::settings::CssSize::Pt(14.0 * size),
                         staff_line_height: 1.0,
+                        scale: f64::from(size),
+                        may_overflow: true,
                         // This is a page, not a slide: the staff takes the
                         // page's text colour so it stays legible in both the
                         // light and the dark theme.
@@ -606,6 +614,7 @@ pub(super) fn SongStaff(song: Song, #[props(default)] semitones: i8) -> Element 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
     use cantara_songlib::song::{LyricLanguage, SongPartContentType};
 
     /// A change has to survive the round trip through the exporter, otherwise
