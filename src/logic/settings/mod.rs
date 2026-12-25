@@ -418,6 +418,8 @@ impl Settings {
     /// Load settings from storage or creates a new default settings if
     /// the program is run for the first time.
     pub fn load() -> Self {
+        shipped_designs::provide_pictures();
+
         #[cfg(target_arch = "wasm32")]
         {
             let mut settings = crate::logic::web_storage::text(SETTINGS_KEY)

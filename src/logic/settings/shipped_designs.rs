@@ -1,11 +1,17 @@
 //! The designs a new installation offers beside the plain default one.
 //!
-//! Each is a background colour with a palette that stays readable on it. No
-//! pictures and no fonts are shipped, so a design names a family that is on
-//! practically every computer, and a generic one to fall back on.
+//! Each is a background colour with a palette that stays readable on it, and
+//! some lay a picture over the colour. No fonts are shipped, so a design names
+//! a family that is on practically every computer, and a generic one to fall
+//! back on.
+//!
+//! A design names its picture by the path of a file, wherever it is used: on a
+//! slide, on a phone in the network, in an export. The shipped pictures are
+//! therefore put down as files when Cantara starts, see [`provide_pictures`].
 
 use super::*;
 use crate::logic::css::GenericFontFamily;
+use crate::logic::sourcefiles::SourceFileType;
 
 /// What tells one shipped design from another.
 struct Look {
@@ -22,9 +28,23 @@ struct Look {
     /// The size of the words in points.
     size: f32,
     weight: u16,
+    /// What lies over the background colour.
+    picture: Option<Picture>,
 }
 
-const LOOKS: [Look; 6] = [
+/// A picture that comes with Cantara.
+struct Picture {
+    file_name: &'static str,
+    bytes: &'static [u8],
+    /// How much of the background colour shows through, in percent. It calms
+    /// the picture down until the words can be read on it.
+    transparency: u8,
+    /// Whether the words cast a shadow, which lifts light ones off the bright
+    /// places of a picture.
+    shadow: bool,
+}
+
+const LOOKS: [Look; 10] = [
     Look {
         key: "midnight",
         background: Rgb::new(0x14, 0x21, 0x3D),
@@ -34,6 +54,7 @@ const LOOKS: [Look; 6] = [
         serif: None,
         size: 40.0,
         weight: 400,
+        picture: None,
     },
     Look {
         key: "candlelight",
@@ -44,6 +65,7 @@ const LOOKS: [Look; 6] = [
         serif: Some("Georgia"),
         size: 40.0,
         weight: 400,
+        picture: None,
     },
     Look {
         key: "forest",
@@ -54,6 +76,7 @@ const LOOKS: [Look; 6] = [
         serif: Some("Georgia"),
         size: 40.0,
         weight: 400,
+        picture: None,
     },
     Look {
         key: "burgundy",
@@ -64,6 +87,7 @@ const LOOKS: [Look; 6] = [
         serif: Some("Georgia"),
         size: 40.0,
         weight: 400,
+        picture: None,
     },
     Look {
         key: "daylight",
@@ -74,6 +98,7 @@ const LOOKS: [Look; 6] = [
         serif: None,
         size: 40.0,
         weight: 400,
+        picture: None,
     },
     Look {
         key: "large_print",
@@ -84,12 +109,119 @@ const LOOKS: [Look; 6] = [
         serif: None,
         size: 50.0,
         weight: 700,
+        picture: None,
+    },
+    Look {
+        key: "dawn",
+        background: Rgb::new(0x0A, 0x0E, 0x22),
+        text: Rgb::new(0xFF, 0xFF, 0xFF),
+        spoiler: Rgb::new(0xF6, 0xD9, 0xB4),
+        meta: Rgb::new(0xFF, 0xE2, 0xB0),
+        serif: Some("Georgia"),
+        size: 42.0,
+        weight: 400,
+        picture: Some(Picture {
+            file_name: "dawn.jpg",
+            bytes: include_bytes!("../../../assets/backgrounds/dawn.jpg"),
+            transparency: 10,
+            shadow: true,
+        }),
+    },
+    Look {
+        key: "cross",
+        background: Rgb::new(0x0B, 0x1E, 0x3A),
+        text: Rgb::new(0xFF, 0xFF, 0xFF),
+        spoiler: Rgb::new(0xCF, 0xE3, 0xF7),
+        meta: Rgb::new(0xFF, 0xE2, 0xA8),
+        serif: None,
+        size: 42.0,
+        weight: 600,
+        picture: Some(Picture {
+            file_name: "cross.jpg",
+            bytes: include_bytes!("../../../assets/backgrounds/cross.jpg"),
+            transparency: 50,
+            shadow: true,
+        }),
+    },
+    Look {
+        key: "misty_hills",
+        background: Rgb::new(0x24, 0x19, 0x0F),
+        text: Rgb::new(0xFF, 0xFF, 0xFF),
+        spoiler: Rgb::new(0xF6, 0xDD, 0xB8),
+        meta: Rgb::new(0xFF, 0xD8, 0x90),
+        serif: Some("Georgia"),
+        size: 42.0,
+        weight: 400,
+        picture: Some(Picture {
+            file_name: "misty-hills.jpg",
+            bytes: include_bytes!("../../../assets/backgrounds/misty-hills.jpg"),
+            transparency: 55,
+            shadow: true,
+        }),
+    },
+    Look {
+        key: "morning_mist",
+        background: Rgb::new(0xFF, 0xF8, 0xEA),
+        text: Rgb::new(0x2B, 0x1D, 0x10),
+        spoiler: Rgb::new(0x4A, 0x36, 0x23),
+        meta: Rgb::new(0x6B, 0x3A, 0x12),
+        serif: Some("Georgia"),
+        size: 42.0,
+        weight: 400,
+        picture: Some(Picture {
+            file_name: "misty-hills.jpg",
+            bytes: include_bytes!("../../../assets/backgrounds/misty-hills.jpg"),
+            transparency: 45,
+            shadow: false,
+        }),
     },
 ];
 
 /// The shipped designs, named in the language Cantara runs in.
 pub(super) fn shipped_designs() -> Vec<PresentationDesign> {
     LOOKS.iter().map(Look::design).collect()
+}
+
+/// Where the shipped pictures lie on this computer. `None` where there is no
+/// place for them; the designs then show their colour.
+fn picture_path(file_name: &str) -> Option<PathBuf> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        Some(PathBuf::from(format!("cantara-backgrounds/{file_name}")))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        get_settings_folder().map(|folder| folder.join("backgrounds").join(file_name))
+    }
+}
+
+/// Puts the shipped pictures where the designs look for them.
+///
+/// At every start, as the browser forgets its files with the page, and as a
+/// folder may have been cleared. A file that is there is left as it is.
+pub(super) fn provide_pictures() {
+    for picture in LOOKS.iter().filter_map(|look| look.picture.as_ref()) {
+        let Some(path) = picture_path(picture.file_name) else {
+            continue;
+        };
+        #[cfg(target_arch = "wasm32")]
+        RepositoryType::store_web_file(&path.to_string_lossy(), picture.bytes.to_vec());
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(error) = put_down(&path, picture.bytes) {
+            log::warn!("{} could not be written: {error}", path.display());
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn put_down(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if path.exists() {
+        return Ok(());
+    }
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    crate::logic::atomic_file::write(path, bytes)
 }
 
 impl Look {
@@ -109,6 +241,11 @@ impl Look {
                 self.font(self.meta, 0.45, 400),
             ],
             background_color: self.background,
+            background_image: self.background_image(),
+            background_transparency: self
+                .picture
+                .as_ref()
+                .map_or(0, |picture| picture.transparency),
             padding: TopBottomLeftRight {
                 top: CssSize::Px(48.0),
                 bottom: CssSize::Px(48.0),
@@ -122,6 +259,17 @@ impl Look {
         }
     }
 
+    fn background_image(&self) -> Option<ImageSourceFile> {
+        let picture = self.picture.as_ref()?;
+        ImageSourceFile::new(SourceFile {
+            name: t!(format!("shipped_designs.{}.name", self.key)).to_string(),
+            path: picture_path(picture.file_name)?,
+            file_type: SourceFileType::Image,
+            md5_hash: None,
+            relative_path: None,
+        })
+    }
+
     fn font(&self, color: RGB8, share: f32, weight: u16) -> FontRepresentation {
         FontRepresentation {
             font_family: self.serif.map(|family| CssFontFamily {
@@ -132,6 +280,7 @@ impl Look {
             line_height: 1.3,
             color: color.with_alpha(255),
             weight,
+            shadow: self.picture.as_ref().is_some_and(|picture| picture.shadow),
             ..FontRepresentation::default()
         }
     }
@@ -160,12 +309,56 @@ mod tests {
 
     #[test]
     fn every_shipped_design_can_be_read_from_the_back_row() {
-        for look in &LOOKS {
+        for look in LOOKS.iter().filter(|look| look.picture.is_none()) {
             assert!(contrast(look.text, look.background) >= 10.0, "{}", look.key);
             for quiet in [look.spoiler, look.meta] {
                 assert!(contrast(quiet, look.background) >= 5.0, "{}", look.key);
             }
         }
+    }
+
+    /// Against what the picture comes to on average, with the colour showing
+    /// through. The shadow does the rest where it is brighter.
+    #[cfg(feature = "network")]
+    #[test]
+    fn the_words_can_be_read_on_every_picture() {
+        for look in &LOOKS {
+            let Some(picture) = &look.picture else {
+                continue;
+            };
+            let pixels = image::load_from_memory(picture.bytes)
+                .expect("a shipped picture can be opened")
+                .thumbnail(64, 64)
+                .into_rgb8();
+            let share = f64::from(picture.transparency) / 100.0;
+            let behind = |channel: usize, color: u8| {
+                let sum: f64 = pixels.pixels().map(|pixel| f64::from(pixel[channel])).sum();
+                let average = sum / f64::from(pixels.width() * pixels.height());
+                (average * (1.0 - share) + f64::from(color) * share) as u8
+            };
+            let behind = Rgb::new(
+                behind(0, look.background.r),
+                behind(1, look.background.g),
+                behind(2, look.background.b),
+            );
+            assert!(contrast(look.text, behind) >= 5.0, "{}", look.key);
+            for quiet in [look.spoiler, look.meta] {
+                assert!(contrast(quiet, behind) >= 4.0, "{}", look.key);
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_is_put_down_once_and_then_left_alone() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("backgrounds").join("dawn.jpg");
+
+        put_down(&path, b"shipped").expect("written");
+        assert_eq!(std::fs::read(&path).expect("there"), b"shipped");
+
+        std::fs::write(&path, b"the user's own").expect("changed");
+        put_down(&path, b"shipped").expect("nothing to do");
+        assert_eq!(std::fs::read(&path).expect("there"), b"the user's own");
     }
 
     #[test]

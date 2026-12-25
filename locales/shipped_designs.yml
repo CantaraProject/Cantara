@@ -43,3 +43,31 @@ shipped_designs:
     description:
       en: Large bold type on black with the strongest contrast, for large rooms and weak eyes.
       de: Große, fette Schrift auf Schwarz mit stärkstem Kontrast, für große Räume und schwache Augen.
+  dawn:
+    name:
+      en: Dawn
+      de: Morgendämmerung
+    description:
+      en: Mountains at first light, with soft white serif type.
+      de: Berge im ersten Licht, mit weicher weißer Serifenschrift.
+  cross:
+    name:
+      en: Cross in the meadow
+      de: Kreuz auf der Wiese
+    description:
+      en: A stone cross under a blue sky, with strong white type.
+      de: Ein Steinkreuz unter blauem Himmel, mit kräftiger weißer Schrift.
+  misty_hills:
+    name:
+      en: Hills in the evening light
+      de: Hügel im Abendlicht
+    description:
+      en: Misty hills in warm, dark tones, with light serif type.
+      de: Neblige Hügel in warmen, dunklen Tönen, mit heller Serifenschrift.
+  morning_mist:
+    name:
+      en: Morning mist
+      de: Morgennebel
+    description:
+      en: The same hills in bright light, with dark type for bright rooms.
+      de: Dieselben Hügel in hellem Licht, mit dunkler Schrift für helle Räume.
