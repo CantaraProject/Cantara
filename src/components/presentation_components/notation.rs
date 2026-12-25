@@ -27,6 +27,18 @@ pub(crate) fn with_staff_separation(abc: &str, staff_line_height: f64) -> String
     }
 }
 
+/// Where a page loads abcjs from.
+pub(crate) fn abcjs_url() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        format!("{ABCJS_LIB}")
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        ABCJS_CDN_LIB.to_string()
+    }
+}
+
 /// The box the staff is drawn in: how wide it is and where it sits.
 ///
 /// At 100% it is exactly the box the text rows use, so the staff and the words
@@ -95,18 +107,6 @@ pub(super) fn scope_handle() -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     dioxus::core::current_scope_id().hash(&mut hasher);
     hasher.finish()
-}
-
-/// Where abcjs is loaded from.
-fn abcjs_url() -> String {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        format!("{ABCJS_LIB}")
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        ABCJS_CDN_LIB.to_string()
-    }
 }
 
 /// A staff as a PNG in a data URL, for the exports. Drawn out of sight, so no

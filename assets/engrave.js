@@ -1,7 +1,7 @@
 // Draws one tune with abcjs, the way every page of Cantara shows notes.
 //
-// Put into the scripts that need it (`abc_render_inline.js` and
-// `stream_viewer.html`) where they say CANTARA_ENGRAVE, so that a phone in the
+// Put into the scripts that need it (`abc_render_inline.js`, `song_pdf.js`,
+// `staff_export_inline.js` and `stream_viewer.html`) where they say CANTARA_ENGRAVE, so that a phone in the
 // network shows the staff the projection shows.
 function engraveAbc(ABCJS, element, abc, vocalFont, scale) {
     // The size of the words, in the units abcjs draws in.
@@ -62,4 +62,27 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale) {
             node.setAttribute('stroke', 'currentColor');
         }
     });
+}
+
+// Loads abcjs from `url`, once per window. The promise is cached on `window` so
+// that callers which ask at the same time share a single load.
+async function loadAbcjs(url) {
+    if (typeof window.ABCJS !== 'undefined') return;
+    if (!window.__abcjsInitPromise) {
+        window.__abcjsInitPromise = new Promise(function (resolve, reject) {
+            var script = document.createElement('script');
+            script.src = url;
+            script.onload = function () { resolve(); };
+            script.onerror = function () {
+                // Let the next caller try again rather than caching the failure.
+                window.__abcjsInitPromise = null;
+                reject(new Error('could not load abcjs from ' + script.src));
+            };
+            document.head.appendChild(script);
+        });
+    }
+    await window.__abcjsInitPromise;
+    if (typeof window.ABCJS === 'undefined') {
+        throw new Error('abcjs loaded but did not register itself');
+    }
 }

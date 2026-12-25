@@ -1,0 +1,97 @@
+<!doctype html><meta charset=utf8><title>Cantara demo film</title>
+<!-- The film as a page: window.render(t) draws the picture at t seconds. Texts, camera moves and times are here. -->
+<style>
+@font-face{font-family:"Inter";font-weight:400;src:url(../material/fonts/Inter-Regular.otf)}
+@font-face{font-family:"Inter";font-weight:600;src:url(../material/fonts/Inter-SemiBold.otf)}
+@font-face{font-family:"Inter Display";font-weight:700;src:url(../material/fonts/InterDisplay-Bold.otf)}
+*{margin:0;box-sizing:border-box}body{width:1920px;height:1080px;overflow:hidden;background:#0b1024;font-family:"Inter";color:#fff}
+.full{position:absolute;inset:0}.bg{background:center/cover}
+#appbg{background:radial-gradient(1200px 800px at 75% 15%,#5a3d63 0,transparent 70%),radial-gradient(1300px 900px at 10% 95%,#b2644a55 0,transparent 70%),linear-gradient(160deg,#131b3a,#1d2347 60%,#2a2146)}
+#cam,#cam2{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+#win{position:absolute;left:211px;top:26px;width:1498px;height:931px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 40px 110px #0009,0 0 0 1px #fff2}
+#bar{height:36px;background:#1b2745;display:flex;align-items:center;justify-content:center;font:600 15px Inter;color:#dfe6f5;position:relative}
+#bar i{position:absolute;top:12px;width:12px;height:12px;border-radius:6px}
+#win canvas{display:block;width:1498px;height:895px}
+.cur{position:absolute;width:30px;height:30px;left:0;top:0;transform-origin:0 0;filter:drop-shadow(0 2px 3px #0008)}
+.rip{position:absolute;border-radius:50%;border:4px solid #f0a35c;background:#f0a35c44;opacity:0}
+#cap{position:absolute;left:50%;bottom:34px;display:flex;align-items:center;gap:22px;background:#0d1430f2;border:1px solid #ffffff2b;border-radius:22px;padding:16px 34px 16px 18px;box-shadow:0 18px 50px #000a;white-space:nowrap}
+#num{width:58px;height:58px;border-radius:16px;background:linear-gradient(140deg,#f6b26b,#d9694f);display:grid;place-items:center;font:700 30px "Inter Display"}
+#t1{font:650 33px "Inter Display";letter-spacing:-.2px}#t2{font:400 21px Inter;color:#c9d2ea;margin-top:3px}
+.dev{position:absolute}.dev canvas{display:block;width:100%;height:100%}
+.lab{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center;font:600 17px Inter;color:#fff}.lab small{display:block;font:400 14px Inter;color:#c3cbe4;margin-top:2px}
+.phone{border:7px solid #10131d;border-radius:26px;background:#10131d;box-shadow:0 0 0 2px #59617c,0 26px 50px #000a}.phone canvas{border-radius:19px}
+.tab{border:10px solid #10131d;border-radius:20px;background:#10131d;box-shadow:0 0 0 2px #59617c,0 26px 50px #000a}.tab canvas{border-radius:10px}
+.mon{border:9px solid #0c0e15;border-radius:10px;background:#0c0e15;box-shadow:0 0 0 1.5px #59617c,0 26px 50px #000a}
+.mon:after{content:"";position:absolute;left:32%;right:32%;bottom:-27px;height:18px;background:linear-gradient(#2a3044,#4c546e);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
+.lap{border:9px solid #0c0e15;border-bottom-width:12px;border-radius:14px 14px 0 0;background:#0c0e15;box-shadow:0 0 0 1.5px #59617c,0 26px 50px #000a}
+.lap:after{content:"";position:absolute;left:-46px;right:-46px;bottom:-27px;height:15px;border-radius:2px 2px 14px 14px;background:linear-gradient(#aab1c4,#6d7590)}
+#pj{box-shadow:0 0 0 8px #f4f1ea,0 0 140px #f2a86a55}
+#room{background:radial-gradient(1000px 620px at 50% 26%,#7a4f5e88 0,transparent 75%),linear-gradient(#10152c,#1a1c38 62%,#0c0f1f)}
+.cen{position:absolute;left:0;right:0;text-align:center}
+</style>
+<div class=full id=S0><div class="full bg" id=ibg></div><div class=full style="background:linear-gradient(#0a0e2299,#0a0e2222 60%,#0a0e2266)"></div>
+<img id=ilogo src=../../../assets/cantara-logo.svg style="position:absolute;left:870px;top:236px;width:180px;border-radius:40px;box-shadow:0 20px 60px #0008"><div class=cen id=iname style="top:440px;font:700 128px Georgia;text-shadow:0 6px 40px #0009">Cantara</div><div class=cen id=itag style="top:606px;font:400 38px Inter;color:#fbe5c8;text-shadow:0 2px 18px #000b">Songs, scores and sermons on every screen</div></div>
+<div class=full id=S1><div class=full id=appbg></div><div id=cam><div id=win><div id=bar><i style="left:16px;background:#ec6a5e"></i><i style="left:36px;background:#f4bf4f"></i><i style="left:56px;background:#61c554"></i>Cantara</div><canvas id=cv1 width=2880 height=1720></canvas></div></div><div class=rip id=r1></div><svg class=cur id=k1 viewBox="0 0 24 24"><path d="M4 2l15 12.2-7 .9 4 7.2-2.9 1.5-3.9-7.3L4 21z" fill="#111" stroke="#fff" stroke-width="1.5"/></svg></div>
+<div class=full id=S2><div class=full id=room></div><div id=cam2>
+<div class=dev id=pj><canvas width=1920 height=1080></canvas></div><div class=lab id=lpj>Projector<small>lyrics and notes for everyone</small></div>
+<div class="dev lap" id=d0 style="left:1386px;top:690px;width:478px;height:289px"><canvas width=1440 height=860></canvas></div>
+<div class="dev phone" id=d1 style="left:590px;top:642px;width:180px;height:374px"><canvas width=390 height=844></canvas></div>
+<div class="dev phone" id=d2 style="left:794px;top:642px;width:180px;height:374px"><canvas width=390 height=844></canvas></div>
+<div class="dev tab" id=d3 style="left:1002px;top:710px;width:316px;height:242px"><canvas width=720 height=540></canvas></div>
+<div class="dev mon" id=d4 style="left:56px;top:690px;width:470px;height:272px"><canvas width=1280 height=720></canvas></div>
+<div class=lab id=l0 style="left:1625px;top:1016px">Laptop<small>presenter console</small></div><div class=lab id=l1 style="left:680px;top:1026px">Phone<small>remote control</small></div><div class=lab id=l2 style="left:884px;top:1026px">Phone<small>on the local network</small></div><div class=lab id=l3 style="left:1160px;top:984px">Tablet<small>anywhere, through the server</small></div><div class=lab id=l4 style="left:291px;top:1000px">Stage monitor<small>now, next, timer and clock</small></div>
+</div><div class=rip id=r2></div><svg class=cur id=k2 viewBox="0 0 24 24"><path d="M4 2l15 12.2-7 .9 4 7.2-2.9 1.5-3.9-7.3L4 21z" fill="#111" stroke="#fff" stroke-width="1.5"/></svg></div>
+<div id=cap><div id=num></div><div><div id=t1></div><div id=t2></div></div></div>
+<div class=full id=S3 style="opacity:0"><div class="full bg" id=obg></div><div class=full style="background:#0a0e2288"></div><img src=../../../assets/cantara-logo.svg style="position:absolute;left:890px;top:226px;width:140px;border-radius:32px"><div class=cen id=o1 style="top:404px;font:700 84px Georgia;text-shadow:0 6px 40px #0009">One service. Every screen.</div><div class=cen id=o2 style="top:540px;font:400 34px Inter;color:#fbe5c8">Cantara is free and open source, for Windows, macOS, Linux, Android, iOS and the web</div><div class=cen id=o3 style="top:626px"><span style="display:inline-block;padding:18px 36px;border-radius:18px;background:#0d1430e0;border:1px solid #ffffff33;font:600 30px Inter">github.com/CantaraProject/Cantara</span></div></div>
+<div class=full id=blk style="background:#05070f"></div>
+<script>
+const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),E=x=>{x=cl(x);return x*x*x*(x*(6*x-15)+10)},seg=(t,a,d)=>E((t-a)/d),mix=(a,b,k)=>a+(b-a)*k;
+const T={app:4.4,proj:39.0,room:46.8,out:73.2,end:81.0};let D;
+// video time -> time in the first take; the wait for the first page of the PDF is cut
+const A0=.9;let CUTS;const t1=t=>{let x=A0+t-T.app;for(const [a,b] of CUTS)if(x>a)x+=b-a;return x},v1=c=>{let x=c;for(const [a,b] of CUTS)x-=Math.max(0,Math.min(c,b)-a);return T.app+x-A0};
+const cache=new Map();async function im(d,i,n){i=cl(Math.round(i),0,n-1);const u=`${WORK}/frames/${d}/${String(i).padStart(5,'0')}.jpg`;if(!cache.has(d)||cache.get(d)[0]!=u){const g=new Image;g.src=u;await g.decode();cache.set(d,[u,g])}return cache.get(d)[1]}
+const dr=(c,...a)=>{const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(...a)};
+function key(K,t){let r=K[0].slice(1);for(const k of K){const d=k[4]||1.1,e=E((t-k[0])/d);if(t<=k[0])break;r=r.map((v,i)=>mix(v,k[i+1],e))}return r}
+// time in take, focus in the app window, zoom
+const C1=[[0,720,430,1],[1.5,430,330,1.42,1.2],[6.5,1010,475,1.32,1.2],[12.2,430,240,1.42,1.2],[15.6,1010,330,1.36,1.1],[22.6,1110,400,1.4,1.0],[25.2,1190,600,1.72,1.2],[33.6,1130,260,1.5,1.2],[36.6,1080,600,1.28,1.2]];
+const C2=[[0,960,540,1],[4.4,850,690,1.55,1.3],[13.2,1200,640,1.1,1.2],[17.9,600,700,1.5,1.3],[23.6,960,540,1,1.6]];
+const pos=(M,t)=>{let a=0,b=M.length-1;if(t<=M[0][0])return M[0].slice(1);while(b-a>1){const m=a+b>>1;M[m][0]<=t?a=m:b=m}const p=M[a],q=M[b],k=q[0]>p[0]?cl((t-p[0])/(q[0]-p[0])):0;return q[0]-p[0]>.2?[t>=q[0]?q[1]:p[1],t>=q[0]?q[2]:p[2]]:[mix(p[1],q[1],k),mix(p[2],q[2],k)]};
+function cursor(k,r,M,C,t,map,z){const [x,y]=map(...pos(M,t));k.style.transform=`translate(${x-5}px,${y-3}px) scale(${1.15*z})`;let s=0;for(const c of C)if(t>=c[0]&&t<c[0]+.55){s=1;const e=(t-c[0])/.55,w=(18+58*Math.sqrt(e))*z,[u,v]=map(c[1],c[2]);r.style.cssText=`left:${u-w/2}px;top:${v-w/2}px;width:${w}px;height:${w}px;opacity:${1-e}`}if(!s)r.style.opacity=0}
+const CAPS=()=>[[T.app+.5,v1(6.4),1,'Pick your songs','A library full of hymns. One click adds a song to the service.'],
+[v1(6.5),v1(11.9),1,'Show the first one with its notes','Text only, or notes and text: decided song by song.'],
+[v1(12.1),v1(22.5)-.05,2,'Add the sermon','PDF files join the running order right next to the songs.'],
+[v1(22.6),v1(29.2),3,'Share it on the local network','Anyone in the room can follow along or take control in a browser.'],
+[v1(29.4),v1(33.3),3,'… and through your Cantara server','A link takes the presentation anywhere.'],
+[v1(33.5),v1(38.5),4,'Choose a design and start','Every look is a template you can make your own.'],
+[T.room+1.6,T.room+4.4,5,'One presentation, many views','Each screen shows exactly what its audience needs.'],
+[T.room+5,T.room+12.6,5,'Control it from your phone','One tap, and every screen follows.'],
+[T.room+13.2,T.room+17.6,5,'Jump straight to the sermon','The same page appears on every device.'],
+[T.room+18,T.room+23.2,5,'Now and next for the stage','With timer and clock for speakers and musicians.']];
+const WORK=new URLSearchParams(location.search).get('work');window.END=T.end;
+window.ready=async()=>{D=window.TIMELINE;CUTS=D.cuts;const u=`${WORK}/designs/Dawn.jpg`,g=new Image;g.src=u;await g.decode();for(const n of ['ibg','obg'])$(n).style.backgroundImage=`url("${u}")`;
+ await Promise.all([...document.querySelectorAll('img')].map(i=>i.decode()));await Promise.all([...document.fonts].map(f=>f.load()));await document.fonts.ready};
+window.render=async t=>{const J=[];
+ const vis=(n,o)=>{$(n).style.opacity=o;$(n).style.display=o>0?'block':'none'};
+ vis('S0',t<T.app+.7?1-seg(t,T.app-.2,.9):0);$('ibg').style.transform=`scale(${1.12-.02*t})`;
+ const up=(n,a,d=1)=>{const k=seg(t,a,d);$(n).style.opacity=k;$(n).style.transform=`translateY(${26*(1-k)}px)`};up('ilogo',.5);up('iname',.8);up('itag',1.5);
+ vis('S1',t>=T.app-.3&&t<T.proj+.7?1:0);vis('S2',t>=T.proj-.05&&t<T.out+1?seg(t,T.proj-.05,.6):0);
+ if(t>=T.app-.3&&t<T.proj+.7){const c=cl(t1(t),0,38.75);dr($('cv1'),await im('main1',c*30,D.frames.main1),0,0);
+  let [fx,fy,z]=key(C1,c);const s=1498/1440,wx=211+fx*s,wy=62+fy*s,cx=mix(960,960,1),cy=mix(62+430*s,470,cl((z-1)*4)),k=seg(t,T.app-.2,1);z*=mix(.93,1,k);
+  const X=960-wx*z+(z<1.001&&fx==720?0:0),Y=cy-wy*z;$('cam').style.transform=`translate(${X}px,${Y}px) scale(${z})`;
+  cursor($('k1'),$('r1'),D.m1,D.c1,c,(x,y)=>[X+(211+x*s)*z,Y+(62+y*s)*z],1.15)}
+ if(t>=T.proj-.05&&t<T.out+1){const r=t-T.room,live=r>=0,c=cl(r+.6,0,27.4);
+  const pj=$('pj').firstChild;if(live)dr(pj,await im('proj2',c*30,D.frames.proj2),0,0,1920,1080);else dr(pj,await im('proj1',(D.proj+(t-T.proj)*.86)*30,D.frames.proj1),0,0);
+  const k=seg(t,T.room-.1,1.9),L=[mix(0,872,k),mix(0,34,k),mix(1920,980,k)];$('pj').style.cssText=`left:${L[0]}px;top:${L[1]}px;width:${L[2]}px;height:${L[2]*9/16}px`;
+  $('lpj').style.cssText=`left:752px;top:520px;opacity:${seg(t,T.room+1.5,.7)}`;
+  const m=await im('main2',c*30,D.frames.main2),d=await im('dev2',c*30,D.frames.dev2);
+  dr($('d0').firstChild,m,0,0,1440,860);dr($('d4').firstChild,d,0,0,1280,720,0,0,1280,720);dr($('d2').firstChild,d,1280,0,390,844,0,0,390,844);dr($('d1').firstChild,d,1670,0,390,844,0,0,390,844);dr($('d3').firstChild,d,2060,0,720,540,0,0,720,540);
+  for(let i=0;i<5;i++){const q=seg(t,T.room+.7+i*.22,1);$('d'+i).style.opacity=q;$('d'+i).style.transform=`translateY(${150*(1-q)}px)`;$('l'+i).style.opacity=seg(t,T.room+1.4+i*.22,.7)}
+  const [fx,fy,z]=key(C2,live?r+.6:0),X=cl(960-fx*z,1920-1920*z,0),Y=cl(540-fy*z,1080-1080*z,0);$('cam2').style.transform=`translate(${X}px,${Y}px) scale(${z})`;
+  const phone=c<13.2||c>18;const inn=(l,tp,w,sw)=>(x,y)=>[X+(l+x*w/sw)*z,Y+(tp+y*w/sw)*z];
+  if(phone)cursor($('k2'),$('r2'),D.m3,D.c3,c,(x,y)=>inn(597,649,166,390)(x-1670,y),1);else cursor($('k2'),$('r2'),D.m2,D.c2,c,inn(1395,699,460,1440),1);
+  $('k2').style.opacity=live&&!phone?cl(Math.min((c-13.2)*4,(17-c)*4)):0;if(!live)$('r2').style.opacity=0}
+ let on=0;for(const [a,b,n,x,y] of CAPS())if(t>=a&&t<b){on=1;const k=seg(t,a,.5)*(1-seg(t,b-.35,.35));$('num').textContent=n;$('t1').textContent=x;$('t2').textContent=y;$('cap').style.cssText=`opacity:${k};transform:translate(${t>T.room?0:-50}%,${30*(1-k)}px)`+(t>T.room?';bottom:auto;top:44px;left:44px':'')}
+ if(!on)$('cap').style.opacity=0;
+ vis('S3',seg(t,T.out,1));$('obg').style.transform=`scale(${1.02+.012*(t-T.out)})`;up('o1',T.out+.7);up('o2',T.out+1.4);up('o3',T.out+2.1);
+ $('blk').style.opacity=Math.max(1-seg(t,0,.8),seg(t,T.end-1.1,1.1))};
+</script>

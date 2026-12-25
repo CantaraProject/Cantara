@@ -9,7 +9,7 @@
 //! - `export_ui`: the export menu and where its files go
 
 mod element_menu;
-mod export_ui;
+pub(crate) mod export_ui;
 mod import_ui;
 mod presentation_options;
 pub(crate) mod search_ui;

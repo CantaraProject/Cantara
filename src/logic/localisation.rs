@@ -411,6 +411,10 @@ mod tests {
                 .iter()
                 .map(|format| format.label_key().to_string()),
         );
+        for export in crate::logic::song_export::ElementExport::ALL {
+            keys.push(export.label_key().to_string());
+            keys.push(export.description_key().to_string());
+        }
         for category in ExportCategory::ALL {
             keys.push(category.label_key().to_string());
             keys.push(category.description_key().to_string());

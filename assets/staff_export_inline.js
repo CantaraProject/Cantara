@@ -12,23 +12,7 @@ var drawing = __DRAWING__;
 var stage = document.createElement('div');
 
 try {
-    // The same promise as in `abc_render_inline.js`, so that the library is
-    // loaded once whichever of the two needs it first.
-    if (typeof window.ABCJS === 'undefined') {
-        if (!window.__abcjsInitPromise) {
-            window.__abcjsInitPromise = new Promise(function (resolve, reject) {
-                var script = document.createElement('script');
-                script.src = __ABCJS_URL__;
-                script.onload = function () { resolve(); };
-                script.onerror = function () {
-                    window.__abcjsInitPromise = null;
-                    reject(new Error('could not load abcjs from ' + script.src));
-                };
-                document.head.appendChild(script);
-            });
-        }
-        await window.__abcjsInitPromise;
-    }
+    await loadAbcjs(__ABCJS_URL__);
 
     // In the page, because abcjs measures the words it sets, and out of sight.
     stage.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + drawing.width + 'px';

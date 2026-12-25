@@ -27,6 +27,58 @@ detail:
   edit:
     en: Edit
     de: Bearbeiten
+  add_to_selection:
+    en: Add to selection
+    de: Zur Auswahl hinzufügen
+  in_selection:
+    en: "In the selection: %{count}×"
+    de: "In der Auswahl: %{count}×"
+  # Exporting the one element that is open.
+  export:
+    en: Export
+    de: Exportieren
+  export_of:
+    en: "Export “%{name}”"
+    de: "„%{name}“ exportieren"
+  export_key:
+    en: "Key: %{key}"
+    de: "Tonart: %{key}"
+  export_pdf_notes:
+    en: PDF with notes
+    de: PDF mit Noten
+  export_pdf_notes_description:
+    en: "The title, the notes and the words below them on A4 pages, ready to print."
+    de: "Titel, Noten und der Text darunter auf A4-Seiten, fertig zum Drucken."
+  export_pdf_text:
+    en: PDF without notes
+    de: PDF ohne Noten
+  export_pdf_text_description:
+    en: "The title and the words on A4 pages, ready to print. A refrain is printed once."
+    de: "Titel und Liedtext auf A4-Seiten, fertig zum Drucken. Ein Refrain wird einmal gedruckt."
+  export_pdf_lilypond:
+    en: PDF by LilyPond
+    de: PDF über LilyPond
+  export_pdf_lilypond_description:
+    en: "Engraved by the LilyPond installed on this computer. This takes a few seconds."
+    de: "Gesetzt mit dem LilyPond, das auf diesem Computer installiert ist. Das dauert einige Sekunden."
+  export_abc:
+    en: ABC notation
+    de: ABC-Notation
+  export_abc_description:
+    en: "The notes and words as an ABC file (.abc), for other music programs."
+    de: "Noten und Text als ABC-Datei (.abc) für andere Notenprogramme."
+  export_lilypond_description:
+    en: "The song as a LilyPond file (.ly), to change or engrave it yourself."
+    de: "Das Lied als LilyPond-Datei (.ly), um es selbst zu bearbeiten oder zu setzen."
+  export_text_description:
+    en: "The words as text for a service sheet, a message or a document."
+    de: "Der Liedtext als Text für einen Ablaufzettel, eine Nachricht oder ein Dokument."
+  export_source:
+    en: Source file
+    de: Quelldatei
+  export_source_description:
+    en: "The file as it lies in the repository, unchanged."
+    de: "Die Datei, wie sie im Repository liegt, unverändert."
   stop_editing:
     en: Done
     de: Fertig
