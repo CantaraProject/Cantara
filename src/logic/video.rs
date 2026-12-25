@@ -239,7 +239,7 @@ pub fn parse_byte_range(header: &str, length: u64) -> Option<ByteRange> {
 /// [`crate::components::video_host`] and the loopback server in
 /// [`crate::logic::video_server`]. Deciding *what* to send in one place is the
 /// only way the two cannot answer the same request differently.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 pub struct VideoAnswer {
     pub status: u16,
     /// Complete, in the order they should be written.
@@ -247,7 +247,7 @@ pub struct VideoAnswer {
     pub body: Vec<u8>,
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 impl VideoAnswer {
     /// An answer that is nothing but its status.
     fn status(code: u16) -> VideoAnswer {
@@ -261,21 +261,21 @@ impl VideoAnswer {
 
 /// What a presentation is served as. The program in the page that reads it
 /// looks inside and does not ask.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 const LAYERED_PRESENTATION: &str = "application/octet-stream";
 
 /// What an answer is read from: a file, or bytes in memory.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 trait ReadAndSeek: std::io::Read + std::io::Seek {}
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 impl<T: std::io::Read + std::io::Seek> ReadAndSeek for T {}
 
 /// What to send back for a request for `url_path`, asking for `range`.
 ///
 /// `url_path` is the path a [`video_url`] produced, with or without an origin
 /// in front of it; `range` is the request's `Range` header, if it carried one.
-#[cfg(feature = "desktop")]
+#[cfg(feature = "network")]
 pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer {
     use std::io::{Read, Seek, SeekFrom};
 

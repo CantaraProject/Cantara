@@ -32,6 +32,9 @@
 //! the operator does with it, which is the bridge in
 //! [`crate::logic::remote_console`] with a process boundary in the middle.
 //!
+//! A phone has no second copy to start, and there one converter is put in
+//! front of both — see [`crate::logic::console_events`].
+//!
 //! # What it is given
 //!
 //! Nothing on the command line but a port and a token, because a command line
@@ -47,7 +50,6 @@ use std::sync::{Arc, RwLock};
 use axum::extract::{Path, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-#[cfg(feature = "desktop")]
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use rust_i18n::t;
@@ -61,6 +63,7 @@ use super::stream::StreamServer;
 use super::stream::protocol::{StreamChapter, StreamState};
 
 /// The argument that turns this binary into the console helper.
+#[cfg(feature = "desktop")]
 pub const FLAG: &str = "--remote-console";
 
 /// What this process is serving, for the console it is serving it to.
@@ -489,10 +492,10 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         // What the operator does on the console, on its way back to the
         // program.
         //
-        // Only where there is a console to operate. On a phone this server is
-        // a thread of the app itself, and taking the command channel here
-        // would take it from the app — the receiver is a global, one per
-        // process, and the program's half of it is `remote_console::drain`.
+        // Not on a phone, where this server is a thread of the app itself: the
+        // console and `remote_console::drain`, the program's half, have the
+        // channel in common there, and taking its one receiver here would
+        // take it from the app.
         #[cfg(feature = "desktop")]
         {
             let say = say.clone();
@@ -513,7 +516,6 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         }
 
         // How many browsers have a console open, whenever that changes.
-        #[cfg(feature = "desktop")]
         {
             let say = say.clone();
             tokio::spawn(async move {
@@ -616,7 +618,6 @@ impl Shown {
                         held.follow(&now);
                         // The console works on the presentation itself; the
                         // viewers are shown what is made of it below.
-                        #[cfg(feature = "desktop")]
                         remote_console::publish(self.presentation.clone());
                         self.publish(server);
                         return;
@@ -624,7 +625,6 @@ impl Shown {
                     (now, held) => *held = now,
                 }
                 self.chapters.clear();
-                #[cfg(feature = "desktop")]
                 remote_console::publish(self.presentation.clone());
                 // What the console may ask for, from the service it is now
                 // driving. Set here rather than read from `self` in the
@@ -924,20 +924,13 @@ fn video_paths(presentation: Option<&RunningPresentation>) -> std::collections::
 
 /// The console's routes, merged with the stream's onto one socket.
 ///
-/// Only where the helper is a process of its own. Creating a
-/// [`dioxus_liveview::LiveViewPool`] replaces the process' event converter —
-/// see the top of this module — and on a phone this runs as a thread *of the
-/// app*: the pool would take the converter from under the app's own window,
-/// whose next tap would abort the program. A phone offers no console, so it
-/// serves the stream's routes alone. See [`crate::logic::network_host`].
-#[cfg(not(feature = "desktop"))]
-fn router(_shared: Arc<Shared>) -> Router {
-    Router::new()
-}
-
-#[cfg(feature = "desktop")]
+/// The same on a phone, where this runs as a thread of the app — see
+/// [`crate::logic::console_events`] for how the two share a process.
 fn router(shared: Arc<Shared>) -> Router {
+    #[cfg(feature = "desktop")]
     let pool = Arc::new(dioxus_liveview::LiveViewPool::new());
+    #[cfg(not(feature = "desktop"))]
+    let pool = Arc::new(crate::logic::console_events::pool());
 
     // No `/` here: the bare address belongs to the stream's own page, which is
     // served from this same socket — see [`crate::logic::stream::server`]. The
@@ -1109,6 +1102,8 @@ async fn socket(
 
         let _ = pool
             .launch_virtualdom(socket, move || {
+                #[cfg(not(feature = "desktop"))]
+                crate::logic::console_events::this_thread_draws_a_console();
                 dioxus::prelude::VirtualDom::new(
                     crate::components::remote_console::RemoteConsoleRoot,
                 )
@@ -1149,7 +1144,6 @@ async fn asset(
 /// extension check inside `answer_video_request` says "this is a video file",
 /// which is not the same question as "this is one of ours" — and the
 /// difference was every readable video on the machine.
-#[cfg(feature = "desktop")]
 async fn video(
     State(shared): State<Arc<Shared>>,
     headers: HeaderMap,

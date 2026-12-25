@@ -9,15 +9,19 @@ from a presentation before:
 
 * the address shown is the one in the wi-fi, not that of the mobile network,
 * the server goes on answering with another app in front and the screen dark,
-* switched off and on again, it is at the same address.
+* switched off and on again, it is at the same address,
+* the presenter console opens at `/console` and is drawn, with the app's own
+  window still working afterwards.
 
 Leaves a screenshot, the UI tree and the log in the output dir.
 """
 
 import re
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -59,25 +63,33 @@ def size():
 
 def dismiss_foreign_dialog(elements):
     """A slow emulator reports its own launcher as not responding, over
-    whatever is on the screen. Not so if it is Cantara that is reported."""
+    whatever is on the screen. Not so if it is Cantara that is reported.
+
+    Says whether there was one."""
     titles = [text for text, _, _ in elements if "isn't responding" in text]
     if not titles or any(name in titles[0] for name in ("Cantara", "Dioxus")):
-        return
+        return False
     for text, x, y in elements:
         if text == "Wait":
             print(f"dismissed: {titles[0]}")
             adb("shell", "input", "tap", str(x), str(y))
+            return True
+    return False
 
 
-def wait_for(wanted, seconds=60, between=lambda: None):
-    """Waits until an element's text is `wanted`, and says where it is."""
+def wait_for(wanted, seconds=60, between=lambda: None, above=1.0):
+    """Waits until an element's text is `wanted`, and says where it is.
+
+    `above` is the part of the screen it has to be in, from the top. What has
+    scrolled behind the bar at the bottom is reported as if it were in view,
+    and a tap there goes to the bar."""
     width, height = size()
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         elements = on_screen()
         dismiss_foreign_dialog(elements)
         for text, x, y in elements:
-            if re.fullmatch(wanted, text) and 0 < x < width and 0 < y < height:
+            if re.fullmatch(wanted, text) and 0 < x < width and 0 < y < height * above:
                 return text, x, y
         between()
         time.sleep(1)
@@ -85,8 +97,8 @@ def wait_for(wanted, seconds=60, between=lambda: None):
     raise RuntimeError(f"“{wanted}” is not on the screen. There is: {texts}")
 
 
-def tap(wanted, seconds=60, between=lambda: None):
-    _, x, y = wait_for(wanted, seconds, between)
+def tap(wanted, seconds=60, between=lambda: None, above=1.0):
+    _, x, y = wait_for(wanted, seconds, between, above)
     adb("shell", "input", "tap", str(x), str(y))
     print(f"tapped “{wanted}”")
     time.sleep(1)
@@ -123,6 +135,74 @@ def wait_until(condition, what, seconds=30):
     raise RuntimeError(f"not so: {what}")
 
 
+def console_status():
+    try:
+        address = f"http://127.0.0.1:{FORWARDED}/console"
+        with urllib.request.urlopen(address, timeout=5) as answer:
+            return answer.status
+    except urllib.error.HTTPError as refused:
+        return refused.code
+    except OSError:
+        return None
+
+
+def switch_console(status):
+    """Taps the console's switch until `/console` answers with `status`.
+
+    Again only if a foreign dialog was in front, which takes the tap. A tap
+    that reaches Cantara has to work the first time."""
+    for _ in range(4):
+        tap(r"For controlling \(console\)", 60, between=scroll_down, above=0.8)
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            if console_status() == status:
+                print(f"ok: the console answers with {status}")
+                return
+            time.sleep(1)
+        if not dismiss_foreign_dialog(on_screen()):
+            break
+        time.sleep(2)
+        if console_status() == status:
+            return
+    raise RuntimeError(f"not so: the console answers with {status}")
+
+
+def console_draws():
+    """Whether the console sends its page over its socket. By hand, because
+    Python brings no client for it: the server's first frame is enough."""
+    with socket.create_connection(("127.0.0.1", FORWARDED), timeout=20) as connection:
+        connection.sendall(
+            b"GET /console/ws HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Upgrade: websocket\r\n"
+            b"Connection: Upgrade\r\n"
+            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+            b"Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        received = b""
+        while len(received.partition(b"\r\n\r\n")[2]) < 100:
+            piece = connection.recv(4096)
+            if not piece:
+                return False
+            received += piece
+        return received.startswith(b"HTTP/1.1 101")
+
+
+def say_what_is_there():
+    """Into the log of the run, where it can be read without the artifact."""
+    print(f"process: {adb('shell', 'pidof', PACKAGE, check=False).strip() or 'gone'}")
+    print(f"screen: {size()}, console: {console_status()}")
+    elements = on_screen()
+    if dismiss_foreign_dialog(elements):
+        time.sleep(2)
+        elements = on_screen()
+    for text, x, y in elements:
+        print(f"  {x:5} {y:5} {text[:80]}")
+    trouble = re.compile(r"panicked|FATAL|Fatal signal|Abort message", re.I)
+    lines = adb("logcat", "-d", check=False).splitlines()
+    print("\n".join([line for line in lines if trouble.search(line)][-40:]))
+
+
 def shown_address():
     text, _, _ = wait_for(r"http://\S+.*", 30, between=scroll_down)
     return text.split()[0]
@@ -134,6 +214,12 @@ def test(apk):
     # Access to the songs is asked for on a page of Android's own, and nothing
     # here is about it.
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    # The launcher of a slow emulator is reported as not responding again and
+    # again, and each dialog takes the tap meant for Cantara. Android reads the
+    # setting when the configuration changes, hence the dark mode on and off.
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("shell", "cmd", "uimode", "night", "yes", check=False)
+    adb("shell", "cmd", "uimode", "night", "no", check=False)
     adb("logcat", "-c")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
@@ -184,6 +270,16 @@ def test(apk):
         raise RuntimeError(f"the address was {address} and is {shown_address()}")
     print("ok: and at the same address")
 
+    if console_status() != 404:
+        raise RuntimeError("the console is there without having been switched on")
+    switch_console(200)
+    if not console_draws():
+        raise RuntimeError("the console was not drawn")
+    print("ok: the console is drawn")
+    # The window and the console share a process. This tap is an event of the
+    # window, which the console's own way to read events would abort on.
+    switch_console(404)
+
 
 def main():
     if len(sys.argv) != 3:
@@ -194,6 +290,7 @@ def main():
         test(sys.argv[1])
     except (RuntimeError, subprocess.TimeoutExpired) as problem:
         print(f"::error::{problem}")
+        say_what_is_there()
         sys.exit(1)
     finally:
         picture = subprocess.run(
