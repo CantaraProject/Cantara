@@ -135,11 +135,11 @@
     font-weight: 600;
 }
 
-/* Main content: text panel + preview panel side by side */
+/* Main content: the list of elements, where there is room, and the panels */
 .presenter-content {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -147,11 +147,53 @@
     padding: 10px;
 }
 
+/* The words and the preview, with a bar between them that divides the room.
+   `--console-words` and `--console-preview` are its position. */
+.presenter-panels {
+    display: grid;
+    grid-template-columns:
+        minmax(0, var(--console-words, 1fr)) auto minmax(0, var(--console-preview, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+}
+
+.presenter-panels > .splitter {
+    display: flex;
+}
+
+/* One under the other where there is no room beside each other, and the bar
+   lies between them. It is thicker here, for a finger. */
 @media (max-width: 900px) {
-    .presenter-content {
-        grid-template-columns: 1fr;
-        grid-template-rows: 1fr 1fr;
+    .presenter-panels {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows:
+            minmax(0, var(--console-words, 1fr)) auto minmax(0, var(--console-preview, 1fr));
     }
+
+    .presenter-panels > .splitter {
+        width: auto;
+        height: 1.5rem;
+        cursor: row-resize;
+    }
+
+    .presenter-panels > .splitter::before {
+        width: 3rem;
+        height: 4px;
+    }
+
+    .presenter-panels > .splitter:hover::before,
+    .presenter-panels > .splitter:focus-visible::before,
+    .presenter-panels > .splitter-held::before {
+        width: 100%;
+        height: 4px;
+    }
+}
+
+/* The overview has all of it; the preview is out of sight. */
+.presenter-content-grid > .presenter-panels {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
 }
 
 /* Text Panel (left side) */
@@ -224,8 +266,24 @@
     color: var(--pico-muted-color);
 }
 
+/* The notes in place of the words, or over them where a verse is divided over
+   several slides. */
+.presenter-text-panel .detail-song-notation {
+    padding: 0.5rem;
+    overflow-x: auto;
+}
+
+.presenter-part-staff {
+    margin: 4px 0;
+    padding: 8px 12px 0;
+}
+
 /* Preview Panel (right side) */
 .presenter-preview-panel {
+    /* What the preview is measured against: as wide as the panel, and no
+       higher than it, less its heading and what operates a video. */
+    container-type: size;
+    --under-preview: 2.5rem;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -238,6 +296,19 @@
        the second one would otherwise be cut off with nothing to say so. */
     overflow-y: auto;
     overflow-x: hidden;
+}
+
+.presenter-preview-panel:has(.video-controls) {
+    --under-preview: 9.5rem;
+}
+
+.presenter-preview {
+    --shown-width: min(
+        100cqw,
+        max(8rem, 100cqh - var(--under-preview)) * var(--slide-width) / var(--slide-height)
+    );
+    flex: none;
+    border-radius: 4px;
 }
 
 .presenter-preview-panel h4 {
@@ -286,18 +357,6 @@
 
 /* Grid view: full-width single column layout */
 .presenter-content-grid {
-    grid-template-columns: 1fr;
-    /* One row, at every width — including under the 900px rule above, which
-       gives the content two.
-     *
-     * Two rows are right for the text view on a narrow screen: the words go
-     * above and the live preview below. In the overview the preview is not in
-     * the flow at all — it is moved off the page rather than taken out of it,
-     * so that the video in it keeps playing (see `.presenter-preview-hidden`)
-     * — and the thumbnails were left holding the first of two equal rows. Half
-     * the console was blank down to the control bar, and the scrollable list
-     * ended in the middle of the screen. */
-    grid-template-rows: 1fr;
     /* No gap between the header and the size slider that sticks below it. The
        slider is pinned to the top of the panel, so any padding above the panel
        shows as a strip of background between the two — and with the slider
@@ -308,7 +367,7 @@
 /* Flush under the header for the same reason: the panel's own top border and
    rounded corners drew a second line under the first. The sides and the bottom
    keep theirs — it is the top edge alone that meets the header. */
-.presenter-content-grid > .presenter-grid-panel {
+.presenter-content-grid .presenter-grid-panel {
     border-top: none;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
@@ -433,6 +492,34 @@
     transform-origin: top left;
 }
 
+/* The slide is laid out at the size it has in the room and scaled as a
+   whole to `--shown-width`, which may depend on the page; see `.slide-scale`.
+   The arc tangent and back is how a length is divided by a length: `scale()`
+   takes a number.
+
+   The angle is registered so that `tan()` is given a finished one. Nested in
+   one expression with the container units, WebKit — the web view of the
+   program on Linux — takes its degrees for radians, and the slide is drawn at
+   any size at all or, mirrored, outside of its box. The width is not
+   registered instead: WebKit then applies the zoom of the page to it twice. */
+@property --slide-angle {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 45deg;
+}
+
+.slide-fitted {
+    --slide-angle: atan2(var(--shown-width), var(--slide-width) * 1px);
+    width: var(--shown-width);
+    height: calc(var(--shown-width) * var(--slide-height) / var(--slide-width));
+}
+
+.slide-fitted > .slide-scale-inner {
+    width: calc(var(--slide-width) * 1px);
+    height: calc(var(--slide-height) * 1px);
+    transform: scale(tan(var(--slide-angle)));
+}
+
 .presenter-grid-slide-inner {
     pointer-events: none;
     /* A change inside one thumbnail cannot reflow or repaint the others. Thirty
@@ -453,12 +540,7 @@
    the query rather than overriding it. */
 @media (min-width: 62rem) {
     .presenter-content-with-jumps {
-        grid-template-columns: minmax(9rem, 13rem) 1fr 1fr;
-    }
-
-    /* The grid view has one panel, not two. */
-    .presenter-content-grid.presenter-content-with-jumps {
-        grid-template-columns: minmax(9rem, 13rem) 1fr;
+        grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
     }
 
     /* It sits in a row that is already the height of the window, so it scrolls

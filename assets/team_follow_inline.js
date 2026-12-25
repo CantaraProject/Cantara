@@ -1,5 +1,5 @@
-// Shows in the team view where the presentation is: marks the words of the
-// verse under the notes, and brings the marked verse into view.
+// Shows in the team view where the presentation is: draws a frame around the
+// words of the verse under the notes, and brings the marked verse into view.
 //
 // The rest of the marking is in the markup (`data-current`). The words under
 // the notes are drawn by abcjs, some time after this was called and again
@@ -22,16 +22,48 @@
     var moved = false;
 
     function mark() {
+        // What is changed here is no reason to look again.
+        observer.disconnect();
         stage.querySelectorAll('.team-sung').forEach(function (word) {
             word.classList.remove('team-sung');
         });
+        stage.querySelectorAll('.team-sung-frame').forEach(function (old) { old.remove(); });
         lines.forEach(function (line) {
+            var sung = [];
             stage.querySelectorAll('.abcjs-lyric.abcjs-l' + line.system).forEach(function (words) {
                 for (var row = line.from; row < line.to; row += 1) {
-                    if (words.children[row]) words.children[row].classList.add('team-sung');
+                    if (words.children[row]) sung.push(words.children[row]);
                 }
             });
+            sung.forEach(function (word) { word.classList.add('team-sung'); });
+            frame(sung);
         });
+        observer.observe(stage, { childList: true, subtree: true });
+    }
+
+    // In parts of the drawing's own box, so that it stays right when the
+    // drawing grows or shrinks with the page.
+    function frame(words) {
+        var sheet = words.length && words[0].closest('.abc-notation-container');
+        if (!sheet) return;
+        var around = sheet.getBoundingClientRect();
+        var boxes = words.map(function (word) { return word.getBoundingClientRect(); })
+            .filter(function (box) { return box.width > 0; });
+        if (!boxes.length || !around.width || !around.height) return;
+        function outermost(which, side) {
+            return which.apply(null, boxes.map(function (box) { return box[side]; }));
+        }
+        var left = Math.max(outermost(Math.min, 'left') - 6, around.left);
+        var right = Math.min(outermost(Math.max, 'right') + 6, around.right);
+        var top = outermost(Math.min, 'top');
+        var bottom = Math.min(outermost(Math.max, 'bottom'), around.bottom);
+        var box = document.createElement('div');
+        box.className = 'team-sung-frame';
+        box.style.left = (left - around.left) / around.width * 100 + '%';
+        box.style.top = (top - around.top) / around.height * 100 + '%';
+        box.style.width = (right - left) / around.width * 100 + '%';
+        box.style.height = (bottom - top) / around.height * 100 + '%';
+        sheet.appendChild(box);
     }
 
     function reveal() {
@@ -54,7 +86,6 @@
     function byHand() { moved = true; }
 
     var observer = new MutationObserver(function () { mark(); reveal(); });
-    observer.observe(stage, { childList: true, subtree: true });
     stage.addEventListener('wheel', byHand, { passive: true });
     stage.addEventListener('touchmove', byHand, { passive: true });
 

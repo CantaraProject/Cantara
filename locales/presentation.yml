@@ -134,6 +134,15 @@ presenter:
   view_grid:
     en: Overview
     de: Übersicht
+  notes:
+    en: Notes
+    de: Noten
+  notes_help:
+    en: Show songs with their notes
+    de: Lieder mit ihren Noten anzeigen
+  panel_size:
+    en: Size of the texts and the preview — double-click for equal parts
+    de: Größe von Texten und Vorschau – Doppelklick für gleiche Teile
   grid_size:
     en: Thumbnail size
     de: Größe der Vorschaubilder

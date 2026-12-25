@@ -177,6 +177,16 @@ pub struct Settings {
     #[serde(default = "default_presenter_console_grid_size")]
     pub presenter_console_grid_size: u32,
 
+    /// Whether the text view of the presenter console shows the notes of a
+    /// song that has some.
+    #[serde(default)]
+    pub presenter_console_notes: bool,
+
+    /// How much of the text view the words take beside the preview, in
+    /// percent. On a narrow screen, above it.
+    #[serde(default = "default_presenter_console_text_percent")]
+    pub presenter_console_text_percent: f64,
+
     /// The order of the source-type filter buttons in the selection sidebar.
     /// When `None` or empty, the default order (Songs → Pictures → PDFs) is used.
     #[serde(default)]
@@ -269,6 +279,10 @@ fn default_detail_list_percent() -> f64 {
     50.0
 }
 
+fn default_presenter_console_text_percent() -> f64 {
+    50.0
+}
+
 fn default_notation_size() -> u16 {
     crate::logic::paper::NORMAL
 }
@@ -291,6 +305,8 @@ impl Default for Settings {
             presenter_console_view: PresenterConsoleView::default(),
             stream: StreamSettings::default(),
             presenter_console_grid_size: default_presenter_console_grid_size(),
+            presenter_console_notes: false,
+            presenter_console_text_percent: default_presenter_console_text_percent(),
             sidebar_order: default_sidebar_order(),
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),

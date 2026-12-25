@@ -953,11 +953,11 @@ mod tests {
         // The team view has a switch of its own, and is enough to keep the
         // server up.
         let team = enable_page(RemotePage::Team, 0, "band".to_string()).expect("it goes on");
-        assert_eq!(team, format!("{address}/team-view"));
+        assert_eq!(team, format!("{address}/teamview"));
         assert_eq!(console(), reqwest::StatusCode::NOT_FOUND);
         let login = |password: &str| {
             client
-                .post(format!("http://127.0.0.1:{port}/team-view/login"))
+                .post(format!("http://127.0.0.1:{port}/teamview/login"))
                 .json(&serde_json::json!({ "password": password }))
                 .send()
                 .expect("the server answers")

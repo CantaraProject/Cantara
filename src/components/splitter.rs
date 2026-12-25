@@ -1,9 +1,10 @@
-//! The bar between two columns that makes one wider and the other narrower.
+//! The bar between two columns that makes one wider and the other narrower, or
+//! between two rows, where the page has them one under the other.
 
 use dioxus::prelude::*;
 use std::rc::Rc;
 
-/// What the left column takes when nobody has moved the bar, in percent.
+/// What the first column takes when nobody has moved the bar, in percent.
 pub const EVEN: f64 = 50.0;
 
 /// How far an arrow key moves the bar, in percent.
@@ -18,17 +19,25 @@ pub fn within_limits(percent: f64) -> f64 {
     }
 }
 
-/// A drag under way: where it began, and how wide the columns are together.
+/// A drag under way: where it began, and how large the columns are together.
 #[derive(Clone, Copy, PartialEq)]
 struct Drag {
-    from_x: f64,
+    /// Whether it goes up and down, because the columns are rows.
+    stacked: bool,
+    from: f64,
     from_percent: f64,
-    total_width: f64,
+    total: f64,
 }
 
 impl Drag {
-    fn percent_at(&self, x: f64) -> f64 {
-        within_limits(self.from_percent + (x - self.from_x) / self.total_width * 100.0)
+    /// Where the pointer is along the way the bar goes.
+    fn along(stacked: bool, x: f64, y: f64) -> f64 {
+        if stacked { y } else { x }
+    }
+
+    fn percent_at(&self, x: f64, y: f64) -> f64 {
+        let moved = Self::along(self.stacked, x, y) - self.from;
+        within_limits(self.from_percent + moved / self.total * 100.0)
     }
 }
 
@@ -41,9 +50,23 @@ fn capture_pointer(pointer: i32) {
     ));
 }
 
+/// Gives the keys back to the page once the pointer has let the bar go. Whoever
+/// has moved it with the mouse means the page with the next arrow key: in the
+/// presenter console that is the next slide.
+fn give_the_keys_back() {
+    let _ = document::eval(
+        "var bar = document.querySelector('.splitter');
+         if (bar && document.activeElement === bar) {
+             bar.blur();
+             var page = bar.parentElement.closest('[tabindex]');
+             if (page) page.focus({ preventScroll: true });
+         }",
+    );
+}
+
 #[component]
 pub fn Splitter(
-    /// The share of the left column, in percent. Follows the pointer.
+    /// The share of the first column, in percent. Follows the pointer.
     percent: Signal<f64>,
     /// The element that holds both columns.
     columns: Signal<Option<Rc<MountedData>>>,
@@ -53,9 +76,11 @@ pub fn Splitter(
 ) -> Element {
     let mut held = use_signal(|| false);
     let mut drag: Signal<Option<Drag>> = use_signal(|| None);
+    let mut bar: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
 
     let mut settle = move || {
         held.set(false);
+        give_the_keys_back();
         if drag.write().take().is_some() {
             onsettled.call(percent());
         }
@@ -76,21 +101,28 @@ pub fn Splitter(
             aria_valuemin: "20",
             aria_valuemax: "80",
             aria_valuenow: "{percent().round()}",
+            onmounted: move |event: Event<MountedData>| bar.set(Some(event.data())),
             onpointerdown: move |event: Event<PointerData>| async move {
                 if !event.held_buttons().contains(dioxus::html::input_data::MouseButton::Primary) {
                     return;
                 }
-                let from_x = event.client_coordinates().x;
+                let at = event.client_coordinates();
                 held.set(true);
                 capture_pointer(event.pointer_id());
                 let Some(element) = columns.peek().clone() else { return };
                 let Ok(rect) = element.get_client_rect().await else { return };
+                let Some(bar) = bar.peek().clone() else { return };
+                let Ok(lies) = bar.get_client_rect().await else { return };
+                // The stylesheet decides it, by the room there is.
+                let stacked = lies.width() > lies.height();
+                let total = if stacked { rect.height() } else { rect.width() };
                 // Let go again before the answer came.
-                if held() && rect.width() > 0.0 {
+                if held() && total > 0.0 {
                     drag.set(Some(Drag {
-                        from_x,
+                        stacked,
+                        from: Drag::along(stacked, at.x, at.y),
                         from_percent: *percent.peek(),
-                        total_width: rect.width(),
+                        total,
                     }));
                 }
             },
@@ -104,7 +136,8 @@ pub fn Splitter(
                     return;
                 }
                 if let Some(drag) = drag() {
-                    percent.set(drag.percent_at(event.client_coordinates().x));
+                    let at = event.client_coordinates();
+                    percent.set(drag.percent_at(at.x, at.y));
                 }
             },
             onpointerup: move |_| settle(),
@@ -112,8 +145,8 @@ pub fn Splitter(
             ondoubleclick: move |_| place(EVEN),
             onkeydown: move |event: Event<KeyboardData>| {
                 let step = match event.key() {
-                    Key::Named(NamedKey::ArrowLeft) => -STEP,
-                    Key::Named(NamedKey::ArrowRight) => STEP,
+                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp) => -STEP,
+                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowDown) => STEP,
                     _ => return,
                 };
                 event.prevent_default();
@@ -131,13 +164,14 @@ mod tests {
     #[test]
     fn the_bar_follows_the_pointer() {
         let drag = Drag {
-            from_x: 500.0,
+            stacked: false,
+            from: 500.0,
             from_percent: 50.0,
-            total_width: 1000.0,
+            total: 1000.0,
         };
-        assert_eq!(drag.percent_at(500.0), 50.0);
-        assert_eq!(drag.percent_at(300.0), 30.0);
-        assert_eq!(drag.percent_at(650.0), 65.0);
+        assert_eq!(drag.percent_at(500.0, 0.0), 50.0);
+        assert_eq!(drag.percent_at(300.0, 0.0), 30.0);
+        assert_eq!(drag.percent_at(650.0, 0.0), 65.0);
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub enum TeamMode {
     Text,
     /// What the room sees.
     Slides,
+    /// The slides of all elements at once, as small pictures.
+    Overview,
 }
 
 impl TeamMode {
@@ -29,18 +31,19 @@ impl TeamMode {
             TeamMode::Notes => "detail.tab_notation",
             TeamMode::Text => "detail.tab_text",
             TeamMode::Slides => "team.slides",
+            TeamMode::Overview => "presenter.view_grid",
         }
     }
 
     /// How an element can be shown, the most useful for playing first.
     pub fn available_for(chapter: &SlideChapter) -> Vec<TeamMode> {
-        match &chapter.song {
-            Some(song) if song.has_voice_content() => {
-                vec![TeamMode::Notes, TeamMode::Text, TeamMode::Slides]
-            }
-            Some(_) => vec![TeamMode::Text, TeamMode::Slides],
-            None => vec![TeamMode::Slides],
-        }
+        let mut available = match &chapter.song {
+            Some(song) if song.has_voice_content() => vec![TeamMode::Notes, TeamMode::Text],
+            Some(_) => vec![TeamMode::Text],
+            None => Vec::new(),
+        };
+        available.extend([TeamMode::Slides, TeamMode::Overview]);
+        available
     }
 
     /// This one where the element has it, and the nearest thing where it has
@@ -91,6 +94,7 @@ pub struct TeamSizes {
     pub notes: u16,
     pub text: u16,
     pub slides: u16,
+    pub overview: u16,
 }
 
 impl Default for TeamSizes {
@@ -99,6 +103,7 @@ impl Default for TeamSizes {
             notes: 100,
             text: 100,
             slides: 100,
+            overview: 100,
         }
     }
 }
@@ -113,6 +118,7 @@ impl TeamSizes {
             TeamMode::Notes => self.notes,
             TeamMode::Text => self.text,
             TeamMode::Slides => self.slides,
+            TeamMode::Overview => self.overview,
         };
         // What a browser has kept may be anything.
         size.clamp(Self::SMALLEST, Self::LARGEST)
@@ -124,6 +130,7 @@ impl TeamSizes {
             TeamMode::Notes => self.notes = size,
             TeamMode::Text => self.text = size,
             TeamMode::Slides => self.slides = size,
+            TeamMode::Overview => self.overview = size,
         }
     }
 }

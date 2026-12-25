@@ -12,7 +12,7 @@ const mode = (page, name) => page.locator('.team-modes').getByRole('button', { n
 
 /// Opens the view and gives the password it asks for.
 async function openTeam(page) {
-  await page.goto('/team-view');
+  await page.goto('/teamview');
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#submit').click();
   await expect(page.locator('.team-view')).toBeVisible();
@@ -29,7 +29,7 @@ test.afterAll(async ({ request }) => {
 });
 
 test('it is not shown to anybody without the password', async ({ page, request }) => {
-  await page.goto('/team-view');
+  await page.goto('/teamview');
   await page.locator('#password').fill('guessed');
   await page.locator('#submit').click();
   await expect(page.locator('#problem')).not.toBeEmpty();

@@ -11,7 +11,10 @@ use crate::logic::contexts::use_shared_presentations;
 use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
 use crate::logic::settings::{PresentationDesign, PresenterConsoleView, use_settings};
-use crate::logic::states::{Division, RunningPresentation, VideoCommand, VideoPlayback};
+use crate::logic::song_notation::staff_of_part;
+use crate::logic::states::{
+    Division, RunningPresentation, SlideChapter, VideoCommand, VideoPlayback,
+};
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{
     SYNC_KEY_ACTIVE, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_PRESENTATION,
@@ -23,10 +26,12 @@ use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
+use super::detail_components::Staff;
 use super::jump_sidebar::{JumpSidebar, JumpTarget};
 use super::presentation_components::{
     PresentationRendererComponent, PresentationRole, StaticSlideRendererComponent,
 };
+use super::splitter::{self, Splitter};
 
 /// The stylesheet of the presenter console.
 ///
@@ -329,6 +334,15 @@ fn PresenterHeader(
     let mut settings = use_settings();
     let current_view = *view.read();
 
+    let with_notes = settings.read().presenter_console_notes;
+    let has_notes = use_memo(move || {
+        running_presentation
+            .read()
+            .presentation
+            .iter()
+            .any(chapter_has_notes)
+    });
+
     // How far through the service the presentation is. The counter in the
     // control bar says it in numbers; this says it at a glance, which is what
     // is wanted from across a room while something else is being read.
@@ -351,6 +365,22 @@ fn PresenterHeader(
                     max: "{total_slides}",
                     aria_label: t!("presenter.progress").to_string(),
                     title: format!("{slides_done} / {total_slides}"),
+                }
+            }
+
+            if current_view == PresenterConsoleView::Text && has_notes() {
+                div { class: "presenter-view-toggle",
+                    button {
+                        class: if with_notes { "view-toggle-btn active" } else { "view-toggle-btn" },
+                        aria_pressed: with_notes.to_string(),
+                        title: t!("presenter.notes_help").to_string(),
+                        onclick: move |_| {
+                            remember(ConsoleHost::current(), &mut settings, |settings| {
+                                settings.presenter_console_notes = !with_notes;
+                            });
+                        },
+                        {t!("presenter.notes").to_string()}
+                    }
                 }
             }
 
@@ -418,6 +448,13 @@ fn PresenterContent(
 
     let overview = *view.read() == PresenterConsoleView::Grid;
 
+    // Kept beside the settings while the bar is being dragged, as in the
+    // detail view.
+    let mut settings = use_settings();
+    let words: Signal<f64> =
+        use_signal(|| splitter::within_limits(settings.peek().presenter_console_text_percent));
+    let mut panels: Signal<Option<std::rc::Rc<MountedData>>> = use_signal(|| None);
+
     // One tree for both views, with the preview panel in the same place in it
     // either way. That is not tidiness: the console's own `<video>` element
     // lives several layers inside that panel, and a component that is left out
@@ -434,12 +471,27 @@ fn PresenterContent(
                 "presenter-content presenter-content-with-jumps"
             },
             { sidebar }
-            if overview {
-                PresenterGridPanel { running_presentation }
-            } else {
-                PresenterTextPanel { running_presentation }
+            div {
+                class: "presenter-panels",
+                style: "--console-words: {words}fr; --console-preview: {100.0 - words()}fr;",
+                onmounted: move |event: Event<MountedData>| panels.set(Some(event.data())),
+                if overview {
+                    PresenterGridPanel { running_presentation }
+                } else {
+                    PresenterTextPanel { running_presentation }
+                    Splitter {
+                        percent: words,
+                        columns: panels,
+                        label: t!("presenter.panel_size").to_string(),
+                        onsettled: move |percent| {
+                            remember(ConsoleHost::current(), &mut settings, |settings| {
+                                settings.presenter_console_text_percent = percent;
+                            });
+                        },
+                    }
+                }
+                PresenterPreviewPanel { running_presentation, hidden: overview }
             }
-            PresenterPreviewPanel { running_presentation, hidden: overview }
         }
 
         // The overview has no preview for the controls to sit under, so in it
@@ -455,9 +507,64 @@ fn PresenterContent(
 /// Left panel: scrollable chapter list with slide text
 #[component]
 fn PresenterTextPanel(running_presentation: Signal<RunningPresentation>) -> Element {
+    let settings = use_settings();
+    let notes = use_memo(move || settings.read().presenter_console_notes);
     rsx! {
-        SlideList { running_presentation }
+        SlideList { running_presentation, notes: notes() }
     }
+}
+
+/// Whether there is a melody to show beside the words of a chapter.
+fn chapter_has_notes(chapter: &SlideChapter) -> bool {
+    chapter
+        .song
+        .as_ref()
+        .is_some_and(|song| song.has_voice_content())
+}
+
+/// The staffs to show at each slide of the chapters: first those that stand
+/// over the slide, because it is only the beginning of what they show, then
+/// those that take the place of its words.
+type SlideStaffs = (Option<Result<String, String>>, Vec<Result<String, String>>);
+
+/// The notes of every slide of a chapter.
+///
+/// A slide that shows notes itself has them here as well. The others have the
+/// staff of the verse they are from, once, however many slides it takes.
+fn staffs_of(chapter: &SlideChapter) -> Vec<SlideStaffs> {
+    let song = chapter.song.as_ref().filter(|_| chapter_has_notes(chapter));
+    let parts = song.map(|song| song.ordered_parts()).unwrap_or_default();
+    let sung = |slide: usize| chapter.sung_parts.get(slide).copied().flatten();
+
+    chapter
+        .slides
+        .iter()
+        .enumerate()
+        .map(|(index, slide)| {
+            if let SlideContent::Complex(content) = &slide.slide_content {
+                let own: Vec<_> = content
+                    .rows
+                    .iter()
+                    .filter(|row| row.is_notation())
+                    .map(|row| Ok(row.content.clone()))
+                    .collect();
+                if !own.is_empty() {
+                    return (None, own);
+                }
+            }
+            let part = sung(index);
+            let begins = index == 0 || sung(index - 1) != part;
+            let staff = part
+                .filter(|_| begins)
+                .and_then(|part| parts.get(part))
+                .and_then(|part| staff_of_part(song?, part));
+            match staff {
+                Some(staff) if sung(index + 1) == part => (Some(staff), Vec::new()),
+                Some(staff) => (None, vec![staff]),
+                None => (None, Vec::new()),
+            }
+        })
+        .collect()
 }
 
 /// Every slide of the service, the current one marked.
@@ -490,8 +597,39 @@ pub fn SlideList(
     /// one.
     #[props(default)]
     context: Option<usize>,
+    /// Whether songs that have notes are shown with them.
+    #[props(default)]
+    notes: bool,
 ) -> Element {
+    // Written down once for a presentation, and not with every slide.
+    let songs = use_memo(move || {
+        let rp = running_presentation.read();
+        let song = |chapter: &SlideChapter| (chapter.id, chapter.slides.len());
+        rp.presentation.iter().map(song).collect::<Vec<_>>()
+    });
+    let staffs = use_memo(use_reactive!(|notes| {
+        songs.read();
+        if !notes {
+            return Vec::new();
+        }
+        let rp = running_presentation.peek();
+        rp.presentation.iter().map(staffs_of).collect::<Vec<_>>()
+    }));
+    // An entry with notes stays in place when it becomes the current one: put
+    // there anew, as the others are, its staff would be drawn again.
+    let at = use_memo(move || {
+        let rp = running_presentation.read();
+        let position = rp.position.as_ref()?;
+        Some((position.chapter(), position.chapter_slide()))
+    });
+    use_effect(use_reactive!(|notes| {
+        if notes && at().is_some() {
+            follow_in_panel(".presenter-slide-item.active", ".presenter-text-panel");
+        }
+    }));
+
     let rp = running_presentation.read();
+    let staffs = staffs.read();
     let current_chapter = rp.position.as_ref().map(|p| p.chapter()).unwrap_or(0);
     let current_slide = rp.position.as_ref().map(|p| p.chapter_slide()).unwrap_or(0);
     // Where the service is, counted over the whole of it, so that "two slides
@@ -542,12 +680,31 @@ pub fn SlideList(
                                         let is_active = ch_idx == current_chapter && page.contains(&current_slide);
                                         let in_range = in_range(&page);
                                         let sl_idx = page.start;
+                                        let (over, own) = staffs
+                                            .get(ch_idx)
+                                            .and_then(|chapter| chapter.get(sl_idx))
+                                            .cloned()
+                                            .unwrap_or_default();
+                                        // What the staff does not show: a translation, say.
+                                        let beside = match &slide.slide_content {
+                                            SlideContent::Complex(content) if !own.is_empty() => {
+                                                words_beside_notes(&content.rows)
+                                            }
+                                            _ => Vec::new(),
+                                        };
+                                        let key = match notes {
+                                            true => format!("{ch_idx}-{sl_idx}"),
+                                            false => format!("{ch_idx}-{sl_idx}-{is_active}"),
+                                        };
                                         rsx! {
+                                            if let Some(abc) = over.filter(|_| in_range) {
+                                                div { class: "presenter-part-staff", Staff { abc } }
+                                            }
                                             if in_range {
                                                 div {
                                                     // key forces Dioxus to remount when the active slide changes,
                                                     // ensuring onmounted fires on the newly-active element.
-                                                    key: "{ch_idx}-{sl_idx}-{is_active}",
+                                                    key: "{key}",
                                                     class: if is_active { "presenter-slide-item active" } else { "presenter-slide-item" },
                                                     onclick: move |_| {
                                                         if interactive {
@@ -562,7 +719,18 @@ pub fn SlideList(
                                                             );
                                                         }
                                                     },
-                                                    PresenterSlideTextContent { slide_content: slide.slide_content.clone() }
+                                                    if own.is_empty() {
+                                                        PresenterSlideTextContent { slide_content: slide.slide_content.clone() }
+                                                    } else {
+                                                        for abc in own {
+                                                            Staff { abc }
+                                                        }
+                                                        div { class: "slide-text-content",
+                                                            for line in beside {
+                                                                p { "{line}" }
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -608,6 +776,35 @@ fn center_in_panel(item: &str, panel: &str) {
     ));
 }
 
+/// [`center_in_panel`] for a panel that is still growing: staffs are drawn
+/// after the page, and everything under them moves down. Ends when somebody
+/// scrolls.
+fn follow_in_panel(item: &str, panel: &str) {
+    center_in_panel(item, panel);
+    let selectors = serde_json::json!({ "item": item, "panel": panel });
+    let _ = document::eval(&format!(
+        r#"const {{ item, panel }} = {selectors};
+           clearInterval(window.__followInPanel);
+           const box = document.querySelector(panel);
+           if (!box) {{ return; }}
+           const until = Date.now() + 2500;
+           let height = box.scrollHeight;
+           const stop = () => clearInterval(window.__followInPanel);
+           box.addEventListener("wheel", stop, {{ once: true, passive: true }});
+           box.addEventListener("touchmove", stop, {{ once: true, passive: true }});
+           window.__followInPanel = setInterval(function () {{
+               if (Date.now() > until) {{ stop(); return; }}
+               if (box.scrollHeight === height) {{ return; }}
+               height = box.scrollHeight;
+               const element = box.querySelector(item);
+               if (!element) {{ return; }}
+               const outer = box.getBoundingClientRect();
+               const inner = element.getBoundingClientRect();
+               box.scrollBy({{ top: inner.top + inner.height / 2 - outer.top - outer.height / 2 }});
+           }}, 100);"#
+    ));
+}
+
 /// Whether the slide at `overall` is near enough to `current` to be drawn.
 ///
 /// `None` is "no limit", which is the console. Kept apart from the component
@@ -633,27 +830,11 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
         use_signal(move || settings.read().presenter_console_grid_size);
 
     let rp = running_presentation.read();
-    let current_chapter = rp.position.as_ref().map(|p| p.chapter()).unwrap_or(0);
-    let current_slide = rp.position.as_ref().map(|p| p.chapter_slide()).unwrap_or(0);
+    let current = rp.position.as_ref().map_or((0, 0), |position| {
+        (position.chapter(), position.chapter_slide())
+    });
 
     let size = *grid_size.read();
-    // Columns of exactly the thumbnail's width. Columns that stretch to fill
-    // the row leave the slide narrower than the cell it sits in, and the
-    // scale no longer the one the column was built for.
-    let grid_style = format!("grid-template-columns: repeat(auto-fill, {size}px);");
-    // The size the presentation window is actually laid out at — not the
-    // monitor's, which is in physical pixels and is two thirds larger on a
-    // screen at 150% scaling. Laying the thumbnail out at a different size
-    // breaks its text in different places, and then it is no longer a picture
-    // of the slide.
-    let (native_w, native_h) = rp.layout_size();
-    // The slide is laid out at the presentation's size and then scaled down as
-    // a whole — see `.slide-scale`. Everything keeps its proportions, which is
-    // what makes the thumbnail a picture of the slide rather than the same
-    // slide re-laid-out into a smaller page.
-    let scale = size as f64 / native_w;
-    // The scaled height matches the presentation aspect ratio
-    let thumb_height = (size as f64 * native_h / native_w).round() as u32;
 
     rsx! {
         div { class: "presenter-grid-panel",
@@ -685,74 +866,128 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
                     },
                 }
             }
-            for (ch_idx , chapter) in rp.presentation.iter().enumerate() {
-                {
-                    let design = chapter
-                        .presentation_design_option
-                        .clone()
-                        .unwrap_or(PresentationDesign::default());
-                    rsx! {
-                        div { class: "presenter-grid-chapter",
-                            h4 { class: if ch_idx == current_chapter { "presenter-chapter-title active" } else { "presenter-chapter-title" },
-                                {chapter.source_file.name.clone()}
-                            }
-                            div { class: "presenter-grid-slides", style: "{grid_style}",
-                                for page in crate::logic::office::pages_among(&chapter.slides) {
-                                    {
-                                        let is_active = ch_idx == current_chapter && page.contains(&current_slide);
-                                        // A page on which things happen is shown with all of
-                                        // them done, and the one that is up as it is. Going to
-                                        // it goes to its beginning.
-                                        let shown = if is_active { current_slide } else { page.end - 1 };
-                                        let Some(slide) = chapter.slides.get(shown) else {
-                                            return rsx! {};
-                                        };
-                                        let sl_idx = page.start;
-                                        rsx! {
+            { slide_tiles(&rp.presentation, Tiles {
+                layout: rp.layout_size(),
+                width: size,
+                current: Some(current),
+                mirrors: true,
+                centered_in: Some(".presenter-grid-panel"),
+                on_select: Callback::new(move |(chapter, slide)| {
+                    running_presentation.write().jump_to(chapter, slide);
+                }),
+            }) }
+        }
+    }
+}
+
+/// How [`slide_tiles`] draws.
+pub(crate) struct Tiles {
+    /// The size the slides are laid out at.
+    pub layout: (f64, f64),
+    /// How wide each one is shown, in pixels.
+    pub width: u32,
+    /// The slide the room is at, as its chapter and its place in it.
+    pub current: Option<(usize, usize)>,
+    /// Whether a video on that slide is shown running; see [`MirroredSlide`].
+    pub mirrors: bool,
+    /// The panel that slide is brought to the middle of, by its selector.
+    pub centered_in: Option<&'static str>,
+    pub on_select: Callback<(usize, usize)>,
+}
+
+/// Every slide of the presentation as a small picture, element by element.
+///
+/// For the presenter console and the team view. A function rather than a
+/// component, so that the chapters need not be copied for it.
+pub(crate) fn slide_tiles(chapters: &[SlideChapter], tiles: Tiles) -> Element {
+    let current = tiles.current;
+    let size = tiles.width;
+    // Columns of exactly the thumbnail's width. Columns that stretch to fill
+    // the row leave the slide narrower than the cell it sits in, and the
+    // scale no longer the one the column was built for.
+    let grid_style = format!("grid-template-columns: repeat(auto-fill, {size}px);");
+    // The size the presentation window is actually laid out at — not the
+    // monitor's, which is in physical pixels and is two thirds larger on a
+    // screen at 150% scaling. Laying the thumbnail out at a different size
+    // breaks its text in different places, and then it is no longer a picture
+    // of the slide.
+    let (native_w, native_h) = tiles.layout;
+    // The slide is laid out at the presentation's size and then scaled down as
+    // a whole — see `.slide-scale`. Everything keeps its proportions, which is
+    // what makes the thumbnail a picture of the slide rather than the same
+    // slide re-laid-out into a smaller page.
+    let scale = f64::from(size) / native_w;
+    // The scaled height matches the presentation aspect ratio
+    let thumb_height = (f64::from(size) * native_h / native_w).round() as u32;
+
+    rsx! {
+        for (ch_idx , chapter) in chapters.iter().enumerate() {
+            {
+                let design = chapter
+                    .presentation_design_option
+                    .clone()
+                    .unwrap_or(PresentationDesign::default());
+                rsx! {
+                    div { class: "presenter-grid-chapter", "data-chapter": "{ch_idx}",
+                        h4 { class: if current.is_some_and(|(chapter, _)| chapter == ch_idx) { "presenter-chapter-title active" } else { "presenter-chapter-title" },
+                            {chapter.source_file.name.clone()}
+                        }
+                        div { class: "presenter-grid-slides", style: "{grid_style}",
+                            for page in crate::logic::office::pages_among(&chapter.slides) {
+                                {
+                                    let up = current
+                                            .filter(|(chapter, slide)| *chapter == ch_idx && page.contains(slide));
+                                        let is_active = up.is_some();
+                                    // A page on which things happen is shown with all of
+                                    // them done, and the one that is up as it is. Going to
+                                    // it goes to its beginning.
+                                    let shown = up.map_or(page.end - 1, |(_, slide)| slide);
+                                    let Some(slide) = chapter.slides.get(shown) else {
+                                        return rsx! {};
+                                    };
+                                    let sl_idx = page.start;
+                                    rsx! {
+                                        div {
+                                            key: "{ch_idx}-{sl_idx}-{is_active}",
+                                            class: if is_active { "presenter-grid-slide active" } else { "presenter-grid-slide" },
+                                            // What this thumbnail measures
+                                            // while it is off screen and
+                                            // not being drawn. Without it a
+                                            // skipped thumbnail measures
+                                            // nothing and the grid collapses
+                                            // as it scrolls. See
+                                            // `.presenter-grid-slide`.
+                                            "data-current": is_active.then_some("true"),
+                                            style: "contain-intrinsic-size: {size}px {thumb_height}px;",
+                                            onclick: move |_| {
+                                                tiles.on_select.call((ch_idx, sl_idx));
+                                            },
+                                            onmounted: move |_| {
+                                                if is_active && let Some(panel) = tiles.centered_in {
+                                                    center_in_panel(".presenter-grid-slide.active", panel);
+                                                }
+                                            },
                                             div {
-                                                key: "{ch_idx}-{sl_idx}-{is_active}",
-                                                class: if is_active { "presenter-grid-slide active" } else { "presenter-grid-slide" },
-                                                // What this thumbnail measures
-                                                // while it is off screen and
-                                                // not being drawn. Without it a
-                                                // skipped thumbnail measures
-                                                // nothing and the grid collapses
-                                                // as it scrolls. See
-                                                // `.presenter-grid-slide`.
-                                                style: "contain-intrinsic-size: {size}px {thumb_height}px;",
-                                                onclick: move |_| {
-                                                    running_presentation.write().jump_to(ch_idx, sl_idx);
-                                                },
-                                                onmounted: move |_| {
-                                                    if is_active {
-                                                        center_in_panel(
-                                                            ".presenter-grid-slide.active",
-                                                            ".presenter-grid-panel",
-                                                        );
-                                                    }
-                                                },
+                                                class: "presenter-grid-slide-inner slide-scale",
+                                                style: "width: {size}px; height: {thumb_height}px;",
                                                 div {
-                                                    class: "presenter-grid-slide-inner slide-scale",
-                                                    style: "width: {size}px; height: {thumb_height}px;",
-                                                    div {
-                                                        class: "slide-scale-inner",
-                                                        style: "width: {native_w}px; height: {native_h}px; transform: scale({scale});",
-                                                        // The thumbnail of the slide that is up shows what
-                                                        // the room is watching, which for a video means the
-                                                        // video and not its first frame. Every other
-                                                        // thumbnail stays a still; see [`MirroredSlide`].
-                                                        if is_active {
-                                                            MirroredSlide {
-                                                                slide: slide.clone(),
-                                                                languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
-                                                                presentation_design: design.clone(),
-                                                            }
-                                                        } else {
-                                                            StaticSlideRendererComponent {
-                                                                slide: slide.clone(),
-                                                                languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
-                                                                presentation_design: design.clone(),
-                                                            }
+                                                    class: "slide-scale-inner",
+                                                    style: "width: {native_w}px; height: {native_h}px; transform: scale({scale});",
+                                                    // The thumbnail of the slide that is up shows what
+                                                    // the room is watching, which for a video means the
+                                                    // video and not its first frame. Every other
+                                                    // thumbnail stays a still; see [`MirroredSlide`].
+                                                    if is_active && tiles.mirrors {
+                                                        MirroredSlide {
+                                                            slide: slide.clone(),
+                                                            languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
+                                                            presentation_design: design.clone(),
+                                                        }
+                                                    } else {
+                                                        StaticSlideRendererComponent {
+                                                            slide: slide.clone(),
+                                                            languages: chapter.languages.get(sl_idx).cloned().unwrap_or_default(),
+                                                            presentation_design: design.clone(),
                                                         }
                                                     }
                                                 }
@@ -841,6 +1076,12 @@ fn readable_rows(rows: &[SlideRow]) -> Vec<String> {
         .map(|row| row.content.clone())
         .filter(|content| !content.trim().is_empty())
         .collect()
+}
+
+/// The rows of a slide with notes that are not printed under them already.
+fn words_beside_notes(rows: &[SlideRow]) -> Vec<String> {
+    let rows: Vec<SlideRow> = rows.iter().filter(|row| !row.redundant).cloned().collect();
+    readable_rows(&rows)
 }
 
 /// Extracts and renders text from a slide for the presenter console text panel
@@ -1009,9 +1250,9 @@ fn PresenterPreviewPanel(
     // — see `.slide-scale`. That is what makes the preview show the slide the
     // audience is looking at, down to where the text breaks, and what lets a
     // scroll position taken from one mean the same in the other.
-    const PREVIEW_WIDTH: f64 = 480.0;
-    let scale = PREVIEW_WIDTH / native_w;
-    let preview_height = (PREVIEW_WIDTH * native_h / native_w).round();
+    // How large it is shown is up to the stylesheet, which knows how large the
+    // panel is: see `.presenter-preview`.
+    let measures = format!("--slide-width: {native_w}; --slide-height: {native_h};");
 
     let timer_seconds = rp.get_current_timer_settings().map(|t| t.timer_seconds);
     // Which slide of the service is on the wall — the same count the header
@@ -1030,11 +1271,10 @@ fn PresenterPreviewPanel(
             aria_hidden: hidden.to_string(),
             h4 { {t!("presenter.preview").to_string()} }
             div {
-                class: "presentation-preview slide-scale",
-                style: "width: {PREVIEW_WIDTH}px; height: {preview_height}px; border-radius: 4px;",
+                class: "presentation-preview presenter-preview slide-scale slide-fitted",
+                style: "{measures}",
                 div {
                     class: "slide-scale-inner",
-                    style: "width: {native_w}px; height: {native_h}px; transform: scale({scale});",
                     PresentationRendererComponent { running_presentation, role: PresentationRole::Follower }
                 }
                 // The timer and the counter belong to the console, not to the
@@ -1156,9 +1396,9 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
     // What can be shown, and what a moderator needs, is *which slide* the
     // phones are on and what design it is wearing.
     let (native_w, native_h) = rp.layout_size();
-    const PREVIEW_WIDTH: f64 = 480.0;
-    let scale = PREVIEW_WIDTH / native_w;
-    let preview_height = (PREVIEW_WIDTH * native_h / native_w).round();
+    // How large it is shown is up to the stylesheet, which knows how large the
+    // panel is: see `.presenter-preview`.
+    let measures = format!("--slide-width: {native_w}; --slide-height: {native_h};");
 
     // Which slide the phones are on, counted in their own division — the whole
     // point of showing this is that it is not the projection's number.
@@ -1211,11 +1451,10 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
 
         if differs {
             div {
-                    class: "presentation-preview slide-scale",
-                    style: "width: {PREVIEW_WIDTH}px; height: {preview_height}px; border-radius: 4px;",
+                    class: "presentation-preview presenter-preview slide-scale slide-fitted",
+                    style: "{measures}",
                     div {
                         class: "slide-scale-inner",
-                        style: "width: {native_w}px; height: {native_h}px; transform: scale({scale});",
                         // Drawn the way the view's design says, which for a
                         // monitor design is its layout — this drew a single
                         // slide whatever the design was, so the operator was

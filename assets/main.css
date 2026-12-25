@@ -3075,11 +3075,42 @@ div.inline-div {
 
 /* --------------------------------------------------------------------------
    The bar between the two columns of the detail view. A narrow window shows
-   one column at a time and has nothing to divide.
+   one column at a time and has nothing to divide. The presenter console has
+   one as well, at every width; see `.presenter-panels`.
    -------------------------------------------------------------------------- */
 
 .splitter {
     display: none;
+    justify-content: center;
+    align-items: center;
+    width: 1rem;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.splitter::before {
+    /* A grip in the middle: a line alone is lost beside the borders of
+       the list. */
+    content: "";
+    width: 4px;
+    height: 3rem;
+    border-radius: 2px;
+    background-color: var(--pico-secondary-border);
+    opacity: 0.6;
+}
+
+.splitter:hover::before,
+.splitter:focus-visible::before,
+.splitter-held::before {
+    height: 100%;
+    background-color: var(--pico-primary);
+    opacity: 1;
+}
+
+.splitter:focus {
+    outline: none;
 }
 
 @media only screen and (min-width: 768px) {
@@ -3090,35 +3121,5 @@ div.inline-div {
 
     .splitter {
         display: flex;
-        justify-content: center;
-        align-items: center;
-        width: 1rem;
-        cursor: col-resize;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-    }
-
-    .splitter::before {
-        /* A grip in the middle: a line alone is lost beside the borders of
-           the list. */
-        content: "";
-        width: 4px;
-        height: 3rem;
-        border-radius: 2px;
-        background-color: var(--pico-secondary-border);
-        opacity: 0.6;
-    }
-
-    .splitter:hover::before,
-    .splitter:focus-visible::before,
-    .splitter-held::before {
-        height: 100%;
-        background-color: var(--pico-primary);
-        opacity: 1;
-    }
-
-    .splitter:focus {
-        outline: none;
     }
 }

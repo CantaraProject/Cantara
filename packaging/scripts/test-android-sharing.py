@@ -42,12 +42,17 @@ def adb(*arguments, check=True):
 
 def on_screen():
     """Every element with a text and a place on the screen."""
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    # An old tree would be taken for what is there now.
+    adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
+    said = adb("shell", "uiautomator dump /sdcard/ui.xml 2>&1", check=False)
     tree = adb("shell", "cat", "/sdcard/ui.xml", check=False)
     try:
         root = ElementTree.fromstring(tree)
     except ElementTree.ParseError:
+        # Not an empty screen: Android did not say what is on it.
+        on_screen.failure = " ".join(said.split())[:200] or "uiautomator said nothing"
         return []
+    on_screen.failure = None
     found = []
     for node in root.iter("node"):
         text = (node.get("text") or node.get("content-desc") or "").strip()
@@ -55,6 +60,9 @@ def on_screen():
         if text and right - left > 4 and bottom - top > 4:
             found.append((text, (left + right) // 2, (top + bottom) // 2))
     return found
+
+
+on_screen.failure = None
 
 
 def size():
@@ -94,7 +102,11 @@ def wait_for(wanted, seconds=60, between=lambda: None, above=1.0):
         between()
         time.sleep(1)
     texts = sorted({text for text, _, _ in on_screen()})
-    raise RuntimeError(f"“{wanted}” is not on the screen. There is: {texts}")
+    there = f"There is: {texts}"
+    if on_screen.failure:
+        there = f"Android does not say what is: {on_screen.failure}"
+    process = adb("shell", "pidof", PACKAGE, check=False).strip() or "gone"
+    raise RuntimeError(f"“{wanted}” is not on the screen. {there}. Process: {process}")
 
 
 def tap(wanted, seconds=60, between=lambda: None, above=1.0):
@@ -140,6 +152,28 @@ def wifi_is_in_use():
     # Reserved for documentation, and nothing is sent to it.
     route = adb("shell", "ip", "route", "get", "203.0.113.1", check=False)
     return re.search(r"\bdev wlan0\b", route) is not None
+
+
+def bring_up_wifi():
+    """Waits for the wi-fi, and switches it off and on if it does not come.
+
+    That is the emulator's own doing and happens before Cantara is started, so
+    a second try hides nothing about Cantara."""
+    for attempt in range(3):
+        try:
+            wait_until(wifi_is_in_use, "the wi-fi is in use", 60)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                route = adb("shell", "ip", "route", "get", "203.0.113.1", check=False)
+                raise RuntimeError(
+                    "the emulator's wi-fi did not come up, Cantara was not started. "
+                    f"Route: {' '.join(route.split()) or 'none'}"
+                ) from None
+        print("the wi-fi is not in use, switching it off and on")
+        adb("shell", "svc", "wifi", "disable", check=False)
+        time.sleep(3)
+        adb("shell", "svc", "wifi", "enable", check=False)
 
 
 def console_status():
@@ -230,7 +264,7 @@ def test(apk):
     # Of several networks Cantara shows the one with internet first. The
     # emulator's mobile network is called `eth0` like a cable, and is that one
     # until the wi-fi is up.
-    wait_until(wifi_is_in_use, "the wi-fi is in use", 90)
+    bring_up_wifi()
     adb("logcat", "-c")
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")

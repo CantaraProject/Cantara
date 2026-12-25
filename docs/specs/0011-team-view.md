@@ -24,8 +24,8 @@ and writes nothing to them. Where they come from is the only difference:
 | Place | Around it |
 | --- | --- |
 | Desktop | a window of its own (`WindowPage::Team`) |
-| Phone and browser build | the page `/team-view` |
-| Local network | `RemoteTeamRoot`, `/team-view` on the helper |
+| Phone and browser build | the page `/teamview` |
+| Local network | `RemoteTeamRoot`, `/teamview` on the helper |
 | Cantara server | the link of the presentation with `?view=team` |
 
 On the computer itself the view shows the selection while nothing is running,
