@@ -270,8 +270,8 @@ fn a_default_that_is_no_longer_there_falls_back_to_the_first() {
 }
 
 /// An import has to go into a folder on this computer. A downloaded
-/// repository is unpacked afresh on every start, so a song written into
-/// one would be gone by the next — it is not offered.
+/// repository is replaced with every update, so a song written into
+/// one would be gone after the next — it is not offered.
 #[test]
 fn only_a_folder_on_this_computer_can_be_imported_into() {
     let settings = Settings {
@@ -1294,11 +1294,19 @@ fn test_github_zipball_url() {
 }
 
 #[test]
-fn test_github_cache_key() {
+fn only_what_is_an_archive_on_the_network_is_downloaded() {
+    let github = Repository::new_github("owner".into(), "repo".into(), Some("secret".into()));
+    let download = github.repository_type.download().unwrap();
+    // The build-time bundled repositories of the web build lie under it.
+    assert_eq!(download.key, "web-github://owner/repo");
     assert_eq!(
-        RepositoryType::github_cache_key("owner", "repo"),
-        "github://owner/repo"
+        download.url,
+        "https://api.github.com/repos/owner/repo/zipball"
     );
+    assert_eq!(download.token.as_deref(), Some("secret"));
+
+    let folder = Repository::new_local_folder("Mine".into(), "/songs".into());
+    assert_eq!(folder.repository_type.download(), None);
 }
 
 #[test]

@@ -12,7 +12,7 @@
 //!    renamed or moved into another repository.
 //! 2. Otherwise a hash of the file's path *within its repository*
 //!    ([`SourceFile::relative_path`]). The full path is unusable: a downloaded
-//!    repository lands in a fresh temporary directory on every start, and the
+//!    repository lands in a new directory with every update, and the
 //!    web build addresses the same file through a VFS scheme.
 //!
 //! Nothing here is authoritative — an identifier that resolves to nothing is

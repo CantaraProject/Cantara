@@ -14,8 +14,6 @@ use crate::logic::sourcefiles::{count_source_files, get_source_files};
 // is not — `repository_folder` hands one back on every target.
 use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
-#[cfg(not(target_arch = "wasm32"))]
-use reqwest::Client as AsyncClient;
 use rgb::*;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
@@ -23,17 +21,12 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
-use std::{
-    fs,
-    io::{self, Write},
-};
-#[cfg(not(target_arch = "wasm32"))]
-use tempfile::TempDir;
+use std::{fs, io};
 use uuid::Uuid;
-use zip::ZipArchive;
 
 mod css_values;
 mod design;
+mod downloads;
 mod font;
 mod monitor;
 #[cfg(not(target_arch = "wasm32"))]
@@ -42,8 +35,6 @@ mod presenter;
 mod repository;
 mod shipped_designs;
 mod stream;
-#[cfg(target_arch = "wasm32")]
-mod web_downloads;
 
 pub use css_values::*;
 pub use design::*;
@@ -718,8 +709,8 @@ impl Settings {
 
     /// Which repositories an import could be written into.
     ///
-    /// A downloaded one is a copy of somebody else's library that is unpacked
-    /// again on every start, so writing a song into it would lose the song.
+    /// A downloaded one is a copy of somebody else's library that every update
+    /// replaces, so writing a song into it would lose the song.
     /// Only a folder on this computer is offered.
     pub fn writable_repositories(&self) -> Vec<(usize, &Repository)> {
         self.repositories
@@ -736,8 +727,8 @@ impl Settings {
 
     /// The folder a repository is, where it is one on this computer.
     ///
-    /// `None` for a downloaded repository, which is unpacked afresh on every
-    /// start — a song written into one would be gone by the next.
+    /// `None` for a downloaded repository, which every update replaces — a song
+    /// written into one would be gone after the next.
     pub fn repository_folder(&self, index: usize) -> Option<PathBuf> {
         match self
             .repositories

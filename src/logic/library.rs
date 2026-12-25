@@ -42,7 +42,7 @@ pub struct Origin {
     pub cloud: bool,
 
     /// Whether a change can be written there to stay. A downloaded archive is
-    /// unpacked anew on every start, and would lose it.
+    /// replaced with every update, and would lose it.
     pub writable: bool,
 }
 
@@ -103,8 +103,8 @@ impl LibraryCopy {
     }
 
     /// Whether `other` is this copy at another time. Not decided by the path:
-    /// a server's file gets a new one with every version, and an archive is
-    /// unpacked somewhere else on every start.
+    /// a server's file gets a new one with every version, and so does an
+    /// archive's with every update.
     pub fn is_same_place(&self, other: &LibraryCopy) -> bool {
         self.origin.key == other.origin.key
             && match (&self.file.relative_path, &other.file.relative_path) {

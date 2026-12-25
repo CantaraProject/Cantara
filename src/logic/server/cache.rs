@@ -13,36 +13,22 @@
 //! last index and the files it names are all there is to read.
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use cantara_api::LibraryIndex;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{Client, ServerItem, client_for, display_name, remember_item};
+use crate::logic::disk_cache;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 
 /// How long a version nothing refers to any more is kept.
 const KEEP_UNREFERENCED: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-pub(crate) fn cache_root() -> Option<PathBuf> {
-    #[cfg(target_os = "android")]
-    {
-        crate::logic::settings::get_settings_folder().map(|dir| dir.join("cache"))
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        dirs::cache_dir()
-            .map(|dir| dir.join("cantara"))
-            .or_else(|| crate::logic::settings::get_settings_folder().map(|dir| dir.join("cache")))
-    }
-}
-
 pub fn library_dir(instance: Uuid, library: Uuid) -> Option<PathBuf> {
     Some(
-        cache_root()?
+        disk_cache::root()?
             .join("servers")
             .join(instance.to_string())
             .join(library.to_string()),
@@ -51,25 +37,8 @@ pub fn library_dir(instance: Uuid, library: Uuid) -> Option<PathBuf> {
 
 /// Everything cached for an instance — removed when the instance is.
 pub fn remove_instance(instance: Uuid) {
-    if let Some(root) = cache_root() {
+    if let Some(root) = disk_cache::root() {
         let _ = std::fs::remove_dir_all(root.join("servers").join(instance.to_string()));
-    }
-}
-
-fn read_index(dir: &Path) -> Option<LibraryIndex> {
-    let text = std::fs::read_to_string(dir.join("index.json")).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-fn write_index(dir: &Path, index: &LibraryIndex) {
-    let written = std::fs::create_dir_all(dir).and_then(|()| {
-        let text = serde_json::to_string(index).map_err(std::io::Error::other)?;
-        let temporary = dir.join("index.json.part");
-        std::fs::write(&temporary, text)?;
-        std::fs::rename(&temporary, dir.join("index.json"))
-    });
-    if let Err(error) = written {
-        log::warn!("the index of a server library cannot be cached: {error}");
     }
 }
 
@@ -134,22 +103,14 @@ async fn download(
     sha256: &str,
     target: &Path,
 ) -> Result<(), String> {
-    let mut response = client
+    let response = client
         .content(tenant, version)
         .await
         .map_err(|error| error.to_string())?;
     let parent = target.parent().ok_or("no directory")?;
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let partial = target.with_extension("part");
-    let mut file = std::fs::File::create(&partial).map_err(|error| error.to_string())?;
-    let mut hash = Sha256::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
-        hash.update(&chunk);
-        file.write_all(&chunk).map_err(|error| error.to_string())?;
-    }
-    file.flush().map_err(|error| error.to_string())?;
-    drop(file);
-    let arrived = format!("{:x}", hash.finalize());
+    let arrived = disk_cache::save_response(response, &partial, None).await?;
     if arrived != sha256 {
         let _ = std::fs::remove_file(&partial);
         return Err(format!("the content of {version} arrived damaged"));
@@ -207,7 +168,7 @@ pub async fn files_of(
     let Some(dir) = library_dir(instance, library) else {
         return Vec::new();
     };
-    let mut index = read_index(&dir);
+    let mut index = disk_cache::read_index::<LibraryIndex>(&dir);
     let client = client_for(instance);
 
     if let Some(client) = &client {
@@ -217,7 +178,7 @@ pub async fn files_of(
         {
             Ok(answer) => {
                 let merged = merge(index.take(), answer);
-                write_index(&dir, &merged);
+                disk_cache::write_index(&dir, &merged);
                 index = Some(merged);
             }
             Err(error) => log::warn!("{}: {error}; using what is cached", client.base()),
@@ -330,7 +291,7 @@ fn unused_for(directory: &Path) -> Option<Duration> {
 /// server — what the settings page shows.
 pub fn cached_count(instance: Uuid, library: Uuid) -> Option<usize> {
     let dir = library_dir(instance, library)?;
-    read_index(&dir).map(|index| index.entries.len())
+    disk_cache::read_index::<LibraryIndex>(&dir).map(|index| index.entries.len())
 }
 
 #[cfg(test)]

@@ -34,7 +34,7 @@
 //!
 //! # Why one function and not two
 //!
-//! The desktop unpacks to a temporary folder and the web build into an
+//! The desktop unpacks to a folder on the disk and the web build into an
 //! in-memory map. Those are genuinely different destinations, and they were
 //! genuinely two copies of the same loop — so when this was written, neither
 //! had any of the checks above and each would have had to grow them separately.

@@ -62,6 +62,10 @@ pub mod settings;
 // settings half written. A browser keeps them in local storage instead.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod atomic_file;
+// Where the libraries that lie on the network are kept for the time without
+// one. The browser has its database for that.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod disk_cache;
 // Cantara as a client of a Cantara server: logging in, libraries on a server
 // as repositories, and sharing a presentation through one. See
 // `docs/specs/0008-server-version.md`.
