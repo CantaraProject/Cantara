@@ -542,8 +542,7 @@ fn LibraryAdmin(
     let mut grantee: Signal<Option<Grantee>> = use_signal(|| None);
     let mut role = use_signal(|| Role::Read);
 
-    let upload = move |event: Event<FormData>| async move {
-        let files = event.files();
+    let upload = move |files: Vec<dioxus::html::FileData>| async move {
         if files.is_empty() {
             return;
         }
@@ -604,11 +603,10 @@ fn LibraryAdmin(
             if library.role >= Role::Write {
                 label {
                     { t!("admin.upload").to_string() }
-                    input {
-                        r#type: "file",
+                    crate::components::file_input::FileInput {
                         multiple: true,
                         disabled: uploading(),
-                        onchange: upload,
+                        onfiles: upload,
                     }
                 }
                 if uploading() { p { aria_busy: "true", { t!("admin.uploading").to_string() } } }

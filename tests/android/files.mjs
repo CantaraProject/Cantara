@@ -134,8 +134,8 @@ async function addFile(device, page) {
   await press(page.locator('#view-mode-toggle'));
   await press(page.locator('#new-element'));
   await press(page.locator('input[name="new-element-kind"]').last());
-  // A real tap: a page may open a file picker only for one.
-  await page.locator('#new-element-files').tap();
+  // A real click: a page may open a file picker only for one.
+  await page.locator('#new-element-files').click();
   await pause(5);
   adb('shell', 'uiautomator dump /sdcard/picker.xml');
   writeFileSync(join(out, 'picker.xml'), shell('cat /sdcard/picker.xml'));
@@ -168,10 +168,12 @@ try {
   for (const [name, step] of Object.entries(steps)) {
     try {
       if (!processId()) opened = await open();
+      console.log(`${name}: from ${shell('date +%T')}, process ${processId()}`);
       await step();
     } catch (problem) {
       failed = true;
       console.log(`::error::${name}: ${problem.message}`);
+      console.log(`at ${shell('date +%T')}, process ${processId() || 'gone'}`);
       writeFileSync(join(out, `${name.replaceAll(' ', '-')}.png`), adb('exec-out', 'screencap -p'));
     }
   }
@@ -179,12 +181,16 @@ try {
   failed = true;
   console.log(`::error::${problem.stack}`);
 } finally {
-  const log = adb('logcat', '-d').toString();
+  const log = adb('logcat', '-b', 'main,system,crash,events', '-d').toString();
   writeFileSync(join(out, 'logcat.txt'), log);
   writeFileSync(join(out, 'screenshot.png'), adb('exec-out', 'screencap -p'));
   if (failed) {
-    const trouble = /panicked|FATAL|Fatal signal|Abort message|backtrace|^.* F DEBUG|lowmemorykiller.*antara/i;
-    console.log(log.split('\n').filter((line) => trouble.test(line)).slice(-80).join('\n'));
+    // The artifact has all of it; this is for a look at the run alone.
+    const trouble =
+      /panicked|FATAL|Fatal signal|Abort message|backtrace| F DEBUG|lowmemorykiller|lmkd|(Killing|died|Process|Start proc|ANR|WIN DEATH|finishing).*(antara|webview)|RustStdoutStderr|chromium.*(ERROR|CONSOLE)|Render process/i;
+    console.log(log.split('\n').filter((line) => trouble.test(line)).slice(-200).join('\n'));
+    console.log('--- what Cantara wrote down');
+    console.log(shell(`tail -n 60 ${DATA}/files/cantara/logs/cantara.log || true`));
   }
   await opened?.device.close();
 }

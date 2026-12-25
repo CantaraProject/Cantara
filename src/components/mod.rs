@@ -62,6 +62,9 @@ pub mod splitter;
 /// Choosing the key a song is shown in.
 pub mod transposition;
 
+// A field for files that works where Dioxus has no file dialog.
+pub mod file_input;
+
 // Starting the web build without a network.
 #[cfg(target_arch = "wasm32")]
 pub mod offline_app;
