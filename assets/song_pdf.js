@@ -1,4 +1,4 @@
-// Draws one song onto A4 pages and hands the pages back as pictures, which
+// Draws one song onto pages and hands the pages back as pictures, which
 // `src/logic/song_export.rs` puts into a PDF.
 //
 // The pages are drawn rather than set in PDF text because the fonts are the
@@ -14,9 +14,12 @@
 
 var sheet = __SHEET__;
 
-// A4 in CSS pixels, and how many dots one of them gets on paper.
-var PAGE = { width: 794, height: 1123, margin: 57 };
-var DOTS = 300 / 96;
+// The paper in CSS pixels, and how many dots one of them gets on it: 300 to
+// an inch, or on more than A4 as many as an A4 page has, which is as large as
+// a picture may get on a phone.
+var PAGE = { width: sheet.page[0], height: sheet.page[1] };
+PAGE.margin = Math.min(57, Math.min(PAGE.width, PAGE.height) * 0.072);
+var DOTS = Math.min(300 / 96, Math.sqrt(2480 * 3508 / (PAGE.width * PAGE.height)));
 var CONTENT = PAGE.width - 2 * PAGE.margin;
 var BOTTOM = PAGE.height - PAGE.margin;
 var FAMILY = 'Helvetica, Arial, "Noto Sans", sans-serif';
@@ -99,9 +102,8 @@ async function drawTune(abc) {
     desk.style.cssText = 'position:fixed;left:-10000px;top:0;color:#000;width:' + CONTENT + 'px';
     document.body.appendChild(desk);
     try {
-        window.ABCJS.renderAbc(desk, abc, {
+        renderZoomed(window.ABCJS, desk, abc, CONTENT, sheet.zoom, {
             oneSvgPerLine: true,
-            staffwidth: CONTENT,
             expandToWidest: true,
             minPadding: 3,
             lineThickness: 0.25,

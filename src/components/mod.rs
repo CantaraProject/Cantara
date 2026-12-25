@@ -62,6 +62,9 @@ pub mod splitter;
 /// Choosing the key a song is shown in.
 pub mod transposition;
 
+// Making notes larger and smaller.
+pub mod note_size;
+
 // A field for files that works where Dioxus has no file dialog.
 pub mod file_input;
 

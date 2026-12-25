@@ -193,6 +193,14 @@ pub struct Settings {
     #[serde(default = "default_detail_list_percent")]
     pub detail_list_percent: f64,
 
+    /// How large notes are shown in the detail view, in percent.
+    #[serde(default = "default_notation_size")]
+    pub notation_size: u16,
+
+    /// The paper of the last export, offered again for the next one.
+    #[serde(default)]
+    pub print: crate::logic::paper::PrintSettings,
+
     /// How a running presentation is offered to browsers on the network.
     ///
     /// Whether it *is* offered is not kept here: streaming is switched on for
@@ -261,6 +269,10 @@ fn default_detail_list_percent() -> f64 {
     50.0
 }
 
+fn default_notation_size() -> u16 {
+    crate::logic::paper::NORMAL
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -282,6 +294,8 @@ impl Default for Settings {
             sidebar_order: default_sidebar_order(),
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),
+            notation_size: default_notation_size(),
+            print: Default::default(),
             tag_mappings: Vec::new(),
             transpositions: BTreeMap::new(),
             views: Vec::new(),

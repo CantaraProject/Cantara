@@ -116,6 +116,8 @@ pub mod images;
 pub mod library;
 pub mod pdf;
 
+// The paper they are made for.
+pub mod paper;
 // Files that leave Cantara, and where each platform puts them.
 pub mod outgoing_files;
 

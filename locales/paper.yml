@@ -1,0 +1,21 @@
+# The paper an export is made for.
+_version: 2
+paper:
+  size:
+    en: Page size
+    de: Seitengröße
+  orientation:
+    en: Orientation
+    de: Ausrichtung
+  portrait:
+    en: Portrait
+    de: Hochformat
+  landscape:
+    en: Landscape
+    de: Querformat
+  as_slides:
+    en: As large as the slides
+    de: Wie die Folien
+  slides_on:
+    en: "%{paper}, landscape"
+    de: "%{paper}, Querformat"

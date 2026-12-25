@@ -43,7 +43,7 @@
         element.removeAttribute('data-abc-error');
         element.innerHTML = '';
 
-        engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__);
+        engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__);
     } catch (error) {
         fail(String(error && error.message ? error.message : error));
     }

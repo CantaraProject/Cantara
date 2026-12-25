@@ -13,6 +13,7 @@ use crate::components::presentation_components::{ENGRAVE_JS, ENGRAVE_MARKER, abc
 use crate::logic::detail::part_label;
 use crate::logic::export::{ExportError, ExportFormat, file_stem};
 use crate::logic::outgoing_files::OutgoingFile;
+use crate::logic::paper::{self, PrintSettings};
 use crate::logic::sourcefiles::{SourceFile, read_source_file_bytes};
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::exporter::slides::lyrics_for_reading;
@@ -112,6 +113,14 @@ impl ElementExport {
         )
     }
 
+    /// Whether it is made for a sheet of paper.
+    pub fn has_pages(self) -> bool {
+        matches!(
+            self,
+            ElementExport::PdfNotes | ElementExport::PdfText | ElementExport::PdfLilyPond
+        )
+    }
+
     /// What the file is called unless the user says otherwise.
     pub fn file_name(self, file: &SourceFile, song: Option<&Song>) -> String {
         let extension = match self {
@@ -129,6 +138,7 @@ impl ElementExport {
         self,
         file: &SourceFile,
         song: Option<&Song>,
+        print: &PrintSettings,
     ) -> Result<OutgoingFile, ExportError> {
         let bytes = match (self, song) {
             (ElementExport::Source, _) => {
@@ -138,9 +148,11 @@ impl ElementExport {
                 })?
             }
             (_, None) => return Err(ExportError::NoSongs),
-            (ElementExport::PdfNotes, Some(song)) => draw_pdf(&Sheet::with_notes(song)?).await?,
-            (ElementExport::PdfText, Some(song)) => draw_pdf(&Sheet::of_words(song)).await?,
-            (ElementExport::PdfLilyPond, Some(song)) => lilypond::pdf(song).await?,
+            (ElementExport::PdfNotes, Some(song)) => {
+                draw_pdf(&Sheet::with_notes(song)?, print).await?
+            }
+            (ElementExport::PdfText, Some(song)) => draw_pdf(&Sheet::of_words(song), print).await?,
+            (ElementExport::PdfLilyPond, Some(song)) => lilypond::pdf(song, print).await?,
             (ElementExport::Document(format), Some(song)) => format
                 .render_with(&[for_document(format, song)], "")?
                 .into_iter()
@@ -183,6 +195,17 @@ struct Sheet {
     blocks: Vec<Block>,
     /// In small print at the end.
     footer: Vec<String>,
+}
+
+/// A sheet and the paper it is put on.
+#[derive(Serialize)]
+struct Page<'a> {
+    #[serde(flatten)]
+    sheet: &'a Sheet,
+    /// Width and height in CSS pixels, of which an inch has 96.
+    page: (f64, f64),
+    /// How much larger the notes are than usual.
+    zoom: f64,
 }
 
 /// A verse or a refrain.
@@ -270,9 +293,15 @@ fn without_heading(abc: &str) -> String {
 }
 
 /// Has the window draw the pages, and binds them.
-async fn draw_pdf(sheet: &Sheet) -> Result<Vec<u8>, ExportError> {
+async fn draw_pdf(sheet: &Sheet, print: &PrintSettings) -> Result<Vec<u8>, ExportError> {
     use base64::Engine as _;
 
+    let paper = print.paper.points(print.landscape);
+    let page = Page {
+        sheet,
+        page: (paper.0 / 0.75, paper.1 / 0.75),
+        zoom: paper::factor(print.notes),
+    };
     let json = |value: serde_json::Result<String>| {
         value.map_err(|error| ExportError::Render(error.to_string()))
     };
@@ -280,7 +309,7 @@ async fn draw_pdf(sheet: &Sheet) -> Result<Vec<u8>, ExportError> {
     let script = SONG_PDF_JS
         .replace(ENGRAVE_MARKER, ENGRAVE_JS)
         .replace("__ABCJS_URL__", &json(serde_json::to_string(&abcjs_url()))?)
-        .replace("__SHEET__", &json(serde_json::to_string(sheet))?);
+        .replace("__SHEET__", &json(serde_json::to_string(&page))?);
 
     let drawn = document::eval(&script)
         .await
@@ -311,16 +340,23 @@ async fn draw_pdf(sheet: &Sheet) -> Result<Vec<u8>, ExportError> {
         &pages,
         side("width"),
         side("height"),
+        paper,
     ))
 }
 
-/// An A4 document with one JPEG picture to a page, each `width` by `height`
-/// dots.
+/// A document with one JPEG picture to a page, each `width` by `height` dots,
+/// on paper of so many points.
 ///
 /// Written out here because `lopdf` is not built for the browser, and a
 /// document of nothing but pictures is five kinds of object.
-fn pdf_of_pages(title: &str, pages: &[Vec<u8>], width: u64, height: u64) -> Vec<u8> {
-    const A4: &str = "595.28 841.89";
+fn pdf_of_pages(
+    title: &str,
+    pages: &[Vec<u8>],
+    width: u64,
+    height: u64,
+    paper: (f64, f64),
+) -> Vec<u8> {
+    let (across, down) = (format!("{:.2}", paper.0), format!("{:.2}", paper.1));
 
     let mut objects: Vec<Vec<u8>> = Vec::new();
     // Three objects to a page, after the catalogue, the list and the title.
@@ -348,14 +384,14 @@ fn pdf_of_pages(title: &str, pages: &[Vec<u8>], width: u64, height: u64) -> Vec<
         let first = first_of(index);
         objects.push(
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {A4}] /Contents {} 0 R \
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {across} {down}] /Contents {} 0 R \
                  /Resources << /XObject << /Page {} 0 R >> >> >>",
                 first + 1,
                 first + 2
             )
             .into_bytes(),
         );
-        let drawing = "q 595.28 0 0 841.89 0 0 cm /Page Do Q";
+        let drawing = format!("q {across} 0 0 {down} 0 0 cm /Page Do Q");
         objects.push(
             format!(
                 "<< /Length {} >>\nstream\n{drawing}\nendstream",
@@ -400,7 +436,7 @@ fn pdf_of_pages(title: &str, pages: &[Vec<u8>], width: u64, height: u64) -> Vec<
 /// Engraving with LilyPond, where it is installed.
 #[cfg(feature = "desktop")]
 pub mod lilypond {
-    use super::{ExportError, ExportFormat, Song, for_document};
+    use super::{ExportError, ExportFormat, PrintSettings, Song, for_document, paper};
     use std::path::PathBuf;
 
     /// Where the program is, if it is on this computer.
@@ -471,7 +507,31 @@ pub mod lilypond {
         touches_files || evaluates
     }
 
-    pub(super) async fn pdf(song: &Song) -> Result<Vec<u8>, ExportError> {
+    /// The source for another paper and other notes than the exporter's own.
+    pub(super) fn printed(source: &str, print: &PrintSettings) -> String {
+        let mut lines: Vec<String> = Vec::new();
+        for line in source.lines() {
+            let staff = line
+                .trim()
+                .strip_prefix("#(set-global-staff-size ")
+                .and_then(|rest| rest.strip_suffix(')'))
+                .and_then(|size| size.trim().parse::<f64>().ok());
+            lines.push(if let Some(size) = staff {
+                let size = size * paper::factor(print.notes);
+                format!("#(set-global-staff-size {size:.2})")
+            } else if line.trim().starts_with("#(set-paper-size ") {
+                // By its name, not by the word behind it: that one turns the
+                // page in the printer, and it is shown lying on its side.
+                let turned = if print.landscape { "landscape" } else { "" };
+                format!("  #(set-paper-size \"{}{turned}\")", print.paper.id())
+            } else {
+                line.to_string()
+            });
+        }
+        lines.join("\n")
+    }
+
+    pub(super) async fn pdf(song: &Song, print: &PrintSettings) -> Result<Vec<u8>, ExportError> {
         let failed = |reason: String| ExportError::SongFailed {
             title: song.title.clone(),
             reason,
@@ -487,7 +547,7 @@ pub mod lilypond {
             .render_with(&[for_document(ExportFormat::LilyPond, song)], "")?
             .into_iter()
             .next()
-            .map(|document| document.content)
+            .map(|document| printed(&document.content, print))
             .unwrap_or_default();
 
         // It takes seconds, and the window is drawn on this thread.
@@ -510,13 +570,13 @@ pub mod lilypond {
 /// Only a desktop has a LilyPond to start.
 #[cfg(not(feature = "desktop"))]
 pub mod lilypond {
-    use super::{ExportError, Song};
+    use super::{ExportError, PrintSettings, Song};
 
     pub fn program() -> Option<std::path::PathBuf> {
         None
     }
 
-    pub(super) async fn pdf(song: &Song) -> Result<Vec<u8>, ExportError> {
+    pub(super) async fn pdf(song: &Song, _print: &PrintSettings) -> Result<Vec<u8>, ExportError> {
         Err(ExportError::SongFailed {
             title: song.title.clone(),
             reason: "LilyPond was not found".to_string(),
@@ -590,10 +650,35 @@ mod tests {
     #[test]
     fn the_pages_make_a_document() {
         let pages = vec![vec![0xFF, 0xD8, 0xFF, 0xD9]; 3];
-        let bytes = pdf_of_pages("Weiß ich (den) Weg", &pages, 2481, 3509);
+        let bytes = pdf_of_pages("Weiß ich (den) Weg", &pages, 2481, 3509, (595.28, 841.89));
 
         let document = lopdf::Document::load_mem(&bytes).expect("a readable PDF");
         assert_eq!(document.get_pages().len(), 3);
+    }
+
+    /// If the exporter wrote these lines differently, the choice would be
+    /// without effect and nothing would say so.
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn lilypond_is_told_the_paper_and_the_size() {
+        let song = song("Amazing Grace.song.yml");
+        let source = &ExportFormat::LilyPond.render(&[song]).unwrap()[0].content;
+        let print = PrintSettings {
+            paper: paper::Paper::A5,
+            landscape: true,
+            notes: 200,
+            slides: None,
+        };
+        let printed = lilypond::printed(source, &print);
+        assert!(
+            printed.contains("#(set-paper-size \"a5landscape\")"),
+            "{printed}"
+        );
+        let size = |text: &str| -> f64 {
+            let rest = text.split("#(set-global-staff-size ").nth(1).unwrap();
+            rest.split(')').next().unwrap().trim().parse().unwrap()
+        };
+        assert_eq!(size(&printed), size(source) * 2.0);
     }
 
     #[test]

@@ -206,6 +206,15 @@ impl ExportFormat {
         matches!(self, ExportFormat::Handlebars)
     }
 
+    /// Whether it has pages of a size that can be chosen.
+    pub fn is_on_paper(self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self == ExportFormat::Pdf {
+            return true;
+        }
+        false
+    }
+
     /// Whether the file is made of the slides as they are shown, rather than
     /// of the songs as text.
     pub fn is_of_slides(self) -> bool {

@@ -2239,8 +2239,14 @@ div.inline-div {
     box-shadow: none;
 }
 
-.transpose-control button {
+/* Pico has the parts of a group share its width. The key would then be as wide
+   as there is room, and narrower as soon as the button to go back is there,
+   which came to lie under the finger that pressed "+" twice. */
+.transpose-control[role="group"] > * {
     flex: none;
+}
+
+.transpose-control button {
     width: auto;
     min-width: 2.5em;
     margin: 0;
@@ -2255,7 +2261,7 @@ div.inline-div {
 /* As wide as the longest name of a key, so that the button beside it stays
    under the finger that presses it several times. */
 .transpose-key {
-    min-width: 6em;
+    min-width: 7em;
     text-align: center;
 }
 

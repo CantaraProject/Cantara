@@ -1,0 +1,15 @@
+# How large notes are shown and printed.
+_version: 2
+note_size:
+  label:
+    en: Size of the notes
+    de: Notengröße
+  smaller:
+    en: Smaller notes
+    de: Noten verkleinern
+  larger:
+    en: Larger notes
+    de: Noten vergrößern
+  normal:
+    en: Normal size
+    de: Normalgröße
