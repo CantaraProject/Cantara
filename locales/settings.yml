@@ -99,8 +99,8 @@ settings:
     en: "Libraries"
     de: "Bibliotheken"
   server_designs:
-    en: "Designs and slide settings"
-    de: "Designs und Folieneinstellungen"
+    en: "Designs and song slide settings"
+    de: "Designs und Liedfolieneinstellungen"
   server_designs_none:
     en: "The organisation has not provided any designs."
     de: "Die Organisation hat keine Designs bereitgestellt."
@@ -108,8 +108,8 @@ settings:
     en: design
     de: Design
   server_kind_slides:
-    en: slide settings
-    de: Folieneinstellungen
+    en: song slide settings
+    de: Liedfolieneinstellungen
   server_design_take:
     en: Take over
     de: Übernehmen
@@ -120,8 +120,8 @@ settings:
     en: "This version of Cantara cannot read it (%{reason})."
     de: "Diese Cantara-Version kann es nicht lesen (%{reason})."
   server_design_publish:
-    en: "Provide a design or slide settings to the organisation:"
-    de: "Ein Design oder Folieneinstellungen für die Organisation bereitstellen:"
+    en: "Provide a design or song slide settings to the organisation:"
+    de: "Ein Design oder Liedfolieneinstellungen für die Organisation bereitstellen:"
   server_design_published:
     en: "\"%{name}\" was saved on the server."
     de: "„%{name}“ wurde auf dem Server gespeichert."
@@ -411,18 +411,18 @@ settings:
     de: Präsentationsdesign %{title} bearbeiten
   # How a song is broken into slides — the section, the list and its editor.
   song_slide_headline:
-    en: Slide settings
-    de: Folien-Einstellungen
+    en: Song slide settings
+    de: Liedfolieneinstellungen
   song_slide_description:
     en: "How a song is divided into slides: which languages are shown, what is added around the lyrics, and how much goes on one slide."
     de: "Wie ein Lied in Folien aufgeteilt wird: welche Sprachen gezeigt werden, was um den Liedtext herum ergänzt wird und wie viel auf eine Folie kommt."
   song_slide_settings_edit_header:
-    # Only the name: one without a name of its own is called "Slide settings 1".
+    # Only the name: one without a name of its own is called "Song slide settings 1".
     en: "Edit “%{title}”"
     de: "„%{title}“ bearbeiten"
   slide_settings:
-    en: Slide settings
-    de: Folien-Einstellungen
+    en: Song slide settings
+    de: Liedfolieneinstellungen
   slide_settings_name_placeholder:
     en: "For example: Two languages, four lines"
     de: "Zum Beispiel: Zweisprachig, vier Zeilen"
@@ -511,8 +511,8 @@ settings:
       en: Hide preview
       de: Vorschau ausblenden
     unavailable:
-      en: The preview could not be built with the current slide settings.
-      de: Die Vorschau konnte mit den aktuellen Folieneinstellungen nicht erzeugt werden.
+      en: The preview could not be built with the current song slide settings.
+      de: Die Vorschau konnte mit den aktuellen Liedfolieneinstellungen nicht erzeugt werden.
   title_slide:
     title:
       en: Title slide
