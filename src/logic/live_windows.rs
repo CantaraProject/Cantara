@@ -113,9 +113,8 @@ pub fn pending(open: &[WindowScreen], wanted: &[WindowScreen]) -> Vec<WindowTarg
 mod live {
     use super::{WindowScreen, WindowTarget};
     use crate::logic::screens::{MonitorInfo, screen_key, screen_under};
-    use dioxus::desktop::tao::dpi::{PhysicalPosition, PhysicalSize};
-    use dioxus::desktop::tao::monitor::MonitorHandle;
-    use dioxus::desktop::tao::window::{Fullscreen, Window};
+    use crate::logic::whole_screen;
+    use dioxus::desktop::tao::window::Window;
     use dioxus::desktop::{DesktopContext, WeakDesktopContext};
     use std::cell::RefCell;
     use std::time::{Duration, Instant};
@@ -234,7 +233,7 @@ mod live {
                 };
 
                 match live.target {
-                    WindowTarget::View(_) => put_fullscreen_on(&window, monitor),
+                    WindowTarget::View(_) => whole_screen::fill(&window, monitor),
                     WindowTarget::PresenterConsole | WindowTarget::TeamView => {
                         put_maximised_on(&window, monitor)
                     }
@@ -245,48 +244,13 @@ mod live {
         });
     }
 
-    /// A presentation window: borderless fullscreen on the given screen.
-    ///
-    /// Fullscreen is dropped first and taken again afterwards. A window that
-    /// is already fullscreen ignores a move on every platform Cantara runs on
-    /// — the compositor owns its geometry — so the only way onto another
-    /// screen is to stop being fullscreen, go there, and ask again. The screen
-    /// is named in the request as well as moved to, because on Wayland the
-    /// position is a hint and the handle is not.
-    fn put_fullscreen_on(window: &Window, monitor: &MonitorInfo) {
-        window.set_fullscreen(None);
-        window.set_outer_position(PhysicalPosition::new(
-            monitor.position.0,
-            monitor.position.1,
-        ));
-        window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
-        window.set_fullscreen(Some(Fullscreen::Borderless(handle_for(window, monitor))));
-    }
-
     /// The presenter console: maximised on the given screen, and not
     /// fullscreen — it is a window the operator works in, with a title bar
     /// they may want.
     fn put_maximised_on(window: &Window, monitor: &MonitorInfo) {
         window.set_maximized(false);
-        window.set_outer_position(PhysicalPosition::new(
-            monitor.position.0,
-            monitor.position.1,
-        ));
-        window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
+        whole_screen::go_to(window, monitor);
         window.set_maximized(true);
-    }
-
-    /// The platform's own handle for a screen Cantara has described.
-    ///
-    /// Matched on name *and* position: a name is frequently empty and
-    /// frequently shared between two identical screens (which is why nothing
-    /// is stored by name — see [`screen_key`]), and two screens cannot share a
-    /// position.
-    fn handle_for(window: &Window, monitor: &MonitorInfo) -> Option<MonitorHandle> {
-        window.available_monitors().find(|handle| {
-            handle.name().unwrap_or_default() == monitor.name
-                && (handle.position().x, handle.position().y) == monitor.position
-        })
     }
 }
 

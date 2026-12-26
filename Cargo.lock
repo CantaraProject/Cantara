@@ -871,6 +871,8 @@ dependencies = [
  "markdown",
  "md5",
  "ndk-context",
+ "objc2 0.6.5",
+ "objc2-app-kit",
  "regex",
  "reqwest 0.13.5",
  "rfd",

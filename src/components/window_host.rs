@@ -227,11 +227,34 @@ fn remember_this_window(target: WindowTarget, on: Option<String>) {
     }
 }
 
+/// Has a presentation window fill its screen if it was given one, or if the
+/// settings want that of all of them.
+#[cfg(target_os = "macos")]
+fn fill_the_screen(was_given_one: bool) {
+    use crate::logic::whole_screen;
+
+    let settings = crate::logic::settings::use_settings();
+    let window = use_hook(|| {
+        let window = dioxus::desktop::window();
+        if was_given_one || settings.peek().always_start_fullscreen {
+            whole_screen::fill_this(&window);
+        }
+        std::rc::Rc::downgrade(&window)
+    });
+    use_drop(move || {
+        if let Some(window) = window.upgrade() {
+            whole_screen::closed(&window);
+        }
+    });
+}
+
 #[component]
 fn ViewWindow(view: uuid::Uuid, target: WindowTarget, on: Option<String>) -> Element {
     // Which of the settings' views this window is drawing.
     use_context_provider(|| ShownView(view));
     head_for_this_window(false);
+    #[cfg(target_os = "macos")]
+    fill_the_screen(on.is_some());
     remember_this_window(target, on);
     say_that_it_is_there();
     rsx! { PresentationPage {} }

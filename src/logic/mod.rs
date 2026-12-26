@@ -226,6 +226,10 @@ pub mod fixtures;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod harness;
 
+// How a presentation window comes to fill a screen.
+#[cfg(feature = "desktop")]
+pub mod whole_screen;
+
 // Checking the projection window itself, which no browser can reach.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod measure;

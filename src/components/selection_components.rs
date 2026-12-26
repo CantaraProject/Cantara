@@ -595,6 +595,7 @@ fn open_view_window(
     let mut builder = tao::window::WindowBuilder::new()
         .with_resizable(true)
         .with_visible(true);
+    let mut fills = false;
 
     if let Some(ref monitor) = placement.monitor {
         builder = builder
@@ -603,16 +604,21 @@ fn open_view_window(
                 monitor.position.1,
             ))
             .with_inner_size(tao::dpi::PhysicalSize::new(monitor.size.0, monitor.size.1))
-            .with_decorations(false)
-            .with_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
+            .with_decorations(false);
+        fills = true;
     } else if always_fullscreen {
-        builder = builder
-            .with_decorations(false)
-            .with_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
+        builder = builder.with_decorations(false);
+        fills = true;
     } else {
         builder = builder
             .with_inner_size(tao::dpi::LogicalSize::new(900.0, 800.0))
             .with_maximized(true);
+    }
+
+    // On a Mac the window does it itself when it is there, see
+    // [`crate::logic::whole_screen`].
+    if fills && !cfg!(target_os = "macos") {
+        builder = builder.with_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
     }
 
     // Remembered by the window itself as it opens, so that it can be moved
