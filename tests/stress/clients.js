@@ -9,6 +9,26 @@ import { marksIn } from './service.js';
 
 const wrong = (what, shown, wanted) => (shown === wanted ? null : `${what} ${shown} instead of ${wanted}`);
 
+/// Who had to be reloaded, for the summary.
+export const reloadedByHand = [];
+
+/// What a person does who is looking at an empty page. A page loads itself
+/// again when its connection breaks while it is loading, unless not even the
+/// script at its very beginning has arrived. That one is reloaded here, but
+/// only that one: any other that does not come back is a failure.
+async function reloadIfEmpty(client) {
+  const empty = await client.page.evaluate(() => !document.documentElement.innerHTML.includes('cantaraIsWhole'));
+  if (!empty) {
+    client.emptySince = undefined;
+    return;
+  }
+  client.emptySince ??= Date.now();
+  if (Date.now() - client.emptySince < 3000) return;
+  client.emptySince = undefined;
+  reloadedByHand.push(client.name);
+  await client.page.reload({ timeout: 5000 });
+}
+
 /// A browser on one of the two addresses that show the presentation.
 export class Phone {
   static async open(browser, address, path) {
@@ -21,6 +41,7 @@ export class Phone {
   }
 
   async problem(service) {
+    await reloadIfEmpty(this);
     const { text, black, connection, all } = await this.page.evaluate((shows) => ({
       text: document.querySelector(shows)?.innerText ?? '',
       all: document.querySelector('#stage').innerText,
@@ -44,17 +65,13 @@ export class Console {
     const console = new Console();
     console.name = 'console';
     console.page = await browser.newPage();
-    // A page that breaks off while it is loading has not got the script that
-    // would load it again, which comes at its end. Only that is noted here: a
-    // whole page that does not come back by itself is a failure.
-    console.page.on('requestfailed', (request) => { if (request.isNavigationRequest()) console.torn = true; });
-    console.page.on('requestfinished', (request) => { if (request.isNavigationRequest()) console.torn = false; });
     await serveAssets(console.page);
     await console.page.goto(`${address}/console`);
     return console;
   }
 
   async problem(service) {
+    await reloadIfEmpty(this);
     const { lost, counter, black } = await this.page.evaluate(() => ({
       lost: document.querySelector('#console-lost')?.hidden === false,
       counter: document.querySelector('.presenter-controls .slide-counter')?.textContent.trim() ?? null,

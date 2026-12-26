@@ -8,8 +8,8 @@ import { test } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MINUTES, SEED, STRICT } from '../../playwright.stress.config.js';
-import { Console, Listener, Phone } from './clients.js';
+import { MINUTES, SEED } from '../../playwright.stress.config.js';
+import { Console, Listener, Phone, reloadedByHand } from './clients.js';
 import { Display, OUTPUTS } from './display.js';
 import { Network } from './network.js';
 import { sleep, until } from './patience.js';
@@ -53,7 +53,6 @@ class Run {
     this.results = results;
     this.journal = join(results, 'journal.log');
     this.agreements = [];
-    this.known = {};
     this.presses = 0;
     this.began = Date.now();
     writeFileSync(this.journal, '');
@@ -62,13 +61,6 @@ class Run {
   note(text) {
     const at = ((Date.now() - this.began) / 1000).toFixed(1).padStart(7);
     appendFileSync(this.journal, `${at}  ${text}\n`);
-  }
-
-  /// Something that is known to go wrong has. See "What it found" in the spec.
-  knownDefect(what) {
-    this.note(`known defect: ${what}`);
-    if (STRICT) throw new Error(`known defect: ${what}`);
-    this.known[what] = (this.known[what] ?? 0) + 1;
   }
 
   // ── Operating the presentation ─────────────────────────────────────────
@@ -96,21 +88,9 @@ class Run {
 
   async startService() {
     this.note('start');
-    const start = () => until('the presentation cannot be started', () => this.program.ask('/start'));
-    await start();
+    await until('the presentation cannot be started', () => this.program.ask('/start'));
     this.service.start();
-    let since = Date.now();
-    await until('the windows did not open', async () => {
-      const { windows, presentation } = await this.program.state();
-      if (windows.length === 3) return true;
-      // Now and then nothing begins, which is known.
-      if (!presentation && !windows.length && Date.now() - since > 8000) {
-        this.knownDefect('the start button does nothing after a presentation has ended');
-        await start();
-        since = Date.now();
-      }
-      return false;
-    }, 90000);
+    await until('the windows did not open', async () => (await this.program.state()).windows.length === 3, 30000);
   }
 
   // ── Who is connected ───────────────────────────────────────────────────
@@ -190,10 +170,6 @@ class Run {
     for (let agreed = 0; agreed < 2;) {
       if (this.program.ended !== undefined) throw new Error(`the program has ended (${this.program.ended})`);
       if (this.program.panic) throw new Error(`the program ${this.program.panic}`);
-      for (const console of this.all(Console).filter(({ torn }) => torn)) {
-        this.knownDefect('a console that broke off while loading stays dead until it is reloaded');
-        await console.page.reload().catch(() => {});
-      }
       problems = await this.problems();
       agreed = problems.length ? 0 : agreed + 1;
       if (!agreed && Date.now() - asked > limit) {
@@ -237,26 +213,11 @@ class Run {
     this.note('apply the screens');
     await this.program.ask('/apply-screens');
     let last;
-    const arrived = async () => {
+    await until('the windows are not on their screens', async () => {
       last = await this.misplaced();
       if (last.misplaced.length || last.pending || !last.assigned) throw new Error(JSON.stringify(last));
       return true;
-    };
-    try {
-      await until('the windows are not on their screens', arrived, 5000);
-    } catch (error) {
-      // The window manager moved a window off a screen that went away, and the
-      // screen is back: the program goes by where it put the window, and finds
-      // nothing to do. Anything else that is misplaced is not this.
-      if (last.pending || !last.assigned || !last.misplaced.every(({ on }) => on && this.display.plugged.has(on.split('#')[0]))) {
-        throw error;
-      }
-      this.knownDefect('a window is left on the wrong screen, and "apply now" does not see it');
-      await this.endService();
-      await this.startService();
-      await until('the windows are not on their screens after a new start', arrived);
-      await this.agree('a new start');
-    }
+    });
   }
 }
 
@@ -450,6 +411,16 @@ const EVENTS = {
     await run.operate(2);
   },
 
+  async 'the presentation is ended while it is still opening'(run) {
+    await run.endService();
+    run.note('start, and end at once');
+    await until('the presentation cannot be started', () => run.program.ask('/start'));
+    // As soon as there is a console to press it in.
+    await until('it cannot be ended', () => run.program.press('end'), 30000);
+    await run.agree('it was ended while it was opening');
+    await run.startService();
+  },
+
   async 'everything at once'(run) {
     const output = run.random.oneOf(['DUMMY1', 'DUMMY2']);
     run.note(`refuse, and unplug ${output}`);
@@ -520,7 +491,6 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
       rounds += 1;
     }
     const memoryAfter = memory();
-    const processesAfter = run.program.processes();
 
     // Everybody goes, and nothing of them is left.
     for (const client of [...run.clients]) await run.leave(client);
@@ -531,23 +501,28 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
     }, 30000);
     await run.agree('everybody left');
 
+    // Nor of the windows that have closed.
+    let processesAfter;
+    await until('processes of closed windows are left', () => {
+      processesAfter = run.program.processes();
+      if (processesAfter > processesBefore) throw new Error(`${processesAfter} instead of ${processesBefore}`);
+      return true;
+    }, 30000);
+
     const sorted = [...run.agreements].sort((a, b) => a - b);
     const summary = {
       seed: SEED,
       minutes: Number(((Date.now() - run.began) / 60000).toFixed(1)),
       rounds,
       presses: run.presses,
+      reloadedByHand: reloadedByHand.length,
       agreements: sorted.length,
-      knownDefects: run.known,
       milliseconds: { median: sorted[sorted.length >> 1], slowest: sorted.at(-1) },
       megabytes: { before: memoryBefore, after: memoryAfter },
       processes: { before: processesBefore, after: processesAfter },
     };
     writeFileSync(join(results, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
     console.log(JSON.stringify(summary, null, 2));
-    for (const [description, times] of Object.entries(run.known)) {
-      info.annotations.push({ type: 'known defect', description: `${description} (${times}×)` });
-    }
   } catch (error) {
     run.note(`FAILED: ${error.message}`);
     for (const [number, client] of run.clients.entries()) {

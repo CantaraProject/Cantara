@@ -27,7 +27,6 @@ settings of whoever runs it alone.
 | --- | --- | --- |
 | `CANTARA_STRESS_MINUTES` | 1 | how long; a whole round is always made |
 | `CANTARA_STRESS_SEED` | the time | which run |
-| `CANTARA_STRESS_STRICT` | off | `1` lets the known defects below end the run |
 | `CANTARA_STRESS_XORG` | `/usr/lib/xorg/Xorg` | the X server |
 
 In CI it runs every night for 20 minutes, and by hand with a length and a seed
@@ -52,7 +51,7 @@ the program, in a browser, and in turns; phones, a crowd and a console coming
 and going; one monitor unplugged, all but one, and a loose cable; connections
 cut, refused, silent, silent and then dead, slow, and broken in the middle of a
 message; sharing switched off and on; the helper killed; the presentation ended
-and begun again; and several of these at once. The presentation is operated
+and begun again, also while it is still opening; and several of these at once. The presentation is operated
 during each of them.
 
 The operator does not wait for a press to show before the next one, and often
@@ -76,9 +75,13 @@ and still a moment later:
 
 And also: "apply now" puts every window exactly on a screen that exists; no
 listener is ever told an older revision after a newer one on one connection;
-nothing panics; and when everybody has left, the helper holds no connections.
-The memory of both processes and the number of web processes are reported but
-not judged.
+nothing panics; and when everybody has left, the helper holds no connections
+and no process of a closed window is left. The memory of both processes is
+reported but not judged.
+
+One thing is put right for the browsers, and counted in the summary
+(`reloadedByHand`): a page of which not even the first packet arrived is loaded
+again, as a person would.
 
 ## When it fails
 
@@ -90,12 +93,9 @@ sockets, so a race may need several runs with it.
 
 ## What it found
 
-Five defects on its first day. The first is fixed. The test knows the next
-three: it puts them right the way a person would, counts them and reports them,
-so that they do not hide whatever comes next. When one is fixed, take its
-exception (`knownDefect`) out of `stress.spec.js`.
+Five defects on its first day. All of them are fixed.
 
-1. **A press was lost** (fixed). Everybody agreed afterwards, on the slide
+1. **A press was lost.** Everybody agreed afterwards, on the slide
    before: four presses of "next" without a pause ended on the wrong slide in 9
    of 24 bursts, and on a busy machine 9 presses of 1830 were lost although
    each was waited for.
@@ -115,20 +115,26 @@ exception (`knownDefect`) out of `stress.spec.js`.
    was still on its way; its changes are numbered now, and it passes over what
    the program said before it had heard the last one. Of 1776 presses made
    without waiting, in three runs at once, none was lost.
-2. **A console that breaks off while it is loading stays dead.** The script
-   that loads the page again is at the end of a page of 260 KB. When the
-   connection breaks before it, there is nothing left that would try.
-3. **A projection can be left on the wrong screen.** When a screen goes, the
-   window manager moves its window to another. When it comes back, the program
-   goes by the screen it *put* the window on (`live_windows`), finds everything
-   in order, and "apply now" does nothing. Starting the presentation anew helps.
-4. **The start button does nothing.** After a presentation has ended, about one
-   new start in thirty opens no window. Pressing it again helped in five cases
-   out of five, but only the third time. The cause is not known.
-5. **Every closed window leaves a process behind.** WebKit's network process of
-   a window goes on running when the window has closed, so a presentation with
-   three windows leaves three, until Cantara is closed. The test only counts
-   them (`processes` in its summary). Seen on Linux.
+2. **A console that broke off while it was loading stayed dead**, and so did
+   the page on a phone. What would have loaded it again was at the end of the
+   page. Now a few lines at its very beginning notice that the end is missing
+   ([`whole_page.js`](../../assets/whole_page.js)). Only a page that breaks off
+   within its first packet still has to be reloaded by hand.
+3. **A projection could be left on the wrong screen.** When a screen goes, the
+   window manager moves its window to another. When it came back, the program
+   went by the screen it had *put* the window on, found everything in order, and
+   "apply now" did nothing. Now it asks the window where it is
+   ([`live_windows.rs`](../../src/logic/live_windows.rs)).
+4. **The start button did nothing**, after about one presentation in thirty.
+   That one had ended before any of its windows had said that it was there, and
+   the start went on waiting for them for 15 seconds, in which it took no other.
+   Now the last window to close ends the wait. A window could also go on
+   without saying it, because the first thing a new window is asked is sometimes
+   lost; it is asked again now ([`window_edits.rs`](../../src/logic/window_edits.rs)).
+5. **Every closed window left a process behind** on Linux, WebKit's network
+   process. A handler that wry connects to the web view also holds it, so it was
+   never freed. Cantara disconnects the handler when a window has closed
+   ([`web_view_release.rs`](../../src/logic/web_view_release.rs)).
 
 ## What it does not cover
 
