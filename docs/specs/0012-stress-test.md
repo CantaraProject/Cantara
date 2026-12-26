@@ -157,7 +157,7 @@ Five defects on its first day. All of them are fixed.
    never freed. Cantara disconnects the handler when a window has closed
    ([`web_view_release.rs`](../../src/logic/web_view_release.rs)).
 
-Three more when it came to the other systems, fixed as well.
+Four more when it came to the other systems, fixed as well.
 
 6. **On a Mac the projections opened on the operator's screen**, and "apply now"
    took them out of full screen instead of moving them. Full screen is an
@@ -174,6 +174,14 @@ Three more when it came to the other systems, fixed as well.
 8. **Moving a window between screens of different density** would have missed on
    a Mac: the place was worked out with the scale of the screen it was leaving.
    Found by reading, not by the test, whose monitors all have the same.
+
+9. **"Apply now" did not always last on Windows.** After eight minutes, a
+   projection that had been sent to the one screen left was on the operator's
+   instead. Windows itself puts windows back to where they were when the same
+   screens were last connected, and seems to have done so a moment after
+   Cantara. It is looked now whether a window has stayed where it was put, and
+   if not it is put there again
+   ([`live_windows.rs`](../../src/logic/live_windows.rs)).
 
 ## What it does not cover
 
