@@ -2016,6 +2016,23 @@ div.inline-div {
     max-width: 34rem;
 }
 
+/* The running orders on the server scroll by themselves, so that the search
+   above them and the button below stay where they are. */
+.server-selection-list {
+    flex: 1 1 auto;
+    min-height: 6rem;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+}
+
+.server-selection-list > table {
+    margin-bottom: 0;
+}
+
+.server-selections-modal > :not(.server-selection-list) {
+    flex-shrink: 0;
+}
+
 .import-summary {
     margin: 0.5rem 0 1rem;
     padding-left: 1.2rem;

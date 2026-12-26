@@ -53,6 +53,12 @@ selection:
   server_selections_none:
     en: There is no running order on the server yet.
     de: Auf dem Server gibt es noch keinen Ablauf.
+  server_selections_search:
+    en: Search by name, date or person
+    de: Nach Name, Datum oder Person suchen
+  server_selections_not_found:
+    en: No running order matches the search.
+    de: Kein Ablauf passt zur Suche.
   server_selections_close:
     en: Close
     de: Schließen
