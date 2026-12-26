@@ -130,7 +130,7 @@ mod routes {
         PresenterConsolePage {},
 
         /// The team view, where it has no window of its own.
-        #[route("/team-view")]
+        #[route("/teamview")]
         TeamViewPage {},
 
         /// The presentation view shown in the same tab (when presenter console is disabled)

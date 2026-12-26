@@ -11,7 +11,9 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale, zoom) {
     var tune = renderZoomed(ABCJS, element, abc, width, zoom || 1, {
         responsive: 'resize',
         paddingtop: 0,
-        paddingbottom: 0,
+        // What hangs below the last line of words, such as a g, is not in the
+        // height abcjs works out.
+        paddingbottom: Math.ceil(words * 0.3),
         paddingleft: 0,
         paddingright: 0,
         // Words that need more room than there is make their system wider than
@@ -79,7 +81,7 @@ function systemWidths(tune) {
 function renderZoomed(ABCJS, element, abc, width, zoom, options) {
     function render(staffWidth, more) {
         var all = Object.assign({ staffwidth: staffWidth }, options, more);
-        return ABCJS.renderAbc(element, abc, all)[0];
+        return withFixedLines(function () { return ABCJS.renderAbc(element, abc, all)[0]; });
     }
     var tune = render(width, {});
     if (zoom === 1) return tune;
@@ -87,6 +89,36 @@ function renderZoomed(ABCJS, element, abc, width, zoom, options) {
     return render(widest / zoom, zoom > 1
         ? { wrap: { minSpacing: 1.2, maxSpacing: 2.2, preferredMeasuresPerLine: 0 } }
         : {});
+}
+
+// Has abcjs put the verses under each other at a distance in numbers.
+//
+// It says `1.2em`, and WebKit divides that by the zoom of the page, which is
+// every screen with more than 96 dots per inch. abcjs then measured the verses
+// lower than they are: they stood too close, and in a picture of the staff,
+// which knows no zoom, the last of them was cut off.
+function withFixedLines(render) {
+    var text = window.SVGTextElement.prototype;
+    var fixed = function (child) {
+        var size = parseFloat(this.getAttribute('font-size'));
+        if (size > 0 && child.querySelectorAll) {
+            [child].concat(Array.from(child.querySelectorAll('tspan'))).forEach(function (span) {
+                var dy = /^(-?[\d.]+)em$/.exec(span.getAttribute('dy') || '');
+                if (!dy) return;
+                // The small letters of a chord have an em of their own.
+                var own = /^([\d.]+)em$/.exec(span.style.fontSize);
+                span.setAttribute('dy', dy[1] * size * (own ? own[1] : 1));
+            });
+        }
+        return Node.prototype.appendChild.call(this, child);
+    };
+    // Drawing does not wait for anything, so nobody else meets this.
+    text.appendChild = fixed;
+    try {
+        return render();
+    } finally {
+        delete text.appendChild;
+    }
 }
 
 // Loads abcjs from `url`, once per window. The promise is cached on `window` so

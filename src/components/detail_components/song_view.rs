@@ -21,7 +21,14 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 /// A song, read either as words or as music.
 #[component]
-pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
+pub(super) fn SongViewer(
+    file: SourceFile,
+    /// How songs are looked at. One without notes is shown as words all the
+    /// same.
+    tab: DetailTab,
+    /// Told whether the song has notes, for the tabs above it.
+    has_notes: Signal<bool>,
+) -> Element {
     let mut song: Signal<Result<Song, String>> = use_signal(|| Err(String::new()));
     let mut status: Signal<Option<String>> = use_signal(|| None);
     let open_element: OpenElement = use_context();
@@ -37,6 +44,12 @@ pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
         song.set(parsed);
         status.set(None);
     }));
+    use_effect(move || {
+        let found = song.read().as_ref().is_ok_and(Song::has_voice_content);
+        if *has_notes.peek() != found {
+            has_notes.set(found);
+        }
+    });
 
     let editable = is_editable_in_place(&file);
 
@@ -72,19 +85,22 @@ pub(super) fn SongViewer(file: SourceFile, tab: DetailTab) -> Element {
             p { class: "detail-error", role: "alert", "{message}" }
         }
 
-        match &*song.read() {
-            Err(error) if error.is_empty() => rsx! {},
-            Err(error) => rsx! { p { class: "detail-error", "{error}" } },
-            Ok(current) => match tab {
-                DetailTab::Notation => rsx! { SongNotation { file: shown, song: current.clone() } },
-                DetailTab::Text | DetailTab::Preview => rsx! {
+        // In an element of its own, see `SongNotation`.
+        div {
+            match &*song.read() {
+                Err(error) if error.is_empty() => rsx! {},
+                Err(error) => rsx! { p { class: "detail-error", "{error}" } },
+                Ok(current) if tab == DetailTab::Notation && current.has_voice_content() => rsx! {
+                    SongNotation { file: shown, song: current.clone() }
+                },
+                Ok(current) => rsx! {
                     SongText {
                         song: current.clone(),
                         editable,
                         on_changed,
                     }
                 },
-            },
+            }
         }
     }
 }
@@ -558,7 +574,12 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
                 },
             }
         }
-        SongStaff { song, semitones, zoom: crate::logic::paper::factor(size) }
+        // In an element of its own: Dioxus 0.8.0-alpha.4 panics when an `if`
+        // comes to be empty and a component right after it changes what it
+        // consists of in the same step.
+        div {
+            SongStaff { song, semitones, zoom: crate::logic::paper::factor(size) }
+        }
     }
 }
 
