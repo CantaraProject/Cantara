@@ -192,6 +192,17 @@ const inView = async (page, selector) => {
   return at !== null && at.top >= 0 && at.room > 20;
 };
 
+/// Waits until the page has glided to where it is going. What is left of the way
+/// would be added to a jump made before.
+const atRest = async (page) => {
+  const place = () => page.locator('.team-stage').evaluate((stage) => stage.scrollTop);
+  await expect.poll(async () => {
+    const before = await place();
+    await page.waitForTimeout(150);
+    return (await place()) - before;
+  }).toBe(0);
+};
+
 test('the verse being sung is marked in the text and scrolled to', async ({ page, request }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 800, height: 400 });
@@ -212,6 +223,7 @@ test('the verse being sung is marked in the text and scrolled to', async ({ page
   await expect(marked).toContainText('Through many dangers');
   await expect(marked).toHaveCount(1);
   await expect.poll(() => inView(page, '[data-current="true"]')).toBe(true);
+  await atRest(page);
 
   // Without following, the mark goes on and the page stays.
   await sync(page).click();

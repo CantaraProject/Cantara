@@ -15,6 +15,9 @@ const box = (locator) => locator.boundingBox();
 
 /// Starts a song with notes. The console stays in this tab.
 async function startSong(page, context) {
+  // From here, as in the other tests: they do not wait for a network.
+  await page.route('**/abcjs-basic-min.js', (route) =>
+    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openSelection(page);
   await page.locator('.selection_item', { hasText: 'Amazing Grace' }).last().click();
   const opened = context.waitForEvent('page');
