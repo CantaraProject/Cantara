@@ -319,7 +319,7 @@ flate2 = "1"
 # The network stream renders through it as well, with the `network` feature
 # alone — see the note beside it above. The tests need it in every build.
 [dev-dependencies]
-dioxus-ssr = "=0.8.0-alpha.4"
+dioxus-ssr = { version = "=0.8.0-alpha.4" }
 
 # Lints beyond Clippy's defaults, for every build of this crate. CI denies
 # warnings, so each of these fails a build that breaks it. See

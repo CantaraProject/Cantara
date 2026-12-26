@@ -20,7 +20,7 @@ fn named_after(file: &str, before: &str) -> Vec<String> {
 fn every_pin_of_dioxus_names_the_same_version() {
     let pins = [
         ("Cargo.toml", "dioxus = { version = "),
-        ("Cargo.toml", "dioxus-ssr = "),
+        ("Cargo.toml", "dioxus-ssr = { version = "),
         ("Cargo.toml", "dioxus-liveview = { version = "),
         (".github/workflows/dioxus.yml", "  DIOXUS_CLI_VERSION:"),
         (".github/workflows/release.yml", "  DIOXUS_CLI_VERSION:"),

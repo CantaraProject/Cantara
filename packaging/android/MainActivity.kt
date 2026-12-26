@@ -12,7 +12,9 @@ typealias BuildConfig = app.cantara.Cantara.BuildConfig
  * builds the activity anew.
  *
  * Android does so when something about the system changes that the manifest does
- * not name, such as the colours it takes from the wallpaper. wry then makes a
+ * not name. It names all there is in Android 14
+ * (packaging/android/res/values/config_changes.xml), so this is for what a later
+ * version brings: without a page, starting again is the better end. wry makes a
  * second web view, but Dioxus has sent the page to the first one and does not
  * send it again: the screen would stay blank for as long as the process lives.
  *

@@ -347,7 +347,7 @@ test('another element is read from its beginning', async ({ page }) => {
   await sync(page).click();
   await mode(page, /Text/).click();
   const stage = page.locator('.team-stage');
-  await expect(stage).toContainText('Amazing Grace');
+  await expect(stage.locator('.detail-song-text')).toContainText('Through many dangers');
   await stage.evaluate((stage) => stage.scrollTo({ top: 120, behavior: 'instant' }));
   expect(await stage.evaluate((stage) => stage.scrollTop)).toBeGreaterThan(0);
 

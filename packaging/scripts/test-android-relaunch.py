@@ -6,12 +6,13 @@
 Android builds an activity anew when something changes that the activity does
 not say it handles, and Cantara's page was gone after that. Two changes:
 
-* light to dark and back, which Cantara has to take without starting again,
+* light to dark and back,
 * the colours of the system, as with another wallpaper. No emulator does this
   by itself at a time one could rely on, so an overlay does it here, which
   needs `adb root`.
 
-After each, Cantara's page has to be on the screen.
+After each, Cantara's page has to be on the screen, in the same process: a
+presentation that is running must not end because of the wallpaper.
 """
 
 import re
@@ -24,6 +25,8 @@ PACKAGE = "app.cantara.Cantara"
 PAGE_STATE = Path(__file__).with_name("android-page-state.py")
 # ActivityInfo.CONFIG_ASSETS_PATHS
 COLOURS = 0x80000000
+# Not in the shared storage, where Android's file picker would show it.
+DUMP = "/data/local/tmp/cantara-ui.xml"
 OVERLAY = "com.android.shell:CantaraTest"
 
 
@@ -58,9 +61,9 @@ def colours_changed():
 def page(out):
     tree = out / "ui.xml"
     # An old tree would be taken for what is there now.
-    adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
-    adb("shell", "uiautomator dump /sdcard/ui.xml 2>&1", check=False)
-    tree.write_text(adb("shell", "cat", "/sdcard/ui.xml", check=False))
+    adb("shell", "rm", "-f", DUMP, check=False)
+    adb("shell", f"uiautomator dump {DUMP} 2>&1", check=False)
+    tree.write_text(adb("shell", "cat", DUMP, check=False))
     said = subprocess.run(
         [sys.executable, str(PAGE_STATE), str(tree), PACKAGE],
         capture_output=True, text=True, check=True,
@@ -111,8 +114,9 @@ def change_colours(out, action):
     # Long enough for the old page to be gone if it goes.
     time.sleep(15)
     wait_for_page(out, "with other colours")
-    after = process()
-    print(f"Cantara was {'kept' if after == before else 'started again'}: {before}, now {after}")
+    if process() != before or relaunches():
+        raise RuntimeError(f"Cantara was started again with other colours: {relaunches()}")
+    print("ok: and Cantara was not started again")
 
 
 def test(apk, out):

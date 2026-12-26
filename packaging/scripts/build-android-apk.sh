@@ -123,12 +123,12 @@ grep -q 'buildConfig = true' "$gradle"
 # the activity does not say it handles. wry then makes a second web view, but
 # Dioxus has sent the page to the first one and does not send it again, so the
 # screen stays blank until the app is closed. Right after the phone has started
-# is when such changes come. dx names most of them in the manifest; these are the
-# rest, such as a SIM card that is found (mcc, mnc). The page needs none of them.
-if ! grep -q 'configChanges="[^"]*mcc' "$manifest"; then
-    perl -pi -e 's/(android:configChanges="[^"]*)"/$1|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender"/' "$manifest"
-fi
-grep -q 'configChanges="[^"]*|mcc|mnc|touchscreen|navigation|' "$manifest"
+# is when such changes come. The page needs none of them, so the activity says
+# that it handles them all. As a reference to a number: the one that comes with
+# other colours of the system has no name that could be written into the manifest
+# (packaging/android/res/values/config_changes.xml, copied with the icons below).
+perl -pi -e 's/android:configChanges="[^"]*"/android:configChanges="\@integer\/cantara_config_changes"/' "$manifest"
+grep -q 'android:configChanges="@integer/cantara_config_changes"' "$manifest"
 
 # --- The share sheet -----------------------------------------------------------
 #
@@ -157,8 +157,9 @@ cp -r packaging/android/java/. "$project/app/src/main/java/"
 
 # --- Starting again ---------------------------------------------------------------
 #
-# For the changes that no manifest can name, such as other colours of the system:
-# packaging/android/MainActivity.kt starts Cantara again by this activity.
+# Should Android build the activity anew after all, for a change that a later
+# version brings: packaging/android/MainActivity.kt starts Cantara again by this
+# activity.
 if ! grep -q 'RestartActivity' "$manifest"; then
     perl -0pi -e 's|</application>|    <activity\n            android:name="app.cantara.Cantara.RestartActivity"\n            android:exported="false"\n            android:excludeFromRecents="true"\n            android:process=":restart"\n            android:theme="\@android:style/Theme.Translucent.NoTitleBar" />\n    </application>|' "$manifest"
 fi
