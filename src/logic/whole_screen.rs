@@ -67,6 +67,12 @@ mod platform {
         window.set_fullscreen(Some(Fullscreen::Borderless(handle_for(window, monitor))));
     }
 
+    /// The platform sees to it that a full screen window is as large as the
+    /// screen, also when that is another one than before.
+    pub fn no_longer_fills(_window: &Window) -> bool {
+        false
+    }
+
     /// Fills the screen the window is on, or gives it back its frame.
     pub fn toggle(window: &Window) {
         window.set_fullscreen(match window.fullscreen() {
@@ -136,6 +142,18 @@ mod platform {
         } else {
             fill_this(window);
         }
+    }
+
+    /// Whether a window that should fill the screen it is on does not.
+    ///
+    /// When a screen is unplugged, macOS takes its windows to another one and
+    /// leaves them as large as they were.
+    pub fn no_longer_fills(window: &Window) -> bool {
+        window.simple_fullscreen()
+            && window.current_monitor().is_some_and(|monitor| {
+                window.outer_size() != monitor.size()
+                    || window.outer_position().ok() != Some(monitor.position())
+            })
     }
 
     /// To be called when a window closes.

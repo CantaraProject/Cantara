@@ -137,15 +137,21 @@ mod live {
     impl LiveWindow {
         /// The screen the window is on. One that was opened without a screen
         /// stays without, as it is not on the wrong one wherever it is.
+        ///
+        /// One that should fill a screen and covers only part of it is on
+        /// none: it has to be put there as much as one from elsewhere.
         fn is_on(&self) -> Option<String> {
             let put_on = self.on.clone()?;
             if self.put.elapsed() < SETTLING {
                 return Some(put_on);
             }
-            self.window
-                .upgrade()
-                .and_then(|window| screen_under(&window))
-                .or(Some(put_on))
+            let Some(window) = self.window.upgrade() else {
+                return Some(put_on);
+            };
+            if whole_screen::no_longer_fills(&window) {
+                return None;
+            }
+            screen_under(&window).or(Some(put_on))
         }
     }
 
