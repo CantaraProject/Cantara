@@ -26,7 +26,10 @@ sdk-extensions:
 command: cantara
 finish-args:
   - --share=ipc
-  - --socket=fallback-x11
+  # Not `fallback-x11`, which is X11 only where there is no Wayland: Cantara
+  # always draws through X11 (see `src/logic/window_platform.rs`), and without
+  # it ends with "Failed to initialize GTK".
+  - --socket=x11
   - --socket=wayland
   - --device=dri
   # Remote song repositories are downloaded, and a running presentation is
