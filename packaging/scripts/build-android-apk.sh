@@ -10,6 +10,7 @@
 # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 # ANDROID_KEY_PASSWORD. ANDROID_BUILD_TOOLS_VERSION picks the build tools
 # (default 34.0.0). ANDROID_ABIS="x86_64" builds for the emulator alone.
+# ANDROID_FEATURES="test-harness" builds the app that the stress test operates.
 #
 # What `dx build --platform android` alone gets wrong, and this fixes:
 #
@@ -48,7 +49,8 @@ for abi in $abis; do
         *) echo "No build for $abi" >&2; exit 2 ;;
     esac
     echo "::group::dx build for $abi"
-    dx build --platform android --release --target "$triple" --locked
+    dx build --platform android --release --target "$triple" --locked \
+        ${ANDROID_FEATURES:+--features "$ANDROID_FEATURES"}
     echo "::endgroup::"
     if [ ! -f "$jnilibs/$abi/libdioxusmain.so" ] && ! ls "$jnilibs/$abi/"*.so > /dev/null 2>&1; then
         echo "dx build for $triple left no library in $jnilibs/$abi" >&2

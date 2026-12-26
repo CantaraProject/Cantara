@@ -358,6 +358,15 @@ fn App() -> Element {
         language: cloned_locale,
     });
 
+    // On a phone the stress test cannot start the program with settings of its
+    // own, and leaves a note for it instead.
+    #[cfg(all(
+        feature = "network",
+        feature = "test-harness",
+        not(feature = "desktop")
+    ))]
+    use_hook(logic::stress::begin_on_a_phone);
+
     // Initialize settings and provide them as a context to all components
     let settings: Signal<Settings> = use_signal(Settings::load);
     use_context_provider(|| logic::settings::SettingsContext(settings));
@@ -423,7 +432,7 @@ fn App() -> Element {
     app_hooks::use_network_publishing(settings);
 
     // Nothing at all unless the program was started by the stress test.
-    #[cfg(all(feature = "desktop", feature = "test-harness"))]
+    #[cfg(all(feature = "network", feature = "test-harness"))]
     logic::stress::use_control(settings, shared_presentations);
 
     // Where a build starts. The desktop is built around assembling a

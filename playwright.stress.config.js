@@ -13,6 +13,9 @@ import { defineConfig, devices } from '@playwright/test';
 export const MINUTES = Number(process.env.CANTARA_STRESS_MINUTES || 1);
 if (!(MINUTES > 0)) throw new Error('CANTARA_STRESS_MINUTES has to be a number above 0');
 
+/// The app to run on an emulator instead of the program on this computer.
+export const APK = process.env.CANTARA_STRESS_APK || null;
+
 /// Which run it is. Kept in the environment, because Playwright reads this file
 /// again in the process that runs the test, and both have to mean the same one.
 process.env.CANTARA_STRESS_SEED ||= String(Date.now() % 1000000);

@@ -106,6 +106,10 @@ lopdf = "0.44"
 # settings file instead; see `logic::server::secrets`. MIT OR Apache-2.0.
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+# The ones tao has. For the menu bar and the Dock during a presentation, see
+# `src/logic/whole_screen.rs`.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
@@ -122,6 +126,8 @@ lopdf = "0.44"
 # The one wry has. For letting go of the web view of a closed window, see
 # `src/logic/web_view_release.rs`.
 webkit2gtk = { version = "2.0", optional = true }
+# The one tao has. For the theme of a new window, see `components::window_host`.
+gtk = { version = "0.18", optional = true }
 
 # Non-WASM dependencies (blocking HTTP client, TLS, and filesystem helpers not available on WASM)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -261,6 +267,7 @@ network = ["dep:image"]
 desktop = [
     "dioxus/desktop",
     "dep:webkit2gtk",
+    "dep:gtk",
     "screens",
     "network",
 ]

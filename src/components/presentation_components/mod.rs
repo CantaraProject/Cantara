@@ -433,11 +433,7 @@ pub fn PresentationPage() -> Element {
 /// Makes the presentation fill the screen, or gives it back its window.
 fn toggle_fullscreen() {
     #[cfg(feature = "desktop")]
-    {
-        let desktop = dioxus::desktop::window();
-        let is_fullscreen = desktop.fullscreen().is_some();
-        desktop.set_fullscreen(!is_fullscreen);
-    }
+    crate::logic::whole_screen::toggle(&dioxus::desktop::window());
     // Sent at once and not from a task: a browser only allows it as the
     // direct answer to a click or a key.
     #[cfg(not(feature = "desktop"))]

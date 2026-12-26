@@ -13,7 +13,12 @@
 //!
 //! `cantara --test-harness stress <folder> <control port> <stream port>`.
 //! The songs are in `<folder>/library`, and the settings of the run go into
-//! `<folder>` too. See `docs/specs/0012-stress-test.md`.
+//! `<folder>` too. The names of two screens may follow, for the two views.
+//! See `docs/specs/0012-stress-test.md`.
+//!
+//! A phone starts no program with arguments and has one window for everything.
+//! There the test puts the songs and a note into the app's folder, and
+//! [`begin_on_a_phone`] finds them. The rest is the same.
 
 use std::collections::HashMap;
 use std::net::TcpListener;
@@ -21,15 +26,20 @@ use std::path::Path;
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
+#[cfg(feature = "desktop")]
 use dioxus::desktop::{DesktopContext, tao, window};
+#[cfg(not(feature = "desktop"))]
+use dioxus::mobile::{DesktopContext, window};
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 
 use crate::components::sharing_components::starting_a_helper;
-use crate::logic::harness::{answer, first_line, parameters};
+use crate::logic::control_port::{answer, first_line, parameters};
+#[cfg(feature = "desktop")]
 use crate::logic::live_windows::{self, WindowTarget};
 use crate::logic::network_host;
 use crate::logic::network_server::RemotePage;
+#[cfg(feature = "desktop")]
 use crate::logic::screens::enumerate_monitors;
 use crate::logic::settings::{Repository, Settings, SpeakerNextPosition, View, ViewOutput};
 use crate::logic::states::{Division, RunningPresentation};
@@ -52,14 +62,16 @@ struct Request {
 /// in a program started by [`run`].
 static REQUESTS: Mutex<Option<mpsc::Receiver<Request>>> = Mutex::new(None);
 
+#[cfg(feature = "desktop")]
 fn fail(why: &str) -> ! {
     eprintln!("the stress test cannot start: {why}");
     std::process::exit(2)
 }
 
 /// Starts the program with settings of the test's own and does not return.
+#[cfg(feature = "desktop")]
 pub fn run(arguments: &[String]) -> ! {
-    let [folder, control_port, stream_port] = arguments else {
+    let [folder, control_port, stream_port, screens @ ..] = arguments else {
         fail("it needs a folder, a control port and a stream port");
     };
     let (Ok(control_port), Ok(stream_port)) = (control_port.parse(), stream_port.parse()) else {
@@ -75,19 +87,23 @@ pub fn run(arguments: &[String]) -> ! {
     // Before anything reads them, and before there is a second thread. Without
     // this the run would write over the settings of whoever started it.
     unsafe {
-        for name in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"] {
+        for name in [
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            crate::logic::settings::TEST_FOLDER,
+        ] {
             std::env::set_var(name, folder);
         }
+        // Each run has its own, as it has on the others.
+        #[cfg(target_os = "windows")]
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", folder.join("webview"));
     }
-    settings(&library, stream_port).save();
-
-    let listener = TcpListener::bind(("127.0.0.1", control_port))
-        .unwrap_or_else(|error| fail(&format!("the control port is taken: {error}")));
-    let (ask, asked) = mpsc::channel();
-    if let Ok(mut requests) = REQUESTS.lock() {
-        *requests = Some(asked);
+    settings(&library, stream_port, screens).save();
+    if let Err(why) = open_the_port(control_port) {
+        fail(&why);
     }
-    std::thread::spawn(move || listen(&listener, &ask));
 
     dioxus::LaunchBuilder::new()
         .with_cfg(
@@ -100,10 +116,49 @@ pub fn run(arguments: &[String]) -> ! {
     std::process::exit(0)
 }
 
+/// Begins a run in the app on a phone if the test has left its note there:
+/// `stress.txt` beside the settings, with the control and the stream port.
+#[cfg(not(feature = "desktop"))]
+pub fn begin_on_a_phone() {
+    let Some(folder) = crate::logic::settings::get_settings_folder() else {
+        return;
+    };
+    let Ok(note) = std::fs::read_to_string(folder.join("stress.txt")) else {
+        return;
+    };
+    let ports: Vec<u16> = note
+        .split_whitespace()
+        .filter_map(|port| port.parse().ok())
+        .collect();
+    let [control_port, stream_port] = ports[..] else {
+        log::error!("the note of the stress test has no two ports in it");
+        return;
+    };
+    settings(&folder.join("library"), stream_port, &[]).save();
+    match open_the_port(control_port) {
+        Ok(()) => log::info!("the stress test operates Cantara"),
+        Err(why) => log::error!("{why}"),
+    }
+}
+
+/// Listens for the test, on a thread of its own.
+fn open_the_port(port: u16) -> Result<(), String> {
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .map_err(|error| format!("the control port is taken: {error}"))?;
+    let (ask, asked) = mpsc::channel();
+    if let Ok(mut requests) = REQUESTS.lock() {
+        *requests = Some(asked);
+    }
+    std::thread::spawn(move || listen(&listener, &ask));
+    Ok(())
+}
+
 /// Two projections and a console, each in a window of its own, and two
 /// addresses in the network: one shows the slide, the other a stage monitor
 /// whose clock has it drawn anew every second.
-fn settings(library: &Path, stream_port: u16) -> Settings {
+///
+/// A phone has the console in its one window, and no projection.
+fn settings(library: &Path, stream_port: u16, screens: &[String]) -> Settings {
     let mut settings = Settings::load();
     settings.wizard_completed = true;
     settings.show_presenter_console = true;
@@ -132,16 +187,20 @@ fn settings(library: &Path, stream_port: u16) -> Settings {
         enabled: true,
         focus: Default::default(),
     };
-    // The names the X server of the test gives its outputs.
-    let screen = |name: &str| ViewOutput::Screen {
-        monitor_name: Some(name.to_string()),
+    // Unless it says otherwise, the names the X server of the test gives its
+    // outputs. The number is where it is expected among all the screens.
+    let screen = |number: usize, usual: &str| ViewOutput::Screen {
+        monitor_name: Some(format!(
+            "{}#{number}",
+            screens.get(number - 1).map_or(usual, String::as_str)
+        )),
     };
     let network = |path: &str| ViewOutput::Network {
         path: path.to_string(),
     };
     settings.views = vec![
-        view(1, "Beamer", None, screen("DUMMY1#1")),
-        view(2, "Balcony", None, screen("DUMMY2#2")),
+        view(1, "Beamer", None, screen(1, "DUMMY1")),
+        view(2, "Balcony", None, screen(2, "DUMMY2")),
         view(3, "Phones", None, network("/")),
         view(4, "Stage", Some(stage), network("/stage")),
     ];
@@ -234,15 +293,19 @@ async fn carry_out(
 
         // The console's own controls, in the console's own window.
         "/console" => {
+            #[cfg(feature = "desktop")]
             let console = live_windows::handles()
                 .into_iter()
                 .find(|(target, ..)| *target == WindowTarget::PresenterConsole)
                 .map(|(.., window)| window)
                 .ok_or("no console is open")?;
+            #[cfg(not(feature = "desktop"))]
+            let console = window();
             pressed(in_page(&console, &press(&request.parameters)?).await)
         }
 
         // "Apply now" of the screen map: the same two calls.
+        #[cfg(feature = "desktop")]
         "/apply-screens" => {
             let monitors = enumerate_monitors(&window());
             let wanted = live_windows::wanted_screens(&settings.peek(), &monitors);
@@ -333,12 +396,24 @@ async fn in_page(window: &DesktopContext, script: &str) -> Option<Value> {
     None
 }
 
+/// What a console shows, or `null` where there is none.
+const CONSOLE: &str = r#"(() => document.querySelector(".presenter-console") && ({
+    counter: document.querySelector(".slide-counter")?.textContent.trim() ?? null,
+    black: !!document.querySelector(".chapter-select + button.contrast"),
+}))()"#;
+
+/// What a projection shows. The cover over the slide is `BLACK_SCREEN_STYLE`
+/// in `presentation_components::renderer`.
+#[cfg(feature = "desktop")]
+const VIEW: &str = r#"(() => ({
+    text: document.body.innerText,
+    black: [...document.querySelectorAll("div")].some((cover) =>
+        cover.style.zIndex === "1000" && cover.style.backgroundColor === "black"),
+}))()"#;
+
 /// How things stand: what the program holds, what each of its windows shows
 /// and where it is, which screens there are, and what is being shared.
 async fn state(settings: Signal<Settings>, running: Signal<Vec<RunningPresentation>>) -> Value {
-    let monitors = enumerate_monitors(&window());
-    let wanted = live_windows::wanted_screens(&settings.peek(), &monitors);
-    let pending = live_windows::pending(&live_windows::open_windows(), &wanted).len();
     let presentation = running.peek().first().map(|running| {
         json!({
             "slide": running.position.as_ref().map(|position| position.slide_total()),
@@ -347,27 +422,30 @@ async fn state(settings: Signal<Settings>, running: Signal<Vec<RunningPresentati
             "black": running.is_black_screen,
         })
     });
+    let (monitors, pending, windows) = surfaces(settings).await;
+    json!({
+        "presentation": presentation,
+        "windows": windows,
+        "monitors": monitors,
+        "pending": pending,
+        "sharing": network_host::is_viewer_enabled()
+            && network_host::is_page_enabled(RemotePage::Console),
+        "consoles": network_host::connected(),
+    })
+}
+
+/// The screens, how many windows are to be moved, and the windows.
+#[cfg(feature = "desktop")]
+async fn surfaces(settings: Signal<Settings>) -> (Value, usize, Vec<Value>) {
+    let monitors = enumerate_monitors(&window());
+    let wanted = live_windows::wanted_screens(&settings.peek(), &monitors);
+    let pending = live_windows::pending(&live_windows::open_windows(), &wanted).len();
 
     let mut windows = Vec::new();
     for (target, on, window) in live_windows::handles() {
         let (kind, script) = match target {
-            WindowTarget::PresenterConsole => (
-                "console",
-                r#"(() => ({
-                    counter: document.querySelector(".slide-counter")?.textContent.trim() ?? null,
-                    black: !!document.querySelector(".chapter-select + button.contrast"),
-                }))()"#,
-            ),
-            _ => (
-                "view",
-                // The cover over the slide: `BLACK_SCREEN_STYLE` in
-                // `presentation_components::renderer`.
-                r#"(() => ({
-                    text: document.body.innerText,
-                    black: [...document.querySelectorAll("div")].some((cover) =>
-                        cover.style.zIndex === "1000" && cover.style.backgroundColor === "black"),
-                }))()"#,
-            ),
+            WindowTarget::PresenterConsole => ("console", CONSOLE),
+            _ => ("view", VIEW),
         };
         let shows = in_page(&window, script).await;
         let position = window.outer_position().unwrap_or_default();
@@ -379,14 +457,18 @@ async fn state(settings: Signal<Settings>, running: Signal<Vec<RunningPresentati
             "shows": shows,
         }));
     }
+    (json!(monitors), pending, windows)
+}
 
-    json!({
-        "presentation": presentation,
-        "windows": windows,
-        "monitors": monitors,
-        "pending": pending,
-        "sharing": network_host::is_viewer_enabled()
-            && network_host::is_page_enabled(RemotePage::Console),
-        "consoles": network_host::connected(),
-    })
+/// The one window of a phone, which is a console while there is something to
+/// control. One that does not answer is taken for a console that does not.
+#[cfg(not(feature = "desktop"))]
+async fn surfaces(_settings: Signal<Settings>) -> (Value, usize, Vec<Value>) {
+    let shows = in_page(&window(), CONSOLE).await;
+    let windows = if shows == Some(Value::Null) {
+        Vec::new()
+    } else {
+        vec![json!({ "kind": "console", "on": "the phone", "shows": shows })]
+    };
+    (json!([]), 0, windows)
 }

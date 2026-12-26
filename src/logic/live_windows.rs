@@ -111,18 +111,20 @@ pub fn pending(open: &[WindowScreen], wanted: &[WindowScreen]) -> Vec<WindowTarg
 
 #[cfg(feature = "desktop")]
 mod live {
-    use super::{WindowScreen, WindowTarget};
-    use crate::logic::screens::{MonitorInfo, screen_key, screen_under};
-    use dioxus::desktop::tao::dpi::{PhysicalPosition, PhysicalSize};
-    use dioxus::desktop::tao::monitor::MonitorHandle;
-    use dioxus::desktop::tao::window::{Fullscreen, Window};
+    use super::{WindowScreen, WindowTarget, pending};
+    use crate::logic::screens::{MonitorInfo, enumerate_monitors, screen_key, screen_under};
+    use crate::logic::whole_screen;
+    use dioxus::desktop::tao::window::Window;
     use dioxus::desktop::{DesktopContext, WeakDesktopContext};
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::time::{Duration, Instant};
 
     /// How long a window may take to get where it was put. Until then it says
     /// where it was before.
     const SETTLING: Duration = Duration::from_secs(2);
+
+    /// How often it is looked whether the windows are where they were put.
+    const LOOKS: usize = 3;
 
     struct LiveWindow {
         target: WindowTarget,
@@ -148,6 +150,10 @@ mod live {
     }
 
     thread_local! {
+        /// Counts the times the windows were moved, so that only the last one
+        /// is looked after.
+        static ROUND: Cell<usize> = const { Cell::new(0) };
+
         /// Every window the running service has open.
         ///
         /// Thread-local rather than a signal: windows are a property of the
@@ -210,7 +216,40 @@ mod live {
     /// Windows that are already right are left alone: moving one is a flash of
     /// black, and there is no reason to spend it on a window that is not
     /// changing screens.
+    ///
+    /// And looks afterwards whether they got there. Windows remembers where a
+    /// window was the last time these very screens were connected, and takes
+    /// it back there a moment after one was pulled out — which may be after it
+    /// was moved from here.
     pub fn move_to(monitors: &[MonitorInfo], wanted: &[WindowScreen]) {
+        let round = ROUND.get().wrapping_add(1);
+        ROUND.set(round);
+        put(monitors, wanted);
+
+        let (monitors, wanted) = (monitors.to_vec(), wanted.to_vec());
+        dioxus::dioxus_vdom::spawn_forever(async move {
+            for _ in 0..LOOKS {
+                crate::logic::timer::sleep(SETTLING + Duration::from_millis(100)).await;
+                // Somebody has asked for something else since, or the screens
+                // are not the ones this was about.
+                if ROUND.get() != round || screens_there_are().as_ref() != Some(&monitors) {
+                    return;
+                }
+                if !pending(&open_windows(), &wanted).is_empty() {
+                    log::info!("a window did not stay on its screen and is put there again");
+                    put(&monitors, &wanted);
+                }
+            }
+        });
+    }
+
+    /// Asked of one of the open windows, as a task of its own belongs to none.
+    fn screens_there_are() -> Option<Vec<MonitorInfo>> {
+        let window = OPEN.with_borrow(|open| open.iter().find_map(|live| live.window.upgrade()))?;
+        Some(enumerate_monitors(&window))
+    }
+
+    fn put(monitors: &[MonitorInfo], wanted: &[WindowScreen]) {
         OPEN.with_borrow_mut(|open| {
             open.retain(|live| live.window.strong_count() > 0);
 
@@ -234,7 +273,7 @@ mod live {
                 };
 
                 match live.target {
-                    WindowTarget::View(_) => put_fullscreen_on(&window, monitor),
+                    WindowTarget::View(_) => whole_screen::fill(&window, monitor),
                     WindowTarget::PresenterConsole | WindowTarget::TeamView => {
                         put_maximised_on(&window, monitor)
                     }
@@ -245,48 +284,13 @@ mod live {
         });
     }
 
-    /// A presentation window: borderless fullscreen on the given screen.
-    ///
-    /// Fullscreen is dropped first and taken again afterwards. A window that
-    /// is already fullscreen ignores a move on every platform Cantara runs on
-    /// — the compositor owns its geometry — so the only way onto another
-    /// screen is to stop being fullscreen, go there, and ask again. The screen
-    /// is named in the request as well as moved to, because on Wayland the
-    /// position is a hint and the handle is not.
-    fn put_fullscreen_on(window: &Window, monitor: &MonitorInfo) {
-        window.set_fullscreen(None);
-        window.set_outer_position(PhysicalPosition::new(
-            monitor.position.0,
-            monitor.position.1,
-        ));
-        window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
-        window.set_fullscreen(Some(Fullscreen::Borderless(handle_for(window, monitor))));
-    }
-
     /// The presenter console: maximised on the given screen, and not
     /// fullscreen — it is a window the operator works in, with a title bar
     /// they may want.
     fn put_maximised_on(window: &Window, monitor: &MonitorInfo) {
         window.set_maximized(false);
-        window.set_outer_position(PhysicalPosition::new(
-            monitor.position.0,
-            monitor.position.1,
-        ));
-        window.set_inner_size(PhysicalSize::new(monitor.size.0, monitor.size.1));
+        whole_screen::go_to(window, monitor);
         window.set_maximized(true);
-    }
-
-    /// The platform's own handle for a screen Cantara has described.
-    ///
-    /// Matched on name *and* position: a name is frequently empty and
-    /// frequently shared between two identical screens (which is why nothing
-    /// is stored by name — see [`screen_key`]), and two screens cannot share a
-    /// position.
-    fn handle_for(window: &Window, monitor: &MonitorInfo) -> Option<MonitorHandle> {
-        window.available_monitors().find(|handle| {
-            handle.name().unwrap_or_default() == monitor.name
-                && (handle.position().x, handle.position().y) == monitor.position
-        })
     }
 }
 

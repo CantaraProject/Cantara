@@ -20,6 +20,10 @@ pub fn root() -> Option<PathBuf> {
     }
     #[cfg(not(target_os = "android"))]
     {
+        #[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+        if std::env::var_os(crate::logic::settings::TEST_FOLDER).is_some() {
+            return crate::logic::settings::get_settings_folder().map(|dir| dir.join("cache"));
+        }
         dirs::cache_dir()
             .map(|dir| dir.join("cantara"))
             .or_else(|| crate::logic::settings::get_settings_folder().map(|dir| dir.join("cache")))

@@ -519,11 +519,25 @@
    one expression with the container units, WebKit — the web view of the
    program on Linux — takes its degrees for radians, and the slide is drawn at
    any size at all or, mirrored, outside of its box. The width is not
-   registered instead: WebKit then applies the zoom of the page to it twice. */
+   registered instead: WebKit then applies the zoom of the page to it twice.
+
+   Chromium needs the width registered as well. Given container units, its
+   arc tangent takes the whole page down in the versions around 113, which is
+   the web view of an Android that has not been updated, and is wrong for some
+   years after that. Only Chromium knows the property asked for here without a
+   prefix; the font keeps Safari out should it come to know it, too. */
 @property --slide-angle {
     syntax: "<angle>";
     inherits: true;
     initial-value: 45deg;
+}
+
+@supports (text-size-adjust: auto) and (not (font: -apple-system-body)) {
+    @property --shown-width {
+        syntax: "<length>";
+        inherits: true;
+        initial-value: 0px;
+    }
 }
 
 .slide-fitted {

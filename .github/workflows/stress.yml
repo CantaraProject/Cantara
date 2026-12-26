@@ -1,5 +1,6 @@
 # A presentation operated for a long time while monitors, clients and the
-# network come and go. See `docs/specs/0012-stress-test.md`.
+# network come and go, on every system Cantara is made for. See
+# `docs/specs/0012-stress-test.md`.
 name: Stress test
 
 on:
@@ -13,25 +14,63 @@ on:
       seed:
         description: "The seed of a run to repeat (empty: a new one)"
         default: ""
+  # A single round, and only when the test itself or what it is about has
+  # changed: it takes the machines for the better part of an hour.
+  pull_request:
+    paths:
+      - "tests/stress/**"
+      - "src/logic/stress.rs"
+      - "src/logic/control_port.rs"
+      - "playwright.stress.config.js"
+      - ".github/workflows/stress.yml"
 
 permissions:
   contents: read
 
+concurrency:
+  group: stress-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CANTARA_STRESS_MINUTES: ${{ inputs.minutes || (github.event_name == 'schedule' && '20' || '1') }}
+  CANTARA_STRESS_SEED: ${{ inputs.seed }}
+  # A test build needs neither, and the last step takes a quarter of the time.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
 jobs:
-  stress:
-    runs-on: ubuntu-latest
+  computer:
+    name: On ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 180
+    strategy:
+      # What fails on one says nothing about the others.
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            os: ubuntu-latest
+          - system: Windows
+            os: windows-latest
+          - system: macOS
+            os: macos-latest
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
       - name: Cache the Rust build
         uses: Swatinem/rust-cache@v2
-      - name: Install dependencies
+        with:
+          cache-on-failure: true
+      - name: Install dependencies under Linux
+        if: runner.os == 'Linux'
         run: |-
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
             xserver-xorg-core xserver-xorg-video-dummy openbox x11-utils x11-xserver-utils
+      - name: Install virtual monitors under Windows
+        if: runner.os == 'Windows'
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/stress/install-monitors.ps1
       - name: Run npm install
         run: npm install
       - name: Install the browser the test drives
@@ -39,14 +78,98 @@ jobs:
       - name: Build the program
         run: cargo build --features test-harness
       - name: Run the stress test
-        env:
-          CANTARA_STRESS_MINUTES: ${{ inputs.minutes || '20' }}
-          CANTARA_STRESS_SEED: ${{ inputs.seed }}
         run: npx playwright test -c playwright.stress.config.js
+      - name: Show the journal
+        if: always()
+        shell: bash
+        run: |
+          cat test-results/stress/*/journal.log || true
+          echo "── what the program said last"
+          tail -n 100 test-results/stress/*/program.log || true
       - name: Upload the journal
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stress-test
+          name: stress-test-${{ matrix.system }}
+          path: test-results/
+          retention-days: 14
+
+  phone:
+    name: On Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      ANDROID_NDK_VERSION: "27.0.12077973"
+      ANDROID_API_LEVEL: "34"
+      ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+      # The emulator's processor alone. It runs at full speed on the runner.
+      ANDROID_ABIS: x86_64
+      ANDROID_FEATURES: test-harness
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Install Android NDK and SDK components
+        run: |
+          echo "y" | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "platforms;android-${ANDROID_API_LEVEL}" \
+            "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the npm packages of the build and the test
+        run: npm ci --no-audit --no-fund
+      - name: Install the browser the test drives
+        run: npx playwright install --with-deps chromium
+      - name: Add the Rust target
+        run: rustup target add x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - uses: cargo-bins/cargo-binstall@v1.31.0
+      # The version Cargo.toml pins, so that there is no further place to keep
+      # in step with it.
+      - name: Install dioxus-cli
+        run: |
+          version="$(sed -n 's/^dioxus = { version = "=\([^"]*\)".*/\1/p' Cargo.toml)"
+          cargo binstall -y --locked "dioxus-cli@${version:?}"
+      - name: Build the APK
+        run: packaging/scripts/build-android-apk.sh out/cantara.apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the stress test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CANTARA_STRESS_APK: out/cantara.apk
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          # A phone's size. The default is a screen of 320 by 640.
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: npx playwright test -c playwright.stress.config.js
+      - name: Show the journal
+        if: always()
+        shell: bash
+        run: |
+          cat test-results/stress/*/journal.log || true
+          echo "── what the program said last"
+          cut -c 1-400 test-results/stress/*/program.log | tail -n 300 || true
+      - name: Upload the journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-test-Android
           path: test-results/
           retention-days: 14
