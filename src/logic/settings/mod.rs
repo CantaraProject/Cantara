@@ -750,6 +750,7 @@ impl Settings {
 
     /// Puts a design at the front of the list. Every stored choice stays with
     /// the design it was made for.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn insert_first_presentation_design(&mut self, design: PresentationDesign) {
         self.presentation_designs.push(design);
         self.move_presentation_design(self.presentation_designs.len() - 1, 0);

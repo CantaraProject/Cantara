@@ -1720,8 +1720,10 @@ mod tests {
             name: name.to_string(),
             ..PresentationDesign::default()
         };
-        let mut settings = Settings::default();
-        settings.presentation_designs = vec![named("General"), named("Pictures")];
+        let mut settings = Settings {
+            presentation_designs: vec![named("General"), named("Pictures")],
+            ..Settings::default()
+        };
         settings.set_design_of_type(SourceFileType::Image, Some(1));
 
         let picture =
