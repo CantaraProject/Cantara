@@ -141,7 +141,15 @@ int main(void) {
         char line[256];
         while (fgets(line, sizeof line, stdin)) {
             NSString *command = [@(line) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
-            dispatch_sync(dispatch_get_main_queue(), ^{ obey(command); });
+            // On the run loop and not in the main queue. What obeys waits for
+            // macOS, which has things to say in that queue meanwhile.
+            dispatch_semaphore_t obeyed = dispatch_semaphore_create(0);
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopDefaultMode, ^{
+                obey(command);
+                dispatch_semaphore_signal(obeyed);
+            });
+            CFRunLoopWakeUp(CFRunLoopGetMain());
+            dispatch_semaphore_wait(obeyed, DISPATCH_TIME_FOREVER);
         }
         exit(0);
     }];
