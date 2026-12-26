@@ -51,7 +51,7 @@ static void say(NSDictionary *what) {
     fflush(stdout);
 }
 
-static NSDictionary *monitors(void) {
+static NSDictionary *monitorsAsSeenHere(void) {
     CGDirectDisplayID ids[16];
     uint32_t count = 0;
     CGGetActiveDisplayList(16, ids, &count);
@@ -68,6 +68,25 @@ static NSDictionary *monitors(void) {
         }];
     }
     return @{@"monitors" : found};
+}
+
+/// Asked in a new process each time. What one process is told of the monitors
+/// may be as old as the last change it made to them itself.
+static NSDictionary *monitors(void) {
+    NSTask *task = [NSTask new];
+    task.executableURL = NSBundle.mainBundle.executableURL;
+    task.arguments = @[ @"--list" ];
+    NSPipe *said = [NSPipe pipe];
+    task.standardOutput = said;
+    if (![task launchAndReturnError:nil]) return @{@"monitors" : @[]};
+    NSData *json = [said.fileHandleForReading readDataToEndOfFile];
+    [task waitUntilExit];
+    return [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] ?: @{@"monitors" : @[]};
+}
+
+static BOOL isThere(uint32_t product) {
+    NSString *name = [NSString stringWithFormat:@"Monitor #%u", product];
+    return [[monitors()[@"monitors"] valueForKey:@"name"] containsObject:name];
 }
 
 static NSString *plug(uint32_t product, int x, int y, uint32_t width, uint32_t height) {
@@ -93,21 +112,11 @@ static NSString *plug(uint32_t product, int x, int y, uint32_t width, uint32_t h
     for (int tries = 0; tries < 50; tries++) {
         if (CGDisplayIsActive(display.displayID) && CGBeginDisplayConfiguration(&change) == kCGErrorSuccess) {
             CGConfigureDisplayOrigin(change, display.displayID, x, y);
-            if (CGCompleteDisplayConfiguration(change, kCGConfigureForSession) == kCGErrorSuccess) return nil;
+            if (CGCompleteDisplayConfiguration(change, kCGConfigureForSession) == kCGErrorSuccess && isThere(product)) return nil;
         }
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     return @"the monitor did not come up";
-}
-
-static BOOL isThere(uint32_t product) {
-    CGDirectDisplayID ids[16];
-    uint32_t count = 0;
-    CGGetActiveDisplayList(16, ids, &count);
-    for (uint32_t i = 0; i < count; i++) {
-        if (CGDisplayModelNumber(ids[i]) == product) return YES;
-    }
-    return NO;
 }
 
 static NSString *unplug(uint32_t product) {
@@ -135,7 +144,11 @@ static void obey(NSString *line) {
     say(failure ? @{@"error" : failure} : monitors());
 }
 
-int main(void) {
+int main(int count, char **arguments) {
+    if (count > 1 && strcmp(arguments[1], "--list") == 0) {
+        say(monitorsAsSeenHere());
+        return 0;
+    }
     plugged = [NSMutableDictionary dictionary];
     [NSThread detachNewThreadWithBlock:^{
         char line[256];
