@@ -7,6 +7,10 @@ pub(super) fn get_settings_file() -> Option<PathBuf> {
     get_settings_folder().map(|settings_folder| settings_folder.join("settings.json"))
 }
 
+/// The variable that names the folder a test keeps everything in.
+#[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+pub const TEST_FOLDER: &str = "CANTARA_TEST_FOLDER";
+
 pub fn get_settings_folder() -> Option<PathBuf> {
     // On Android, the `dirs` crate cannot resolve standard config/data directories
     // because the HOME and XDG_* environment variables are not set by the Android runtime.
@@ -14,6 +18,13 @@ pub fn get_settings_folder() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     if let Some(dir) = get_android_files_dir() {
         return Some(dir.join("cantara"));
+    }
+
+    // A test must not write over the settings of whoever runs it. On Windows
+    // and macOS the folders are not taken from the environment alone.
+    #[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+    if let Some(folder) = std::env::var_os(TEST_FOLDER) {
+        return Some(PathBuf::from(folder).join("cantara"));
     }
 
     // Try config_local_dir first (works on desktop Linux, macOS, Windows).

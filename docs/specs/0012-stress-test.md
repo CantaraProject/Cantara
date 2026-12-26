@@ -13,33 +13,50 @@ CANTARA_STRESS_MINUTES=30 npm run test:stress                 # longer
 CANTARA_STRESS_SEED=2026 npm run test:stress                  # a particular run again
 ```
 
-It runs on Linux and needs a build with `--features test-harness` (the npm
-script makes one), Playwright's Chromium, and these packages:
+It runs on Linux, Windows and macOS, and on Android in an emulator. It needs a
+build with `--features test-harness` (the npm script makes one) and Playwright's
+Chromium, and leaves the settings of whoever runs it alone. What it takes to
+have three monitors is different everywhere:
 
-```sh
-sudo apt install xserver-xorg-core xserver-xorg-video-dummy openbox x11-utils x11-xserver-utils
-```
+- **Linux:** `sudo apt install xserver-xorg-core xserver-xorg-video-dummy
+  openbox x11-utils x11-xserver-utils`. No display is needed: it starts its own,
+  on a free number.
+- **Windows:** two virtual monitors, which
+  [`install-monitors.ps1`](../../tests/stress/install-monitors.ps1) installs. It
+  is a display driver and wants an administrator, so it is made for a machine
+  that is thrown away.
+- **macOS:** the compiler of the command line tools. The monitors belong to the
+  test and go with it.
+- **Android:** an emulator that is running and allows `adb root`, and the app:
 
-No display is needed: it starts its own, on a free number, and leaves the
-settings of whoever runs it alone.
+  ```sh
+  ANDROID_ABIS=x86_64 ANDROID_FEATURES=test-harness \
+    packaging/scripts/build-android-apk.sh out/cantara.apk
+  CANTARA_STRESS_APK=out/cantara.apk npx playwright test -c playwright.stress.config.js
+  ```
 
 | Variable | Default | |
 | --- | --- | --- |
 | `CANTARA_STRESS_MINUTES` | 1 | how long; a whole round is always made |
 | `CANTARA_STRESS_SEED` | the time | which run |
-| `CANTARA_STRESS_XORG` | `/usr/lib/xorg/Xorg` | the X server |
+| `CANTARA_STRESS_XORG` | `/usr/lib/xorg/Xorg` | the X server, on Linux |
+| `CANTARA_STRESS_APK` | none | the app to run on the emulator, instead of the program |
 
-In CI it runs every night for 20 minutes, and by hand with a length and a seed
-(`.github/workflows/stress.yml`). Not on every push: a run that is long enough
-to be worth anything is too long for that.
+In CI it runs every night for 20 minutes on each of the four, and by hand with a length and a seed
+(`.github/workflows/stress.yml`). A pull request that changes the test itself
+gets one round. Others do not: a run that is long enough to be worth anything is
+too long for that.
 
 ## What is real
 
 | | |
 | --- | --- |
 | The program | `App` itself, two projection windows and the console ([`stress.rs`](../../src/logic/stress.rs)) |
-| The monitors | Outputs of an X server with the dummy driver, switched off and on with `xrandr`; GTK and the program see monitors go and come ([`display.js`](../../tests/stress/display.js)) |
-| The network | The helper process, reached through a TCP proxy that breaks things ([`network.js`](../../tests/stress/network.js)) |
+| The monitors | Outputs of an X server with the dummy driver, switched off and on with `xrandr`; GTK and the program see monitors go and come ([`display-linux.js`](../../tests/stress/display-linux.js)) |
+| … on Windows | Two of the Virtual Display Driver, attached to the desktop and detached ([`monitors.ps1`](../../tests/stress/monitors.ps1)) |
+| … on macOS | Two virtual displays of the window server ([`monitors.m`](../../tests/stress/monitors.m)) |
+| … on Android | One screen, which turns, goes dark, and is taken by another app ([`emulator.js`](../../tests/stress/emulator.js)) |
+| The network | The helper process, which is a thread of the app on Android, reached through a TCP proxy that breaks things ([`network.js`](../../tests/stress/network.js)) |
 | The clients | Chromium on the two stream addresses and on the console, and up to forty bare event streams ([`clients.js`](../../tests/stress/clients.js)) |
 
 Xvfb will not do: it has one output, and GTK ignores a monitor without one.
@@ -53,6 +70,10 @@ cut, refused, silent, silent and then dead, slow, and broken in the middle of a
 message; sharing switched off and on; the helper killed; the presentation ended
 and begun again, also while it is still opening; and several of these at once. The presentation is operated
 during each of them.
+
+A phone has no monitors to unplug and no helper to kill. There it is turned,
+left for another app, put to sleep, and taken off the wi-fi. While it is out of
+sight only the browsers are compared: the room must not notice.
 
 The operator does not wait for a press to show before the next one, and often
 presses again at once.
@@ -136,9 +157,30 @@ Five defects on its first day. All of them are fixed.
    never freed. Cantara disconnects the handler when a window has closed
    ([`web_view_release.rs`](../../src/logic/web_view_release.rs)).
 
+Three more when it came to the other systems, fixed as well.
+
+6. **On a Mac the projections opened on the operator's screen**, and "apply now"
+   took them out of full screen instead of moving them. Full screen is an
+   animation there, and what a window is asked meanwhile is lost. Projections
+   now fill the screen as a window without a frame, which is so at once
+   ([`whole_screen.rs`](../../src/logic/whole_screen.rs)). F11 leaves it as
+   before.
+7. **The console took the whole app down on an Android whose web view had not
+   been updated.** Chromium 113 and 116 crash over the arc tangent of a length
+   in container units, with which the preview finds its scale; 120 and 126
+   survive it and draw the preview at the wrong size. The same went for the
+   console in any browser that old
+   ([`presenter_console.css`](../../assets/presenter_console.css)).
+8. **Moving a window between screens of different density** would have missed on
+   a Mac: the place was worked out with the scale of the screen it was leaving.
+   Found by reading, not by the test, whose monitors all have the same.
+
 ## What it does not cover
 
-- **Windows, macOS and Wayland.** Monitors go and come differently there.
+- **Wayland, iPhones and a phone that is not an emulator.** Batteries make
+  makers of phones do things to apps that no emulator does.
+- **The desktop's own ways with a monitor.** On Windows it is detached as in the
+  display settings, which is what a pulled cable comes to for a program.
 - **Two operators at the same moment.** A console sends where it stands and not
   what was pressed, so one of the two wins, by design.
 - **A connection that dies without either end hearing of it.** The proxy always

@@ -230,6 +230,10 @@ pub mod harness;
 #[cfg(feature = "desktop")]
 pub mod whole_screen;
 
+// The port the tests talk to the program on.
+#[cfg(all(feature = "network", feature = "test-harness"))]
+pub mod control_port;
+
 // Checking the projection window itself, which no browser can reach.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod measure;
@@ -256,7 +260,7 @@ pub mod start_check;
 
 // The whole program under the control of the long-running test in
 // `tests/stress/`.
-#[cfg(all(feature = "desktop", feature = "test-harness"))]
+#[cfg(all(feature = "network", feature = "test-harness"))]
 pub mod stress;
 
 // Reading a settings file written by an older Cantara — the one thing this

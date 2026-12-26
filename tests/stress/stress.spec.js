@@ -8,12 +8,13 @@ import { test } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MINUTES, SEED } from '../../playwright.stress.config.js';
+import { APK, MINUTES, SEED } from '../../playwright.stress.config.js';
 import { Console, Listener, Phone, reloadedByHand } from './clients.js';
-import { Display, OUTPUTS } from './display.js';
+import { startDisplay } from './display.js';
+import { App, PhoneScreen } from './emulator.js';
 import { Network } from './network.js';
 import { sleep, until } from './patience.js';
-import { memoryOf, Program, socketsOf } from './program.js';
+import { Program } from './program.js';
 import { marksIn, Service, writeSongs } from './service.js';
 
 /// How long everybody may take to agree when nothing is wrong, and after the
@@ -90,7 +91,10 @@ class Run {
     this.note('start');
     await until('the presentation cannot be started', () => this.program.ask('/start'));
     this.service.start();
-    await until('the windows did not open', async () => (await this.program.state()).windows.length === 3, 30000);
+    await until('the windows did not open', async () => {
+      const { windows } = await this.program.state();
+      return windows.length === this.program.windows.length;
+    }, 30000);
   }
 
   // ── Who is connected ───────────────────────────────────────────────────
@@ -150,27 +154,32 @@ class Run {
     const state = await this.program.state();
     const { problems, expect } = comparison();
     expect('the windows', state.windows.map((window) => window.kind).sort(),
-      service.running ? ['console', 'view', 'view'] : []);
+      service.running ? this.program.windows : []);
     expect('the monitors', state.monitors.map((monitor) => monitor.name).sort(), [...this.display.plugged].sort());
     expect('the sharing', state.sharing, true);
     expect('the consoles that are counted', state.consoles, this.all(Console).length);
     problems.unshift(...this.shown(state));
+    return problems.concat(await this.problemsOutside());
+  }
 
+  /// What the browsers show wrongly.
+  async problemsOutside() {
+    const { service } = this;
     const said = await Promise.all(this.clients.map(async (client) => {
       const problem = await client.problem(service).catch((error) => error.message.split('\n')[0]);
       return problem && `${client.name} ${problem}`;
     }));
-    return problems.concat(said.filter(Boolean));
+    return said.filter(Boolean);
   }
 
   /// Waits until everybody agrees, and still does a moment later.
-  async agree(what, limit = PROMPTLY) {
+  async agree(what, limit = PROMPTLY, everybody = () => this.problems()) {
     const asked = Date.now();
     let problems;
     for (let agreed = 0; agreed < 2;) {
       if (this.program.ended !== undefined) throw new Error(`the program has ended (${this.program.ended})`);
       if (this.program.panic) throw new Error(`the program ${this.program.panic}`);
-      problems = await this.problems();
+      problems = await everybody();
       agreed = problems.length ? 0 : agreed + 1;
       if (!agreed && Date.now() - asked > limit) {
         throw new Error(`${limit} ms after "${what}", not everybody agrees:\n  ${problems.join('\n  ')}`);
@@ -180,6 +189,11 @@ class Run {
     const took = Date.now() - asked;
     this.agreements.push(took);
     this.note(`all agree on ${this.service.running ? `slide ${this.service.counter}` : 'nothing'} (${took} ms)`);
+  }
+
+  /// As long as the program cannot be asked itself, on a phone.
+  agreeOutside(what) {
+    return this.agree(what, RECOVERED, () => this.problemsOutside());
   }
 
   async endService() {
@@ -192,19 +206,22 @@ class Run {
   /// The windows that are not where they belong, and whether the program knows.
   async misplaced() {
     const { windows, pending } = await this.program.state();
-    const { plugged } = this.display;
-    const misplaced = windows.filter(({ kind, on, place }) => {
-      const output = on?.split('#')[0];
-      if (!plugged.has(output)) return true;
-      const [x, y, width, height] = OUTPUTS[output].place;
+    const { display } = this;
+    const screenOf = ({ on }) => on?.slice(0, on.lastIndexOf('#'));
+    const misplaced = windows.filter((window) => {
+      const { kind, place } = window;
+      if (!display.plugged.has(screenOf(window))) return true;
+      const [x, y, width, height] = display.placeOf(screenOf(window));
       if (kind === 'view') return place.join() !== [x, y, width, height].join();
-      // The console is maximised, and has a frame.
-      return place[0] < x || place[1] < y || place[0] >= x + width || place[1] >= y + height;
+      // The console is maximised and has a frame, which may stick out.
+      const [middle, centre] = [place[0] + place[2] / 2, place[1] + place[3] / 2];
+      return middle < x || centre < y || middle >= x + width || centre >= y + height;
     });
     // With both there, each view is on its own. With one gone the program
     // decides, and any screen that exists will do.
-    const views = windows.filter(({ kind }) => kind === 'view').map(({ on }) => on?.split('#')[0]).sort();
-    const assigned = plugged.size < Object.keys(OUTPUTS).length || views.join() === 'DUMMY1,DUMMY2';
+    const views = windows.filter(({ kind }) => kind === 'view').map(screenOf).sort();
+    const assigned = display.screens.some((screen) => !display.plugged.has(screen))
+      || views.join() === [...display.screens].sort().join();
     return { misplaced, pending, assigned };
   }
 
@@ -231,7 +248,7 @@ function comparison() {
   return { problems, expect };
 }
 
-/// What can happen. Each leaves everything whole again, and everybody has to
+/// What can happen anywhere. Each leaves everything whole again, and everybody has to
 /// agree afterwards; what happens in between is where they get the chance not to.
 const EVENTS = {
   async 'somebody operates it in the program'(run) {
@@ -287,52 +304,6 @@ const EVENTS = {
     await run.console();
   },
 
-  async 'a monitor is unplugged'(run) {
-    const output = run.random.oneOf(['DUMMY1', 'DUMMY2']);
-    run.note(`unplug ${output}`);
-    run.display.unplug(output);
-    await run.operate(3);
-    await run.agree(`${output} was unplugged`);
-    await run.applyScreens();
-    await run.operate(3);
-    await run.agree('the windows moved to what is left');
-    run.note(`plug ${output} in`);
-    run.display.plug(output);
-    await run.operate(2);
-    await run.agree(`${output} was plugged in`);
-    await run.applyScreens();
-  },
-
-  async 'every other monitor is unplugged'(run) {
-    for (const output of run.random.shuffled(['DUMMY1', 'DUMMY2'])) {
-      run.note(`unplug ${output}`);
-      run.display.unplug(output);
-      await run.operate(2);
-    }
-    await run.agree('only the operator has a screen');
-    await run.applyScreens();
-    for (const output of run.random.shuffled(['DUMMY1', 'DUMMY2'])) {
-      run.note(`plug ${output} in`);
-      run.display.plug(output);
-      await run.operate(1);
-    }
-    await run.agree('the monitors are back');
-    await run.applyScreens();
-  },
-
-  async 'a loose cable'(run) {
-    const output = run.random.oneOf(['DUMMY1', 'DUMMY2']);
-    for (let time = 0; time < 5; time += 1) {
-      run.note(`${output} flickers`);
-      run.display.unplug(output);
-      await sleep(run.random.between(0, 300));
-      run.display.plug(output);
-      await run.operate(1);
-    }
-    await run.agree('the cable is in again');
-    await run.applyScreens();
-  },
-
   async 'every connection breaks'(run) {
     run.note('cut');
     run.network.cut();
@@ -386,21 +357,8 @@ const EVENTS = {
   async 'the sharing is switched off and on'(run) {
     run.note('share off');
     await run.program.ask('/share-off');
-    await until('the helper did not end', () => run.program.helper() === null);
+    await until('the sharing did not end', async () => !(await run.program.state()).sharing);
     await run.operate(3);
-    run.note('share on');
-    await run.program.ask('/share-on');
-  },
-
-  async 'the helper dies'(run) {
-    run.note('kill the helper');
-    process.kill(run.program.helper(), 'SIGKILL');
-    // The program finds out when it next has something to say to it.
-    await until('the program did not notice', async () => {
-      await run.press('next');
-      await run.press('previous');
-      return !(await run.program.state()).sharing;
-    });
     run.note('share on');
     await run.program.ask('/share-on');
   },
@@ -420,18 +378,80 @@ const EVENTS = {
     await run.agree('it was ended while it was opening');
     await run.startService();
   },
+};
+
+/// And what can happen to a computer.
+const TO_A_COMPUTER = {
+  async 'a monitor is unplugged'(run) {
+    const output = run.random.oneOf(run.display.screens);
+    run.note(`unplug ${output}`);
+    await run.display.unplug(output);
+    await run.operate(3);
+    await run.agree(`${output} was unplugged`);
+    await run.applyScreens();
+    await run.operate(3);
+    await run.agree('the windows moved to what is left');
+    run.note(`plug ${output} in`);
+    await run.display.plug(output);
+    await run.operate(2);
+    await run.agree(`${output} was plugged in`);
+    await run.applyScreens();
+  },
+
+  async 'every other monitor is unplugged'(run) {
+    for (const output of run.random.shuffled(run.display.screens)) {
+      run.note(`unplug ${output}`);
+      await run.display.unplug(output);
+      await run.operate(2);
+    }
+    await run.agree('only the operator has a screen');
+    await run.applyScreens();
+    for (const output of run.random.shuffled(run.display.screens)) {
+      run.note(`plug ${output} in`);
+      await run.display.plug(output);
+      await run.operate(1);
+    }
+    await run.agree('the monitors are back');
+    await run.applyScreens();
+  },
+
+  async 'a loose cable'(run) {
+    const output = run.random.oneOf(run.display.screens);
+    for (let time = 0; time < 5; time += 1) {
+      run.note(`${output} flickers`);
+      await run.display.unplug(output);
+      await sleep(run.random.between(0, 300));
+      await run.display.plug(output);
+      await run.operate(1);
+    }
+    await run.agree('the cable is in again');
+    await run.applyScreens();
+  },
+
+  async 'the helper dies'(run) {
+    run.note('kill the helper');
+    process.kill(await run.program.helper(), 'SIGKILL');
+    // The program finds out when it next has something to say to it.
+    await until('the program did not notice', async () => {
+      await run.press('next');
+      await run.press('previous');
+      return !(await run.program.state()).sharing;
+    });
+    run.note('share on');
+    await run.program.ask('/share-on');
+  },
 
   async 'everything at once'(run) {
-    const output = run.random.oneOf(['DUMMY1', 'DUMMY2']);
+    const output = run.random.oneOf(run.display.screens);
     run.note(`refuse, and unplug ${output}`);
     run.network.refuse();
-    run.display.unplug(output);
+    await run.display.unplug(output);
     await run.operate(3);
     run.network.repair();
     const crowd = await run.crowd(15);
     run.note('silent');
     run.network.fallSilent();
-    run.display.plug(output);
+    await run.display.plug(output);
     await run.operate(3);
     await Promise.all(crowd.slice(0, 8).map((listener) => run.leave(listener)));
     run.note('cut');
@@ -444,18 +464,86 @@ const EVENTS = {
   },
 };
 
+/// And what can happen to a phone, which has one screen and one window.
+const TO_A_PHONE = {
+  async 'the phone is turned'(run) {
+    for (const quarters of run.random.shuffled([1, 3, 0])) {
+      run.note(`turn to ${quarters}`);
+      await run.display.turn(quarters);
+      await run.operate(2);
+      await run.agree('the phone was turned');
+    }
+    await run.display.turn(0);
+  },
+
+  async 'another app is in front'(run) {
+    run.note('leave');
+    await run.display.leave();
+    await sleep(run.random.between(500, 15000));
+    const phone = await run.phone(run.random.oneOf(['/', '/stage']));
+    await run.agreeOutside('somebody came while another app was in front');
+    run.note('come back');
+    await run.display.comeBack();
+    await run.operate(3);
+    await run.agree('Cantara is in front again');
+    await run.leave(phone);
+  },
+
+  async 'the screen goes dark'(run) {
+    run.note('go dark');
+    await run.display.goDark();
+    await sleep(run.random.between(500, 15000));
+    run.network.cut();
+    await run.agreeOutside('the connections broke while the screen was dark');
+    run.note('come back');
+    await run.display.comeBack();
+    await run.operate(3);
+  },
+
+  async 'the phone loses its wi-fi'(run) {
+    run.note('wi-fi off');
+    await run.display.wifi(false);
+    await run.operate(3);
+    await run.agree('the wi-fi went', RECOVERED);
+    run.note('wi-fi on');
+    await run.display.wifi(true);
+    await run.operate(3);
+  },
+
+  async 'everything at once'(run) {
+    run.note('refuse, and turn');
+    run.network.refuse();
+    await run.display.turn(1);
+    await run.operate(3);
+    run.network.repair();
+    const crowd = await run.crowd(15);
+    run.note('silent');
+    run.network.fallSilent();
+    await run.display.turn(0);
+    await run.operate(3);
+    await Promise.all(crowd.slice(0, 8).map((listener) => run.leave(listener)));
+    run.note('cut');
+    run.network.cut();
+    run.network.repair();
+    await run.operate(3);
+    await run.agree('everything at once', RECOVERED);
+    await Promise.all(crowd.slice(8).map((listener) => run.leave(listener)));
+  },
+};
+
 test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, async ({ browser }, info) => {
   const folder = mkdtempSync(join(tmpdir(), 'cantara-stress-'));
   const results = info.outputPath();
   mkdirSync(results, { recursive: true });
   const run = new Run(results);
+  const events = { ...EVENTS, ...(APK ? TO_A_PHONE : TO_A_COMPUTER) };
   run.browser = browser;
   console.log(`seed ${SEED}, journal in ${run.journal}`);
 
   try {
     writeSongs(join(folder, 'library'));
-    run.display = await Display.start(folder);
-    run.program = await Program.start(folder, run.display.name, join(results, 'program.log'));
+    run.display = await (APK ? PhoneScreen.start() : startDisplay(folder));
+    run.program = await (APK ? App : Program).start(folder, run.display, join(results, 'program.log'), APK);
     run.network = await Network.start(run.program.streamPort);
     await run.program.ask('/share-on');
 
@@ -467,35 +555,31 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
     await run.phone('/stage');
     await run.crowd(3);
     await run.agree('the start', RECOVERED);
-    await run.applyScreens();
+    if (!APK) await run.applyScreens();
 
-    const memory = () => ({
-      program: memoryOf(run.program.process.pid),
-      helper: memoryOf(run.program.helper()),
-    });
-    const processesBefore = run.program.processes();
-    const memoryBefore = memory();
+    const processesBefore = await run.program.processes();
+    const memoryBefore = await run.program.memory();
     const deadline = Date.now() + MINUTES * 60000;
     let rounds = 0;
     // Whole decks rather than one draw after the other, so that a short run has
     // had everything once as well. What is begun after the time is up is only
     // what is left of the first round.
     while (Date.now() < deadline) {
-      for (const name of run.random.shuffled(Object.keys(EVENTS))) {
+      for (const name of run.random.shuffled(Object.keys(events))) {
         if (rounds > 0 && Date.now() >= deadline) break;
         run.note(`── ${name}`);
-        await EVENTS[name](run);
+        await events[name](run);
         run.network.repair();
         await run.agree(name, RECOVERED);
       }
       rounds += 1;
     }
-    const memoryAfter = memory();
+    const memoryAfter = await run.program.memory();
 
     // Everybody goes, and nothing of them is left.
     for (const client of [...run.clients]) await run.leave(client);
-    await until('connections are left in the helper', () => {
-      const sockets = socketsOf(run.program.helper());
+    await until('connections are left in the helper', async () => {
+      const sockets = await run.program.connections();
       if (sockets > 10) throw new Error(`${sockets} sockets`);
       return true;
     }, 30000);
@@ -503,8 +587,8 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
 
     // Nor of the windows that have closed.
     let processesAfter;
-    await until('processes of closed windows are left', () => {
-      processesAfter = run.program.processes();
+    await until('processes of closed windows are left', async () => {
+      processesAfter = await run.program.processes();
       if (processesAfter > processesBefore) throw new Error(`${processesAfter} instead of ${processesBefore}`);
       return true;
     }, 30000);
@@ -534,9 +618,10 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
     for (const client of run.clients) await client.close().catch(() => {});
     run.network?.stop();
     run.program?.stop();
-    run.display?.stop();
+    await run.display?.stop();
     const log = join(folder, 'xorg.log');
     if (existsSync(log)) copyFileSync(log, join(results, 'xorg.log'));
-    rmSync(folder, { recursive: true, force: true });
+    // Windows lets go of the files of a program some time after it has ended.
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
 });
