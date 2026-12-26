@@ -21,9 +21,10 @@ name: Release packages
 # installers are installed silently and Cantara started from each, the .deb,
 # the AppImage (in a bare Debian, to show that it brings what it needs) and
 # the Flatpak run under a virtual display, both macOS apps on the runner (the
-# Intel one under Rosetta), the APK on an Android emulator. Each check also
-# requires the web view to have come up. A package that builds but does not
-# start is a failed job, not an asset.
+# Intel one under Rosetta). Each check also requires the web view to have come
+# up. A package that builds but does not start is a failed job, not an asset.
+# The APK is the exception: it is attached as soon as it is built, and started
+# on an emulator with every change instead (`test-android` in dioxus.yml).
 #
 # To build the packages for a release again — after fixing this workflow, say —
 # run it by hand with the release's tag. Existing assets are replaced.
@@ -455,48 +456,12 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  # The APK on an emulator, before it goes anywhere near a phone. x86_64,
-  # because that is what runs at full speed on the runner; it is the same
-  # build as the arm64 library next to it in the APK.
-  android-test:
-    name: Start the APK on an emulator
-    needs: android
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: packages-android
-          path: apk
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: packaging/scripts/smoke-test-android.sh "$(ls apk/*.apk | head -n 1)" smoke/android
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-android
-          path: smoke/
-          if-no-files-found: ignore
-
   publish:
     name: Attach to the release
-    needs: [version, windows, linux, flatpak, macos, android, android-test]
+    needs: [version, windows, linux, flatpak, macos, android]
     # Whatever was built is attached even when another platform failed, so
     # that one broken runner does not hold back the rest; the job still fails
-    # afterwards, to make the gap visible. An APK that did not start on the
-    # emulator is never attached.
+    # afterwards, to make the gap visible.
     if: ${{ !cancelled() && needs.version.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -507,9 +472,6 @@ jobs:
           pattern: packages-*
           path: artifacts
           merge-multiple: true
-      - name: Leave out an APK that failed on the emulator
-        if: needs.android-test.result != 'success'
-        run: rm -f artifacts/*.apk
       - name: Make sure there is something to attach
         run: |
           if [ -z "$(ls -A artifacts 2> /dev/null)" ]; then

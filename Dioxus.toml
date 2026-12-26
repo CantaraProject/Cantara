@@ -1,5 +1,7 @@
 [application]
 name = "Cantara"
+# dx's activity with a way out when Android builds it anew; see the file.
+android_main_activity = "packaging/android/MainActivity.kt"
 
 [web.app]
 

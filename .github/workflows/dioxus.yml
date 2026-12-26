@@ -441,13 +441,49 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: packaging/scripts/build-android-apk.sh out/cantara-release.apk
 
+      # Before it is tested, so that it can be had when the test fails.
       - name: Upload Android artifact
-        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: release-android
           path: out/cantara-release.apk
           if-no-files-found: error
+
+  # The APK on an emulator. x86_64, because that is what runs at full speed on
+  # the runner; it is the same build as the arm64 library next to it in the APK.
+  test-android:
+    name: Start the APK on an emulator
+    needs: build-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # Each line is a command of its own, and the first that fails ends it.
+          script: |
+            packaging/scripts/smoke-test-android.sh apk/cantara-release.apk smoke/start
+            python3 -u packaging/scripts/test-android-relaunch.py apk/cantara-release.apk smoke/relaunch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-android
+          path: smoke/
+          if-no-files-found: ignore
 
   build-web:
     name: Build and deploy web (GitHub Pages)

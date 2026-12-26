@@ -135,6 +135,16 @@ grep -q 'android:foregroundServiceType="connectedDevice"' "$manifest"
 mkdir -p "$project/app/src/main/java"
 cp -r packaging/android/java/. "$project/app/src/main/java/"
 
+# --- Starting again ---------------------------------------------------------------
+#
+# For the changes that no manifest can name, such as other colours of the system:
+# packaging/android/MainActivity.kt starts Cantara again by this activity.
+if ! grep -q 'RestartActivity' "$manifest"; then
+    perl -0pi -e 's|</application>|    <activity\n            android:name="app.cantara.Cantara.RestartActivity"\n            android:exported="false"\n            android:excludeFromRecents="true"\n            android:process=":restart"\n            android:theme="\@android:style/Theme.Translucent.NoTitleBar" />\n    </application>|' "$manifest"
+fi
+grep -q 'android:process=":restart"' "$manifest"
+grep -rq 'fun startAgain' "$project/app/src/main" --include=MainActivity.kt
+
 # --- The icon -----------------------------------------------------------------
 #
 # Dioxus' launcher icon is an adaptive icon (mipmap-anydpi-v26) over WebP

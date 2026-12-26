@@ -18,6 +18,7 @@ on:
       - Cargo.lock
       - packaging/android/**
       - packaging/scripts/build-android-apk.sh
+      - packaging/scripts/test-android-relaunch.py
       - src/components/file_input.rs
       - src/logic/android_share.rs
       - src/logic/outgoing_files.rs
@@ -94,7 +95,10 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: node tests/android/files.mjs out/cantara.apk files
+          # The first is about the activity, which is in packaging/android too.
+          script: |
+            python3 -u packaging/scripts/test-android-relaunch.py out/cantara.apk files/relaunch
+            node tests/android/files.mjs out/cantara.apk files
       - uses: actions/upload-artifact@v4
         if: always()
         with:
