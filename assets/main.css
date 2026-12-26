@@ -1777,6 +1777,11 @@ div.inline-div {
     align-items: stretch;
 }
 
+.share-modal {
+    overflow-y: auto;
+    gap: 1rem;
+}
+
 .share-panel {
     margin-top: 1.5rem;
 }
