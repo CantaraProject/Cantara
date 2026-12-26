@@ -54,7 +54,7 @@ jobs:
       - name: Install flatpak-builder
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder xvfb dbus-x11
+          sudo apt-get install -y flatpak flatpak-builder xvfb dbus-x11 weston
           # Ubuntu 24.04 keeps unprivileged programs from making user
           # namespaces, which is what bubblewrap builds in.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -94,6 +94,10 @@ jobs:
           sudo flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system -y --noninteractive "out/Cantara-${VERSION}-x86_64.flatpak"
           packaging/scripts/smoke-test-linux.sh smoke/flatpak flatpak run app.cantara.Cantara
+      # Flatpak decides by the session which displays the program gets, so one
+      # that starts under X11 alone says nothing about most desktops.
+      - name: Start it under Wayland
+        run: SMOKE_SESSION=wayland packaging/scripts/smoke-test-linux.sh smoke/flatpak-wayland flatpak run app.cantara.Cantara
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -8,6 +8,10 @@
 # installing the .deb, the AppImage, `flatpak run app.cantara.Cantara`. Needs
 # Xvfb; leaves the program's output (and a screenshot, if ImageMagick's
 # `import` is there) in the output dir.
+#
+# With SMOKE_SESSION=wayland there is a Wayland compositor beside the X server,
+# as on most desktops now. A Flatpak may be given another set of displays
+# there, and then does not start. Needs weston.
 set -euo pipefail
 
 out="${1:?usage: smoke-test-linux.sh <output dir> <command> [args…]}"
@@ -24,9 +28,13 @@ cleanup() {
     if [ -n "$app_pid" ]; then
         kill -- "-$app_pid" 2> /dev/null || kill "$app_pid" 2> /dev/null || true
     fi
+    if [ -n "$weston_pid" ]; then
+        kill "$weston_pid" 2> /dev/null || true
+    fi
     kill "$xvfb_pid" 2> /dev/null || true
 }
 app_pid=""
+weston_pid=""
 trap cleanup EXIT
 sleep 2
 
@@ -41,6 +49,22 @@ export DISPLAY="$display"
 # virtual display before it draws anything.
 export WEBKIT_DISABLE_COMPOSITING_MODE=1
 export LIBGL_ALWAYS_SOFTWARE=1
+
+if [ "${SMOKE_SESSION:-x11}" = wayland ]; then
+    weston --backend=headless-backend.so --socket=wayland-0 --idle-time=0 > "$out/weston.log" 2>&1 &
+    weston_pid=$!
+    for _ in $(seq 20); do
+        [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break
+        sleep 0.5
+    done
+    if ! [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+        echo "::error::The Wayland compositor of the test did not start."
+        cat "$out/weston.log"
+        exit 1
+    fi
+    export WAYLAND_DISPLAY=wayland-0
+    export XDG_SESSION_TYPE=wayland
+fi
 
 # In a process group of its own (setsid), so that it can be ended as a whole.
 if command -v dbus-run-session > /dev/null; then
