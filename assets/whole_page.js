@@ -1,3 +1,5 @@
+// Not yet. Until this has run, the page does not even say so.
+window.cantaraIsWhole = false;
 (function check() {
   setTimeout(function () {
     if (window.cantaraIsWhole) return;
