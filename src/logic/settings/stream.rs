@@ -209,7 +209,7 @@ pub enum ViewFocus {
 pub const CONSOLE_PATH: &str = "/console";
 
 /// Where the team view is served from. See [`CONSOLE_PATH`].
-pub const TEAM_PATH: &str = "/team-view";
+pub const TEAM_PATH: &str = "/teamview";
 
 /// Where the helper serves Cantara's own assets from. See [`CONSOLE_PATH`].
 pub const ASSETS_PREFIX: &str = "/assets";

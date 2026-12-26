@@ -8,9 +8,10 @@
 //! the room from here.
 
 use crate::components::detail_components::{SongStaff, SongText, Staff};
-use crate::components::icons::{FaChevronLeft, FaChevronRight, FaMusic, FaXmark, Icon};
+use crate::components::icons::{FaChevronLeft, FaChevronRight, FaXmark, Icon};
 use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
 use crate::components::presentation_components::StaticSlideRendererComponent;
+use crate::components::presenter_console_components::{Tiles, slide_tiles};
 use crate::logic::contexts::{use_selected_items, use_shared_presentations};
 use crate::logic::presentation::PresentationPlan;
 use crate::logic::settings::use_settings;
@@ -33,6 +34,9 @@ pub const TEAM_VIEW_CSS: Asset = asset!("/assets/team_view.css");
 /// Where a browser or web view keeps the [`TeamPreferences`].
 const PREFERENCES_KEY: &str = "cantara_team_view";
 
+/// How wide a slide in the overview is at 100 percent, in pixels.
+const TILE_WIDTH: u32 = 250;
+
 /// See the file itself.
 const FOLLOW_JS: &str = include_str!("../../assets/team_follow_inline.js");
 
@@ -50,8 +54,6 @@ pub fn OpenTeamView() -> Element {
                     #[cfg(not(feature = "desktop"))]
                     navigator().push(crate::Route::TeamViewPage {});
                 },
-                Icon { icon: FaMusic, width: 14, height: 14 }
-                " "
                 { t!("team.open").to_string() }
             }
             small { class: "muted", { t!("team.description").to_string() } }
@@ -191,10 +193,18 @@ pub fn TeamView(
     // A song is read in one piece, so the next page is the next element.
     let (back, forth) = match mode {
         TeamMode::Slides => (Step::PreviousSlide, Step::NextSlide),
-        TeamMode::Notes | TeamMode::Text => (Step::PreviousElement, Step::NextElement),
+        _ => (Step::PreviousElement, Step::NextElement),
     };
     let mut go_to = move |place: Place| {
         reader.write().go_to(place, &chapters.peek(), *live.peek());
+        // All elements are on this page already.
+        if mode == TeamMode::Overview {
+            document::eval(&format!(
+                r#"document.querySelector('.team-stage [data-chapter="{}"]')
+                       ?.scrollIntoView({{ block: "start" }});"#,
+                place.chapter
+            ));
+        }
     };
     let mut step = move |step: Step| {
         let next = reader.peek().place().after(step, &chapters.peek());
@@ -216,6 +226,10 @@ pub fn TeamView(
     let sung = part_being_sung(&shown, place.chapter, live());
     let notes = preferences.read().notes;
     let live_label = t!("team.live").to_string();
+    let page = match mode {
+        TeamMode::Overview => "overview".to_string(),
+        _ => format!("{}-{mode:?}-{notes:?}", place.chapter),
+    };
 
     rsx! {
         // The slides may hold any of these; see the presenter console.
@@ -338,9 +352,22 @@ pub fn TeamView(
                 // A place of its own for every page, so that each one is read
                 // from its beginning.
                 main {
-                    key: "{place.chapter}-{mode:?}-{notes:?}",
+                    key: "{page}",
                     class: "team-stage",
                     match (mode, chapter.song.as_ref()) {
+                        (TeamMode::Overview, _) => rsx! {
+                            { slide_tiles(&shown, Tiles {
+                                layout: layout_size(&running.read()),
+                                width: TILE_WIDTH * u32::from(size) / 100,
+                                current: live().map(|live| (live.chapter, live.slide)),
+                                mirrors: false,
+                                centered_in: None,
+                                on_select: Callback::new(move |(chapter, slide)| {
+                                    go_to(Place { chapter, slide });
+                                    preferences.write().mode = TeamMode::Slides;
+                                }),
+                            }) }
+                        },
                         (TeamMode::Notes, Some(song)) => rsx! {
                             h3 { "{song.title}" }
                             match notes {
@@ -411,7 +438,7 @@ fn use_following(
     type Following = (
         bool,
         Vec<WordLines>,
-        (Option<usize>, usize, TeamMode, NotesLayout),
+        (Option<usize>, Option<Place>, usize, TeamMode, NotesLayout),
     );
     let following: Memo<Following> = use_memo(move || {
         let chapters = chapters.read();
@@ -420,7 +447,7 @@ fn use_following(
         let TeamPreferences { mode, notes, .. } = preferences();
         let sung = part_being_sung(&chapters, shown, live());
         let Some(chapter) = chapters.get(shown) else {
-            return (false, Vec::new(), (sung, shown, mode, notes));
+            return (false, Vec::new(), (sung, None, shown, mode, notes));
         };
 
         let mode = mode.for_chapter(chapter);
@@ -433,8 +460,10 @@ fn use_following(
         {
             lines = lines_of_part(song, &abc, part.id());
         }
-        let follow = synced && sung.is_some();
-        (follow, lines, (sung, shown, mode, notes))
+        // Only the overview is moved by every slide: it is one page for all.
+        let slide = live().filter(|_| mode == TeamMode::Overview);
+        let follow = synced && (sung.is_some() || slide.is_some());
+        (follow, lines, (sung, slide, shown, mode, notes))
     });
 
     use_effect(move || {
@@ -539,7 +568,7 @@ fn TeamSlide(
     let (width, height) = layout;
     rsx! {
         div {
-            class: "team-slide slide-scale",
+            class: "team-slide slide-scale slide-fitted",
             "data-current": is_live.then_some("true"),
             style: "--slide-width: {width}; --slide-height: {height}; --size: {f64::from(size) / 100.0};",
             div {

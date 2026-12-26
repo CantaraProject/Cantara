@@ -24,8 +24,8 @@ and writes nothing to them. Where they come from is the only difference:
 | Place | Around it |
 | --- | --- |
 | Desktop | a window of its own (`WindowPage::Team`) |
-| Phone and browser build | the page `/team-view` |
-| Local network | `RemoteTeamRoot`, `/team-view` on the helper |
+| Phone and browser build | the page `/teamview` |
+| Local network | `RemoteTeamRoot`, `/teamview` on the helper |
 | Cantara server | the link of the presentation with `?view=team` |
 
 On the computer itself the view shows the selection while nothing is running,
@@ -55,8 +55,8 @@ The staff and the text are the ones of the detail view (`SongStaff`,
 
 ## Where the presentation is
 
-What the room is at is marked in red: the slide, the verse in the text, and the
-words under the notes. While the view follows the presentation it also scrolls
+What the room is at has a red frame: the slide, the verse in the text, and the
+words under the notes. The notes and the words keep their own colour. While the view follows the presentation it also scrolls
 there; somebody who scrolls by hand is left alone until the next verse.
 
 Slides do not say which verse they show. `SlideChapter::sung_parts` does, worked
@@ -69,8 +69,15 @@ The notes are written in one of two ways, chosen in the view:
 - **As sung**: every verse and refrain with its own staff, as often and in the
   order it is sung.
 
-The words in the compact notes are drawn by abcjs, so they are marked in the
+The words in the compact notes are drawn by abcjs, so they are framed in the
 page, by [`team_follow_inline.js`](../../assets/team_follow_inline.js).
+
+## The overview
+
+Every element can also be looked at as part of the whole: the slides of all
+elements as small pictures, drawn by the same `slide_tiles` as the overview of
+the presenter console. Choosing one opens it as a slide of this view. The room
+does not move.
 
 ## Who may open it
 

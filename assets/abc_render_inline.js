@@ -56,6 +56,10 @@
             var wider = __SCALE__ * Math.min(1, drawn / room);
             if (wider > 1.01) {
                 element.style.width = wider * 100 + '%';
+                // abcjs keeps the height in parts of the page's width, not of
+                // the drawing's, and the end of the tune was cut off.
+                element.style.paddingBottom =
+                    parseFloat(element.style.paddingBottom) * wider + '%';
             }
         }
     } catch (error) {

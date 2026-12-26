@@ -1,5 +1,5 @@
-// Shows in the team view where the presentation is: marks the words of the
-// verse under the notes, and brings the marked verse into view.
+// Shows in the team view where the presentation is: draws a frame around the
+// words of the verse under the notes, and brings the marked verse into view.
 //
 // The rest of the marking is in the markup (`data-current`). The words under
 // the notes are drawn by abcjs, some time after this was called and again
@@ -22,26 +22,70 @@
     var moved = false;
 
     function mark() {
+        // What is changed here is no reason to look again.
+        observer.disconnect();
         stage.querySelectorAll('.team-sung').forEach(function (word) {
             word.classList.remove('team-sung');
         });
+        stage.querySelectorAll('.team-sung-frame').forEach(function (old) { old.remove(); });
         lines.forEach(function (line) {
+            var sung = [];
             stage.querySelectorAll('.abcjs-lyric.abcjs-l' + line.system).forEach(function (words) {
                 for (var row = line.from; row < line.to; row += 1) {
-                    if (words.children[row]) words.children[row].classList.add('team-sung');
+                    if (words.children[row]) sung.push(words.children[row]);
                 }
             });
+            sung.forEach(function (word) { word.classList.add('team-sung'); });
+            frame(sung);
         });
+        observer.observe(stage, { childList: true, subtree: true });
+    }
+
+    // In parts of the drawing's own box, so that it stays right when the
+    // drawing grows or shrinks with the page. From where the letters are in
+    // the drawing: asked for the place of one line on the page, WebKit answers
+    // with that of all verses.
+    function frame(words) {
+        var svg = words.length && words[0].ownerSVGElement;
+        var sheet = svg && svg.closest('.abc-notation-container');
+        var view = svg && svg.viewBox.baseVal;
+        if (!sheet || !view || !view.width || !view.height) return;
+        var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        words.forEach(function (word) {
+            var letters = word.getNumberOfChars();
+            if (!letters || !word.textContent.trim()) return;
+            // See `engraveAbc`, which stretches a system a little.
+            var system = word.closest('.abcjs-staff-wrapper');
+            var stretch = /scale\(([\d.]+)/.exec(system && system.getAttribute('transform') || '');
+            stretch = stretch ? parseFloat(stretch[1]) : 1;
+            [word.getExtentOfChar(0), word.getExtentOfChar(letters - 1)].forEach(function (at) {
+                left = Math.min(left, at.x * stretch);
+                right = Math.max(right, (at.x + at.width) * stretch);
+                top = Math.min(top, at.y);
+                bottom = Math.max(bottom, at.y + at.height);
+            });
+        });
+        if (right <= left) return;
+        left = Math.max(left - 5, 0);
+        right = Math.min(right + 5, view.width);
+        bottom = Math.min(bottom, view.height);
+        var box = document.createElement('div');
+        box.className = 'team-sung-frame';
+        box.style.left = left / view.width * 100 + '%';
+        box.style.top = top / view.height * 100 + '%';
+        box.style.width = (right - left) / view.width * 100 + '%';
+        box.style.height = (bottom - top) / view.height * 100 + '%';
+        sheet.appendChild(box);
     }
 
     function reveal() {
         if (!follow || moved || Date.now() > until) return;
-        var target = stage.querySelector('[data-current="true"], .team-sung');
+        var target = stage.querySelector('[data-current="true"], .team-sung-frame');
         if (!target) return;
         var room = stage.getBoundingClientRect();
         var box = target.getBoundingClientRect();
         // Words have their staff above them, which has to be seen as well.
-        var above = target.classList.contains('team-sung') ? room.height / 3 : 16;
+        var above = target.classList.contains('team-sung-frame') ? room.height / 3 : 16;
         // In the middle where it fits, from its beginning where it does not.
         above = Math.max(above, (room.height - box.height) / 3);
         var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +98,6 @@
     function byHand() { moved = true; }
 
     var observer = new MutationObserver(function () { mark(); reveal(); });
-    observer.observe(stage, { childList: true, subtree: true });
     stage.addEventListener('wheel', byHand, { passive: true });
     stage.addEventListener('touchmove', byHand, { passive: true });
 

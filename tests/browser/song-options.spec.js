@@ -135,7 +135,7 @@ test('the team view shows the verses that are chosen', async ({ page }) => {
 
   await page.getByRole('button', { name: 'General' }).click();
   await page.getByRole('button', { name: 'Open the team view' }).click();
-  await expect(page).toHaveURL(/\/team-view/);
+  await expect(page).toHaveURL(/\/teamview/);
   await page.getByRole('button', { name: 'Text', exact: true }).click();
   const text = page.locator('.team-stage .detail-song-text');
   await expect(text).toContainText('Noch eine Zeile');
