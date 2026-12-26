@@ -1758,6 +1758,16 @@ div.inline-div {
     padding: 0.05rem 0.4rem;
 }
 
+.designs-by-type-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    column-gap: 1rem;
+}
+
+.designs-by-type-list select {
+    width: 100%;
+}
+
 /* The local network and the Cantara server, side by side: in the presentation
    options and in the settings. One below the other where two do not fit. */
 .share-columns {

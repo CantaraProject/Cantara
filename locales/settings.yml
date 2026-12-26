@@ -429,6 +429,34 @@ settings:
   advanced:
     en: Advanced
     de: Erweitert
+  designs_by_type_title:
+    en: Default design for each type of source
+    de: Standard-Design je Quelltyp
+  designs_by_type_description:
+    en: "Elements of a type are shown with its design unless the running order gives them one of their own."
+    de: "Elemente eines Typs werden mit dem hier gewählten Design angezeigt, sofern ihnen im Ablauf kein eigenes zugewiesen ist."
+  designs_by_type_general:
+    en: "General default (%{design})"
+    de: "Allgemeiner Standard (%{design})"
+  source_type:
+    songs:
+      en: Songs
+      de: Lieder
+    pictures:
+      en: Pictures
+      de: Bilder
+    videos:
+      en: Videos
+      de: Videos
+    pdfs:
+      en: PDF documents
+      de: PDF-Dokumente
+    presentations:
+      en: Presentations (PowerPoint, LibreOffice)
+      de: Präsentationen (PowerPoint, LibreOffice)
+    markdown:
+      en: Markdown texts
+      de: Markdown-Texte
   add_shipped_designs:
     en: Add the designs that come with Cantara
     de: Mitgelieferte Designs hinzufügen

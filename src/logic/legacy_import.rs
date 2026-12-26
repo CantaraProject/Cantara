@@ -722,7 +722,7 @@ pub fn apply(
         .template()
         .is_some_and(|template| template.background_image.is_some());
 
-    settings.presentation_designs.insert(0, design);
+    settings.insert_first_presentation_design(design);
     settings
         .song_slide_settings
         .insert(0, slide_settings_of(config, division_name));

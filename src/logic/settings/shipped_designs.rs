@@ -30,6 +30,9 @@ struct Look {
     weight: u16,
     /// What lies over the background colour.
     picture: Option<Picture>,
+    /// Whether the content reaches the edges of the screen, for elements that
+    /// bring their own margins.
+    borderless: bool,
 }
 
 /// A picture that comes with Cantara.
@@ -44,7 +47,10 @@ struct Picture {
     shadow: bool,
 }
 
-const LOOKS: [Look; 10] = [
+/// The design for PowerPoint and LibreOffice presentations.
+const FOR_PRESENTATIONS: &str = "presentations";
+
+const LOOKS: [Look; 11] = [
     Look {
         key: "midnight",
         background: Rgb::new(0x14, 0x21, 0x3D),
@@ -55,6 +61,7 @@ const LOOKS: [Look; 10] = [
         size: 40.0,
         weight: 400,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "candlelight",
@@ -66,6 +73,7 @@ const LOOKS: [Look; 10] = [
         size: 40.0,
         weight: 400,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "forest",
@@ -77,6 +85,7 @@ const LOOKS: [Look; 10] = [
         size: 40.0,
         weight: 400,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "burgundy",
@@ -88,6 +97,7 @@ const LOOKS: [Look; 10] = [
         size: 40.0,
         weight: 400,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "daylight",
@@ -99,6 +109,7 @@ const LOOKS: [Look; 10] = [
         size: 40.0,
         weight: 400,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "large_print",
@@ -110,6 +121,7 @@ const LOOKS: [Look; 10] = [
         size: 50.0,
         weight: 700,
         picture: None,
+        borderless: false,
     },
     Look {
         key: "dawn",
@@ -126,6 +138,7 @@ const LOOKS: [Look; 10] = [
             transparency: 10,
             shadow: true,
         }),
+        borderless: false,
     },
     Look {
         key: "cross",
@@ -142,6 +155,7 @@ const LOOKS: [Look; 10] = [
             transparency: 50,
             shadow: true,
         }),
+        borderless: false,
     },
     Look {
         key: "misty_hills",
@@ -158,6 +172,7 @@ const LOOKS: [Look; 10] = [
             transparency: 55,
             shadow: true,
         }),
+        borderless: false,
     },
     Look {
         key: "morning_mist",
@@ -174,12 +189,34 @@ const LOOKS: [Look; 10] = [
             transparency: 45,
             shadow: false,
         }),
+        borderless: false,
+    },
+    Look {
+        key: FOR_PRESENTATIONS,
+        background: Rgb::new(0x00, 0x00, 0x00),
+        text: Rgb::new(0xFF, 0xFF, 0xFF),
+        spoiler: Rgb::new(0xC8, 0xC8, 0xC8),
+        meta: Rgb::new(0xC8, 0xC8, 0xC8),
+        serif: None,
+        size: 40.0,
+        weight: 400,
+        picture: None,
+        borderless: true,
     },
 ];
 
 /// The shipped designs, named in the language Cantara runs in.
 pub(super) fn shipped_designs() -> Vec<PresentationDesign> {
     LOOKS.iter().map(Look::design).collect()
+}
+
+/// The shipped design meant for finished slides.
+pub(super) fn for_presentations() -> PresentationDesign {
+    LOOKS
+        .iter()
+        .find(|look| look.key == FOR_PRESENTATIONS)
+        .map(Look::design)
+        .unwrap_or_default()
 }
 
 /// Where the shipped pictures lie on this computer. `None` where there is no
@@ -246,16 +283,24 @@ impl Look {
                 .picture
                 .as_ref()
                 .map_or(0, |picture| picture.transparency),
-            padding: TopBottomLeftRight {
-                top: CssSize::Px(48.0),
-                bottom: CssSize::Px(48.0),
-                left: CssSize::Px(96.0),
-                right: CssSize::Px(96.0),
-            },
+            padding: self.padding(),
             main_content_spoiler_content_padding: CssSize::Px(32.0),
             title_bold: true,
             balance_lines: true,
             ..PresentationDesignTemplate::default()
+        }
+    }
+
+    fn padding(&self) -> TopBottomLeftRight {
+        let (vertical, horizontal) = match self.borderless {
+            true => (0.0, 0.0),
+            false => (48.0, 96.0),
+        };
+        TopBottomLeftRight {
+            top: CssSize::Px(vertical),
+            bottom: CssSize::Px(vertical),
+            left: CssSize::Px(horizontal),
+            right: CssSize::Px(horizontal),
         }
     }
 
@@ -390,6 +435,27 @@ mod tests {
         let stored = serde_json::to_string(&kept).expect("the settings can be written");
         let read = Settings::from_stored(&stored).expect("and read again");
         assert_eq!(read.presentation_designs, kept.presentation_designs);
+    }
+
+    /// Only finished slides start out with a design of their own, and it is
+    /// black to the edges of the screen.
+    #[test]
+    fn a_first_start_shows_presentations_without_a_frame() {
+        let fresh = Settings::started_fresh();
+        assert_eq!(fresh.design_by_type.len(), 1);
+        let design = fresh
+            .design_of_type(SourceFileType::Presentation)
+            .expect("a design for presentations");
+        let template = design
+            .presentation_design_settings
+            .template()
+            .expect("a shipped design has a template");
+        assert_eq!(template.background_color, Rgb::new(0, 0, 0));
+        assert!(template.background_image.is_none());
+        let padding = &template.padding;
+        for side in [&padding.top, &padding.bottom, &padding.left, &padding.right] {
+            assert_eq!(*side, CssSize::Px(0.0));
+        }
     }
 
     #[test]

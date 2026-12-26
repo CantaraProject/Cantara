@@ -866,7 +866,7 @@ fn use_deck(
         // exported is what the audience would have seen.
         let settings = settings.read();
         crate::logic::presentation::build_presentation(
-            &crate::logic::transposition::with_saved(&selected_items.read(), &settings),
+            &crate::logic::presentation::with_settings(&selected_items.read(), &settings),
             &settings.default_presentation_design(),
             &settings.default_song_slide_settings(),
             // An export is the projection on paper. What the phones were shown
