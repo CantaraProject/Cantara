@@ -158,7 +158,12 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: npx playwright test -c playwright.stress.config.js
+          # Without the Play services. When a process of theirs dies, Android
+          # ends every app that is using their fonts at that moment, and has
+          # ended Cantara in the middle of a run.
+          script: |
+            adb shell pm disable-user --user 0 com.google.android.gms
+            npx playwright test -c playwright.stress.config.js
       - name: Show the journal
         if: always()
         shell: bash
