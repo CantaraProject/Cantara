@@ -13,7 +13,7 @@ repository = "https://github.com/CantaraProject/Cantara"
 cantara-api = { path = "../cantara-api", features = ["openapi"] }
 # Reads the title and tags out of a song when it is stored, and is what puts a
 # `uuid` tag into a song that has none.
-cantara-songlib = "0.7"
+cantara-songlib = "0.8.2"
 
 axum = { version = "0.8", features = ["macros", "multipart", "ws"] }
 tokio = { version = "1", features = ["full"] }
