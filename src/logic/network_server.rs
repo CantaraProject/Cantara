@@ -57,7 +57,8 @@ use serde::{Deserialize, Serialize};
 
 use super::remote_console;
 #[cfg(feature = "desktop")]
-use super::remote_console::{ConsoleCommand, Heard, Stamp};
+use super::remote_console::ConsoleCommand;
+use super::remote_console::{Heard, Stamp};
 use super::states::RunningPresentation;
 use super::stream::StreamServer;
 use super::stream::protocol::{StreamChapter, StreamState};
