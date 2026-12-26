@@ -100,6 +100,28 @@ impl OpenWindows {
 #[derive(Clone, Copy)]
 pub struct ConsoleWanted(pub Signal<bool>);
 
+/// Gives a window the theme the program already has.
+///
+/// On Linux, a window that comes without one asks the desktop portal, and the
+/// whole program stands still until that answers or five seconds are over. A
+/// portal that does not answer had a presentation of three windows take a
+/// quarter of a minute to open. The main window has asked already, and what it
+/// was told is in GTK's settings, which are the whole program's.
+fn with_the_theme_there_is(builder: WindowBuilder) -> WindowBuilder {
+    #[cfg(target_os = "linux")]
+    if let Some(settings) = gtk::Settings::default() {
+        use dioxus::desktop::tao::window::Theme;
+        use gtk::prelude::GtkSettingsExt;
+
+        return builder.with_theme(Some(if settings.is_gtk_application_prefer_dark_theme() {
+            Theme::Dark
+        } else {
+            Theme::Light
+        }));
+    }
+    builder
+}
+
 /// Draws a [`Window`] for every request in [`OpenWindows`]. Mounted once, at
 /// the root, and never unmounted.
 #[component]
@@ -119,7 +141,7 @@ pub fn WindowHost() -> Element {
                     // Nothing in these windows takes a dropped file; it must
                     // not replace the page either.
                     .with_navigation_handler(crate::logic::file_drop::allow_navigation_without_adding)
-                    .with_window(request.builder.clone()),
+                    .with_window(with_the_theme_there_is(request.builder.clone())),
                 onclose: {
                     let id = request.id;
                     let ends_the_service = matches!(request.page, WindowPage::View(_));

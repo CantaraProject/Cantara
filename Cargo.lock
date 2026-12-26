@@ -860,6 +860,7 @@ dependencies = [
  "getrandom 0.3.4",
  "getrandom 0.4.4",
  "gloo-timers 0.3.0",
+ "gtk",
  "hypher",
  "image",
  "jni 0.22.5",
