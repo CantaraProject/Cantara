@@ -898,6 +898,7 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "webbrowser",
+ "webkit2gtk",
  "webpki-root-certs",
  "whatlang",
  "wry",

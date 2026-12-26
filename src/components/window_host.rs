@@ -216,6 +216,15 @@ fn head_for_this_window(with_pico: bool) {
 /// [`crate::logic::live_windows`] and D5 of spec 0007.
 fn remember_this_window(target: WindowTarget, on: Option<String>) {
     use_hook(|| crate::logic::live_windows::remember(target, &dioxus::desktop::window(), on));
+    #[cfg(target_os = "linux")]
+    {
+        let window = use_hook(|| std::rc::Rc::downgrade(&dioxus::desktop::window()));
+        use_drop(move || {
+            if let Some(window) = window.upgrade() {
+                crate::logic::web_view_release::release(&window);
+            }
+        });
+    }
 }
 
 #[component]

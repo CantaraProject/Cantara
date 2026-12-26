@@ -71,6 +71,10 @@ pub mod disk_cache;
 // `docs/specs/0008-server-version.md`.
 pub mod server;
 
+// What wry leaves behind of a closed window.
+#[cfg(all(feature = "desktop", target_os = "linux"))]
+pub mod web_view_release;
+
 // The copies of the running presentation, and what goes from one to another.
 pub mod in_step;
 
