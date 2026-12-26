@@ -14,9 +14,12 @@
 //! existed: [`dioxus::desktop::DesktopContext::new_window`]'s answer was
 //! dropped. Nothing needed it, because nothing could change a window after it
 //! was opened. Moving one needs it back, so each window is remembered here as
-//! it resolves, together with the screen it was actually put on — which is
-//! what makes "this chip has been moved since the service started" a question
-//! with an answer.
+//! it resolves, together with the screen it was put on.
+//!
+//! Where it was put is not always where it is. When a screen is unplugged the
+//! window manager moves its window to another one, and leaves it there when the
+//! screen comes back. So a window is asked where it is, and what is remembered
+//! only stands in for that while a move is still under way — see `SETTLING`.
 //!
 //! Each is held **weakly**. A presentation window closes itself (see
 //! `PresentationPage`, which calls `window().close()` when the service ends),
@@ -109,18 +112,39 @@ pub fn pending(open: &[WindowScreen], wanted: &[WindowScreen]) -> Vec<WindowTarg
 #[cfg(feature = "desktop")]
 mod live {
     use super::{WindowScreen, WindowTarget};
-    use crate::logic::screens::{MonitorInfo, screen_key};
+    use crate::logic::screens::{MonitorInfo, screen_key, screen_under};
     use dioxus::desktop::tao::dpi::{PhysicalPosition, PhysicalSize};
     use dioxus::desktop::tao::monitor::MonitorHandle;
     use dioxus::desktop::tao::window::{Fullscreen, Window};
     use dioxus::desktop::{DesktopContext, WeakDesktopContext};
     use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+
+    /// How long a window may take to get where it was put. Until then it says
+    /// where it was before.
+    const SETTLING: Duration = Duration::from_secs(2);
 
     struct LiveWindow {
         target: WindowTarget,
         /// Weak on purpose — see the module's own documentation.
         window: WeakDesktopContext,
         on: Option<String>,
+        put: Instant,
+    }
+
+    impl LiveWindow {
+        /// The screen the window is on. One that was opened without a screen
+        /// stays without, as it is not on the wrong one wherever it is.
+        fn is_on(&self) -> Option<String> {
+            let put_on = self.on.clone()?;
+            if self.put.elapsed() < SETTLING {
+                return Some(put_on);
+            }
+            self.window
+                .upgrade()
+                .and_then(|window| screen_under(&window))
+                .or(Some(put_on))
+        }
     }
 
     thread_local! {
@@ -141,6 +165,7 @@ mod live {
                 target,
                 window: std::rc::Rc::downgrade(window),
                 on,
+                put: Instant::now(),
             });
         });
     }
@@ -164,7 +189,7 @@ mod live {
         OPEN.with_borrow_mut(|open| {
             open.retain(|live| live.window.strong_count() > 0);
             open.iter()
-                .map(|live| (live.target, live.on.clone()))
+                .map(|live| (live.target, live.is_on()))
                 .collect()
         })
     }
@@ -194,7 +219,8 @@ mod live {
                 else {
                     continue;
                 };
-                if *should_be == live.on {
+                if *should_be == live.is_on() {
+                    live.on = should_be.clone();
                     continue;
                 }
                 let Some(window) = live.window.upgrade() else {
@@ -214,6 +240,7 @@ mod live {
                     }
                 }
                 live.on = should_be.clone();
+                live.put = Instant::now();
             }
         });
     }
