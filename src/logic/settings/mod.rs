@@ -3,7 +3,7 @@
 use crate::logic::css::{CssFontFamily, CssString};
 use crate::logic::library::{LibraryCopy, Origin};
 use crate::logic::reorder;
-use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, read_source_file};
+use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, SourceFileType, read_source_file};
 use crate::logic::tag_mapping::TagMapping;
 use std::collections::BTreeMap;
 // The directory scan and the paths it works on exist on the desktop only; the
@@ -123,6 +123,13 @@ pub struct Settings {
     /// existed reads as, which is the behaviour it had.
     #[serde(default)]
     pub default_design_index: usize,
+
+    /// The kinds of element that are shown with a design other than the
+    /// [general one](Self::default_design_index) unless they name one
+    /// themselves: positions in the same list. A kind that is not in here
+    /// follows the general choice.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub design_by_type: BTreeMap<SourceFileType, usize>,
 
     /// Which of the [`song_slide_settings`](Self::song_slide_settings) an
     /// element is divided into slides by when it does not name its own. See
@@ -295,6 +302,7 @@ impl Default for Settings {
             presentation_designs: default_presentation_design_vec(),
             song_slide_settings: default_song_slide_vec(),
             default_design_index: 0,
+            design_by_type: BTreeMap::new(),
             default_slide_settings_index: 0,
             import_repository_index: 0,
             always_start_fullscreen: default_always_start_fullscreen(),
@@ -522,6 +530,7 @@ impl Settings {
     pub(crate) fn started_fresh() -> Self {
         let mut settings = Self::default();
         settings.add_missing_shipped_designs();
+        settings.choose_shipped_design_for_presentations();
         settings.bring_up_to_date();
         settings
     }
@@ -712,6 +721,41 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// The design elements of this kind are shown with when they do not name
+    /// one themselves, where that is not the general one.
+    pub fn design_of_type(&self, kind: SourceFileType) -> Option<PresentationDesign> {
+        let index = *self.design_by_type.get(&kind)?;
+        self.presentation_designs.get(index).cloned()
+    }
+
+    /// Chooses the design for elements of this kind. `None` follows the
+    /// general choice.
+    pub fn set_design_of_type(&mut self, kind: SourceFileType, index: Option<usize>) {
+        match index {
+            Some(index) => self.design_by_type.insert(kind, index),
+            None => self.design_by_type.remove(&kind),
+        };
+    }
+
+    /// A finished slide brings its own background and margins, so a frame of
+    /// the song design around it is only in the way.
+    fn choose_shipped_design_for_presentations(&mut self) {
+        let design = shipped_designs::for_presentations();
+        let index = self
+            .presentation_designs
+            .iter()
+            .position(|known| *known == design);
+        self.set_design_of_type(SourceFileType::Presentation, index);
+    }
+
+    /// Puts a design at the front of the list. Every stored choice stays with
+    /// the design it was made for.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn insert_first_presentation_design(&mut self, design: PresentationDesign) {
+        self.presentation_designs.push(design);
+        self.move_presentation_design(self.presentation_designs.len() - 1, 0);
+    }
+
     /// The slide division an element is given when it does not name one
     /// itself. Falls back like [`Self::default_presentation_design`].
     pub fn default_song_slide_settings(&self) -> SlideSettings {
@@ -784,6 +828,11 @@ impl Settings {
         self.presentation_designs.remove(index);
         forget_choice(&mut self.stream.design_index, index);
         shift_default(&mut self.default_design_index, index);
+        // A kind whose design is gone follows the general choice again.
+        self.design_by_type.retain(|_, chosen| *chosen != index);
+        for chosen in self.design_by_type.values_mut() {
+            shift_default(chosen, index);
+        }
         // Every view holds the same kind of position into the same list, so
         // every view moves by the same rule. A view whose design was the one
         // deleted falls back to the reference view's, which is what `None`
@@ -828,6 +877,9 @@ impl Settings {
         follow_choice(&mut self.stream.design_index, from, landed);
         self.default_design_index =
             reorder::index_after_move(self.default_design_index, from, landed);
+        for chosen in self.design_by_type.values_mut() {
+            *chosen = reorder::index_after_move(*chosen, from, landed);
+        }
         for view in &mut self.views {
             follow_choice(&mut view.design_index, from, landed);
         }

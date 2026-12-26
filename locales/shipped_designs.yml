@@ -71,3 +71,10 @@ shipped_designs:
     description:
       en: The same hills in bright light, with dark type for bright rooms.
       de: Dieselben Hügel in hellem Licht, mit dunkler Schrift für helle Räume.
+  presentations:
+    name:
+      en: Black without borders
+      de: Schwarz ohne Rahmen
+    description:
+      en: Black to the edges of the screen, for PowerPoint and LibreOffice presentations.
+      de: Schwarz bis an den Bildschirmrand, für Präsentationen aus PowerPoint und LibreOffice.

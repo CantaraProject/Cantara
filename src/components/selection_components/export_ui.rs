@@ -23,6 +23,7 @@ use crate::logic::selection_io::{
     SelectionFile, SelectionFormat, SelectionIoError, write_selection,
 };
 use crate::logic::settings::{Settings, use_settings};
+use crate::logic::transposition;
 use dioxus::prelude::*;
 use rust_i18n::t;
 use std::collections::HashMap;
@@ -45,20 +46,24 @@ const PPTXGEN_LIB: Asset = asset!(
 #[cfg(target_arch = "wasm32")]
 const PPTXGEN_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js";
 
-/// Read and parse every song of the selection.
+/// Read and parse every song of the selection, each in the key it is shown in:
+/// the one chosen for the element, or else the one the settings keep for it.
 ///
 /// Items that are not songs — pictures, PDFs, Markdown — are skipped rather
 /// than reported: a selection usually mixes them, and the user asked to export
 /// the songs.
 fn songs_of_selection(
     selected_items: &[SelectedItemRepresentation],
+    settings: &Settings,
 ) -> Result<Vec<Song>, ExportError> {
-    selected_items
+    transposition::with_saved(selected_items, settings)
         .iter()
         .filter(|item| item.source_file.file_type == SourceFileType::Song)
         .map(|item| {
             let content = read_source_file_content(&item.source_file)?;
-            song_from_content(item.source_file.file_name(), &content)
+            let mut song = song_from_content(item.source_file.file_name(), &content)?;
+            transposition::apply(&mut song, item.song_options.transpose.unwrap_or(0));
+            Ok(song)
         })
         .collect()
 }
@@ -447,7 +452,7 @@ pub(crate) fn ExportMenu(
 
         let selected = selected_items.read().clone();
         let template = template.read().clone();
-        songs_of_selection(&selected)
+        songs_of_selection(&selected, &settings.read())
             .and_then(|songs| format.render_with(&songs, &template))
             .map_err(|error| export_error_message(&error))
     });
@@ -861,7 +866,7 @@ fn use_deck(
         // exported is what the audience would have seen.
         let settings = settings.read();
         crate::logic::presentation::build_presentation(
-            &crate::logic::transposition::with_saved(&selected_items.read(), &settings),
+            &crate::logic::presentation::with_settings(&selected_items.read(), &settings),
             &settings.default_presentation_design(),
             &settings.default_song_slide_settings(),
             // An export is the projection on paper. What the phones were shown
@@ -1040,6 +1045,42 @@ mod tests {
 
         assert_eq!(decoded, content);
         assert_eq!(&decoded[..2], b"PK", "the ZIP signature was mangled");
+    }
+
+    /// The sheet music of a running order is in the key each song is sung in,
+    /// whether that was chosen for this once or for good.
+    #[test]
+    fn test_sheet_music_is_in_the_chosen_key() {
+        let file = SourceFile {
+            name: "Amazing Grace".to_string(),
+            path: "testfiles/Amazing Grace.song.yml".into(),
+            file_type: SourceFileType::Song,
+            md5_hash: None,
+            relative_path: None,
+        };
+        let key_in_score = |chosen: Option<i8>, kept: i8, format: ExportFormat| {
+            let mut settings = Settings::default();
+            transposition::save(&mut settings, &file, kept);
+            let mut item = SelectedItemRepresentation::new_with_sourcefile(file.clone());
+            item.song_options.transpose = chosen;
+            let songs = songs_of_selection(&[item], &settings).expect("the song can be read");
+            let files = format.render(&songs).expect("a score");
+            let marker = match format {
+                ExportFormat::LilyPond => "\\key",
+                _ => "K:",
+            };
+            let score = files[0].content.clone();
+            let line = score.lines().find(|line| line.contains(marker));
+            line.expect("a key").trim().to_string()
+        };
+
+        let lilypond = |chosen, kept| key_in_score(chosen, kept, ExportFormat::LilyPond);
+        assert!(lilypond(None, 0).contains("\\key f \\major"));
+        assert!(lilypond(Some(2), 0).contains("\\key g \\major"));
+        assert!(lilypond(None, 2).contains("\\key g \\major"));
+        // What was chosen for the element counts, also where it is "as written".
+        assert!(lilypond(Some(0), 2).contains("\\key f \\major"));
+        assert_eq!(key_in_score(Some(2), 0, ExportFormat::Abc), "K:G");
     }
 
     /// An export that produced nothing must say so instead of leaving a

@@ -203,6 +203,34 @@ fn deleting_a_design_keeps_the_later_choices_pointing_at_the_same_thing() {
     assert_eq!(settings.default_slide_settings_index, 2);
 }
 
+/// The choice for a kind of element goes with its design, and the others stay
+/// with theirs.
+#[test]
+fn deleting_a_design_leaves_the_kinds_with_the_designs_they_had() {
+    let mut settings = Settings::default();
+    settings.presentation_designs = (0..3)
+        .map(|number| PresentationDesign {
+            name: format!("design {number}"),
+            ..PresentationDesign::default()
+        })
+        .collect();
+    settings.set_design_of_type(SourceFileType::Pdf, Some(1));
+    settings.set_design_of_type(SourceFileType::Presentation, Some(2));
+
+    settings.delete_presentation_design(1);
+
+    let name = |kind| settings.design_of_type(kind).map(|design| design.name);
+    assert_eq!(name(SourceFileType::Pdf), None);
+    assert_eq!(
+        name(SourceFileType::Presentation).as_deref(),
+        Some("design 2")
+    );
+
+    let stored = serde_json::to_string(&settings).expect("the settings can be written");
+    let read = Settings::from_stored(&stored).expect("and read again");
+    assert_eq!(read.design_by_type, settings.design_by_type);
+}
+
 /// Deleting the very design a choice names leaves no choice — rather than a
 /// position that springs back to life pointing at something else once the
 /// list grows again.
@@ -279,6 +307,12 @@ fn settings_with_choices_everywhere() -> Settings {
         .collect();
     settings.default_design_index = 1;
     settings.default_slide_settings_index = 2;
+    settings.design_by_type = [
+        (SourceFileType::Pdf, 0),
+        (SourceFileType::Presentation, 2),
+        (SourceFileType::Image, 3),
+    ]
+    .into();
     settings.stream.design_index = Some(3);
     settings.stream.slide_settings_index = Some(0);
     settings.views = (0..5)
@@ -311,6 +345,12 @@ fn chosen_names(settings: &Settings) -> Vec<Option<String>> {
         design(settings.stream.design_index),
         division(settings.stream.slide_settings_index),
     ];
+    names.extend(
+        settings
+            .design_by_type
+            .values()
+            .map(|index| design(Some(*index))),
+    );
     for view in &settings.views {
         names.push(design(view.design_index));
         names.push(division(view.slide_settings_index));

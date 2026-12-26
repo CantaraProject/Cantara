@@ -11,7 +11,7 @@
 mod element_menu;
 pub(crate) mod export_ui;
 mod import_ui;
-mod presentation_options;
+pub(crate) mod presentation_options;
 pub(crate) mod search_ui;
 mod selected_list;
 pub(crate) mod sidebar;

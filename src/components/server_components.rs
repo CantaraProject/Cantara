@@ -693,6 +693,33 @@ async fn list_selections(instances: Vec<ServerInstance>) -> (Vec<ListedSelection
     (listed, problems)
 }
 
+/// Whether a running order is one that `query` asks for: every word typed is
+/// in what the list says about it, or in its note.
+fn is_searched_for(entry: &ListedSelection, query: &str) -> bool {
+    let summary = &entry.summary;
+    let said = [
+        summary.name.as_str(),
+        &day_of(summary),
+        &summary.owner.display_name,
+        &summary.note,
+        &entry.instance.name,
+    ]
+    .join(" ")
+    .to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| said.contains(word))
+}
+
+/// The day a running order is for, as the list shows it.
+fn day_of(summary: &cantara_api::SelectionSummary) -> String {
+    summary
+        .date
+        .map(|date| date.format("%d.%m.%Y").to_string())
+        .unwrap_or_else(|| "–".to_string())
+}
+
 /// The running order on screen, as a manifest a server keeps.
 fn manifest_of(
     items: &[crate::logic::states::SelectedItemRepresentation],
@@ -753,6 +780,7 @@ fn ServerSelectionsDialog(
     let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let mut message: Signal<Option<String>> = use_signal(|| None);
     let mut generation = use_signal(|| 0u32);
+    let mut query = use_signal(String::new);
     let instances: Vec<ServerInstance> = settings.read().server_instances.clone();
     let listing = use_resource(move || {
         let _ = generation();
@@ -902,10 +930,22 @@ fn ServerSelectionsDialog(
         .cloned()
         .collect();
 
+    let found: Vec<ListedSelection> = match &*listing.read() {
+        Some((listed, _)) => listed
+            .iter()
+            .filter(|entry| is_searched_for(entry, &query.read()))
+            .cloned()
+            .collect(),
+        None => Vec::new(),
+    };
+
     rsx! {
         div { class: "modal-overlay export-menu-overlay", onclick: move |_| open.set(false),
             div {
-                class: "export-menu-modal import-modal",
+                class: "export-menu-modal import-modal server-selections-modal",
+                role: "dialog",
+                aria_modal: "true",
+                aria_label: t!("selection.server_selections_title").to_string(),
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 h3 { { t!("selection.server_selections_title").to_string() } }
                 if has_items {
@@ -925,42 +965,57 @@ fn ServerSelectionsDialog(
                         for problem in problems { p { class: "muted", { problem } } }
                         if listed.is_empty() {
                             p { class: "muted", { t!("selection.server_selections_none").to_string() } }
+                        } else {
+                            input {
+                                id: "server-selection-search",
+                                r#type: "search",
+                                aria_label: t!("selection.server_selections_search").to_string(),
+                                placeholder: t!("selection.server_selections_search").to_string(),
+                                value: "{query}",
+                                // The selection sends what is typed to its own search.
+                                onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                                oninput: move |event| query.set(event.value()),
+                            }
+                            if found.is_empty() {
+                                p { class: "muted", { t!("selection.server_selections_not_found").to_string() } }
+                            }
                         }
-                        table {
-                            tbody {
-                                for entry in listed {
-                                    tr { key: "{entry.summary.uuid}",
-                                        td {
-                                            strong { { entry.summary.name.clone() } }
-                                            br {}
-                                            small { class: "muted",
-                                                {
-                                                    format!(
-                                                        "{}{} · {} · {}",
-                                                        entry.summary.date.map(|date| date.format("%d.%m.%Y").to_string()).unwrap_or_default(),
-                                                        if entry.summary.date.is_some() { "" } else { "–" },
-                                                        entry.summary.owner.display_name,
-                                                        t!("selection.server_selection_items", count = entry.summary.item_count),
-                                                    )
+                        div { class: "server-selection-list",
+                            table {
+                                tbody {
+                                    for entry in found {
+                                        tr { key: "{entry.summary.uuid}",
+                                            td {
+                                                strong { { entry.summary.name.clone() } }
+                                                br {}
+                                                small { class: "muted",
+                                                    {
+                                                        format!(
+                                                            "{} · {} · {}",
+                                                            day_of(&entry.summary),
+                                                            entry.summary.owner.display_name,
+                                                            t!("selection.server_selection_items", count = entry.summary.item_count),
+                                                        )
+                                                    }
                                                 }
                                             }
-                                        }
-                                        td {
-                                            button {
-                                                class: "smaller-buttons",
-                                                onclick: {
-                                                    move |_| open_selection(entry.clone())
-                                                },
-                                                { t!("selection.server_selection_open").to_string() }
-                                            }
-                                            if has_items && entry.summary.role >= cantara_api::Role::Write {
+                                            td {
                                                 button {
-                                                    class: "smaller-buttons secondary",
+                                                    class: "smaller-buttons",
                                                     onclick: {
-                                                        let entry = entry.clone();
-                                                        move |_| overwrite(entry.clone())
+                                                        move |_| open_selection(entry.clone())
                                                     },
-                                                    { t!("selection.server_selection_overwrite").to_string() }
+                                                    { t!("selection.server_selection_open").to_string() }
+                                                }
+                                                if has_items && entry.summary.role >= cantara_api::Role::Write {
+                                                    button {
+                                                        class: "smaller-buttons secondary",
+                                                        onclick: {
+                                                            let entry = entry.clone();
+                                                            move |_| overwrite(entry.clone())
+                                                        },
+                                                        { t!("selection.server_selection_overwrite").to_string() }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1267,6 +1322,55 @@ pub fn ServerAccount() -> Element {
         div { class: "grid",
             Link { class: "secondary", to: crate::Route::AdminPage {}, { t!("admin.open").to_string() } }
             button { class: "smaller-buttons secondary", onclick: logout, { t!("admin.logout").to_string() } }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_running_order_is_found_by_everything_the_list_says_about_it() {
+        let entry = ListedSelection {
+            instance: ServerInstance {
+                uuid: Uuid::nil(),
+                url: "https://cantara.example.org".to_string(),
+                name: "Gemeindeserver".to_string(),
+                tenant: None,
+                tenant_name: String::new(),
+                user_email: String::new(),
+                user_name: String::new(),
+                sharing: true,
+                token_fallback: None,
+            },
+            tenant: Uuid::nil(),
+            summary: cantara_api::SelectionSummary {
+                uuid: Uuid::nil(),
+                name: "Ökumenischer Gottesdienst".to_string(),
+                date: chrono::NaiveDate::from_ymd_opt(2026, 12, 20),
+                note: "mit Chor".to_string(),
+                owner: cantara_api::UserRef {
+                    uuid: Uuid::nil(),
+                    display_name: "Anna Muster".to_string(),
+                },
+                updated_at: Default::default(),
+                item_count: 5,
+                role: cantara_api::Role::Read,
+            },
+        };
+        for query in [
+            "",
+            "ökum",
+            "20.12.",
+            "anna gottes",
+            "CHOR",
+            " gemeindeserver ",
+        ] {
+            assert!(is_searched_for(&entry, query), "{query:?}");
+        }
+        for query in ["Advent", "anna advent"] {
+            assert!(!is_searched_for(&entry, query), "{query:?}");
         }
     }
 }

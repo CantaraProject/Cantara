@@ -1758,6 +1758,16 @@ div.inline-div {
     padding: 0.05rem 0.4rem;
 }
 
+.designs-by-type-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    column-gap: 1rem;
+}
+
+.designs-by-type-list select {
+    width: 100%;
+}
+
 /* The local network and the Cantara server, side by side: in the presentation
    options and in the settings. One below the other where two do not fit. */
 .share-columns {
@@ -1765,6 +1775,11 @@ div.inline-div {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
     gap: 1rem;
     align-items: stretch;
+}
+
+.share-modal {
+    overflow-y: auto;
+    gap: 1rem;
 }
 
 .share-panel {
@@ -2014,6 +2029,23 @@ div.inline-div {
 /* Opening a selection: what the file holds, before anything is written. */
 .import-modal {
     max-width: 34rem;
+}
+
+/* The running orders on the server scroll by themselves, so that the search
+   above them and the button below stay where they are. */
+.server-selection-list {
+    flex: 1 1 auto;
+    min-height: 6rem;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+}
+
+.server-selection-list > table {
+    margin-bottom: 0;
+}
+
+.server-selections-modal > :not(.server-selection-list) {
+    flex-shrink: 0;
 }
 
 .import-summary {

@@ -1604,6 +1604,7 @@ fn PresenterControlBar(
                     }
                     span { class: "desktop-only", {t!("presenter.black_screen").to_string()} }
                 }
+                crate::components::sharing_components::ShareFromConsole {}
                 if let Some(ref handler) = on_edit_selection {
                     button {
                         class: "outline secondary",
