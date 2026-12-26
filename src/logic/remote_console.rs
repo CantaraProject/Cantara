@@ -38,8 +38,11 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
+use uuid::Uuid;
 
+use super::in_step::InStep;
 use super::states::RunningPresentation;
 
 /// What a remote console has to say.
@@ -52,8 +55,8 @@ pub enum ConsoleCommand {
     /// change, a jump, the black screen, a video control.
     ///
     /// Boxed because a [`RunningPresentation`] is a large value and this enum
-    /// is otherwise a word wide.
-    Update(Box<RunningPresentation>),
+    /// is otherwise a few words wide. The [`Stamp`] says which change it is.
+    Update(Box<RunningPresentation>, Stamp),
 
     /// End the presentation, for the room and for everyone watching.
     ///
@@ -62,18 +65,74 @@ pub enum ConsoleCommand {
     Quit,
 }
 
+/// Which change of which console.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Stamp {
+    console: Uuid,
+    number: u64,
+}
+
+/// The last change of each console that the program has dealt with.
+///
+/// A console needs it to tell an answer from a state that was on its way when
+/// something was pressed. Both look alike, and going by the older one takes the
+/// press back.
+#[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Heard(Vec<Stamp>);
+
+impl Heard {
+    /// How many are remembered. Far more than there are consoles at a time;
+    /// those that have gone are not worth keeping for ever.
+    const KEPT: usize = 64;
+
+    fn hear(&mut self, stamp: Stamp) {
+        self.0.retain(|heard| heard.console != stamp.console);
+        self.0.push(stamp);
+        if self.0.len() > Self::KEPT {
+            self.0.remove(0);
+        }
+    }
+
+    /// Whether the program knows everything this console did up to `number`.
+    fn has(&self, console: Uuid, number: u64) -> bool {
+        number == 0
+            || self
+                .0
+                .iter()
+                .any(|heard| heard.console == console && heard.number >= number)
+    }
+}
+
+/// What the program has heard so far.
+fn hearing() -> &'static Mutex<Heard> {
+    static HEARD: OnceLock<Mutex<Heard>> = OnceLock::new();
+    HEARD.get_or_init(Mutex::default)
+}
+
+/// What the program has heard so far, for the consoles.
+pub fn heard() -> Heard {
+    hearing()
+        .lock()
+        .map(|heard| heard.clone())
+        .unwrap_or_default()
+}
+
+/// What the program tells the consoles.
+#[derive(Clone, Default)]
+pub struct Published {
+    pub presentation: Option<RunningPresentation>,
+    pub heard: Heard,
+}
+
 /// The presentation as the program has it, for whoever is connected.
 ///
 /// `None` between services: the remote page stays open and says that nothing
 /// is running, exactly as the stream viewer's page does.
-type StateChannel = (
-    watch::Sender<Option<RunningPresentation>>,
-    watch::Receiver<Option<RunningPresentation>>,
-);
+type StateChannel = (watch::Sender<Published>, watch::Receiver<Published>);
 
 fn state() -> &'static StateChannel {
     static STATE: OnceLock<StateChannel> = OnceLock::new();
-    STATE.get_or_init(|| watch::channel(None))
+    STATE.get_or_init(|| watch::channel(Published::default()))
 }
 
 type CommandChannel = (
@@ -97,17 +156,20 @@ static CONNECTED: AtomicUsize = AtomicUsize::new(0);
 /// Cheap when nobody is connected — a `watch` send with no receivers is a
 /// store and nothing else — so the caller may publish on every change without
 /// asking whether the feature is even switched on.
-pub fn publish(presentation: Option<RunningPresentation>) {
+pub fn publish(presentation: Option<RunningPresentation>, heard: Heard) {
     let channel = state();
     // Held rather than compared away: the console's own adapter decides what
     // counts as a change, using the same `eq_ignoring_scroll` the desktop
     // windows use. Comparing here as well would only mean two answers to the
     // same question.
-    let _ = channel.0.send(presentation);
+    let _ = channel.0.send(Published {
+        presentation,
+        heard,
+    });
 }
 
 /// A view of the presentation for one console to follow.
-pub fn subscribe() -> watch::Receiver<Option<RunningPresentation>> {
+pub fn subscribe() -> watch::Receiver<Published> {
     state().1.clone()
 }
 
@@ -153,6 +215,13 @@ pub fn drain(presentations: &mut Vec<RunningPresentation>) -> bool {
 
     let mut changed = false;
     while let Ok(command) = receiver.try_recv() {
+        // Also when nothing comes of it. The console waits for this before it
+        // believes what it is told.
+        if let ConsoleCommand::Update(_, stamp) = &command
+            && let Ok(mut heard) = hearing().lock()
+        {
+            heard.hear(*stamp);
+        }
         changed |= apply(command, presentations);
     }
     changed
@@ -187,7 +256,7 @@ pub fn apply(command: ConsoleCommand, presentations: &mut Vec<RunningPresentatio
             presentations.clear();
             true
         }
-        ConsoleCommand::Update(updated) => {
+        ConsoleCommand::Update(updated, _) => {
             let Some(current) = presentations.first_mut() else {
                 // Nothing is running any more. A command that arrives just
                 // after the presentation ended is not an error and is not a
@@ -230,50 +299,63 @@ pub fn apply(command: ConsoleCommand, presentations: &mut Vec<RunningPresentatio
 /// records one it has not been told of yet. Only the second of those closes
 /// the round trip, during which the shared signal is written again by
 /// every scroll report.
-#[derive(Default)]
+///
+/// And it is not enough to know the last shared state. Whatever the program
+/// says may have been on its way when the operator pressed something, and then
+/// it is older than the press. So every change carries a [`Stamp`], and until
+/// the program has [`Heard`] the last one, what it says is passed over: it will
+/// say it again when it has.
 pub struct Agreement {
-    state: Option<RunningPresentation>,
+    step: InStep,
+    last: Stamp,
+}
+
+impl Default for Agreement {
+    fn default() -> Self {
+        Agreement {
+            step: InStep::default(),
+            last: Stamp {
+                console: Uuid::new_v4(),
+                number: 0,
+            },
+        }
+    }
 }
 
 impl Agreement {
-    /// Takes in what the program has published, and says whether this console
-    /// has to be moved to it.
+    /// Takes in what the program has published, and says what this console has
+    /// to be moved to: `Some(None)` is the end of the presentation.
     ///
     /// `here` is what the console has now; the answer is no when the program
     /// is only echoing that back. The agreement is noted either way, which is
     /// the whole point of the type.
     pub fn program_published(
         &mut self,
-        theirs: Option<&RunningPresentation>,
+        theirs: &Published,
         here: Option<&RunningPresentation>,
-    ) -> bool {
-        self.state = theirs.cloned();
-
-        match (theirs, here) {
-            (Some(theirs), Some(here)) => !theirs.eq_ignoring_scroll(here),
-            // Nothing running at either end: between services.
-            (None, None) => false,
-            // A presentation has begun, or has ended.
-            _ => true,
+    ) -> Option<Option<RunningPresentation>> {
+        let Some(presentation) = &theirs.presentation else {
+            self.step = InStep::default();
+            return here.map(|_| None);
+        };
+        if !theirs.heard.has(self.last.console, self.last.number) {
+            return None;
         }
+        self.step.take(presentation, here).map(Some)
     }
 
-    /// Takes in where the console now stands, and says whether that is news to
-    /// the program.
+    /// Takes in where the console now stands, and says under which stamp that
+    /// has to be sent, if it is news to the program.
     ///
     /// Noted as it is sent rather than when the program answers: the answer
     /// arrives as a publication like any other, and until it does this console
     /// must not offer the same state a second time.
-    pub fn console_moved(&mut self, here: &RunningPresentation) -> bool {
-        if self
-            .state
-            .as_ref()
-            .is_some_and(|agreed| agreed.eq_ignoring_scroll(here))
-        {
-            return false;
+    pub fn console_moved(&mut self, here: &RunningPresentation) -> Option<Stamp> {
+        if !self.step.changed(here) {
+            return None;
         }
-        self.state = Some(here.clone());
-        true
+        self.last.number += 1;
+        Some(self.last)
     }
 }
 
@@ -325,13 +407,27 @@ mod tests {
         RunningPresentation::new(vec![chapter])
     }
 
+    fn stamp(number: u64) -> Stamp {
+        Stamp {
+            console: Uuid::nil(),
+            number,
+        }
+    }
+
+    fn published(presentation: Option<&RunningPresentation>, heard: &[Stamp]) -> Published {
+        Published {
+            presentation: presentation.cloned(),
+            heard: Heard(heard.to_vec()),
+        }
+    }
+
     #[test]
     fn a_command_that_changes_nothing_is_not_a_change() {
         let mut presentations = vec![presentation_of(3)];
         let same = presentations[0].clone();
 
         assert!(!apply(
-            ConsoleCommand::Update(Box::new(same)),
+            ConsoleCommand::Update(Box::new(same), stamp(1)),
             &mut presentations
         ));
     }
@@ -343,7 +439,7 @@ mod tests {
         moved.next_slide();
 
         assert!(apply(
-            ConsoleCommand::Update(Box::new(moved.clone())),
+            ConsoleCommand::Update(Box::new(moved.clone()), stamp(1)),
             &mut presentations
         ));
         assert_eq!(presentations[0].position, moved.position);
@@ -359,7 +455,7 @@ mod tests {
         scrolled.markdown_scroll_position = 120.0;
 
         assert!(!apply(
-            ConsoleCommand::Update(Box::new(scrolled)),
+            ConsoleCommand::Update(Box::new(scrolled), stamp(1)),
             &mut presentations
         ));
     }
@@ -379,7 +475,7 @@ mod tests {
         let mut presentations: Vec<RunningPresentation> = vec![];
 
         assert!(!apply(
-            ConsoleCommand::Update(Box::new(presentation_of(2))),
+            ConsoleCommand::Update(Box::new(presentation_of(2)), stamp(1)),
             &mut presentations
         ));
         assert!(presentations.is_empty());
@@ -398,8 +494,11 @@ mod tests {
         let mut moved_again = moved.clone();
         moved_again.next_slide();
 
-        send(ConsoleCommand::Update(Box::new(moved)));
-        send(ConsoleCommand::Update(Box::new(moved_again.clone())));
+        send(ConsoleCommand::Update(Box::new(moved), stamp(1)));
+        send(ConsoleCommand::Update(
+            Box::new(moved_again.clone()),
+            stamp(1),
+        ));
 
         assert!(drain(&mut presentations), "the commands were applied");
         assert_eq!(
@@ -413,6 +512,21 @@ mod tests {
         );
     }
 
+    /// Whatever comes of a command, the console waits to hear of it.
+    #[test]
+    fn a_command_that_changes_nothing_is_heard_too() {
+        let last = Stamp {
+            console: Uuid::new_v4(),
+            number: 3,
+        };
+        let mut heard = Heard::default();
+        assert!(!heard.has(last.console, 3));
+        heard.hear(last);
+        assert!(heard.has(last.console, 3));
+        assert!(!heard.has(last.console, 4));
+        assert!(!heard.has(Uuid::new_v4(), 1));
+    }
+
     /// What the program publishes must not come straight back to it.
     #[test]
     fn what_the_program_published_is_not_sent_back() {
@@ -420,10 +534,12 @@ mod tests {
         let mut agreement = Agreement::default();
 
         assert!(
-            agreement.program_published(Some(&running), None),
+            agreement
+                .program_published(&published(Some(&running), &[]), None)
+                .is_some(),
             "a presentation that has begun reaches the console"
         );
-        assert!(!agreement.console_moved(&running));
+        assert!(agreement.console_moved(&running).is_none());
     }
 
     /// The regression this type exists for.
@@ -438,21 +554,49 @@ mod tests {
         first_verse.next_slide();
 
         let mut agreement = Agreement::default();
-
-        // The presentation begins: the program publishes the opening slide.
-        assert!(agreement.program_published(Some(&title), None));
+        agreement.program_published(&published(Some(&title), &[]), None);
 
         // The operator moves on, and the program is told.
-        assert!(agreement.console_moved(&first_verse));
+        let sent = agreement.console_moved(&first_verse).unwrap();
 
         // The program answers with what it was just told. Nothing changes on
         // the console, and that is not the same as nothing having happened.
-        assert!(!agreement.program_published(Some(&first_verse), Some(&first_verse)));
-
         assert!(
-            agreement.console_moved(&title),
+            agreement
+                .program_published(&published(Some(&first_verse), &[sent]), Some(&first_verse))
+                .is_none()
+        );
+        assert!(
+            agreement.console_moved(&title).is_some(),
             "a jump back onto the title slide has to reach the projection"
         );
+    }
+
+    /// The answer to the first press arrives when the second has been made.
+    #[test]
+    fn an_answer_that_is_late_does_not_take_a_press_back() {
+        let mut here = presentation_of(4);
+        let mut agreement = Agreement::default();
+        agreement.program_published(&published(Some(&here), &[]), None);
+
+        here.next_slide();
+        let one = here.clone();
+        let first = agreement.console_moved(&here).unwrap();
+        here.next_slide();
+        let second = agreement.console_moved(&here).unwrap();
+
+        assert!(
+            agreement
+                .program_published(&published(Some(&one), &[first]), Some(&here))
+                .is_none()
+        );
+        // And when the program has dealt with both, it is believed again —
+        // also when somebody else has gone back in the meantime.
+        let back = agreement
+            .program_published(&published(Some(&one), &[second]), Some(&here))
+            .flatten()
+            .unwrap();
+        assert_eq!(back.position, one.position);
     }
 
     /// Scrolling a markdown slide is a report, not a command — the same rule
@@ -464,25 +608,35 @@ mod tests {
         scrolled.markdown_scroll_position = 240.0;
 
         let mut agreement = Agreement::default();
-        assert!(agreement.program_published(Some(&running), None));
-        assert!(!agreement.console_moved(&scrolled));
+        agreement.program_published(&published(Some(&running), &[]), None);
+        assert!(agreement.console_moved(&scrolled).is_none());
     }
 
     #[test]
     fn between_services_there_is_nothing_to_agree_on() {
         let mut agreement = Agreement::default();
-        assert!(!agreement.program_published(None, None));
+        assert!(
+            agreement
+                .program_published(&published(None, &[]), None)
+                .is_none()
+        );
     }
 
     /// The end of a presentation is a change like any other: the page has to
     /// hear about it, or it keeps the ended service on screen with its arrows.
+    /// Also when the program has not heard the last press.
     #[test]
     fn the_end_of_a_presentation_reaches_the_console() {
-        let running = presentation_of(2);
+        let mut running = presentation_of(2);
         let mut agreement = Agreement::default();
+        agreement.program_published(&published(Some(&running), &[]), None);
+        running.next_slide();
+        agreement.console_moved(&running);
 
-        assert!(agreement.program_published(Some(&running), None));
-        assert!(agreement.program_published(None, Some(&running)));
+        assert!(matches!(
+            agreement.program_published(&published(None, &[]), Some(&running)),
+            Some(None)
+        ));
     }
 
     #[test]

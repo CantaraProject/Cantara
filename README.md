@@ -191,6 +191,17 @@ npm run test:window
 ```
 
 Opens the real projection window and tests the geometry towards the window behavior.
+
+### The stress test
+
+```bash
+CANTARA_STRESS_MINUTES=10 npm run test:stress
+```
+
+Operates a presentation while monitors are unplugged, browsers come and go and
+the network fails, and checks that everybody stays on the same slide. Linux
+only; what it needs is in [its spec](docs/specs/0012-stress-test.md).
+
 ### In CI
 
 ## Project Structure and Documentation

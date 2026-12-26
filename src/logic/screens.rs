@@ -126,7 +126,26 @@ pub const HARNESS_MONITORS_KEY: &str = "cantara-harness-monitors";
 /// The name is kept in front because it is what a person recognises, and the
 /// position disambiguates rather than replacing it.
 pub fn screen_key(monitor: &MonitorInfo) -> String {
-    format!("{}#{}", monitor.name, monitor.id)
+    key_of(&monitor.name, monitor.id)
+}
+
+fn key_of(name: &str, id: usize) -> String {
+    format!("{name}#{id}")
+}
+
+/// The [`screen_key`] of the screen a window is over, whoever put it there.
+///
+/// `None` where the system does not say.
+#[cfg(feature = "desktop")]
+pub fn screen_under(window: &dioxus::desktop::tao::window::Window) -> Option<String> {
+    let under = window.current_monitor()?;
+    window
+        .available_monitors()
+        .enumerate()
+        .find(|(_, monitor)| {
+            monitor.name() == under.name() && monitor.position() == under.position()
+        })
+        .map(|(id, monitor)| key_of(&monitor.name().unwrap_or_default(), id))
 }
 
 /// The monitor a stored key names, if it is still there.

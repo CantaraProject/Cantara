@@ -336,7 +336,7 @@ fn handle(mut stream: TcpStream) -> Instruction {
 }
 
 /// The request line, or nothing if the client said nothing usable.
-fn first_line(stream: &TcpStream) -> Option<String> {
+pub(super) fn first_line(stream: &TcpStream) -> Option<String> {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
@@ -344,7 +344,7 @@ fn first_line(stream: &TcpStream) -> Option<String> {
 }
 
 /// `a=1&b=2` as a map, with the percent-encoding undone.
-fn parameters(query: &str) -> HashMap<String, String> {
+pub(super) fn parameters(query: &str) -> HashMap<String, String> {
     query
         .split('&')
         .filter(|pair| !pair.is_empty())
@@ -810,7 +810,7 @@ fn advance(by: i32) -> Result<usize, String> {
 }
 
 /// Writes an answer, and does not mind if the client has already gone.
-fn answer(stream: &mut TcpStream, status: u16, body: &str) {
+pub(super) fn answer(stream: &mut TcpStream, status: u16, body: &str) {
     let _ = write!(
         stream,
         "HTTP/1.1 {status} OK\r\n\

@@ -221,6 +221,11 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("start") {
                 logic::start_check::run();
             }
+            // With `stress`, the program is started for the test in
+            // `tests/stress/` to operate — see [`logic::stress`].
+            if arguments.get(2).map(String::as_str) == Some("stress") {
+                logic::stress::run(&arguments[3..]);
+            }
             // With `scroll` or `slides`, the surfaces of a service are
             // checked for keeping in step — see [`logic::sync_check`].
             if let Some(check) = arguments
@@ -416,6 +421,10 @@ fn App() -> Element {
 
     app_hooks::use_view_for_other_devices(settings);
     app_hooks::use_network_publishing(settings);
+
+    // Nothing at all unless the program was started by the stress test.
+    #[cfg(all(feature = "desktop", feature = "test-harness"))]
+    logic::stress::use_control(settings, shared_presentations);
 
     // Where a build starts. The desktop is built around assembling a
     // presentation, so it opens the selection; the web version is mostly used

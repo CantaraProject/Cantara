@@ -1,0 +1,52 @@
+# A presentation operated for a long time while monitors, clients and the
+# network come and go. See `docs/specs/0012-stress-test.md`.
+name: Stress test
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How many minutes"
+        default: "20"
+      seed:
+        description: "The seed of a run to repeat (empty: a new one)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@v2
+      - name: Install dependencies
+        run: |-
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            xserver-xorg-core xserver-xorg-video-dummy openbox x11-utils x11-xserver-utils
+      - name: Run npm install
+        run: npm install
+      - name: Install the browser the test drives
+        run: npx playwright install --with-deps chromium
+      - name: Build the program
+        run: cargo build --features test-harness
+      - name: Run the stress test
+        env:
+          CANTARA_STRESS_MINUTES: ${{ inputs.minutes || '20' }}
+          CANTARA_STRESS_SEED: ${{ inputs.seed }}
+        run: npx playwright test -c playwright.stress.config.js
+      - name: Upload the journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-test
+          path: test-results/
+          retention-days: 14

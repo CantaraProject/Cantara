@@ -119,6 +119,9 @@ features = ["async-secret-service", "async-io", "crypto-rust"]
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 dark-light = "2"
 lopdf = "0.44"
+# The one wry has. For letting go of the web view of a closed window, see
+# `src/logic/web_view_release.rs`.
+webkit2gtk = { version = "2.0", optional = true }
 
 # Non-WASM dependencies (blocking HTTP client, TLS, and filesystem helpers not available on WASM)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -257,6 +260,7 @@ web = ["dioxus/web"]
 network = ["dep:image"]
 desktop = [
     "dioxus/desktop",
+    "dep:webkit2gtk",
     "screens",
     "network",
 ]

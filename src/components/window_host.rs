@@ -106,6 +106,7 @@ pub struct ConsoleWanted(pub Signal<bool>);
 pub fn WindowHost() -> Element {
     let mut windows = use_context::<OpenWindows>().0;
     let running_presentations = use_shared_presentations();
+    let start = use_context::<PresentationStart>();
 
     rsx! {
         for request in windows.read().iter().cloned() {
@@ -125,6 +126,13 @@ pub fn WindowHost() -> Element {
                     let mut running_presentations = running_presentations;
                     move |_| {
                         windows.write().retain(|open| open.id != id);
+                        // A presentation can end before any of its windows has
+                        // said that it is there. Nobody would take the notice
+                        // of the start away then, and until it gives up by
+                        // itself the start button does nothing.
+                        if windows.peek().iter().all(|open| open.page == WindowPage::Team) {
+                            start.opened();
+                        }
                         if ends_the_service {
                             // `try_write` for the reason the page's own
                             // teardown on the web gives: this may run while the
@@ -208,6 +216,15 @@ fn head_for_this_window(with_pico: bool) {
 /// [`crate::logic::live_windows`] and D5 of spec 0007.
 fn remember_this_window(target: WindowTarget, on: Option<String>) {
     use_hook(|| crate::logic::live_windows::remember(target, &dioxus::desktop::window(), on));
+    #[cfg(target_os = "linux")]
+    {
+        let window = use_hook(|| std::rc::Rc::downgrade(&dioxus::desktop::window()));
+        use_drop(move || {
+            if let Some(window) = window.upgrade() {
+                crate::logic::web_view_release::release(&window);
+            }
+        });
+    }
 }
 
 #[component]
@@ -225,7 +242,7 @@ fn ViewWindow(view: uuid::Uuid, target: WindowTarget, on: Option<String>) -> Ele
 fn say_that_it_is_there() {
     let start = use_context::<PresentationStart>();
     use_future(move || async move {
-        let _ = dioxus::document::eval("return true;").await;
+        crate::logic::window_edits::ask("return true;").await;
         start.opened();
     });
 }

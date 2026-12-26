@@ -96,7 +96,8 @@ impl PresentationStart {
         self.stage.set(Stage::Opening);
     }
 
-    /// The first window is there and has drawn something.
+    /// The first window is there and has drawn something, or the last one has
+    /// closed.
     #[cfg(feature = "desktop")]
     pub fn opened(mut self) {
         if *self.stage.peek() == Stage::Opening {

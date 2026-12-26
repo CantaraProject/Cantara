@@ -52,3 +52,23 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 });
 </script>"#;
+
+/// Asks the page of this window something, and asks again until it answers.
+///
+/// The first thing a window is asked can come before its page can take it, and
+/// is then lost without an error: whoever waits for the answer waits for ever.
+/// It happened to one new window in about twenty on a busy machine. As `script`
+/// may run more than once, it should only look and not change anything.
+pub async fn ask(script: &str) -> serde_json::Value {
+    loop {
+        let answer = tokio::time::timeout(ANSWERED_BY, dioxus::document::eval(script)).await;
+        if let Ok(Ok(answer)) = answer {
+            return answer;
+        }
+        // An error comes at once, and would be asked for without a pause.
+        crate::logic::timer::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// Much longer than a page takes, even one that is still loading.
+const ANSWERED_BY: std::time::Duration = std::time::Duration::from_secs(2);
