@@ -455,6 +455,19 @@ const SLIDE_SCALE_JS: &str = include_str!("../../../assets/monitor_slide_scale.j
 /// as in the window. The page has no Dioxus behind it to load the script.
 const SLIDE_FIT_JS: &str = include_str!("../../../assets/slide_fit.js");
 
+/// Loads a page again whose connection broke while it was loading.
+///
+/// The scripts at the end of such a page never arrive, and it says for as long
+/// as it is open that it is loading. So the page is fetched a second time: when
+/// that copy is here and the first is still not complete, it is not going to be.
+///
+/// It has to come first in the page, and be small, because whatever breaks off
+/// before it cannot be helped. The page sets `cantaraIsWhole` at its end.
+pub const WHOLE_PAGE_JS: &str = include_str!("../../../assets/whole_page.js");
+
+/// Where [`VIEWER_PAGE`] expects [`WHOLE_PAGE_JS`].
+const WHOLE_MARKER: &str = "/*CANTARA_WHOLE_PAGE*/";
+
 /// Where [`VIEWER_PAGE`] expects those stylesheets.
 const STYLE_MARKER: &str = "/*CANTARA_COMPONENT_STYLES*/";
 
@@ -528,6 +541,7 @@ fn dressed_viewer_page() -> String {
         )
         .replace(SCALE_MARKER, SLIDE_SCALE_JS)
         .replace(FIT_MARKER, SLIDE_FIT_JS)
+        .replace(WHOLE_MARKER, WHOLE_PAGE_JS)
         .replace(ENGRAVE_MARKER, ENGRAVE_JS)
 }
 
@@ -2464,6 +2478,9 @@ mod tests {
 
         assert!(!page.contains(FIT_MARKER), "the script was not put in");
         assert!(page.contains("__cantaraSlideFitInstalled"));
+        // In what arrives first, and with something at the end to look for.
+        assert!(page.find(WHOLE_PAGE_JS).is_some_and(|at| at < 300));
+        assert!(page.rfind("window.cantaraIsWhole = true;") > page.rfind("<script>"));
     }
 
     /// The page no longer draws a slide, so nothing in it may claim to.

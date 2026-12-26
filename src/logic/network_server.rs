@@ -62,6 +62,7 @@ use super::remote_console::{Heard, Stamp};
 use super::states::RunningPresentation;
 use super::stream::StreamServer;
 use super::stream::protocol::{StreamChapter, StreamState};
+use super::stream::server::WHOLE_PAGE_JS;
 
 /// The argument that turns this binary into the console helper.
 #[cfg(feature = "desktop")]
@@ -1141,6 +1142,7 @@ fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response 
 <html>
     <head>
         <meta charset="utf-8">
+        <script>{WHOLE_PAGE_JS}</script>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Cantara</title>
         <script>{MAP_POLYFILL}</script>
@@ -1158,6 +1160,7 @@ fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response 
     </body>
     <script>{reconnect}</script>
     {glue}
+    <script>window.cantaraIsWhole = true;</script>
 </html>"#,
         lost = t!("presenter.remote.lost"),
         reconnect = page.reconnect_js(),
