@@ -157,7 +157,7 @@ Five defects on its first day. All of them are fixed.
    never freed. Cantara disconnects the handler when a window has closed
    ([`web_view_release.rs`](../../src/logic/web_view_release.rs)).
 
-Six more when it came to the other systems, fixed as well.
+Five more when it came to the other systems, fixed as well.
 
 6. **On a Mac the projections opened on the operator's screen**, and "apply now"
    took them out of full screen instead of moving them. Full screen is an
@@ -189,12 +189,6 @@ Six more when it came to the other systems, fixed as well.
     a presentation took 16 seconds to open. The windows are given the theme the
     program already has
     ([`window_host.rs`](../../src/components/window_host.rs)).
-
-11. **On a Mac, a projection filled only part of the screen that was left.**
-    When a monitor is unplugged, macOS takes the window to another one and
-    leaves it as large as it was. Cantara found it on the right screen and did
-    not offer "apply now". A window that no longer fills its screen now counts
-    as not being there.
 
 ## What it does not cover
 

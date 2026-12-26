@@ -434,6 +434,32 @@ async fn state(settings: Signal<Settings>, running: Signal<Vec<RunningPresentati
     })
 }
 
+/// How large a window is, without its frame.
+///
+/// On a Mac the page is asked. What the window says there is the size it was
+/// opened with: tao asks a view that wry has put its own in place of.
+#[cfg(feature = "desktop")]
+async fn size_of(window: &DesktopContext) -> (u64, u64) {
+    #[cfg(target_os = "macos")]
+    {
+        const DRAWN: &str =
+            "[innerWidth, innerHeight].map((edge) => Math.round(edge * devicePixelRatio))";
+        let drawn = in_page(window, DRAWN).await;
+        let edge = |at: usize| {
+            drawn
+                .as_ref()
+                .and_then(|size| size[at].as_u64())
+                .unwrap_or(0)
+        };
+        (edge(0), edge(1))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let size = window.inner_size();
+        (size.width.into(), size.height.into())
+    }
+}
+
 /// The screens, how many windows are to be moved, and the windows.
 #[cfg(feature = "desktop")]
 async fn surfaces(settings: Signal<Settings>) -> (Value, usize, Vec<Value>) {
@@ -449,11 +475,11 @@ async fn surfaces(settings: Signal<Settings>) -> (Value, usize, Vec<Value>) {
         };
         let shows = in_page(&window, script).await;
         let position = window.outer_position().unwrap_or_default();
-        let size = window.inner_size();
+        let (width, height) = size_of(&window).await;
         windows.push(json!({
             "kind": kind,
             "on": on,
-            "place": [position.x, position.y, size.width, size.height],
+            "place": [position.x, position.y, width, height],
             "shows": shows,
         }));
     }
