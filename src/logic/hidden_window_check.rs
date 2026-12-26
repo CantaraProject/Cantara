@@ -76,8 +76,8 @@ fn Windows() -> Element {
 
         window().set_visible(false);
         crate::logic::timer::sleep(Duration::from_millis(500)).await;
-        let hidden = document::eval("return document.hidden;").await;
-        if hidden.ok().and_then(|value| value.as_bool()) != Some(true) {
+        let hidden = crate::logic::window_edits::ask("return document.hidden;").await;
+        if hidden.as_bool() != Some(true) {
             println!("  FAIL  the main window was not hidden, so nothing can be said");
             std::process::exit(1);
         }
@@ -110,14 +110,12 @@ fn Windows() -> Element {
 fn Second(counter: Signal<u32>, shown: Signal<Option<u32>>) -> Element {
     use_future(move || async move {
         loop {
-            let read = document::eval(
+            let read = crate::logic::window_edits::ask(
                 r#"const el = document.getElementById("counter");
                    return el ? el.textContent : "";"#,
             )
             .await;
-            let read = read
-                .ok()
-                .and_then(|value| value.as_str().and_then(|text| text.parse().ok()));
+            let read = read.as_str().and_then(|text| text.parse().ok());
             if *shown.peek() != read {
                 shown.set(read);
             }

@@ -233,7 +233,7 @@ fn ViewWindow(view: uuid::Uuid, target: WindowTarget, on: Option<String>) -> Ele
 fn say_that_it_is_there() {
     let start = use_context::<PresentationStart>();
     use_future(move || async move {
-        let _ = dioxus::document::eval("return true;").await;
+        crate::logic::window_edits::ask("return true;").await;
         start.opened();
     });
 }
