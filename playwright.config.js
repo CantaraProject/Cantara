@@ -79,8 +79,10 @@ export default defineConfig({
       // every run of a browser test is a minute nobody spends twice. In CI
       // there is nothing to reuse and a stale process would be a lie.
       reuseExistingServer: !process.env.CI,
-      // A cold `cargo build` of this program is not quick.
-      timeout: 300000,
+      // A cold `cargo build` of this program is not quick: three to four
+      // minutes on a runner of GitHub, and more than five on a slow one. CI
+      // builds it in a step of its own; this is for a run that did not.
+      timeout: 900000,
       stdout: 'pipe',
       stderr: 'pipe',
     },

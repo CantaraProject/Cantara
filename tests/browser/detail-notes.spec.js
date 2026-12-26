@@ -9,6 +9,9 @@ test.use({ baseURL: WEB, locale: 'en-US' });
 test('a song without notes is opened as text after one with notes', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
+  // From here, as in the other tests: they do not wait for a network.
+  await page.route('**/abcjs-basic-min.js', (route) =>
+    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openLibrary(page);
   const songs = page.locator('.selection_item');
   const withNotes = songs.filter({ hasText: 'Amazing Grace' }).last();
