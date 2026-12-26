@@ -58,8 +58,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use std::rc::Rc;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// How many panels the narrow layout swipes between: the library, the running
 /// order, and the options. There is one dot for each.
 const PANEL_COUNT: usize = 3;

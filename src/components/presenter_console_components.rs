@@ -40,8 +40,6 @@ use super::splitter::{self, Splitter};
 /// separate console window on the desktop needs.
 pub const PRESENTER_CONSOLE_CSS: Asset = asset!("/assets/presenter_console.css");
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Leaves the console, in the way its host is left.
 ///
 /// Three hosts, three answers, and getting them the wrong way round is how a

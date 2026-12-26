@@ -30,8 +30,6 @@ use dioxus::prelude::*;
 use futures_channel::oneshot;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a dialog is asking for.
 #[derive(Clone, PartialEq, Debug)]
 enum DialogKind {

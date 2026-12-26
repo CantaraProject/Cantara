@@ -4,8 +4,6 @@ use crate::components::icons::{FaPencil, Icon};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// One field that can be changed in place.
 ///
 /// Reading and editing are the same view: the pencil sits in the corner and a

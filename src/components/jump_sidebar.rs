@@ -26,8 +26,6 @@
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The sidebar's own styles.
 ///
 /// Registered by whoever hosts the views — [`App`](crate::App), a window of its

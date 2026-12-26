@@ -27,8 +27,6 @@ use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Where the elements an import brings along are written.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum ImportTarget {

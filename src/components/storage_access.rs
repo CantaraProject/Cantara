@@ -21,8 +21,6 @@ use rust_i18n::t;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::logic::{settings::RepositoryType, states::LibraryRefresh, storage_access};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// How often an open request looks whether access has been granted. The
 /// user comes back from the settings page by hand, so anything shorter is
 /// not noticed, and anything much longer is.

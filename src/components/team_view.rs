@@ -25,8 +25,6 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The stylesheet of the team view, registered by [`App`](crate::App) and by
 /// the window it has on the desktop.
 pub const TEAM_VIEW_CSS: Asset = asset!("/assets/team_view.css");

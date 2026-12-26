@@ -122,14 +122,6 @@ const ABCJS_LIB: Asset = asset!(
 /// from a CDN, as it does for PDF.js.
 #[cfg(target_arch = "wasm32")]
 const ABCJS_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/abcjs@6.6.4/dist/abcjs-basic-min.js";
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg(not(target_arch = "wasm32"))]
-/// CDN URL for PDF.js library (used on the web/WASM target where node_modules are unavailable).
-/// Loaded via dynamic `import()` in JavaScript, which does not support Subresource Integrity (SRI).
-#[cfg(target_arch = "wasm32")]
-#[cfg(target_arch = "wasm32")]
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 /// The presentation page as the entry point for the presentation window.
 /// Works as a standalone desktop window, an in-app routed page, or a synced

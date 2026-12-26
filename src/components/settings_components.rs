@@ -19,8 +19,6 @@ use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The component representing the settings page in Cantara. It loads settings from persistence
 /// and provides the structure of the settings page.
 #[component]

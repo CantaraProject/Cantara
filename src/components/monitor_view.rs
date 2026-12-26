@@ -27,8 +27,6 @@ use crate::logic::states::RunningPresentation;
 use crate::logic::timer::Timestamp;
 use cantara_songlib::slides::Slide;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a monitor view looks like.
 pub(crate) const MONITOR_VIEW_CSS: Asset = asset!("/assets/monitor_view.css");
 

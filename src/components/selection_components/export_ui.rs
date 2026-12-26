@@ -27,8 +27,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use std::collections::HashMap;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 const PPTX_EXPORT_JS: &str = include_str!("../../../assets/pptx_export_inline.js");
 /// PptxGenJS is bundled from `node_modules` so that an export works offline.
 ///

@@ -43,8 +43,6 @@ use crate::logic::settings::{Settings, View, ViewOutput};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The map's own styles. Carried by the component, as the other per-feature
 /// sheets are.
 const SCREEN_MAP_CSS: Asset = asset!("/assets/screen_map.css");

@@ -7,6 +7,10 @@
 //! compile time.  A new file is picked up by existing; a section that appears
 //! in two files is combined rather than replaced.
 //!
+//! That line stands in `main.rs` and nowhere else. `t!` asks the one at the
+//! root of the crate from everywhere, and each further one writes all texts into
+//! the program once more: with forty of them, `cargo check` took minutes.
+//!
 //! That leaves three ways to lose a text, all of them silent, and all three are
 //! held shut by the tests below:
 //!
@@ -154,6 +158,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The texts are compiled in once; see the top of this file.
+    #[test]
+    fn the_texts_are_compiled_in_once() {
+        fn found(folder: &Path, files: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    found(&path, files);
+                } else if std::fs::read_to_string(&path).is_ok_and(|text| {
+                    text.lines()
+                        .any(|line| line.trim_start().starts_with("rust_i18n::i18n!("))
+                }) {
+                    files.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        found(Path::new("src"), &mut files);
+        assert_eq!(files, [PathBuf::from("src/main.rs")]);
     }
 
     /// The two languages every text is written in.

@@ -10,8 +10,6 @@ use rust_i18n::t;
 use crate::logic::compare::{Comparison, Hunk, Side};
 use crate::logic::sourcefiles::SourceFileType;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// How many lines that are the same are shown around a difference.
 const CONTEXT: usize = 3;
 

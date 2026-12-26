@@ -17,8 +17,6 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// A song, read either as words or as music.
 #[component]
 pub(super) fn SongViewer(

@@ -15,8 +15,6 @@ use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// This page contains the settings for song slides
 #[component]
 pub fn SongSlideSettingsPage(

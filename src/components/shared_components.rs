@@ -17,8 +17,6 @@ use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Whether the page has been drawn once already.
 ///
 /// A section that is expensive to build asks this and shows a placeholder

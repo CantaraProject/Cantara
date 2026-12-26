@@ -19,8 +19,6 @@ use crate::Route;
 use crate::logic::server::{Client, client_for};
 use crate::logic::settings::use_settings;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Which server, and which organisation on it, the page administers.
 #[derive(Clone, Copy, PartialEq)]
 struct Target {

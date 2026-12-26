@@ -34,8 +34,6 @@ use dioxus::desktop::{Window, WindowConfig};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a requested window shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum WindowPage {

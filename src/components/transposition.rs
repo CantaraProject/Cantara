@@ -10,8 +10,6 @@ use crate::logic::settings::use_settings;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::transposition::{FURTHEST, is_possible, key_name, save, saved};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The key each song was last looked at in, by its file and in semitones, for
 /// as long as the program runs. Songs that follow the settings are not in it.
 ///

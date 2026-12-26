@@ -8,8 +8,6 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// A directory entry for display in the browser.
 #[derive(Clone, PartialEq)]
 struct DirEntry {

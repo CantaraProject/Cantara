@@ -14,8 +14,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use std::time::Duration;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// How long the notice waits for a window that does not come. The windows are
 /// there or they are not by then, and the notice covers the page.
 const LONGEST_OPENING: Duration = Duration::from_secs(15);

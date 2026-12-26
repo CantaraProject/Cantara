@@ -12,8 +12,6 @@ use crate::logic::sourcefiles::SourceFile;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What is open in the detail view, and the library it is from.
 ///
 /// Whatever changes an element goes through here, so that the library is

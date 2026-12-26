@@ -13,8 +13,6 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Which kind of document a [`TextEditor`] is editing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum EditorKind {

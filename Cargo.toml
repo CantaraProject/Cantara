@@ -291,6 +291,13 @@ panic = "abort"
 strip = "debuginfo"
 incremental = false
 
+# The name `dx` gives the profile of a desktop release. Without its symbols the
+# program is about a fifth smaller. Not for all of `release`: `dx` strips a web
+# build before wasm-bindgen has read what would be removed with them.
+[profile.desktop-release]
+inherits = "release"
+strip = true
+
 # What `build.rs` needs, which is only a calendar: the about page's copyright
 # runs to the year the binary was built, and working that out from a Unix
 # timestamp by hand is leap-year arithmetic nobody should write twice. Already

@@ -16,8 +16,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use sys_locale::get_locale;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 #[component]
 pub fn AboutPage() -> Element {
     // The same call `App` makes before `rust_i18n::set_locale`, and for the
