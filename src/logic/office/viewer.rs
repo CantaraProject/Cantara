@@ -11,7 +11,11 @@ use dioxus::prelude::*;
 use super::{Deck, deck};
 
 /// The viewer, loaded once per window by whichever root renders slides.
-pub const OFFICE_VIEWER_JS: Asset = asset!("/assets/office_viewer.js");
+pub const OFFICE_VIEWER_JS: Asset = asset!(
+    "/assets/office_viewer.js",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 
 /// The library that draws, put together by `packaging/scripts/bundle-office.mjs`.
 ///

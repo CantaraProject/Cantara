@@ -65,7 +65,13 @@ pub(crate) fn http_client_builder() -> reqwest::ClientBuilder {
 fn mobile_tls_config() -> rustls::ClientConfig {
     let mut root_store = rustls::RootCertStore::empty();
     root_store.add_parsable_certificates(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().cloned());
-    rustls::ClientConfig::builder()
+    // The provider that reqwest brings, and that rustls chose by itself before.
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    // Fails only for a provider without a cipher for any of the versions.
+    #[allow(clippy::expect_used)]
+    rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("aws-lc-rs has ciphers for TLS 1.2 and 1.3")
         .with_root_certificates(root_store)
         .with_no_client_auth()
 }

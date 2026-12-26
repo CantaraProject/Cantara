@@ -97,6 +97,26 @@ grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"
 # (`[android.application]` in Dioxus.toml); without it the page is always light.
 grep -q 'Theme.AppCompat.DayNight' "$manifest"
 
+# --- What the Gradle plugin warns about ---------------------------------------------
+#
+# Three things in dx's templates that are said differently now: how the native
+# libraries are packed belongs into the build file and not into the manifest, the
+# Kotlin options have a block of their own, and `buildConfig` is switched on in the
+# build file already.
+gradle="$project/app/build.gradle.kts"
+perl -0pi -e 's/\s+android:extractNativeLibs="true"//' "$manifest"
+perl -0pi -e 's/\n    kotlinOptions \{\s*jvmTarget = "17"\s*\}/\n    packaging {\n        jniLibs.useLegacyPackaging = true\n    }/' "$gradle"
+if ! grep -q 'compilerOptions' "$gradle"; then
+    printf '\nkotlin {\n    compilerOptions {\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }\n}\n' >> "$gradle"
+fi
+perl -ni -e 'print unless /^android\.defaults\.buildfeatures\.buildconfig=/' "$project/gradle.properties"
+if grep -q 'extractNativeLibs' "$manifest"; then
+    echo "extractNativeLibs is still in the manifest" >&2
+    exit 1
+fi
+grep -q 'useLegacyPackaging = true' "$gradle"
+grep -q 'buildConfig = true' "$gradle"
+
 # --- Changes of the system while the app runs --------------------------------------
 #
 # Android builds the activity anew when something about the system changes that

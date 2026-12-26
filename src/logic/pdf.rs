@@ -17,16 +17,28 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use dioxus::prelude::*;
 
 /// The viewer, loaded once per window by whichever root renders PDFs.
-pub const PDF_VIEWER_JS: Asset = asset!("/assets/pdf_viewer.js");
+pub const PDF_VIEWER_JS: Asset = asset!(
+    "/assets/pdf_viewer.js",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 
 /// PDF.js, and the worker it hands the parsing to.
 ///
 /// The desktop serves them from the bundled `node_modules`; the web build has
 /// no file system to serve them from and takes them from a CDN.
 #[cfg(not(target_arch = "wasm32"))]
-pub const PDFJS_LIB: Asset = asset!("/node_modules/pdfjs-dist/build/pdf.min.mjs");
+pub const PDFJS_LIB: Asset = asset!(
+    "/node_modules/pdfjs-dist/build/pdf.min.mjs",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 #[cfg(not(target_arch = "wasm32"))]
-pub const PDFJS_WORKER: Asset = asset!("/node_modules/pdfjs-dist/build/pdf.worker.min.mjs");
+pub const PDFJS_WORKER: Asset = asset!(
+    "/node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 #[cfg(target_arch = "wasm32")]
 pub const PDFJS_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
 #[cfg(target_arch = "wasm32")]
