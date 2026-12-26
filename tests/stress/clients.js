@@ -14,10 +14,10 @@ export const reloadedByHand = [];
 
 /// What a person does who is looking at an empty page. A page loads itself
 /// again when its connection breaks while it is loading, unless not even the
-/// script at its very beginning has arrived. That one is reloaded here, but
-/// only that one: any other that does not come back is a failure.
+/// script at its very beginning has arrived, all of it. That one is reloaded
+/// here, but only that one: any other that does not come back is a failure.
 async function reloadIfEmpty(client) {
-  const empty = await client.page.evaluate(() => !document.documentElement.innerHTML.includes('cantaraIsWhole'));
+  const empty = await client.page.evaluate(() => window.cantaraIsWhole === undefined);
   if (!empty) {
     client.emptySince = undefined;
     return;
