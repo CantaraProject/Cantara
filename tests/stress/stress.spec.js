@@ -4,11 +4,11 @@
 // See `docs/specs/0012-stress-test.md` for what it covers and how to read a
 // run that fails.
 
-import { expect, test } from '@playwright/test';
+import { test } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MINUTES, HASTY, SEED, STRICT } from '../../playwright.stress.config.js';
+import { MINUTES, SEED, STRICT } from '../../playwright.stress.config.js';
 import { Console, Listener, Phone } from './clients.js';
 import { Display, OUTPUTS } from './display.js';
 import { Network } from './network.js';
@@ -21,9 +21,6 @@ import { marksIn, Service, writeSongs } from './service.js';
 /// console asks every two.
 const PROMPTLY = 10000;
 const RECOVERED = 25000;
-/// After how long without any movement a press counts as lost.
-const LOST = 4000;
-const LOST_PRESS = 'a press is lost';
 
 /// The same numbers for the same seed (mulberry32).
 function randomness(seed) {
@@ -81,42 +78,14 @@ class Run {
   async press(control, from = null) {
     const chapter = control === 'chapter' ? this.random.between(0, this.service.chapters - 1) : null;
     this.note(`press ${control}${chapter ?? ''}${from ? ' in the browser' : ''}`);
-    const press = () => (from
-      ? from.press(control, chapter)
-      : this.program.press(control === 'chapter' ? `chapter&chapter=${chapter}` : control));
-    const before = this.service.copy();
+    if (from) await from.press(control, chapter);
+    else await this.program.press(control === 'chapter' ? `chapter&chapter=${chapter}` : control);
     this.presses += 1;
-    await press();
 
     if (control === 'black') this.service.toggleBlack();
     else this.service[control](chapter);
-    if (!HASTY) await this.taken(before, press, from);
-  }
-
-  /// Waits until the program and its windows show what was pressed, and so does
-  /// the browser it was pressed in. Nobody else is waited for: a phone that is
-  /// slow or gone must not hold the operator up.
-  ///
-  /// A press can be lost, which is known. It is lost, and not late, when all of
-  /// these have stood where they were before for longer than anything here is
-  /// delayed. Then it is pressed again.
-  async taken(before, press, from) {
-    const asked = Date.now();
-    let unmoved = asked;
-    let problems;
-    do {
-      const state = await this.program.state();
-      problems = await this.operated(state, from, this.service);
-      if (!problems.length) return;
-      if ((await this.operated(state, from, before)).length) unmoved = Date.now();
-      if (Date.now() - unmoved > LOST) {
-        this.knownDefect(LOST_PRESS);
-        await press();
-        unmoved = Date.now();
-      }
-      await sleep(20);
-    } while (Date.now() - asked < RECOVERED);
-    throw new Error(`a press was not taken up in ${RECOVERED} ms:\n  ${problems.join('\n  ')}`);
+    // Often at once, and never waiting for anything to show.
+    await sleep(Math.max(0, this.random.between(-100, 250)));
   }
 
   async operate(times, from = null) {
@@ -180,16 +149,9 @@ class Run {
 
   // ── Whether everybody agrees ───────────────────────────────────────────
 
-  /// What the operator sees that `service` is not: the program, its windows,
-  /// and the browser, if one is used.
-  async operated(state, from, service) {
-    const problems = this.shown(state, service);
-    const problem = await from?.problem(service).catch((error) => error.message.split('\n')[0]);
-    return problem ? [...problems, `the ${from.name} it was pressed in ${problem}`] : problems;
-  }
-
   /// What the program and its own windows show wrongly.
-  shown(state, service = this.service) {
+  shown(state) {
+    const { service } = this;
     const { problems, expect } = comparison();
     expect('the presentation', state.presentation && [state.presentation.slide, state.presentation.black],
       service.running ? [service.at, service.black] : null);
@@ -568,9 +530,6 @@ test(`everybody stays on the same slide for ${MINUTES} min (seed ${SEED})`, asyn
       return true;
     }, 30000);
     await run.agree('everybody left');
-
-    // One now and then is known. Many are something else.
-    expect(run.known[LOST_PRESS] ?? 0, 'presses that were lost').toBeLessThan(Math.max(3, run.presses / 20));
 
     const sorted = [...run.agreements].sort((a, b) => a - b);
     const summary = {

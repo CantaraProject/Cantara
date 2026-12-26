@@ -43,11 +43,6 @@ export class Service {
     this.end();
   }
 
-  /// As it is at this moment.
-  copy() {
-    return Object.assign(Object.create(Service.prototype), this);
-  }
-
   start() {
     this.running = true;
     this.at = 0;

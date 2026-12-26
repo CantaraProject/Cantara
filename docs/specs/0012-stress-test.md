@@ -27,7 +27,6 @@ settings of whoever runs it alone.
 | --- | --- | --- |
 | `CANTARA_STRESS_MINUTES` | 1 | how long; a whole round is always made |
 | `CANTARA_STRESS_SEED` | the time | which run |
-| `CANTARA_STRESS_HASTY` | off | `1` presses again without waiting for the last press to show |
 | `CANTARA_STRESS_STRICT` | off | `1` lets the known defects below end the run |
 | `CANTARA_STRESS_XORG` | `/usr/lib/xorg/Xorg` | the X server |
 
@@ -56,8 +55,8 @@ message; sharing switched off and on; the helper killed; the presentation ended
 and begun again; and several of these at once. The presentation is operated
 during each of them.
 
-The operator presses again once the program's windows show the last press, and
-so does the browser it was made in. Nobody else is waited for.
+The operator does not wait for a press to show before the next one, and often
+presses again at once.
 
 ## What has to hold
 
@@ -91,29 +90,31 @@ sockets, so a race may need several runs with it.
 
 ## What it found
 
-Five defects on its first day, all of them still open. The test knows the first
-four: it puts them right the way a person would, counts them and reports them,
+Five defects on its first day. The first is fixed. The test knows the next
+three: it puts them right the way a person would, counts them and reports them,
 so that they do not hide whatever comes next. When one is fixed, take its
 exception (`knownDefect`) out of `stress.spec.js`.
 
-1. **A press is lost.** Everybody agrees afterwards, on the slide before. Four
-   presses of "next" without a pause ended on the wrong slide in 9 of 24
-   bursts. The test therefore waits for each press to show, but on a busy
-   machine one is lost now and then even so: 9 of 1830 with three runs at once. It presses again when nothing has
-   moved for four seconds, and fails when more than one in twenty is lost.
-   `CANTARA_STRESS_HASTY=1` does not wait, and shows it at once.
+1. **A press was lost** (fixed). Everybody agreed afterwards, on the slide
+   before: four presses of "next" without a pause ended on the wrong slide in 9
+   of 24 bursts, and on a busy machine 9 presses of 1830 were lost although
+   each was waited for.
 
-   The cause is `use_kept_in_step`, whose two directions are two effects. A page
-   takes a slide over from the shared presentation, and its other effect, which
-   that sets off, runs later and writes the slide back as if it had been changed
-   here. When somebody has pressed in between, the older slide overwrites the
-   newer one. From a trace of both, on a busy machine:
+   A page took a slide over from the shared presentation, and the effect that
+   this set off ran later and wrote the slide back as if it had been changed
+   here, over a newer one. From a trace, in milliseconds:
 
    ```text
    …532939  page 4 takes 6 from the shared presentation
    …533008  page 4 gives 6 back, over 18, which had come in between
    ```
 
+   Pages now remember what they last had in common with the shared presentation
+   and give only what was changed in them ([`in_step.rs`](../../src/logic/in_step.rs)).
+   A console in a browser could lose a press in the same way to an answer that
+   was still on its way; its changes are numbered now, and it passes over what
+   the program said before it had heard the last one. Of 1776 presses made
+   without waiting, in three runs at once, none was lost.
 2. **A console that breaks off while it is loading stays dead.** The script
    that loads the page again is at the end of a page of 260 KB. When the
    connection breaks before it, there is nothing left that would try.

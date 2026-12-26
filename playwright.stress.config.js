@@ -13,12 +13,6 @@ import { defineConfig, devices } from '@playwright/test';
 export const MINUTES = Number(process.env.CANTARA_STRESS_MINUTES || 1);
 if (!(MINUTES > 0)) throw new Error('CANTARA_STRESS_MINUTES has to be a number above 0');
 
-/// Whether the operator presses again without waiting for the program to show
-/// the last press. Usually nobody does, and the program loses such presses,
-/// which is a defect of its own ("What it found" in the spec) and would end
-/// every run before anything else was tried.
-export const HASTY = process.env.CANTARA_STRESS_HASTY === '1';
-
 /// Whether the defects the test knows about end the run. Without it they are put
 /// right the way a person would, counted, and reported at the end.
 export const STRICT = process.env.CANTARA_STRESS_STRICT === '1';

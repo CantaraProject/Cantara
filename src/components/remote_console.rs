@@ -58,7 +58,7 @@ pub fn RemoteTeamRoot() -> Element {
         let mut states = remote_console::subscribe();
         loop {
             let current = states.borrow_and_update().clone();
-            presentations.set(current.into_iter().collect());
+            presentations.set(current.presentation.into_iter().collect());
             // An error means that the program is going away.
             if states.changed().await.is_err() {
                 return;
@@ -100,11 +100,9 @@ pub fn RemoteConsoleRoot() -> Element {
             // one signal is open while the other is being written.
             let here = presentations.peek().first().cloned();
 
-            if agreement
-                .write()
-                .program_published(current.as_ref(), here.as_ref())
-            {
-                presentations.set(current.into_iter().collect());
+            let next = agreement.write().program_published(&current, here.as_ref());
+            if let Some(next) = next {
+                presentations.set(next.into_iter().collect());
             }
 
             // The sender lives as long as the program does; an error here
@@ -128,11 +126,11 @@ pub fn RemoteConsoleRoot() -> Element {
         // Only what the program has not already been told. Without this the
         // update that arrived from the program would be sent straight back,
         // and the two ends would keep answering each other.
-        if !agreement.write().console_moved(&here) {
+        let Some(stamp) = agreement.write().console_moved(&here) else {
             return;
-        }
+        };
 
-        remote_console::send(ConsoleCommand::Update(Box::new(here)));
+        remote_console::send(ConsoleCommand::Update(Box::new(here), stamp));
     });
 
     rsx! {

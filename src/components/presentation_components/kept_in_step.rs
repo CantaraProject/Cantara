@@ -6,6 +6,7 @@
 //! write what changed into the shared presentation for everyone else.
 
 use super::*;
+use crate::logic::in_step::InStep;
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{Side, SyncedState, TabSync};
 
@@ -16,6 +17,10 @@ use crate::logic::sync::{Side, SyncedState, TabSync};
 /// [`crate::components::window_host`]), so a change to the shared signal
 /// reaches every page as it reaches any other subscriber. No loop has to
 /// compare the two on a timer.
+///
+/// Which of the two copies is the newer one is not to be seen from comparing
+/// them, because the effects of all pages run some time after what set them
+/// off. What goes where is decided by [`InStep`].
 ///
 /// Both directions compare with `eq_ignoring_scroll`: the scroll position of
 /// a Markdown slide is kept in step by `MarkdownSlideComponent` itself, and a
@@ -35,6 +40,8 @@ pub(crate) fn use_kept_in_step(
     mut local: Signal<RunningPresentation>,
     mut on_ended: impl FnMut() + 'static,
 ) {
+    let mut step = use_hook(|| CopyValue::new(InStep::new(local.peek().clone())));
+
     // shared → local, and the end of the presentation.
     use_effect(move || {
         let current = shared.read();
@@ -43,28 +50,27 @@ pub(crate) fn use_kept_in_step(
             on_ended();
             return;
         }
-        if let Some(rp) = current.first()
-            && !rp.eq_ignoring_scroll(&local.peek())
-        {
-            let rp = rp.clone();
-            drop(current);
-            local.set(rp);
+        let next = current
+            .first()
+            .and_then(|theirs| step.write().take(theirs, Some(&local.peek())));
+        drop(current);
+        if let Some(next) = next {
+            local.set(next);
         }
     });
 
     // local → shared.
     use_effect(move || {
-        let changed = local.read().clone();
-        let current = shared.peek();
-        if let Some(first) = current.first()
-            && !first.eq_ignoring_scroll(&changed)
+        let here = local.read();
+        let next = shared
+            .peek()
+            .first()
+            .and_then(|theirs| step.write().give(&here, theirs));
+        drop(here);
+        if let Some(next) = next
+            && let Some(first) = shared.write().first_mut()
         {
-            drop(current);
-            if let Some(first) = shared.write().first_mut() {
-                let mut merged = changed;
-                merged.markdown_scroll_position = first.markdown_scroll_position;
-                *first = merged;
-            }
+            *first = next;
         }
     });
 }

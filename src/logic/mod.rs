@@ -71,6 +71,9 @@ pub mod disk_cache;
 // `docs/specs/0008-server-version.md`.
 pub mod server;
 
+// The copies of the running presentation, and what goes from one to another.
+pub mod in_step;
+
 pub mod states;
 // The signals the whole program shares, each under a type of its own.
 pub mod contexts;
