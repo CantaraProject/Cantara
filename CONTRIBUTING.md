@@ -34,6 +34,10 @@ cargo build --features test-harness
 Run them whenever you touch a window, the presentation page, the presenter
 console, or the way they share the running presentation.
 
+`npm run test:stress` does the same with everything at once, for as long as you
+like: monitors, clients and the network come and go while a presentation is
+operated. See [0012](docs/specs/0012-stress-test.md).
+
 ## Conventions
 
 **No `unwrap` or `expect` outside tests.** `main.rs` denies both. A

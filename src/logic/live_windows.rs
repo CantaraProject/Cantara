@@ -169,6 +169,16 @@ mod live {
         })
     }
 
+    /// The open windows themselves, for a test that looks at what they show.
+    #[cfg(feature = "test-harness")]
+    pub fn handles() -> Vec<(WindowTarget, Option<String>, DesktopContext)> {
+        OPEN.with_borrow(|open| {
+            open.iter()
+                .filter_map(|live| Some((live.target, live.on.clone(), live.window.upgrade()?)))
+                .collect()
+        })
+    }
+
     /// Moves every open window onto the screen it should be on, and remembers
     /// where it now is.
     ///
@@ -253,6 +263,8 @@ mod live {
     }
 }
 
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub use live::handles;
 #[cfg(feature = "desktop")]
 pub use live::{focus, move_to, open_windows, remember};
 

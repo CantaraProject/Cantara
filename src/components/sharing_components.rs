@@ -252,7 +252,7 @@ impl LocalShare {
 /// runtime. A thread that panics drops the sending end, which arrives here as
 /// the channel closing.
 #[cfg(feature = "network")]
-async fn starting_a_helper<F>(start: F) -> Result<String, String>
+pub(crate) async fn starting_a_helper<F>(start: F) -> Result<String, String>
 where
     F: FnOnce() -> Result<String, String> + Send + 'static,
 {

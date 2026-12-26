@@ -243,6 +243,11 @@ pub mod hidden_window_check;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod start_check;
 
+// The whole program under the control of the long-running test in
+// `tests/stress/`.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod stress;
+
 // Reading a settings file written by an older Cantara — the one thing this
 // program does that cannot be undone.
 #[cfg(test)]
