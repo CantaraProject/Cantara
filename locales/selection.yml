@@ -53,6 +53,12 @@ selection:
   server_selections_none:
     en: There is no running order on the server yet.
     de: Auf dem Server gibt es noch keinen Ablauf.
+  server_selections_search:
+    en: Search by name, date or person
+    de: Nach Name, Datum oder Person suchen
+  server_selections_not_found:
+    en: No running order matches the search.
+    de: Kein Ablauf passt zur Suche.
   server_selections_close:
     en: Close
     de: Schließen
@@ -161,8 +167,8 @@ selection:
       en: Text and notes
       de: Text und Noten
     content_default:
-      en: "As in the slide settings (%{content})"
-      de: "Wie in den Folien-Einstellungen (%{content})"
+      en: "As in the song slide settings (%{content})"
+      de: "Wie in den Liedfolieneinstellungen (%{content})"
     content_text:
       en: Text only
       de: Nur Text
@@ -190,8 +196,8 @@ selection:
       en: Presentation Design
       de: Präsentations-Design
     slide_settings:
-      en: Slide Settings
-      de: Folien-Einstellungen
+      en: Song slide settings
+      de: Liedfolieneinstellungen
     default:
       en: Default
       de: Standard
@@ -276,8 +282,8 @@ selection:
         en: Design for the stream
         de: Design für die Übertragung
       slide_settings:
-        en: Slide settings for the stream
-        de: Folien-Einstellungen für die Übertragung
+        en: Song slide settings for the stream
+        de: Liedfolieneinstellungen für die Übertragung
       same_as_presentation:
         en: Same as the presentation
         de: Wie die Präsentation
@@ -461,8 +467,8 @@ selection:
     en: "%{count} cannot be shown: they are neither in your repositories nor in the file."
     de: "%{count} können nicht angezeigt werden: Sie sind weder in Ihren Quellen noch in der Datei enthalten."
   import_summary_designs:
-    en: "The file brings %{designs} presentation design(s) and %{slide_settings} slide setting(s) you do not have yet."
-    de: "Die Datei bringt %{designs} Präsentationsdesign(s) und %{slide_settings} Folien-Einstellung(en) mit, die Sie noch nicht haben."
+    en: "The file brings %{designs} presentation design(s) and %{slide_settings} song slide setting(s) you do not have yet."
+    de: "Die Datei bringt %{designs} Präsentationsdesign(s) und %{slide_settings} Liedfolieneinstellung(en) mit, die Sie noch nicht haben."
   # A file may also hold a single design or a single slide division.
   import_summary_design:
     en: "The presentation design “%{name}”"
@@ -474,8 +480,8 @@ selection:
     en: "%{count} font(s) come with it and are kept so the design looks right here: %{families}"
     de: "%{count} Schriftart(en) sind enthalten und werden übernommen, damit das Design hier richtig aussieht: %{families}"
   import_summary_slide_settings:
-    en: "The slide settings “%{name}”"
-    de: "Die Folien-Einstellungen „%{name}“"
+    en: "The song slide settings “%{name}”"
+    de: "Die Liedfolieneinstellungen „%{name}“"
   import_assets:
     en: Add the missing elements to my repositories
     de: Fehlende Elemente in meine Quellen übernehmen
@@ -486,8 +492,8 @@ selection:
     en: "Only for this session (nothing is written to your repositories)"
     de: "Nur für diese Sitzung (es wird nichts in Ihre Quellen geschrieben)"
   import_designs:
-    en: Add the presentation designs and slide settings as well
-    de: Präsentationsdesigns und Folien-Einstellungen ebenfalls übernehmen
+    en: Add the presentation designs and song slide settings as well
+    de: Präsentationsdesigns und Liedfolieneinstellungen ebenfalls übernehmen
   import_designs_hint:
     en: "The selection looks the way its author made it either way; this puts the designs into your settings, where you can pick and edit them."
     de: "Die Auswahl sieht ohnehin so aus, wie ihr Autor sie erstellt hat; dies fügt die Designs Ihren Einstellungen hinzu, wo Sie sie auswählen und bearbeiten können."
@@ -601,6 +607,12 @@ selection:
     loop_hint:
       en: Begins again when it reaches the end — for background scenes and countdowns.
       de: Beginnt am Ende von vorn – für Hintergrundszenen und Countdowns.
+  share:
+    en: Share
+    de: Teilen
+  share_through_server:
+    en: "Share the presentation through the server"
+    de: "Präsentation über den Server teilen"
   share_headline:
     en: "Show and control on other devices"
     de: "Auf anderen Geräten zeigen und steuern"

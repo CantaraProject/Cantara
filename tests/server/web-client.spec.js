@@ -47,3 +47,107 @@ test('a song edited here becomes a new version on the server', async ({ page }) 
     .poll(async () => (await index()).find((entry) => entry.lineage === before.lineage).version, { timeout: 30000 })
     .not.toBe(before.version);
 });
+
+/// From the list of songs the web build opens on to the running order, with
+/// one song in it.
+async function openRunningOrder(page, song) {
+  await logIn(page);
+  await expect(page.getByText(song).first()).toBeVisible();
+  await page.locator('#view-mode-toggle').click();
+  await page.locator('.selection_item').filter({ hasText: song }).last().click();
+  await expect(page.locator('.selected-item')).toHaveCount(1);
+}
+
+test('a presentation is shared from the browser and followed by others', async ({ page, browser }) => {
+  await openRunningOrder(page, 'Amazing Grace');
+  await page.getByRole('button', { name: 'General', exact: true }).click();
+  const panel = page.locator('#other-devices');
+  // Open from the start: it is the one way to share there is here.
+  await expect(panel).toHaveAttribute('open');
+  // A browser is no server for its local network.
+  await expect(panel.locator('.share-card')).toHaveCount(1);
+
+  await panel.getByRole('switch').click();
+  const link = panel.locator('.stream-address').first();
+  await expect(link).toHaveText(/\/s\//);
+  const address = await link.textContent();
+
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Start Presentation' }).click();
+  await opened;
+
+  // A viewer who is not logged in anywhere.
+  const context = await browser.newContext();
+  const viewer = await context.newPage();
+  await viewer.goto(address);
+  await expect(viewer.locator('.presentation').first()).toContainText('Amazing', { timeout: 30000 });
+  await context.close();
+});
+
+test('a presentation that runs already is shared from its console', async ({ page, browser }) => {
+  await openRunningOrder(page, 'Amazing Grace');
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Start Presentation' }).click();
+  await opened;
+
+  await page.locator('#share-from-console').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type=checkbox]:not([role=switch])').check();
+  await dialog.getByRole('switch').click();
+  const links = dialog.locator('.stream-address');
+  await expect(links).toHaveCount(3);
+  const [watch, , control] = await links.allTextContents();
+  await dialog.getByRole('button').last().click();
+  await expect(dialog).toHaveCount(0);
+
+  const context = await browser.newContext();
+  const viewer = await context.newPage();
+  await viewer.goto(watch);
+  await expect(viewer.locator('.presentation').first()).toContainText('Amazing', { timeout: 30000 });
+  // Whoever controls it through the link does not share it once more.
+  const moderator = await context.newPage();
+  await moderator.goto(control);
+  await expect(moderator.locator('.presenter-controls')).toBeVisible({ timeout: 30000 });
+  await expect(moderator.locator('#share-from-console')).toHaveCount(0);
+  await context.close();
+});
+
+test('a running order on the server is found by its name', async ({ page }) => {
+  const { api, tenant } = await seedLibrary();
+  const base = `/api/v1/tenants/${tenant}/selections`;
+  for (const old of await (await api.get(base)).json()) await api.delete(`${base}/${old.uuid}`);
+
+  await openRunningOrder(page, 'Amazing Grace');
+  await page.locator('footer button').filter({ hasText: 'Server' }).click();
+  const dialog = page.locator('.server-selections-modal');
+  await dialog.getByRole('button', { name: /^Save this running order/ }).click();
+  await page.locator('dialog[open] input').fill('Advent 0');
+  await page.locator('dialog[open] button').last().click();
+  await expect(dialog.getByText('Advent 0')).toBeVisible();
+
+  // Many more, as after a year of services.
+  const [saved] = await (await api.get(base)).json();
+  const { manifest } = await (await api.get(`${base}/${saved.uuid}`)).json();
+  for (let number = 1; number <= 30; number += 1) {
+    const made = await api.post(base, { data: { name: `Sunday ${number}`, date: '2026-01-04', note: '', manifest } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.locator('footer button').filter({ hasText: 'Server' }).click();
+  await expect(dialog.locator('tr')).toHaveCount(31);
+
+  // The list scrolls, and what is around it stays on the screen.
+  const list = dialog.locator('.server-selection-list');
+  expect(await list.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(true);
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+
+  await dialog.getByRole('searchbox').fill('sunday 17');
+  await expect(dialog.locator('tr')).toHaveCount(1);
+  await dialog.getByRole('searchbox').fill('Easter');
+  await expect(dialog.locator('tr')).toHaveCount(0);
+  await expect(dialog.getByText('No running order matches')).toBeVisible();
+  await dialog.getByRole('searchbox').fill('advent');
+  await dialog.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.selected-item')).toHaveCount(1);
+});

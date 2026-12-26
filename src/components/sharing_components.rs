@@ -27,13 +27,25 @@ rust_i18n::i18n!("locales", fallback = "en");
 /// server cannot, and the one a server delivers is logged in there.
 const HAS_SERVERS: bool = cfg!(any(not(target_arch = "wasm32"), feature = "server-client"));
 
+/// Whether this is the page a server delivers. It cannot reach anybody in the
+/// local network, so sharing through that server is all there is to offer.
+const IS_SERVER_PAGE: bool = cfg!(all(target_arch = "wasm32", feature = "server-client"));
+
+fn share_headline() -> String {
+    match IS_SERVER_PAGE {
+        true => t!("selection.share_through_server").to_string(),
+        false => t!("selection.share_headline").to_string(),
+    }
+}
+
 /// The part of the presentation options that is about other devices.
 ///
 /// Folded away, because most services need none of it — unless something is
-/// being shared, which nobody should have to go looking for.
+/// being shared, which nobody should have to go looking for. On the page of a
+/// server it is a single switch, and open.
 #[component]
 pub fn SharePanel() -> Element {
-    let open_at_first = use_hook(is_sharing);
+    let open_at_first = use_hook(|| IS_SERVER_PAGE || is_sharing());
     if !HAS_SERVERS {
         return rsx! {};
     }
@@ -43,10 +55,68 @@ pub fn SharePanel() -> Element {
             class: "share-panel",
             open: open_at_first,
             onkeydown: super::selection_components::keep_key_press,
-            summary { { t!("selection.share_headline").to_string() } }
+            summary { { share_headline() } }
             div { class: "share-columns",
                 LocalShareCard {}
                 ServerShareCard {}
+            }
+        }
+    }
+}
+
+/// Shares the running presentation from its console, on the page of a server.
+///
+/// The other programs keep sharing to the options of the running order. In a
+/// browser the console takes the place of that page as soon as a presentation
+/// starts. Not in a console opened through a link: that presentation is shared
+/// already, by somebody else.
+#[component]
+pub fn ShareFromConsole() -> Element {
+    if !IS_SERVER_PAGE {
+        return rsx! {};
+    }
+    rsx! {
+        ShareFromConsoleButton {}
+    }
+}
+
+#[component]
+fn ShareFromConsoleButton() -> Element {
+    let route: crate::Route = use_route();
+    let mut open = use_signal(|| false);
+    if !matches!(route, crate::Route::PresenterConsolePage {}) {
+        return rsx! {};
+    }
+    rsx! {
+        button {
+            id: "share-from-console",
+            class: "outline secondary",
+            title: share_headline(),
+            aria_label: share_headline(),
+            onclick: move |_| open.set(true),
+            span { class: "mobile-only",
+                Icon { icon: FaCloud }
+            }
+            span { class: "desktop-only", { t!("selection.share").to_string() } }
+        }
+        if open() {
+            div {
+                class: "modal-overlay export-menu-overlay",
+                onclick: move |_| open.set(false),
+                // The keys turn the slides of the console below.
+                onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                div {
+                    class: "export-menu-modal import-modal share-modal",
+                    role: "dialog",
+                    aria_modal: "true",
+                    aria_label: share_headline(),
+                    onclick: |event: Event<MouseData>| event.stop_propagation(),
+                    h3 { { share_headline() } }
+                    ServerShareCard {}
+                    button { class: "secondary", onclick: move |_| open.set(false),
+                        { t!("general.close").to_string() }
+                    }
+                }
             }
         }
     }

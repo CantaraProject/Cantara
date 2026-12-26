@@ -581,7 +581,7 @@ pub fn SelectedItemPreview(
     // The preview is what the audience will see, so it reads the song by
     // the same rules the presentation will — tag mappings included.
     let settings = use_settings();
-    let as_shown = crate::logic::transposition::with_saved(
+    let as_shown = crate::logic::presentation::with_settings(
         std::slice::from_ref(&selected_item),
         &settings.read(),
     );

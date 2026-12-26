@@ -796,6 +796,25 @@ fn preview_chapter(
     )
 }
 
+/// The running order with what the settings keep filled in, wherever nothing
+/// else was chosen for an element: the key a song is saved in, and the design
+/// its kind of element is shown with.
+///
+/// For building slides from, not for keeping: written back, an element would
+/// no longer follow the settings.
+pub fn with_settings(
+    items: &[SelectedItemRepresentation],
+    settings: &Settings,
+) -> Vec<SelectedItemRepresentation> {
+    let mut items = with_saved(items, settings);
+    for item in &mut items {
+        if item.presentation_design_option.is_none() {
+            item.presentation_design_option = settings.design_of_type(item.source_file.file_type);
+        }
+    }
+    items
+}
+
 /// Everything a presentation is built from, detached from the signals it was
 /// read from, so that it can be built on another thread.
 #[derive(Clone, PartialEq)]
@@ -808,11 +827,10 @@ pub struct PresentationPlan {
 }
 
 impl PresentationPlan {
-    /// The selection as the settings have it shown, in the key each song is
-    /// saved in.
+    /// The selection as the settings have it shown — see [`with_settings`].
     pub fn of(items: &[SelectedItemRepresentation], settings: &Settings) -> Self {
         PresentationPlan {
-            items: with_saved(items, settings),
+            items: with_settings(items, settings),
             design: settings.default_presentation_design(),
             slide_settings: settings.default_song_slide_settings(),
             views: ViewDefaults::all(settings),
@@ -1692,6 +1710,35 @@ mod tests {
             SourceFileType::Song,
         );
         assert!(create_presentation_slides(&select_item, &SlideSettings::default(), &[]).is_ok());
+    }
+
+    /// An element is shown with its own design, or that of its kind, or the
+    /// general one.
+    #[test]
+    fn a_kind_of_element_has_a_design_of_its_own() {
+        let named = |name: &str| PresentationDesign {
+            name: name.to_string(),
+            ..PresentationDesign::default()
+        };
+        let mut settings = Settings {
+            presentation_designs: vec![named("General"), named("Pictures")],
+            ..Settings::default()
+        };
+        settings.set_design_of_type(SourceFileType::Image, Some(1));
+
+        let picture =
+            SelectedItemRepresentation::for_test("Picture", "picture.png", SourceFileType::Image);
+        let mut chosen = picture.clone();
+        chosen.presentation_design_option = Some(named("Chosen"));
+
+        let chapters =
+            PresentationPlan::of(&[amazing_grace(), picture, chosen], &settings).chapters();
+        let names: Vec<String> = chapters
+            .into_iter()
+            .filter_map(|chapter| chapter.presentation_design_option)
+            .map(|design| design.name)
+            .collect();
+        assert_eq!(names, ["General", "Pictures", "Chosen"]);
     }
 
     /// A song the projection divides two lines at a time and the stream four.

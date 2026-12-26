@@ -26,7 +26,7 @@ enum PresentationOptionTabState {
 /// the `fallback` label; the list itself is written once, here, so that the
 /// names on offer cannot drift apart between the panels.
 #[component]
-fn DesignSelect(
+pub(crate) fn DesignSelect(
     label: String,
     fallback: Option<String>,
     selected: Option<usize>,
