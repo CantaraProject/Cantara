@@ -106,6 +106,7 @@ pub struct ConsoleWanted(pub Signal<bool>);
 pub fn WindowHost() -> Element {
     let mut windows = use_context::<OpenWindows>().0;
     let running_presentations = use_shared_presentations();
+    let start = use_context::<PresentationStart>();
 
     rsx! {
         for request in windows.read().iter().cloned() {
@@ -125,6 +126,13 @@ pub fn WindowHost() -> Element {
                     let mut running_presentations = running_presentations;
                     move |_| {
                         windows.write().retain(|open| open.id != id);
+                        // A presentation can end before any of its windows has
+                        // said that it is there. Nobody would take the notice
+                        // of the start away then, and until it gives up by
+                        // itself the start button does nothing.
+                        if windows.peek().iter().all(|open| open.page == WindowPage::Team) {
+                            start.opened();
+                        }
                         if ends_the_service {
                             // `try_write` for the reason the page's own
                             // teardown on the web gives: this may run while the
