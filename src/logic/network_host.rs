@@ -26,7 +26,7 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(feature = "desktop")]
 use super::network_server::FLAG;
 use super::network_server::{Configuration, Offer, RemotePage, ToChild, ToParent};
-use super::remote_console::{self, ConsoleCommand};
+use super::remote_console::{self, ConsoleCommand, Heard};
 use super::states::RunningPresentation;
 
 /// The running helper, if there is one.
@@ -56,6 +56,8 @@ struct Helper {
     port: u16,
     /// What the helper was last told, so that the same news is not sent twice.
     last_sent: Option<RunningPresentation>,
+    /// Which changes of the consoles it was last told the program knows.
+    last_heard: Heard,
     /// The pictures it already has, so that none is rendered or sent twice.
     /// A picture is named after its content, so a name it has seen is a
     /// picture it has.
@@ -306,6 +308,7 @@ fn start(
         to_child,
         port,
         last_sent: None,
+        last_heard: Heard::default(),
         sent_media: std::collections::HashSet::new(),
         rendering_media: std::collections::HashSet::new(),
         offer: wanted,
@@ -334,8 +337,8 @@ fn pump(mut reader: BufReader<TcpStream>) {
             Ok(_) => {}
         }
         match serde_json::from_str::<ToParent>(line.trim()) {
-            Ok(ToParent::Update(presentation)) => {
-                remote_console::send(ConsoleCommand::Update(presentation));
+            Ok(ToParent::Update(presentation, stamp)) => {
+                remote_console::send(ConsoleCommand::Update(presentation, stamp));
             }
             Ok(ToParent::Quit) => remote_console::send(ConsoleCommand::Quit),
             Ok(ToParent::Connections(count)) => CONNECTED.store(count, Ordering::Relaxed),
@@ -571,6 +574,24 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
         return;
     };
 
+    // What has been heard is in the presentation, so it follows it.
+    let heard = remote_console::heard();
+    let sent = publish_presentation(helper, presentation)
+        && (helper.last_heard == heard || {
+            helper.last_heard = heard.clone();
+            tell(helper, ToChild::Heard(heard))
+        });
+
+    // A helper that will not take it is a helper that has gone. Dropping it
+    // here is what puts the switches back to where the truth is.
+    if !sent {
+        log::warn!("the network server stopped listening; it is off");
+        held.take();
+    }
+}
+
+/// Sends the presentation if it is new. Answers whether the helper is there.
+fn publish_presentation(helper: &mut Helper, presentation: Option<&RunningPresentation>) -> bool {
     // Only what is new. The scroll position is excluded for the reason
     // [`RunningPresentation::eq_ignoring_scroll`] gives — it is reported
     // several times a second by whoever is scrolling and is not news.
@@ -580,7 +601,7 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
         _ => false,
     };
     if unchanged {
-        return;
+        return true;
     }
     // Moving on is by far the most frequent change, and sends no slides.
     let same_chapters = match (&mut helper.last_sent, presentation) {
@@ -609,9 +630,7 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
         None => std::collections::HashMap::new(),
     };
 
-    // A helper that will not take it is a helper that has gone. Dropping it
-    // here is what puts the switches back to where the truth is.
-    if !tell(
+    tell(
         helper,
         ToChild::Presentation {
             presentation: Box::new(if same_chapters {
@@ -622,10 +641,7 @@ pub fn publish(presentation: Option<&RunningPresentation>) {
             rendered,
             same_chapters,
         },
-    ) {
-        log::warn!("the network server stopped listening; it is off");
-        held.take();
-    }
+    )
 }
 
 /// The presentation as HTML, once for every view being served.

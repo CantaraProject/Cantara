@@ -71,6 +71,9 @@ pub mod disk_cache;
 // `docs/specs/0008-server-version.md`.
 pub mod server;
 
+// The copies of the running presentation, and what goes from one to another.
+pub mod in_step;
+
 pub mod states;
 // The signals the whole program shares, each under a type of its own.
 pub mod contexts;
@@ -242,6 +245,11 @@ pub mod hidden_window_check;
 // Checking, in the whole program, that a presentation starts.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod start_check;
+
+// The whole program under the control of the long-running test in
+// `tests/stress/`.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod stress;
 
 // Reading a settings file written by an older Cantara — the one thing this
 // program does that cannot be undone.

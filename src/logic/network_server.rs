@@ -58,6 +58,7 @@ use serde::{Deserialize, Serialize};
 use super::remote_console;
 #[cfg(feature = "desktop")]
 use super::remote_console::ConsoleCommand;
+use super::remote_console::{Heard, Stamp};
 use super::states::RunningPresentation;
 use super::stream::StreamServer;
 use super::stream::protocol::{StreamChapter, StreamState};
@@ -380,6 +381,12 @@ pub enum ToChild {
     /// the same moment of it as the room does.
     VideoPosition(Option<(f64, f64, bool)>),
 
+    /// Which changes of the consoles are in the presentation sent before this.
+    ///
+    /// After it and not along with it, so that no console believes that its
+    /// change is in a presentation that is older.
+    Heard(Heard),
+
     /// A switch was thrown.
     Offering(Offer),
 }
@@ -403,7 +410,7 @@ mod as_base64 {
 #[derive(Serialize, Deserialize)]
 pub enum ToParent {
     /// The presentation as a remote console now has it.
-    Update(Box<RunningPresentation>),
+    Update(Box<RunningPresentation>, Stamp),
     /// End the presentation.
     Quit,
     /// How many browsers have the console open.
@@ -593,7 +600,9 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
                 };
                 while let Some(command) = commands.recv().await {
                     let message = match command {
-                        ConsoleCommand::Update(presentation) => ToParent::Update(presentation),
+                        ConsoleCommand::Update(presentation, stamp) => {
+                            ToParent::Update(presentation, stamp)
+                        }
                         ConsoleCommand::Quit => ToParent::Quit,
                     };
                     if say.send(message).is_err() {
@@ -678,6 +687,8 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
 #[derive(Default)]
 struct Shown {
     presentation: Option<RunningPresentation>,
+    /// Which changes of the consoles are in it.
+    heard: Heard,
     /// What this process is serving, so that it knows which view's slides a
     /// viewer is being shown. Kept in step by [`ToChild::Offering`].
     offer: Offer,
@@ -706,14 +717,14 @@ impl Shown {
                         held.follow(&now);
                         // The console works on the presentation itself; the
                         // viewers are shown what is made of it below.
-                        remote_console::publish(self.presentation.clone());
+                        remote_console::publish(self.presentation.clone(), self.heard.clone());
                         self.publish(server);
                         return;
                     }
                     (now, held) => *held = now,
                 }
                 self.chapters.clear();
-                remote_console::publish(self.presentation.clone());
+                remote_console::publish(self.presentation.clone(), self.heard.clone());
                 // What the console may ask for, from the service it is now
                 // driving. Set here rather than read from `self` in the
                 // handler because the handler is on another task and this is
@@ -721,6 +732,11 @@ impl Shown {
                 shared.set_videos(video_paths(self.presentation.as_ref()));
                 self.register_videos(server);
                 self.publish(server);
+            }
+
+            ToChild::Heard(heard) => {
+                self.heard = heard;
+                remote_console::publish(self.presentation.clone(), self.heard.clone());
             }
 
             ToChild::VideoPosition(position) => {
