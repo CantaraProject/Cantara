@@ -8,10 +8,10 @@
 # APK that verifies can still be one that closes the moment it is opened, which
 # is what the earlier builds did on every phone (see build-android-apk.sh).
 #
-# Leaves in the output dir: the whole logcat, Cantara's own part of it, the UI
-# tree and a screenshot. On failure it prints Cantara's part, and what the
-# system said about the app — not the end of the system log, which is other
-# apps' noise.
+# Leaves in the output dir: the whole logcat, Cantara's own part of it, the
+# system's events, the UI tree and a screenshot. On failure it prints Cantara's
+# part, and what the system said about the app — not the end of the system log,
+# which is other apps' noise.
 set -euo pipefail
 
 apk="${1:?usage: smoke-test-android.sh <cantara.apk> <output dir>}"
@@ -34,6 +34,7 @@ app_pid() {
 adb wait-for-device
 adb install -r "$apk"
 adb logcat -c
+adb logcat -b events -c || true
 adb shell am start -W -n "$package/dev.dioxus.main.MainActivity"
 
 # Watched for 45 seconds — long enough for the native library to load and the
@@ -88,6 +89,12 @@ grep -n -A 30 -E "FATAL EXCEPTION|Fatal signal|ANR in $package|UnsatisfiedLinkEr
 grep -E "$package" "$out/logcat.txt" \
     | grep -i -E "died|kill|crash|anr|force.?stop|force.?finish|lowmemory|removing|exited" > "$out/logcat-lifecycle.txt" || true
 
+# Whether Android built the activity anew, which can leave the page blank, and
+# what had changed: the last number of a relaunch, and the one of
+# configuration_changed, are the CONFIG_* bits of Android's ActivityInfo.
+adb logcat -b events -d > "$out/logcat-events.txt" || true
+grep -E "configuration_changed|wm_[a-z_]*relaunch[a-z_]*.*$package" "$out/logcat-events.txt" > "$out/logcat-relaunch.txt" || true
+
 failed=0
 if [ -z "$first_pid" ]; then
     echo "::error::Cantara never showed up as a process."
@@ -119,7 +126,7 @@ case "$page" in
 esac
 
 if [ "$failed" -ne 0 ]; then
-    for part in logcat-crash logcat-lifecycle logcat-cantara; do
+    for part in logcat-crash logcat-lifecycle logcat-relaunch logcat-cantara; do
         if [ -s "$out/$part.txt" ]; then
             echo "--- $part.txt ---"
             tail -n 150 "$out/$part.txt"

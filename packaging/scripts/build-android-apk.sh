@@ -95,6 +95,19 @@ grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"
 # (`[android.application]` in Dioxus.toml); without it the page is always light.
 grep -q 'Theme.AppCompat.DayNight' "$manifest"
 
+# --- Changes of the system while the app runs --------------------------------------
+#
+# Android builds the activity anew when something about the system changes that
+# the activity does not say it handles. wry then makes a second web view, but
+# Dioxus has sent the page to the first one and does not send it again, so the
+# screen stays blank until the app is closed. Right after the phone has started
+# is when such changes come. dx names most of them in the manifest; these are the
+# rest, such as a SIM card that is found (mcc, mnc). The page needs none of them.
+if ! grep -q 'configChanges="[^"]*mcc' "$manifest"; then
+    perl -pi -e 's/(android:configChanges="[^"]*)"/$1|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender"/' "$manifest"
+fi
+grep -q 'configChanges="[^"]*|mcc|mnc|touchscreen|navigation|' "$manifest"
+
 # --- The share sheet -----------------------------------------------------------
 #
 # Exports leave a phone through the share sheet, offered by a FileProvider
