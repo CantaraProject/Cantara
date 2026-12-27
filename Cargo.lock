@@ -962,9 +962,9 @@ dependencies = [
 
 [[package]]
 name = "cantara-songlib"
-version = "0.8.2"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a4e850e4b2468c1ca2c6b6a05b0bd3b45911fb63cf92cb0362d87d88c59caf4"
+checksum = "791797aa4d19cb0bec402c828e1c1532e881faad9712a1a6c5fc76bf0903f0b8"
 dependencies = [
  "cbindgen",
  "clap",

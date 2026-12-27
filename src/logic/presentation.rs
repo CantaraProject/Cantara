@@ -1499,6 +1499,29 @@ mod tests {
         assert!(text.contains("Cherubim und Serafim"), "{text}");
     }
 
+    /// What tells the notes where a syllable belongs is nothing to be read, also
+    /// where it stands in the middle of a word.
+    #[test]
+    fn no_slide_shows_a_lilypond_command() {
+        let song = r"version: 0.1
+title: Darum
+parts:
+  - type: stanza
+    number: 1
+    contents:
+      - type: lyrics
+        language: de
+        content: |
+          \set ignoreMelismata = ##t Da -- \unset ignoreMelismata rum sin -- gen
+";
+        let settings = SlideSettings::default();
+        let slides = slides_from_song_content(song, "Darum.song.yml", &settings, "x", &[]).unwrap();
+        let shown = serde_json::to_string(&slides).unwrap();
+
+        assert!(shown.contains("Darum singen"), "{shown}");
+        assert!(!shown.contains("ignoreMelismata"), "{shown}");
+    }
+
     /// with `cargo test dump_complex_slide -- --nocapture --ignored`.
     #[test]
     #[ignore = "diagnostic output, not an assertion"]
