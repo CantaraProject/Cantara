@@ -17,7 +17,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::api::grants::{require, resource_role};
-use crate::auth::{CurrentUser, MaybeUser, member, origin_of};
+use crate::auth::{CurrentUser, MaybeUser, member, origin_of, user_of_headers};
 use crate::error::{AppError, AppResult};
 use crate::live::{Event, Live};
 use crate::secrets::random_token;
@@ -193,6 +193,8 @@ pub async fn renew_links(
         .bind(random_token()?)
         .execute(&state.db)
         .await?;
+    // Whoever came in by an old link is out, not only kept from coming again.
+    state.live.access_changed(session);
     Ok(Json(
         session_info(&state, tenant, session, Role::Manage).await?,
     ))
@@ -285,7 +287,12 @@ pub async fn socket(
 ) -> AppResult<Response> {
     let access = access_of(&state, session, query.link.as_deref(), &headers, user).await?;
     let live = state.live.get(&state.db, session).await?;
-    Ok(upgrade.on_upgrade(move |socket| serve(state, live, access, socket)))
+    let entry = Entry {
+        session,
+        link: query.link,
+        headers,
+    };
+    Ok(upgrade.on_upgrade(move |socket| serve(state, live, entry, access, socket)))
 }
 
 /// What a request may do with a session: by the link it carries, or by the
@@ -435,7 +442,51 @@ async fn snapshot(live: &Live, access: SessionAccess) -> Option<Message> {
     })
 }
 
-async fn serve(state: AppState, live: Arc<Live>, access: SessionAccess, socket: WebSocket) {
+/// How often somebody connected is asked again whether they may be. A
+/// membership, a grant or a login can end while a presentation runs.
+const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// What a connection was let in with.
+struct Entry {
+    session: Uuid,
+    link: Option<String>,
+    headers: HeaderMap,
+}
+
+impl Entry {
+    /// What it lets in to by now, and `None` where that is nothing any more.
+    /// A question that cannot be answered — the database is away for a moment —
+    /// changes nothing: it is no reason to end a presentation.
+    async fn access_now(&self, state: &AppState, before: SessionAccess) -> Option<SessionAccess> {
+        let access = async {
+            let user = user_of_headers(state, &self.headers).await?;
+            access_of(
+                state,
+                self.session,
+                self.link.as_deref(),
+                &self.headers,
+                user,
+            )
+            .await
+        };
+        match access.await {
+            Ok(access) => Some(access),
+            Err(AppError::Unauthorized | AppError::Forbidden | AppError::NotFound) => None,
+            Err(_) => Some(before),
+        }
+    }
+}
+
+async fn serve(
+    state: AppState,
+    live: Arc<Live>,
+    entry: Entry,
+    mut access: SessionAccess,
+    socket: WebSocket,
+) {
+    let mut ask_again =
+        tokio::time::interval_at(tokio::time::Instant::now() + ASK_AGAIN, ASK_AGAIN);
+    ask_again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let (mut sender, mut receiver) = socket.split();
     let mut events = live.subscribe();
     live.join();
@@ -448,9 +499,15 @@ async fn serve(state: AppState, live: Arc<Live>, access: SessionAccess, socket: 
     }
 
     loop {
+        let mut ask = false;
         tokio::select! {
+            _ = ask_again.tick() => ask = true,
             event = events.recv() => {
                 let message = match event {
+                    Ok(Event::AccessChanged) => {
+                        ask = true;
+                        None
+                    }
                     Ok(Event::Replaced { revision, state }) => text(&SessionServerMessage::Snapshot {
                         revision,
                         state: Some(state),
@@ -499,6 +556,23 @@ async fn serve(state: AppState, live: Arc<Live>, access: SessionAccess, socket: 
                 };
                 if let Some(message) = reply.and_then(|message| text(&SessionServerMessage::Error { message }))
                     && sender.send(message).await.is_err() { break; }
+            }
+        }
+        if ask {
+            let Some(now) = entry.access_now(&state, access).await else {
+                // For them it is over, and their screen should say so.
+                if let Some(message) = text(&SessionServerMessage::Ended) {
+                    let _ = sender.send(message).await;
+                }
+                break;
+            };
+            if now != access {
+                access = now;
+                if let Some(message) = snapshot(&live, access).await
+                    && sender.send(message).await.is_err()
+                {
+                    break;
+                }
             }
         }
     }

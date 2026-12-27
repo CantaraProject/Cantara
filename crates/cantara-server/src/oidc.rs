@@ -12,19 +12,23 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
 use axum::http::header::{LOCATION, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{Duration, Utc};
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::{
-    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, PkceCodeChallenge,
-    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AuthorizationCode, ClientId, ClientSecret, CsrfToken, HttpRequest, HttpResponse, IssuerUrl,
+    Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
 };
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::auth::{CurrentUser, create_token, session_cookie};
+use openidconnect::reqwest;
+use std::net::IpAddr;
+use std::pin::Pin;
+
+use crate::auth::{CurrentUser, cookie_value, create_token, session_cookie};
 use crate::config::OidcProvider;
 use crate::error::{AppError, AppResult};
 use crate::pages;
@@ -46,12 +50,136 @@ impl OidcClients {
     }
 }
 
-fn http_client() -> AppResult<openidconnect::reqwest::Client> {
-    openidconnect::reqwest::ClientBuilder::new()
-        // Following redirects would let a provider point the server anywhere.
-        .redirect(openidconnect::reqwest::redirect::Policy::none())
-        .build()
-        .map_err(AppError::internal)
+/// What talks to a provider.
+///
+/// Where an organisation names its own provider, its administrator says where
+/// this server sends requests to — the issuer, and every address the issuer
+/// answers with. On a server for several organisations that must not lead into
+/// the network the server stands in; see [`Config::allow_private_oidc`].
+///
+/// [`Config::allow_private_oidc`]: crate::config::Config::allow_private_oidc
+struct ProviderClient {
+    client: reqwest::Client,
+    public_only: bool,
+}
+
+/// The most a provider may answer with. A key set or a token is a few KiB.
+const LARGEST_ANSWER: usize = 1024 * 1024;
+
+/// Whether an address is one of the internet, and not of this machine or the
+/// network around it.
+fn is_public(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            !(v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_documentation()
+                // "This network", carrier-grade NAT, protocol assignments,
+                // benchmarks, and everything reserved, broadcast included.
+                || a == 0
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 198 && (18..20).contains(&b))
+                || a >= 240)
+        }
+        // Of IPv6 only what is given out to networks (2000::/3), without the
+        // part that wraps an IPv4 address in it (6to4).
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_public(IpAddr::V4(v4)),
+            None => v6.segments()[0] & 0xe000 == 0x2000 && v6.segments()[0] != 0x2002,
+        },
+    }
+}
+
+/// Looks a name up and keeps the public addresses. Done where the connection
+/// is made, so that a name cannot answer differently the second time.
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let found: Vec<std::net::SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|address| is_public(address.ip()))
+                .collect();
+            if found.is_empty() {
+                return Err(format!("{} has no public address", name.as_str()).into());
+            }
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+impl ProviderClient {
+    fn new(public_only: bool) -> AppResult<ProviderClient> {
+        let mut builder = reqwest::ClientBuilder::new()
+            // Following redirects would let a provider point the server anywhere.
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(15));
+        if public_only {
+            builder = builder.dns_resolver(std::sync::Arc::new(PublicOnly));
+        }
+        Ok(ProviderClient {
+            client: builder.build().map_err(AppError::internal)?,
+            public_only,
+        })
+    }
+
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, ClientError> {
+        let request: reqwest::Request = request.try_into().map_err(Box::new)?;
+        // An address written as a number is never looked up.
+        if self.public_only && !leads_outside(request.url()) {
+            return Err(ClientError::Other(format!(
+                "{} is not a public https address",
+                request.url()
+            )));
+        }
+        let mut response = self.client.execute(request).await.map_err(Box::new)?;
+        let mut answer = axum::http::Response::builder().status(response.status());
+        for (name, value) in response.headers() {
+            answer = answer.header(name, value);
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(Box::new)? {
+            if body.len() + chunk.len() > LARGEST_ANSWER {
+                return Err(ClientError::Other("the answer is too large".to_string()));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        answer.body(body).map_err(ClientError::Http)
+    }
+}
+
+/// Whether an address is encrypted and does not name a machine of this network
+/// by its number. A name is checked when it is looked up.
+fn leads_outside(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && match url.host() {
+            Some(url::Host::Ipv4(v4)) => is_public(IpAddr::V4(v4)),
+            Some(url::Host::Ipv6(v6)) => is_public(IpAddr::V6(v6)),
+            Some(url::Host::Domain(_)) => true,
+            None => false,
+        }
+}
+
+type ClientError = openidconnect::HttpClientError<reqwest::Error>;
+
+impl<'c> openidconnect::AsyncHttpClient<'c> for ProviderClient {
+    type Error = ClientError;
+    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse, ClientError>> + Send + 'c>>;
+
+    fn call(&'c self, request: HttpRequest) -> Self::Future {
+        Box::pin(self.send(request))
+    }
+}
+
+/// The client for asking `provider`: one the deployment configured may be
+/// anywhere, one an organisation brought where the deployment allows it.
+fn http_client(state: &AppState, provider: &OidcProvider) -> AppResult<ProviderClient> {
+    ProviderClient::new(provider.id.starts_with("t:") && !state.config.allow_private_oidc)
 }
 
 fn redirect_url(state: &AppState) -> AppResult<RedirectUrl> {
@@ -70,7 +198,7 @@ async fn metadata(state: &AppState, provider: &OidcProvider) -> AppResult<CorePr
         return Ok(found.clone());
     }
     let issuer = IssuerUrl::new(provider.issuer.clone()).map_err(AppError::internal)?;
-    let discovered = CoreProviderMetadata::discover_async(issuer, &http_client()?)
+    let discovered = CoreProviderMetadata::discover_async(issuer, &http_client(state, provider)?)
         .await
         .map_err(|error| AppError::internal(format!("discovering {}: {error}", provider.issuer)))?;
     state
@@ -230,7 +358,39 @@ async fn start_with(state: &AppState, key: &str, query: StartQuery) -> AppResult
     .execute(&state.db)
     .await?;
 
-    Ok((StatusCode::SEE_OTHER, [(LOCATION, url.to_string())]).into_response())
+    let mark = format!("{}; Max-Age=600", login_mark(&state, csrf.secret(), "1"));
+    Ok((
+        StatusCode::SEE_OTHER,
+        [(LOCATION, url.to_string()), (SET_COOKIE, mark)],
+    )
+        .into_response())
+}
+
+/// The cookie that says a login was started in this browser.
+///
+/// Without it the address a provider sends somebody back to could be handed on:
+/// whoever opened it would be logged in as the person who started that login,
+/// and put their songs into a stranger's account. One cookie per login, named
+/// after it, so that two tabs do not get in each other's way.
+fn login_mark_name(login: &str) -> String {
+    let name: String = login
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .take(64)
+        .collect();
+    format!("cantara_login_{name}")
+}
+
+fn login_mark(state: &AppState, login: &str, value: &str) -> String {
+    let secure = if state.config.secure_cookies() {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!(
+        "{}={value}; Path=/auth/oidc; HttpOnly; SameSite=Lax{secure}",
+        login_mark_name(login)
+    )
 }
 
 #[derive(Deserialize)]
@@ -244,12 +404,35 @@ pub struct CallbackQuery {
 pub async fn callback(
     State(state): State<AppState>,
     Query(query): Query<CallbackQuery>,
+    headers: HeaderMap,
 ) -> Response {
-    match finish(&state, query).await {
-        Ok((user, next)) => match create_token(&state, user.uuid, "session", "").await {
+    let started_here = query
+        .state
+        .as_deref()
+        .is_some_and(|login| cookie_value(&headers, &login_mark_name(login)).is_some());
+    if !started_here {
+        return pages::error_page(
+            "Diese Anmeldung wurde nicht in diesem Browser begonnen. Bitte beginne sie neu. / \
+             This login was not started in this browser. Please start again.",
+        );
+    }
+    let over = query
+        .state
+        .as_deref()
+        .map(|login| format!("{}; Max-Age=0", login_mark(&state, login, "")));
+    let mut response = finished(&state, query).await;
+    if let Some(over) = over.and_then(|over| HeaderValue::from_str(&over).ok()) {
+        response.headers_mut().append(SET_COOKIE, over);
+    }
+    response
+}
+
+async fn finished(state: &AppState, query: CallbackQuery) -> Response {
+    match finish(state, query).await {
+        Ok((user, next)) => match create_token(state, user.uuid, "session", "").await {
             Ok(token) => (
                 StatusCode::SEE_OTHER,
-                [(LOCATION, next), (SET_COOKIE, session_cookie(&state, &token).to_str().unwrap_or_default().to_string())],
+                [(LOCATION, next), (SET_COOKIE, session_cookie(state, &token).to_str().unwrap_or_default().to_string())],
             )
                 .into_response(),
             Err(error) => pages::error_page(&error.to_string()),
@@ -291,7 +474,7 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
     )
     .set_redirect_uri(redirect_url(state)?);
 
-    let http = http_client()?;
+    let http = http_client(state, &provider)?;
     let response = client
         .exchange_code(AuthorizationCode::new(code))
         .map_err(AppError::internal)?
@@ -587,4 +770,63 @@ async fn accept_by_uuid(state: &AppState, invitation: Uuid, user: &CurrentUser) 
         .await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_public_address_is_not_one_of_this_network() {
+        for public in ["1.1.1.1", "93.184.216.34", "2606:4700::1111"] {
+            assert!(is_public(public.parse().unwrap()), "{public}");
+        }
+        for private in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.20.0.2",
+            "192.168.178.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+        ] {
+            assert!(!is_public(private.parse().unwrap()), "{private}");
+        }
+    }
+
+    #[test]
+    fn a_provider_of_an_organisation_is_asked_over_https_and_outside() {
+        let outside = |url: &str| leads_outside(&url::Url::parse(url).unwrap());
+        assert!(outside("https://login.example.org/realms/a"));
+        assert!(!outside("http://login.example.org/"));
+        assert!(!outside("https://127.0.0.1/"));
+        assert!(!outside("https://[::1]/"));
+        // The same address in other clothes.
+        assert!(!outside("https://2130706433/"));
+        assert!(!outside("https://0x7f.1/"));
+    }
+
+    /// A name is no way around that.
+    #[tokio::test]
+    async fn a_name_that_leads_inside_is_not_connected_to() {
+        let client = ProviderClient::new(true).unwrap();
+        let error = client
+            .client
+            .get("https://localhost:1/")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{error:?}").contains("no public address"),
+            "{error:?}"
+        );
+    }
 }

@@ -651,6 +651,22 @@ pub async fn import(
     Ok(Json(report))
 }
 
+/// How many entries an archive may have. Each file in it becomes one here, so a
+/// million empty ones would cost something although they weigh nothing. The
+/// same number as the program's own limit for a repository.
+const MOST_ENTRIES: usize = 50_000;
+
+/// How much an archive of `size` bytes may unpack to, all of it together.
+///
+/// Twenty times its size, and always 64 MiB: song texts shrink to a third, and
+/// what shrinks a thousandfold is no library but an attempt to fill the disk.
+/// Never more than twice what a single upload may be.
+fn may_unpack_to(size: u64, limit: u64) -> u64 {
+    size.saturating_mul(20)
+        .saturating_add(64 * 1024 * 1024)
+        .min(limit.saturating_mul(2))
+}
+
 /// The files of an archive Cantara reads, each received into the blob store's
 /// temporary space, and the names of those it does not.
 fn unpack(
@@ -661,6 +677,11 @@ fn unpack(
     let file = std::fs::File::open(archive.file.path())?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|error| AppError::BadRequest(format!("not a ZIP archive: {error}")))?;
+
+    if zip.len() > MOST_ENTRIES {
+        return Err(AppError::TooLarge);
+    }
+    let mut left = may_unpack_to(archive.size, limit);
 
     let mut names: Vec<String> = Vec::new();
     for index in 0..zip.len() {
@@ -701,7 +722,9 @@ fn unpack(
             skipped.push(relative);
             continue;
         }
-        let mut incoming = blobs.incoming(limit)?;
+        // Counted as it is written: what the archive says about its sizes is up
+        // to whoever made it.
+        let mut incoming = blobs.incoming(limit.min(left))?;
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             let read = std::io::Read::read(&mut entry, &mut buffer)?;
@@ -710,7 +733,9 @@ fn unpack(
             }
             incoming.write(&buffer[..read])?;
         }
-        files.push((relative, incoming.finish()?));
+        let received = incoming.finish()?;
+        left = left.saturating_sub(received.size);
+        files.push((relative, received));
     }
     Ok((files, skipped))
 }

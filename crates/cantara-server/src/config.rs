@@ -96,6 +96,12 @@ pub struct Config {
     /// Whether presentations may be shared through this server.
     pub sharing_enabled: bool,
     pub oidc_providers: Vec<OidcProvider>,
+    /// Whether the provider an organisation brings itself may stand in the
+    /// network of this server, and be asked without encryption. Where there is
+    /// one organisation, its administrators run the server too, and their
+    /// Keycloak is usually right beside it. Where there are several, any of
+    /// them could have this server ask around in a network that is not theirs.
+    pub allow_private_oidc: bool,
     pub mail: MailConfig,
     pub storage: StorageConfig,
     /// How long an ended presentation is kept, in days.
@@ -229,7 +235,9 @@ impl Config {
             None => StorageConfig::Directory,
         };
 
+        let single_tenant = flag("CANTARA_SINGLE_TENANT", true)?;
         Ok(Config {
+            allow_private_oidc: flag("CANTARA_ALLOW_PRIVATE_OIDC", single_tenant)?,
             mail,
             storage,
             keep_ended_sessions_days: number("CANTARA_KEEP_ENDED_SESSIONS_DAYS", 7)?,
@@ -242,7 +250,7 @@ impl Config {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("./data/blobs")),
             web_dir: var("CANTARA_WEB_DIR").map(PathBuf::from),
-            single_tenant: flag("CANTARA_SINGLE_TENANT", true)?,
+            single_tenant,
             default_tenant_name: var("CANTARA_TENANT_NAME")
                 .unwrap_or_else(|| "Gemeinde".to_string()),
             registration_open: flag("CANTARA_ALLOW_REGISTRATION", false)?,
@@ -283,6 +291,7 @@ impl Config {
             session_days: 30,
             sharing_enabled: true,
             oidc_providers: Vec::new(),
+            allow_private_oidc: true,
             mail: MailConfig::Off,
             storage: StorageConfig::Directory,
             keep_ended_sessions_days: 7,
