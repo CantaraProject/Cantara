@@ -13,8 +13,9 @@ use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
 use crate::components::presentation_components::StaticSlideRendererComponent;
 use crate::components::presenter_console_components::{Tiles, slide_tiles};
 use crate::logic::contexts::{use_selected_items, use_shared_presentations};
+use crate::logic::jianpu::{marked, octave_of};
 use crate::logic::presentation::PresentationPlan;
-use crate::logic::settings::use_settings;
+use crate::logic::settings::{try_settings, use_settings};
 use crate::logic::song_notation::{WordLines, lines_of_part, staff_of, staff_of_part};
 use crate::logic::states::{RunningPresentation, SlideChapter};
 use crate::logic::team_view::{
@@ -485,7 +486,11 @@ fn use_following(
 /// sung, each with its own words.
 #[component]
 fn SungStaffs(song: Song, size: u16, current: Option<usize>) -> Element {
+    let settings = use_hook(try_settings);
+    let jianpu = use_memo(move || settings.is_some_and(|settings| settings.read().jianpu));
     let parts = use_memo(use_reactive!(|song| {
+        // Of the whole song, so that a digit is the same note in every part.
+        let octave = jianpu().then(|| octave_of(&song)).flatten();
         song.ordered_parts()
             .into_iter()
             .map(|part| {
@@ -495,7 +500,7 @@ fn SungStaffs(song: Song, size: u16, current: Option<usize>) -> Element {
                     .collect();
                 (
                     crate::logic::detail::part_label(&song, part),
-                    staff_of_part(&song, part),
+                    staff_of_part(&song, part).map(|staff| staff.map(|abc| marked(&abc, octave))),
                     words,
                 )
             })

@@ -134,7 +134,9 @@ fn ExportDialog(file: SourceFile, on_close: EventHandler<()>) -> Element {
                 return;
             };
             busy.set(true);
-            let outcome = match current.make(&file, song.as_ref(), &print).await {
+            let jianpu = settings.peek().jianpu;
+            let made = current.make(&file, song.as_ref(), &print, jianpu);
+            let outcome = match made.await {
                 Ok(made) => deliver(destination, made),
                 Err(error) => Err(error),
             };

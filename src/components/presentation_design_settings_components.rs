@@ -1505,7 +1505,8 @@ fn PresentationDesignPreview(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cantara_songlib::slides::{SlideContent, SlideSettings};
+    use crate::logic::settings::SlideSettings;
+    use cantara_songlib::slides::SlideContent;
 
     /// The preview is useless if the sample song yields nothing to look at.
     #[test]

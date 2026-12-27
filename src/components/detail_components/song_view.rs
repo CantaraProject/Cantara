@@ -597,10 +597,12 @@ pub(crate) fn SongStaff(
     #[props(default = 1.0)]
     zoom: f64,
 ) -> Element {
+    let settings = use_settings();
+    let jianpu = use_memo(move || settings.read().jianpu);
     let engraved = use_memo(use_reactive!(|(song, semitones)| {
         let mut song = song;
         crate::logic::transposition::apply(&mut song, semitones);
-        staff_of(&song)
+        staff_of(&song).map(|abc| crate::logic::jianpu::written(&abc, &song, jianpu()))
     }));
 
     rsx! {
@@ -608,7 +610,7 @@ pub(crate) fn SongStaff(
     }
 }
 
-/// Notes that have been written already. See [`SongStaff`] for the sizes.
+/// Notes that have been written already, as a staff or as digits. See [`SongStaff`] for the sizes.
 #[component]
 pub(crate) fn Staff(
     abc: Result<String, String>,

@@ -35,8 +35,15 @@
                     if (words.children[row]) sung.push(words.children[row]);
                 }
             });
-            sung.forEach(function (word) { word.classList.add('team-sung'); });
-            frame(sung);
+            // Larger notes may take a line on to the next system. One frame
+            // around both would hold the other verses as well.
+            var systems = new Map();
+            sung.forEach(function (word) {
+                word.classList.add('team-sung');
+                var system = word.closest('.abcjs-staff-wrapper');
+                systems.set(system, (systems.get(system) || []).concat([word]));
+            });
+            systems.forEach(frame);
         });
         observer.observe(stage, { childList: true, subtree: true });
     }

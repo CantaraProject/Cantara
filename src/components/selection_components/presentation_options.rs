@@ -1,6 +1,7 @@
 use super::song_panel::SongPanel;
 use crate::components::shared_components::SelectedItemPreview;
 use crate::components::team_view::OpenTeamView;
+use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{
     AfterLastSlide, PathProblem, PresentationDesign, Settings, SlideTimerSettings, SlideTransition,
     View, ViewOutput, check_network_path, use_settings,
@@ -8,7 +9,6 @@ use crate::logic::settings::{
 use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::SelectedItemRepresentation;
 use crate::logic::stream_view::reconcile_max_lines;
-use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
 use rust_i18n::t;
 

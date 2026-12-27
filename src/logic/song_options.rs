@@ -9,8 +9,9 @@
 
 use std::collections::BTreeSet;
 
+use crate::logic::settings::SlideSettings;
 use cantara_songlib::exporter::slides::lyrics_for_reading;
-use cantara_songlib::slides::{LanguageConfiguration, SlideElement, SlideSettings};
+use cantara_songlib::slides::{LanguageConfiguration, SlideElement};
 use cantara_songlib::song::{
     LyricLanguage, PartOrder, PartOrderName, PartOrderRule, Song, SongPart, SongPartContent,
     SongPartContentType, SongPartId,
@@ -494,7 +495,7 @@ mod tests {
         let settings = options.apply_to_settings(song, settings);
         let mut song = song.clone();
         options.apply_to_song(&mut song);
-        slides_from_song(&song, &settings)
+        slides_from_song(&song, &settings.for_songlib())
     }
 
     /// The rows of a slide: `notes`, or the text.

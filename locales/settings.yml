@@ -7,6 +7,12 @@
 # stops working.
 _version: 2
 settings:
+  notation_headline:
+    en: Notes
+    de: Noten
+  notation_description:
+    en: How notes are shown outside of the presentation, such as in the library, the presenter console, the team view and the PDF of a song. For the slides themselves, this is part of the song slide settings.
+    de: Wie Noten außerhalb der Präsentation gezeigt werden, etwa in der Bibliothek, der Moderatorenkonsole, der Mitarbeiteransicht und im PDF eines Liedes. Für die Folien selbst steht das in den Liedfolieneinstellungen.
   repositories_headline:
     en: Repositories
     de: Quellen

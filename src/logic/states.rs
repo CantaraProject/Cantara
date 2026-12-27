@@ -17,7 +17,8 @@ use super::{
     sourcefiles::SourceFile,
     timer::Timestamp,
 };
-use cantara_songlib::slides::{Slide, SlideSettings};
+use crate::logic::settings::SlideSettings;
+use cantara_songlib::slides::Slide;
 
 #[derive(Clone)]
 pub struct RuntimeInformation {

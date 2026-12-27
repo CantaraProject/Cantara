@@ -6,11 +6,10 @@
 //! place that has the song and the slides together — and travels with the
 //! chapter as [`SlideChapter::sung_parts`](super::states::SlideChapter::sung_parts).
 
+use crate::logic::settings::SlideSettings;
 use cantara_songlib::exporter::slides::slides_from_song;
 use cantara_songlib::importer::classic_song::slides_from_classic_song;
-use cantara_songlib::slides::{
-    LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings,
-};
+use cantara_songlib::slides::{LanguageConfiguration, ShowMetaInformation, SlideElement};
 use cantara_songlib::song::{PartOrder, PartOrderName, PartOrderRule, Song, SongPartId};
 
 use super::song_options::parts_of_blocks;
@@ -34,7 +33,7 @@ pub fn of_slides(song: &Song, settings: &SlideSettings, count: usize) -> Vec<Opt
             PartOrderName::Default,
             PartOrderRule::Custom(vec![id]),
         )];
-        let slides = slides_from_song(&alone, &bare).len();
+        let slides = slides_from_song(&alone, &bare.for_songlib()).len();
         known.push((id, slides));
         slides
     });
@@ -61,7 +60,7 @@ pub fn of_classic_slides(
         .into_iter()
         .filter_map(|(block, part)| Some((block, part?)))
         .flat_map(|(block, part)| {
-            let slides = slides_from_classic_song(&block, &bare, String::new()).len();
+            let slides = slides_from_classic_song(&block, &bare.for_songlib(), String::new()).len();
             std::iter::repeat_n(part, slides)
         })
         .collect();
@@ -135,7 +134,7 @@ mod tests {
                         language: language.clone(),
                         ..SlideSettings::default()
                     };
-                    let slides = slides_from_song(&song, &settings);
+                    let slides = slides_from_song(&song, &settings.for_songlib());
                     let parts = of_slides(&song, &settings, slides.len());
                     assert_eq!(parts.len(), slides.len(), "{name}, {settings:?}");
                     assert_eq!(parts[0], None, "the title");
@@ -155,7 +154,7 @@ mod tests {
             max_lines: Some(2),
             ..SlideSettings::default()
         };
-        let count = slides_from_song(&song, &settings).len();
+        let count = slides_from_song(&song, &settings.for_songlib()).len();
         let parts = of_slides(&song, &settings, count);
         assert_eq!(parts[..5], [None, Some(0), Some(0), Some(1), Some(1)]);
     }
@@ -169,7 +168,8 @@ mod tests {
                     max_lines,
                     ..SlideSettings::default()
                 };
-                let count = slides_from_classic_song(&text, &settings, String::new()).len();
+                let count =
+                    slides_from_classic_song(&text, &settings.for_songlib(), String::new()).len();
                 let parts = of_classic_slides(&song, &text, &settings, count);
                 assert_eq!(parts.len(), count, "{name}");
                 assert_eq!(parts[1], Some(0));

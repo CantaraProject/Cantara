@@ -95,24 +95,31 @@ function loadPicture(source) {
 // Engraves the tune, one drawing for each system, so that a page never ends in
 // the middle of one.
 async function drawTune(abc) {
-    await loadAbcjs(__ABCJS_URL__);
+    if (!isJianpu(abc)) await loadAbcjs(__ABCJS_URL__);
 
     // On the page, because abcjs measures the words, but out of sight.
     var desk = document.createElement('div');
     desk.style.cssText = 'position:fixed;left:-10000px;top:0;color:#000;width:' + CONTENT + 'px';
     document.body.appendChild(desk);
     try {
-        renderZoomed(window.ABCJS, desk, abc, CONTENT, sheet.zoom, {
-            oneSvgPerLine: true,
-            expandToWidest: true,
-            minPadding: 3,
-            lineThickness: 0.25,
-            paddingtop: 0,
-            paddingbottom: 0,
-            paddingleft: 0,
-            paddingright: 0,
-            format: { vocalfont: 'Helvetica 11', gchordfont: 'Helvetica 11', stretchlast: 1 }
-        });
+        if (isJianpu(abc)) {
+            drawJianpu(desk, abc, {
+                width: CONTENT, words: 11 * 4 / 3, family: FAMILY, size: 17,
+                zoom: sheet.zoom, apart: true
+            });
+        } else {
+            renderZoomed(window.ABCJS, desk, abc, CONTENT, sheet.zoom, {
+                oneSvgPerLine: true,
+                expandToWidest: true,
+                minPadding: 3,
+                lineThickness: 0.25,
+                paddingtop: 0,
+                paddingbottom: 0,
+                paddingleft: 0,
+                paddingright: 0,
+                format: { vocalfont: 'Helvetica 11', gchordfont: 'Helvetica 11', stretchlast: 1 }
+            });
+        }
 
         var systems = Array.from(desk.querySelectorAll('svg')).map(function (svg) {
             var box = svg.getBoundingClientRect();

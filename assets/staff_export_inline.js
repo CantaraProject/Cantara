@@ -12,7 +12,7 @@ var drawing = __DRAWING__;
 var stage = document.createElement('div');
 
 try {
-    await loadAbcjs(__ABCJS_URL__);
+    if (!isJianpu(drawing.staff)) await loadAbcjs(__ABCJS_URL__);
 
     // In the page, because abcjs measures the words it sets, and out of sight.
     stage.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + drawing.width + 'px';

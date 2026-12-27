@@ -72,7 +72,8 @@
     reason = "a fixture that cannot be built has no fallback worth having"
 )]
 
-use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow, SlideSettings};
+use crate::logic::settings::SlideSettings;
+use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow};
 use uuid::Uuid;
 
 use crate::logic::settings::{
@@ -395,14 +396,15 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
             Slide::new_content_slide(VERSE.to_string(), None, None),
         ]
     };
-    let staff = || {
+    let notes = |abc: &str| {
         vec![Slide::new_complex_slide(
-            vec![SlideRow::notation(TUNE, 8)],
+            vec![SlideRow::notation(abc, 8)],
             Vec::new(),
             None,
             1,
         )]
     };
+    let staff = || notes(TUNE);
     let markdown = (1..=60)
         .map(|n| format!("Paragraph {n}"))
         .collect::<Vec<_>>()
@@ -440,6 +442,10 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
             ),
         ),
         ("plain staff", set(staff(), &|_| {})),
+        (
+            "plain digits",
+            set(notes(&crate::logic::jianpu::marked(TUNE, Some(4))), &|_| {}),
+        ),
         (
             "large staff",
             set(staff(), &|template| template.notation.scale = 1.5),

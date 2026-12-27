@@ -184,8 +184,8 @@ fn systems_of(abc: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::logic::settings::SlideSettings;
     use crate::logic::song_options::SongOptions;
-    use cantara_songlib::slides::SlideSettings;
 
     fn grace() -> Song {
         let name = "Amazing Grace.song.yml";

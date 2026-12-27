@@ -20,7 +20,8 @@
 //! above hold. Everything here is pure and tested without a socket, a window or
 //! a song file in sight.
 
-use cantara_songlib::slides::{Slide, SlideContent, SlideSettings};
+use crate::logic::settings::SlideSettings;
+use cantara_songlib::slides::{Slide, SlideContent};
 
 use crate::logic::settings::PresentationDesign;
 

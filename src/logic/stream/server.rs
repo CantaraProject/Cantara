@@ -1814,10 +1814,10 @@ mod tests {
     fn a_viewer_is_served_the_streams_own_division_of_the_song() {
         use crate::logic::presentation::build_presentation;
         use crate::logic::settings::PresentationDesign;
+        use crate::logic::settings::SlideSettings;
         use crate::logic::sourcefiles::{SourceFile, SourceFileType};
         use crate::logic::states::SelectedItemRepresentation;
         use crate::logic::stream_view::ViewDefaults;
-        use cantara_songlib::slides::SlideSettings;
 
         // The view the phones are, for this test.
         let phones = uuid::Uuid::from_u128(4);
@@ -2543,7 +2543,7 @@ mod tests {
         let slides = crate::logic::presentation::slides_from_song_content(
             "#title: Amazing Grace\n\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n---\n\nI once was lost but now am found\nWas blind but now I see\n",
             "Amazing Grace.song",
-            &cantara_songlib::slides::SlideSettings::default(),
+            &crate::logic::settings::SlideSettings::default(),
             "Amazing Grace",
             &[],
         )

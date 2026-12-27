@@ -379,7 +379,7 @@
       var vocalFont = block.getAttribute('data-vocal-font') || '';
       var scale = parseFloat(block.getAttribute('data-scale')) || 1;
 
-      engraver().then(function (ABCJS) {
+      (isJianpu(abc) ? Promise.resolve(null) : engraver()).then(function (ABCJS) {
         // Two frames, so the browser has laid the block out: abcjs sizes the
         // staff to the width it finds, and a width of nothing gives a staff
         // drawn to a fallback size that has nothing to do with the screen.
