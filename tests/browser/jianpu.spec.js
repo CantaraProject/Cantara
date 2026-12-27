@@ -394,6 +394,41 @@ test('a staff that was here before leaves nothing behind', async ({ page }) => {
   expect(Math.abs(result.grown)).toBeLessThan(1);
 });
 
+test('a PowerPoint file gets a picture of it, in the colour of the design', async ({ page }) => {
+  await page.setContent('<div></div>');
+  const drawing = {
+    staff: GRACE, vocal_font: 'sans-serif 22', scale: 1, width: 1240, color: 'ff0000', shadow: null,
+  };
+  const inline = readFileSync('assets/staff_export_inline.js', 'utf8')
+    .replace('/*CANTARA_ENGRAVE*/', () => JIANPU + ENGRAVE)
+    .replace('__DRAWING__', () => JSON.stringify(drawing))
+    // Not there, and not asked for.
+    .replace('__ABCJS_URL__', '"/no-engraver.js"');
+  const picture = await page.evaluate(async (inline) => {
+    const Script = (async () => {}).constructor;
+    const answer = await new Script(inline)();
+    if (!answer.ok) return answer;
+    const image = new Image();
+    image.src = answer.data;
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    let drawn = 0;
+    let other = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at + 3] < 200) continue;
+      drawn += 1;
+      if (data[at] < 250 || data[at + 1] > 5 || data[at + 2] > 5) other += 1;
+    }
+    return { ok: true, width: image.width, height: image.height, drawn, other };
+  }, inline);
+  expect(picture).toMatchObject({ ok: true, width: 3720, other: 0 });
+  expect(picture.drawn).toBeGreaterThan(20_000);
+  expect(picture.height).toBeLessThan(picture.width);
+});
+
 // ── In the program ─────────────────────────────────────────────────────────
 
 test('a phone in the network is shown the digits, and fetches no engraver', async ({ page, request }) => {
@@ -491,6 +526,15 @@ test.describe('in the settings', () => {
     await higher(page).click();
     await expect(slide.locator('.jianpu-key').nth(1)).toHaveText('G');
     await expect(digits).toHaveText(before);
-    await expect(slide.locator('.jianpu-system').first()).toBeInViewport();
+    // On the slide, all of it.
+    await slide.scrollIntoViewIfNeeded();
+    const around = await slide.boundingBox();
+    const notes = await slide.locator('svg.jianpu').first().boundingBox();
+    expect(notes.width).toBeGreaterThan(around.width / 2);
+    expect(notes.x).toBeGreaterThanOrEqual(around.x);
+    expect(notes.x + notes.width).toBeLessThanOrEqual(around.x + around.width + 1);
+    expect(notes.y).toBeGreaterThanOrEqual(around.y);
+    expect(notes.y + notes.height).toBeLessThanOrEqual(around.y + around.height + 1);
+    await slide.screenshot({ path: test.info().outputPath('slide.png') });
   });
 });
