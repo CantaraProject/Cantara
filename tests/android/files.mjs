@@ -94,6 +94,10 @@ function prepare() {
   shell(`rm -rf ${LIBRARY} /sdcard/Download/Picked.song.yml && mkdir -p ${LIBRARY}`);
   for (const song of SONGS) adb('push', `testfiles/${song}`, `${LIBRARY}/${song}`);
   adb('push', 'testfiles/Sei nicht stolz auf das, was du bist.song.yml', '/sdcard/Download/Picked.song.yml');
+  // What root writes passes Android's list of files by, and the picker shows that
+  // list. Shortly after the start Android goes through all of them by itself.
+  const scanned = shell('content call --uri content://media --method scan_volume --arg external_primary');
+  console.log(`the files on the phone are listed anew: ${scanned}`);
 
   const settings = {
     repositories: [
