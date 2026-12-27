@@ -26,6 +26,12 @@ ignore = [
     # there. No `citationberg` with a newer one exists; drop both once it does.
     { id = "RUSTSEC-2026-0194", reason = "only typst's citation styles; the PDF export has no bibliography" },
     { id = "RUSTSEC-2026-0195", reason = "only typst's citation styles; the PDF export has no bibliography" },
+    # Another program of the same user can make the calls to D-Bus fail. Cantara
+    # is only a client there, on Linux: it asks for the dark theme and keeps the
+    # token of a server in the keyring. Nothing can be read or changed that way.
+    # Fixed in `zbus` 6.9, which neither `keyring` nor `dark-light` takes in a
+    # stable release yet; drop this once both do.
+    { id = "RUSTSEC-2026-0724", reason = "only a D-Bus client for the dark theme and the keyring; no stable keyring or dark-light with a fixed zbus" },
     { id = "RUSTSEC-2026-0543", reason = "unmaintained, no successor release; replacing it is a separate piece of work" },
 ]
 
