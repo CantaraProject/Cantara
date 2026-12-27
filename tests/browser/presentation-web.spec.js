@@ -57,6 +57,52 @@ for (const format of ['odp', 'pptx']) {
   });
 }
 
+// The preview in the console and the console around it both take the keys.
+// Together they went two steps at a time, past every other effect.
+test('every key goes through the effects one by one, wherever it is pressed', async ({ page, context }) => {
+  await openSelection(page);
+  await takeAnimated(page, 'pptx');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('button', { name: /start presentation/i }).click();
+  const presentation = await opened;
+  // Both, because the two tabs tell each other where they are: a key pressed
+  // in one that has not heard of the last step yet would start from there.
+  const preview = page.locator('.presenter-console .presentation').first();
+  const bothAt = async ([number, step]) => {
+    for (const shown of [presentation.locator('.presentation'), preview]) {
+      await expect(shown.locator('.office-page').first()).toHaveAttribute('data-page', String(number));
+      await expect(shown.locator('.office-page').first()).toHaveAttribute('data-step', String(step));
+    }
+  };
+  await bothAt([1, 0]);
+
+  const steps = [[1, 0], [2, 0], [2, 1], [2, 2], [2, 3], [3, 0]];
+  for (const [where, view] of [
+    ['the presentation', presentation.locator('.presentation')],
+    ['the preview in the console', preview],
+    ['the console', page.locator('.presenter-console')],
+  ]) {
+    await test.step(where, async () => {
+      const forward = ['ArrowRight', 'Space', 'PageDown', 'Enter', 'ArrowDown'];
+      for (const [index, key] of forward.entries()) {
+        await view.press(key);
+        await bothAt(steps[index + 1]);
+      }
+      const back = ['ArrowLeft', 'PageUp', 'ArrowUp', 'ArrowLeft', 'PageUp'];
+      for (const [index, key] of back.entries()) {
+        await view.press(key);
+        await bothAt(steps[steps.length - 2 - index]);
+      }
+    });
+  }
+
+  // On a button, Enter presses that and nothing else.
+  await page.getByRole('button', { name: 'Next', exact: true }).press('Enter');
+  await bothAt([2, 0]);
+  await page.waitForTimeout(300);
+  await bothAt([2, 0]);
+});
+
 test('a presentation is found by its words and shown in the library', async ({ page }) => {
   await openLibrary(page);
   await search(page, 'thanksgiving');

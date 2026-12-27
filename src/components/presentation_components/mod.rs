@@ -27,7 +27,7 @@ use crate::{
     MAIN_CSS,
     logic::{
         settings::{
-            AfterLastSlide, ContentBox, FontRepresentation, NotationSettings, PresentationDesign,
+            ContentBox, FontRepresentation, NotationSettings, PresentationDesign,
             PresentationDesignSettings, PresentationDesignTemplate, SlideTransition,
         },
         states::RunningPresentation,
@@ -40,6 +40,7 @@ mod notation;
 mod office;
 mod picture;
 mod renderer;
+mod slide_timer;
 mod text;
 mod video;
 
@@ -51,6 +52,7 @@ pub use notation::*;
 pub(crate) use office::OfficeScrollView;
 pub use picture::*;
 pub use renderer::*;
+use slide_timer::use_slide_timer;
 pub use text::*;
 pub use video::*;
 
@@ -318,6 +320,12 @@ pub fn PresentationPage() -> Element {
             settings.monitor_design_of_view(index)
         });
 
+    // A monitor view need not draw the slide at all, so the renderer cannot be
+    // left to move it on there. It may well be the only window that is open.
+    use_slide_timer(running_presentation, move || {
+        !watch_only && shown_monitor_design.read().is_some()
+    });
+
     // Context menu state
     let mut context_menu: Signal<Option<MenuPoint>> = use_signal(|| None);
 
@@ -561,6 +569,30 @@ fn OpenConsoleItem() -> Element {
         }
     }
     rsx! {}
+}
+
+/// Where a key leads in a presentation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SlideStep {
+    Next,
+    Previous,
+}
+
+impl SlideStep {
+    /// The same keys wherever a presentation is led from. An effect on a slide
+    /// is a step like any other, so all of them play it first.
+    pub fn of(key: &Key) -> Option<SlideStep> {
+        match key {
+            Key::Named(
+                NamedKey::ArrowRight | NamedKey::ArrowDown | NamedKey::PageDown | NamedKey::Enter,
+            ) => Some(SlideStep::Next),
+            Key::Character(character) if character == " " => Some(SlideStep::Next),
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::PageUp) => {
+                Some(SlideStep::Previous)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What a rendering of a presentation is *for*.

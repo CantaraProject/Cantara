@@ -32,8 +32,9 @@ use rust_i18n::t;
 use super::detail_components::Staff;
 use super::jump_sidebar::{JumpSidebar, JumpTarget};
 use super::presentation_components::{
-    PresentationRendererComponent, PresentationRole, StaticSlideRendererComponent,
+    PresentationRendererComponent, PresentationRole, SlideStep, StaticSlideRendererComponent,
 };
+use super::selection_components::keep_key_press;
 use super::splitter::{self, Splitter};
 
 /// The stylesheet of the presenter console.
@@ -289,11 +290,15 @@ fn PresenterConsoleRunning() -> Element {
             class: "presenter-console",
             tabindex: 0,
             onkeydown: move |event: Event<KeyboardData>| {
-                let key = event.key();
-                match key {
-                    Key::Named(NamedKey::ArrowRight) | Key::Named(NamedKey::ArrowDown) | Key::Named(NamedKey::PageDown) | Key::Named(NamedKey::Enter) => go_to_next_slide(),
-                    Key::Character(ref c) if c == " " => go_to_next_slide(),
-                    Key::Named(NamedKey::ArrowLeft) | Key::Named(NamedKey::ArrowUp) | Key::Named(NamedKey::PageUp) => go_to_previous_slide(),
+                if let Some(step) = SlideStep::of(&event.key()) {
+                    event.prevent_default();
+                    match step {
+                        SlideStep::Next => go_to_next_slide(),
+                        SlideStep::Previous => go_to_previous_slide(),
+                    }
+                    return;
+                }
+                match event.key() {
                     Key::Named(NamedKey::Escape) => {
                         quit_presentation();
                     }
@@ -356,6 +361,9 @@ fn PresenterHeader(
 
     rsx! {
         header { class: "presenter-header",
+            // A button here is pressed by Enter and the space bar, which would
+            // turn to the next slide as well.
+            onkeydown: keep_key_press,
             h3 { {t!("presenter.status_running").to_string()} }
 
             // A presentation with nothing in it has no progress to show, and a
@@ -862,6 +870,8 @@ fn PresenterGridPanel(running_presentation: Signal<RunningPresentation>) -> Elem
             // the word took a line of an overview that is all pictures. Screen
             // readers still get it, from `aria-label`.
             div { class: "presenter-grid-toolbar",
+                // The arrow keys move the slider.
+                onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
                 input {
                     r#type: "range",
                     class: "presenter-grid-size-slider",
@@ -1428,7 +1438,7 @@ fn StreamPreview(running_presentation: Signal<RunningPresentation>) -> Element {
         .map(|(slide, total)| format!("{slide} / {total}"));
 
     rsx! {
-        div { class: "presenter-stream-head",
+        div { class: "presenter-stream-head", onkeydown: keep_key_press,
             h4 { {t!("presenter.stream_preview").to_string()} }
             // The address, one click away rather than read off the options
             // panel and typed out again. It is what somebody at the front is
@@ -1564,6 +1574,7 @@ fn PresenterControlBar(
 
     rsx! {
         footer { class: "presenter-control-bar",
+            onkeydown: keep_key_press,
             div { class: "presenter-controls",
                 button {
                     class: "secondary",
@@ -1597,6 +1608,8 @@ fn PresenterControlBar(
                 // Chapter jump dropdown
                 select {
                     class: "chapter-select",
+                    // The arrow keys go through the list.
+                    onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
                     onchange: move |evt| {
                         if let Ok(idx) = evt.value().parse::<usize>() {
                             running_presentation.write().jump_to(idx, 0);
@@ -2141,6 +2154,12 @@ pub fn PlaybackControls(
     rsx! {
         div {
             class: if footer { "video-controls video-controls-footer" } else { "video-controls" },
+            // Its sliders move with the arrow keys, its buttons are pressed.
+            onkeydown: |event: Event<KeyboardData>| {
+                if SlideStep::of(&event.key()).is_some() {
+                    event.stop_propagation();
+                }
+            },
 
             // The whole width, above everything else: this is the one control
             // that is aimed at rather than pressed, and a short one cannot be
