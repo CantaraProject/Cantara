@@ -48,7 +48,7 @@ use std::net::TcpStream;
 use std::sync::{Arc, RwLock};
 
 use axum::extract::{Path, State, WebSocketUpgrade};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -62,7 +62,9 @@ use super::remote_console::{Heard, Stamp};
 use super::states::RunningPresentation;
 use super::stream::StreamServer;
 use super::stream::protocol::{StreamChapter, StreamState};
-use super::stream::server::WHOLE_PAGE_JS;
+use super::stream::server::{
+    Attempts, Door, WHOLE_PAGE_JS, constant_time_eq, device_of, too_many_attempts,
+};
 
 /// The argument that turns this binary into the console helper.
 #[cfg(feature = "desktop")]
@@ -875,26 +877,6 @@ impl Shown {
     }
 }
 
-/// Who is let into a [`RemotePage`].
-struct Door {
-    /// What a browser has to type. Empty means anyone who can reach the
-    /// address is let in, and `None` means the page is switched off — see
-    /// [`Offer`].
-    password: Option<String>,
-    /// Handed out once it has been typed. Made anew with every password:
-    /// somebody who was let in with the old one has not given the new one.
-    session: String,
-}
-
-impl Door {
-    fn with(password: Option<String>) -> Self {
-        Door {
-            password,
-            session: new_session_token(),
-        }
-    }
-}
-
 /// What the routes of the program's pages share.
 struct Shared {
     /// Watched by every open page: a socket is only asked for its session
@@ -902,6 +884,8 @@ struct Shared {
     /// operator had switched it off or set a password.
     console: tokio::sync::watch::Sender<Door>,
     team: tokio::sync::watch::Sender<Door>,
+    /// Who has been guessing at the passwords.
+    attempts: Attempts,
     /// The video files of the service that is running, and the only ones this
     /// server will read from the disk.
     ///
@@ -927,6 +911,7 @@ impl Shared {
         Shared {
             console: door(RemotePage::Console),
             team: door(RemotePage::Team),
+            attempts: Attempts::default(),
             videos: RwLock::new(std::collections::HashSet::new()),
         }
     }
@@ -942,14 +927,7 @@ impl Shared {
     /// nothing: the offer also arrives when only the stream was switched.
     fn take_passwords(&self, offer: &Offer) {
         for page in RemotePage::ALL {
-            let password = offer.page(page).cloned();
-            self.door(page).send_if_modified(|door| {
-                let changed = door.password != password;
-                if changed {
-                    *door = Door::with(password);
-                }
-                changed
-            });
+            Door::take(self.door(page), offer.page(page).cloned());
         }
     }
 
@@ -958,13 +936,20 @@ impl Shared {
         self.door(page).borrow().password.is_some()
     }
 
+    /// Whether the page is open to anybody, but not under the address it was
+    /// asked for at — see [`reached_by_an_address_of_ours`].
+    fn needs_a_password_here(&self, page: RemotePage, headers: &HeaderMap) -> bool {
+        self.door(page).borrow().password.as_deref() == Some("")
+            && !reached_by_an_address_of_ours(headers)
+    }
+
     /// Whether a request may open the page.
     fn may_open(&self, page: RemotePage, headers: &HeaderMap) -> bool {
         let door = self.door(page).borrow();
         match door.password.as_deref() {
             // Switched off: there is nothing here to open.
             None => false,
-            Some("") => true,
+            Some("") => reached_by_an_address_of_ours(headers),
             Some(_) => headers
                 .get_all(header::COOKIE)
                 .iter()
@@ -1091,8 +1076,12 @@ fn router(shared: Arc<Shared>) -> Router {
             .route(
                 &format!("{path}/login"),
                 post(
-                    move |State(shared): State<Arc<Shared>>, Json(given): Json<Password>| {
-                        login(page, shared, given)
+                    move |State(shared): State<Arc<Shared>>,
+                          extensions: Extensions,
+                          headers: HeaderMap,
+                          Json(given): Json<Password>| {
+                        let from = device_of(&extensions);
+                        login(page, shared, from, headers, given)
                     },
                 ),
             )
@@ -1117,6 +1106,72 @@ fn router(shared: Arc<Shared>) -> Router {
         .with_state(shared)
 }
 
+/// Whether the page that opened a socket is one this server sent.
+///
+/// A browser lets any page open a socket to any address, and says in `Origin`
+/// which page it was. So without this question, a page from anywhere, open in
+/// some browser of this network, could drive the presentation: the console is
+/// often left without a password. Something that is not a browser says nothing
+/// and is no way around anything, for it could say whatever it likes.
+fn opened_by_a_page_of_ours(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok());
+    let origin = origin
+        .to_str()
+        .ok()
+        .and_then(|origin| origin.split_once("://"))
+        .map(|(_, host)| host);
+    match (origin, host) {
+        (Some(origin), Some(host)) => origin.eq_ignore_ascii_case(host),
+        _ => false,
+    }
+}
+
+/// Whether the address in the browser is one a device in this building has: a
+/// number, or a name that only means something in here.
+///
+/// A name out of the internet can be made to lead here by whoever owns it, and
+/// their page is then, to a browser, one of ours — the question above does not
+/// see the difference. Only asked where there is no password: where there is
+/// one, that page does not have it.
+fn reached_by_an_address_of_ours(headers: &HeaderMap) -> bool {
+    /// The endings a router or the devices themselves give out, and that
+    /// nobody can register.
+    const ENDINGS: [&str; 10] = [
+        ".local",
+        ".localhost",
+        ".localdomain",
+        ".lan",
+        ".home",
+        ".home.arpa",
+        ".internal",
+        ".intranet",
+        ".corp",
+        ".fritz.box",
+    ];
+
+    let Some(host) = headers.get(header::HOST) else {
+        // No browser leaves it out.
+        return true;
+    };
+    let Some(host) = host
+        .to_str()
+        .ok()
+        .and_then(|host| host.parse::<axum::http::uri::Authority>().ok())
+    else {
+        return false;
+    };
+    let name = host.host().trim_end_matches('.').to_ascii_lowercase();
+    let number = name.trim_start_matches('[').trim_end_matches(']');
+    number.parse::<std::net::IpAddr>().is_ok()
+        || !name.contains('.')
+        || ENDINGS.iter().any(|ending| name.ends_with(ending))
+}
+
 /// What the address of a page answers with: the glue that connects the browser
 /// to the socket, or the form that asks for the password first.
 fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response {
@@ -1125,6 +1180,14 @@ fn document(page: RemotePage, shared: &Shared, headers: &HeaderMap) -> Response 
             StatusCode::NOT_FOUND,
             [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
             switched_off_page(page),
+        )
+            .into_response();
+    }
+    if shared.needs_a_password_here(page, headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            note_page(&t!("presenter.remote.needs_a_password_here"), ""),
         )
             .into_response();
     }
@@ -1176,12 +1239,21 @@ fn login_page(page: RemotePage) -> String {
         .replace("{password}", &t!("presenter.remote.password"))
         .replace("{open}", &page.open_label())
         .replace("{wrong}", &t!("presenter.remote.wrong_password"))
+        .replace("{too_many}", &t!("presenter.remote.too_many_attempts"))
         .replace("{unreachable}", &page.unreachable_label())
 }
 
 /// What the address says while the page is switched off. It opens by itself
 /// as soon as the page is on again.
 fn switched_off_page(page: RemotePage) -> String {
+    note_page(
+        &page.switched_off_label(),
+        &format!("{} cantaraReopen();", page.reconnect_js()),
+    )
+}
+
+/// A page that says one thing.
+fn note_page(text: &str, script: &str) -> String {
     format!(
         r#"<!DOCTYPE html>
 <html>
@@ -1193,11 +1265,9 @@ fn switched_off_page(page: RemotePage) -> String {
     </head>
     <body>
         <main class="container"><p>{text}</p></main>
-        <script>{reconnect} cantaraReopen();</script>
+        <script>{script}</script>
     </body>
-</html>"#,
-        text = page.switched_off_label(),
-        reconnect = page.reconnect_js(),
+</html>"#
     )
 }
 
@@ -1207,7 +1277,16 @@ struct Password {
 }
 
 /// Takes the password and, if it is the right one, hands out a session.
-async fn login(page: RemotePage, shared: Arc<Shared>, given: Password) -> Response {
+async fn login(
+    page: RemotePage,
+    shared: Arc<Shared>,
+    from: std::net::IpAddr,
+    headers: HeaderMap,
+    given: Password,
+) -> Response {
+    if shared.needs_a_password_here(page, &headers) {
+        return locked();
+    }
     let (password, session) = {
         let door = shared.door(page).borrow();
         let Some(password) = door.password.clone() else {
@@ -1216,7 +1295,12 @@ async fn login(page: RemotePage, shared: Arc<Shared>, given: Password) -> Respon
         (password, door.session.clone())
     };
 
-    if !constant_time_eq(given.password.as_bytes(), password.as_bytes()) {
+    let Some(right) = shared.attempts.check(from, || {
+        constant_time_eq(given.password.as_bytes(), password.as_bytes())
+    }) else {
+        return too_many_attempts();
+    };
+    if !right {
         // After the comparison rather than before it, so that the delay says
         // nothing about the password either.
         tokio::time::sleep(WRONG_PASSWORD_DELAY).await;
@@ -1243,7 +1327,7 @@ async fn socket(
 ) -> Response {
     // Before the question below, so that no change can fall between the two.
     let mut door = shared.door(page).subscribe();
-    if !shared.may_open(page, &headers) {
+    if !opened_by_a_page_of_ours(&headers) || !shared.may_open(page, &headers) {
         return locked();
     }
 
@@ -1272,6 +1356,17 @@ async fn socket(
     })
 }
 
+/// Whether `path` can only lead to a file inside the program's own folder.
+///
+/// What answers it takes the path as it comes: it decodes it a second time,
+/// ends the program where that is not text, and follows a `..` out of the
+/// folder. So nothing gets that far that is more than plain names — no `%`
+/// left to decode, no step up, no root, no drive.
+fn names_an_asset(path: &str) -> bool {
+    path.split('/')
+        .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['%', '\\', ':', '\0']))
+}
+
 /// A file of the program's own: a stylesheet, a font, the PDF viewer.
 async fn asset(
     State(shared): State<Arc<Shared>>,
@@ -1280,6 +1375,10 @@ async fn asset(
 ) -> Response {
     if !shared.may_fetch(&headers) {
         return locked();
+    }
+
+    if !names_an_asset(&path) {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
     }
 
     match dioxus::asset_resolver::native::serve_asset(&format!("/assets/{path}")) {
@@ -1326,14 +1425,26 @@ async fn video(
 
     let range = headers
         .get(header::RANGE)
-        .and_then(|value| value.to_str().ok());
-    let answer = crate::logic::video::answer_video_request(&url_path, range);
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    // A presentation may have to be taken apart first, which takes a while.
+    let Ok(answer) = tokio::task::spawn_blocking(move || {
+        crate::logic::video::open_video_request(&url_path, range.as_deref())
+    })
+    .await
+    else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
 
     let mut response = Response::builder().status(answer.status);
     for (name, value) in &answer.headers {
         response = response.header(*name, value);
     }
-    match response.body(axum::body::Body::from(answer.body)) {
+    let body = match answer.body {
+        Some((source, length)) => crate::logic::video::in_pieces(source, length),
+        None => axum::body::Body::empty(),
+    };
+    match response.body(body) {
         Ok(response) => response,
         Err(error) => {
             log::error!("a video could not be answered: {error}");
@@ -1344,22 +1455,6 @@ async fn video(
 
 fn locked() -> Response {
     (StatusCode::UNAUTHORIZED, "a password is needed").into_response()
-}
-
-/// Compares two secrets without giving away where they first differ.
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    left.iter()
-        .zip(right)
-        .fold(0u8, |differences, (a, b)| differences | (a ^ b))
-        == 0
-}
-
-/// A token nobody can guess, for the session cookie.
-fn new_session_token() -> String {
-    uuid::Uuid::new_v4().as_simple().to_string()
 }
 
 #[cfg(test)]
@@ -1476,6 +1571,83 @@ mod tests {
         assert!(shared.is_offered(RemotePage::Team));
     }
 
+    fn headers(of: &[(header::HeaderName, &str)]) -> HeaderMap {
+        of.iter()
+            .map(|(name, value)| (name.clone(), HeaderValue::from_str(value).unwrap()))
+            .collect()
+    }
+
+    /// A page from elsewhere can open a socket to here, and is not let in.
+    #[test]
+    fn a_socket_is_for_pages_of_ours() {
+        let opened = |origin: &str, host: &str| {
+            opened_by_a_page_of_ours(&headers(&[(header::ORIGIN, origin), (header::HOST, host)]))
+        };
+        assert!(opened("http://192.168.1.5:8420", "192.168.1.5:8420"));
+        assert!(opened("http://Laptop.local:8420", "laptop.local:8420"));
+        assert!(!opened("https://evil.example", "192.168.1.5:8420"));
+        assert!(!opened("http://192.168.1.5:80", "192.168.1.5:8420"));
+        assert!(!opened("null", "192.168.1.5:8420"));
+        assert!(opened_by_a_page_of_ours(&HeaderMap::new()));
+    }
+
+    /// The same over the network, where a browser would try it.
+    #[test]
+    fn a_page_from_elsewhere_gets_no_socket() {
+        use std::io::{Read, Write};
+
+        let server = StreamServer::start_with(0, None, router(Arc::new(shared_with(""))))
+            .expect("a server on a free port");
+        let host = format!("127.0.0.1:{}", server.port());
+        let answer_to = |origin: &str| {
+            let mut socket = TcpStream::connect(&host).expect("connects");
+            write!(
+                socket,
+                "GET /console/ws HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n\
+                 Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+                 Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+            )
+            .expect("asks");
+            let mut start = [0u8; 12];
+            socket.read_exact(&mut start).expect("answers");
+            String::from_utf8_lossy(&start).into_owned()
+        };
+        assert_eq!(answer_to("https://evil.example"), "HTTP/1.1 401");
+        assert_eq!(answer_to(&format!("http://{host}")), "HTTP/1.1 101");
+    }
+
+    /// Without a password, a name somebody else owns does not lead in here.
+    #[test]
+    fn without_a_password_only_an_address_of_this_network_opens_the_console() {
+        let open = shared_with("");
+        for host in [
+            "192.168.1.5:8420",
+            "localhost:8420",
+            "[::1]:8420",
+            "laptop",
+            "laptop.local:8420",
+            "Laptop.fritz.box",
+        ] {
+            assert!(
+                open.may_control(&headers(&[(header::HOST, host)])),
+                "{host}"
+            );
+        }
+        for host in ["evil.example:8420", "192.168.1.5.evil.example", "x.box", ""] {
+            let asked = headers(&[(header::HOST, host)]);
+            assert!(!open.may_control(&asked), "{host}");
+            assert!(!open.may_fetch(&asked), "{host}");
+            assert!(open.needs_a_password_here(RemotePage::Console, &asked));
+        }
+
+        // With one, the name does not matter.
+        let asked = headers(&[
+            (header::HOST, "console.gemeinde.example"),
+            (header::COOKIE, "cantara_console=c0nsole-session"),
+        ]);
+        assert!(shared_with("control").may_control(&asked));
+    }
+
     /// Whoever may read along must not be able to drive the presentation with
     /// the same session, and what both are made of is served to either.
     #[test]
@@ -1505,7 +1677,14 @@ mod tests {
     fn the_login_page_has_all_of_its_words() {
         for page in RemotePage::ALL {
             let html = login_page(page);
-            for place in ["{path}", "{password}", "{open}", "{wrong}", "{unreachable}"] {
+            for place in [
+                "{path}",
+                "{password}",
+                "{open}",
+                "{wrong}",
+                "{too_many}",
+                "{unreachable}",
+            ] {
                 assert!(LOGIN_PAGE.contains(place), "{place} is not in the page");
                 assert!(!html.contains(place), "{place} was left in the page");
             }
@@ -1527,7 +1706,7 @@ mod tests {
 
     #[test]
     fn two_sessions_are_never_the_same() {
-        assert_ne!(new_session_token(), new_session_token());
+        assert_ne!(Door::with(None).session, Door::with(None).session);
     }
 
     /// A running order with one video in it, for the two tests below.
@@ -1599,6 +1778,33 @@ mod tests {
         // videos of the service that has finished go with it.
         shared.set_videos(video_paths(None));
         assert!(!shared.may_serve_video("clip.mp4"));
+    }
+
+    /// The folder of the program's own files is all there is to be had.
+    #[test]
+    fn an_asset_is_a_file_of_the_programs_own() {
+        for asset in [
+            "main.css",
+            "fonts/Noto Sans.ttf",
+            "pdfjs/build/pdf.mjs",
+            "a..b.js",
+        ] {
+            assert!(names_an_asset(asset), "{asset}");
+        }
+        for other in [
+            "",
+            "../Cargo.toml",
+            "fonts/../../secret",
+            "/etc/passwd",
+            "fonts//etc/passwd",
+            "./main.css",
+            "..\\..\\secret",
+            "C:/secret",
+            "%2e%2e/secret",
+            "%FF",
+        ] {
+            assert!(!names_an_asset(other), "{other}");
+        }
     }
 
     /// The router builds at all.

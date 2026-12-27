@@ -18,8 +18,8 @@ use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{ConnectInfo, Path, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::serve::ListenerExt;
@@ -119,9 +119,12 @@ struct Shared {
     /// `None` means the stream is switched off: the server is up for the
     /// presenter console instead, which is a switch of its own. Both are
     /// served from this one socket — see [`crate::logic::network_server`].
-    password: RwLock<Option<String>>,
-    /// Handed out when the password is given correctly.
-    session: String,
+    ///
+    /// Watched by every viewer's connection: whoever came in by a password
+    /// that no longer holds has to give the new one.
+    door: watch::Sender<Door>,
+    /// Who has been guessing at the password.
+    attempts: Attempts,
     /// Goes true once, when the server should stop.
     ///
     /// The accept loop is not the only thing that has to hear about this. A
@@ -132,33 +135,117 @@ struct Shared {
     stopping: watch::Sender<bool>,
 }
 
+/// Who is let in to something that is served to the network.
+pub(crate) struct Door {
+    /// What a browser has to give. Empty means anyone who can reach the
+    /// address is let in, and `None` means that it is switched off.
+    pub(crate) password: Option<String>,
+    /// Handed out once it has been given. Made anew with every password:
+    /// somebody who was let in with the old one has not given the new one.
+    pub(crate) session: String,
+}
+
+impl Door {
+    pub(crate) fn with(password: Option<String>) -> Self {
+        Door {
+            password,
+            session: new_session_token(),
+        }
+    }
+
+    /// Asks for `password` from now on. The same one again changes nothing,
+    /// and nobody is put out by it.
+    pub(crate) fn take(door: &watch::Sender<Door>, password: Option<String>) {
+        door.send_if_modified(|door| {
+            let changed = door.password != password;
+            if changed {
+                *door = Door::with(password);
+            }
+            changed
+        });
+    }
+}
+
+/// How often one device may give a wrong password within [`ATTEMPTS_WINDOW`].
+const ATTEMPTS_ALLOWED: usize = 10;
+const ATTEMPTS_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A brake on guessing a password, for each device by itself: somebody trying
+/// out words must not keep the operator from logging in.
+///
+/// Making a wrong answer wait is not enough. Nothing keeps a program from
+/// asking a thousand times at once and waiting for all of them together.
+#[derive(Default)]
+pub(crate) struct Attempts(std::sync::Mutex<HashMap<IpAddr, Vec<std::time::Instant>>>);
+
+impl Attempts {
+    /// Whether `is_right` — or `None` where it is not even asked, because
+    /// there were too many wrong ones from there.
+    pub(crate) fn check(&self, from: IpAddr, is_right: impl FnOnce() -> bool) -> Option<bool> {
+        // Counted and answered under one lock, so that asking at the same
+        // time is no way around it.
+        let mut wrong = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        wrong.retain(|_, at| {
+            at.retain(|at| now.duration_since(*at) < ATTEMPTS_WINDOW);
+            !at.is_empty()
+        });
+        if wrong
+            .get(&from)
+            .is_some_and(|at| at.len() >= ATTEMPTS_ALLOWED)
+        {
+            return None;
+        }
+        let right = is_right();
+        if right {
+            wrong.remove(&from);
+        } else {
+            wrong.entry(from).or_default().push(now);
+        }
+        Some(right)
+    }
+}
+
+/// The device a request comes from. All those of which it is not known count
+/// as one.
+pub(crate) fn device_of(extensions: &Extensions) -> IpAddr {
+    extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |from| from.0.ip())
+}
+
+/// What somebody is told who has guessed too often.
+pub(crate) fn too_many_attempts() -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        [(header::RETRY_AFTER, "60")],
+        "too many attempts",
+    )
+        .into_response()
+}
+
 impl Shared {
     /// Whether a request may be answered.
     ///
     /// With no password there is nothing to prove, which is the ordinary case
     /// in a hall: a congregation should not have to log in to read the words.
     fn may_watch(&self, headers: &HeaderMap) -> bool {
-        let Ok(password) = self.password.read() else {
-            // Only ever locked to read a string; a poisoned lock means
-            // something has gone very wrong already, and the safe answer to
-            // "may this be watched" is no.
-            return false;
-        };
-        let Some(password) = password.as_ref() else {
-            return false;
-        };
-        if password.is_empty() {
-            return true;
+        let door = self.door.borrow();
+        match door.password.as_deref() {
+            None => return false,
+            Some("") => return true,
+            Some(_) => {}
         }
-        let password = password.clone();
-        drop(password);
         headers
             .get_all(header::COOKIE)
             .iter()
             .filter_map(|value| value.to_str().ok())
             .flat_map(|value| value.split(';'))
             .filter_map(|cookie| cookie.trim().split_once('='))
-            .any(|(name, value)| name == SESSION_COOKIE && value == self.session)
+            .any(|(name, value)| name == SESSION_COOKIE && value == door.session)
     }
 }
 
@@ -202,8 +289,8 @@ impl StreamServer {
             media: RwLock::new(HashMap::new()),
             media_arrived: watch::channel(()).0,
             videos: RwLock::new(HashMap::new()),
-            password: RwLock::new(password),
-            session: new_session_token(),
+            door: watch::channel(Door::with(password)).0,
+            attempts: Attempts::default(),
             stopping: watch::channel(false).0,
         });
 
@@ -266,7 +353,11 @@ impl StreamServer {
                         }
                     };
 
-                    let app = router(thread_shared).merge(alongside);
+                    // With the address each request comes from, for
+                    // [`Attempts`].
+                    let app = router(thread_shared)
+                        .merge(alongside)
+                        .into_make_service_with_connect_info::<SocketAddr>();
                     tokio::select! {
                         served = axum::serve(listener.tap_io(send_at_once), app)
                             .with_graceful_shutdown(graceful) => {
@@ -309,9 +400,7 @@ impl StreamServer {
     /// Starts or stops offering the stream to viewers, leaving the server up:
     /// the console may still be being served from the same socket.
     pub fn set_viewer(&self, password: Option<String>) {
-        if let Ok(mut held) = self.shared.password.write() {
-            *held = password;
-        }
+        Door::take(&self.shared.door, password);
     }
 
     /// The port the server actually took, which is not the one that was asked
@@ -665,6 +754,8 @@ async fn events(
 ) -> Response {
     use futures_util::{StreamExt, stream};
 
+    // Before the question below, so that no change can fall between the two.
+    let mut door = shared.door.subscribe();
     if !shared.may_watch(&headers) {
         return locked();
     }
@@ -688,11 +779,16 @@ async fn events(
     // reading, is minutes. So the state is yielded first and the wait comes
     // after.
     // Ends the stream when the server is stopping, so that closing down does
-    // not have to wait for a viewer to close their tab.
+    // not have to wait for a viewer to close their tab — and when another
+    // password is asked for, or none is taken any more. The page then finds
+    // out by itself whether it has to ask for one.
     let stop = {
         let mut stopping = shared.stopping.subscribe();
         async move {
-            let _ = stopping.wait_for(|stopping| *stopping).await;
+            tokio::select! {
+                _ = stopping.wait_for(|stopping| *stopping) => {}
+                _ = door.changed() => {}
+            }
         }
     };
 
@@ -790,7 +886,7 @@ async fn video(
     Path(id): Path<String>,
 ) -> Response {
     use crate::logic::video::{ByteRange, parse_byte_range};
-    use std::io::{Read, Seek, SeekFrom};
+    use std::io::{Seek, SeekFrom};
 
     if !shared.may_watch(&headers) {
         return locked();
@@ -857,8 +953,7 @@ async fn video(
         },
     };
 
-    let mut body = vec![0u8; wanted.length() as usize];
-    if file.seek(SeekFrom::Start(wanted.start)).is_err() || file.read_exact(&mut body).is_err() {
+    if file.seek(SeekFrom::Start(wanted.start)).is_err() {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             "the video could not be read",
@@ -872,8 +967,10 @@ async fn video(
         StatusCode::OK
     };
 
+    let body = crate::logic::video::in_pieces(Box::new(file), wanted.length());
     let mut response = (status, body).into_response();
     let response_headers = response.headers_mut();
+    response_headers.insert(header::CONTENT_LENGTH, HeaderValue::from(wanted.length()));
     if let Ok(value) = header::HeaderValue::from_str(content_type) {
         response_headers.insert(header::CONTENT_TYPE, value);
     }
@@ -983,16 +1080,25 @@ struct Login {
 }
 
 /// Takes a password and, if it is the right one, hands out a session.
-async fn login(State(shared): State<Arc<Shared>>, Json(given): Json<Login>) -> Response {
-    let Some(password) = shared.password.read().ok().and_then(|held| held.clone()) else {
+async fn login(
+    State(shared): State<Arc<Shared>>,
+    extensions: Extensions,
+    Json(given): Json<Login>,
+) -> Response {
+    let door = shared.door.borrow();
+    let Some(password) = door.password.as_deref() else {
         // The stream is switched off; there is nothing to log in to.
         return (StatusCode::NOT_FOUND, "not found").into_response();
     };
-    if !constant_time_eq(given.password.as_bytes(), password.as_bytes()) {
-        return (StatusCode::UNAUTHORIZED, "wrong password").into_response();
+    match shared.attempts.check(device_of(&extensions), || {
+        constant_time_eq(given.password.as_bytes(), password.as_bytes())
+    }) {
+        Some(true) => {}
+        Some(false) => return (StatusCode::UNAUTHORIZED, "wrong password").into_response(),
+        None => return too_many_attempts(),
     }
 
-    let cookie = session_cookie(&shared.session);
+    let cookie = session_cookie(&door.session);
     match HeaderValue::from_str(&cookie) {
         Ok(cookie) => ([(header::SET_COOKIE, cookie)], "welcome").into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -1007,7 +1113,7 @@ fn locked() -> Response {
 ///
 /// Overkill for a password on a church network, and cheap enough that there is
 /// no reason to write the version that leaks.
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
         return false;
     }
@@ -1104,8 +1210,12 @@ mod tests {
             media: RwLock::new(HashMap::new()),
             media_arrived: watch::channel(()).0,
             videos: RwLock::new(HashMap::new()),
-            password: RwLock::new(Some(password.to_string())),
-            session: "s3cret-session".to_string(),
+            door: watch::channel(Door {
+                password: Some(password.to_string()),
+                session: "s3cret-session".to_string(),
+            })
+            .0,
+            attempts: Attempts::default(),
             stopping: watch::channel(false).0,
         }
     }
@@ -1932,6 +2042,91 @@ mod tests {
             .send()
             .expect("answers");
         assert!(allowed.status().is_success());
+    }
+
+    /// Whoever was let in with a password that no longer holds is out, also
+    /// while they are watching.
+    #[test]
+    fn a_new_password_puts_out_whoever_is_watching() {
+        use std::io::Read;
+
+        let mut server = serving("open sesame");
+        publish_one(&mut server, StreamState::waiting(1));
+        let client = client();
+        let let_in = client
+            .post(at(&server, "/login"))
+            .json(&serde_json::json!({ "password": "open sesame" }))
+            .send()
+            .expect("answers");
+        let session = cookie_from(&let_in);
+        let mut watching = client
+            .get(at(&server, "/events"))
+            .header(header::COOKIE, &session)
+            .send()
+            .expect("answers");
+        assert!(watching.status().is_success());
+
+        // The same one again puts nobody out.
+        server.set_viewer(Some("open sesame".to_string()));
+        let state = |session: &str| {
+            client
+                .get(at(&server, "/state"))
+                .header(header::COOKIE, session)
+                .send()
+                .expect("answers")
+                .status()
+        };
+        assert!(state(&session).is_success());
+
+        server.set_viewer(Some("another".to_string()));
+        assert_eq!(state(&session), reqwest::StatusCode::UNAUTHORIZED);
+        // Ends, rather than running into the time the client waits.
+        let mut seen = String::new();
+        watching.read_to_string(&mut seen).expect("the stream ends");
+    }
+
+    /// A password cannot be found out by trying, however many are tried at
+    /// the same time.
+    #[test]
+    fn guessing_is_stopped() {
+        let server = serving("open sesame");
+        let client = client();
+        let try_out = |password: &str| {
+            client
+                .post(at(&server, "/login"))
+                .json(&serde_json::json!({ "password": password }))
+                .send()
+                .expect("answers")
+                .status()
+        };
+        let answers: Vec<_> = std::thread::scope(|scope| {
+            let tries: Vec<_> = (0..ATTEMPTS_ALLOWED + 5)
+                .map(|_| scope.spawn(|| try_out("guessed")))
+                .collect();
+            tries
+                .into_iter()
+                .map(|tried| tried.join().expect("an answer"))
+                .collect()
+        });
+        let count = |status| answers.iter().filter(|answer| **answer == status).count();
+        assert_eq!(count(reqwest::StatusCode::UNAUTHORIZED), ATTEMPTS_ALLOWED);
+        assert_eq!(count(reqwest::StatusCode::TOO_MANY_REQUESTS), 5);
+        assert_eq!(
+            try_out("open sesame"),
+            reqwest::StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    /// One device's guesses are not another's.
+    #[test]
+    fn every_device_has_its_own_attempts() {
+        let attempts = Attempts::default();
+        let [guessing, other] = [1, 2].map(|last| IpAddr::V4(Ipv4Addr::new(10, 0, 0, last)));
+        for _ in 0..ATTEMPTS_ALLOWED {
+            assert_eq!(attempts.check(guessing, || false), Some(false));
+        }
+        assert_eq!(attempts.check(guessing, || true), None);
+        assert_eq!(attempts.check(other, || true), Some(true));
     }
 
     /// The password guards the pictures too. A running order of scanned music

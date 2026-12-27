@@ -31,6 +31,9 @@ pub enum Event {
         changes: Map<String, Value>,
     },
     Viewers(usize),
+    /// Who may watch or steer has changed; everybody connected has to be asked
+    /// again.
+    AccessChanged,
     Ended,
 }
 
@@ -80,6 +83,15 @@ impl LiveSessions {
                     .map(|live| live.viewers.load(Ordering::Relaxed))
             })
             .unwrap_or(0)
+    }
+
+    /// Has everybody connected to a session shown again that they may be.
+    pub fn access_changed(&self, uuid: Uuid) {
+        if let Ok(sessions) = self.sessions.lock()
+            && let Some(live) = sessions.get(&uuid)
+        {
+            let _ = live.events.send(Event::AccessChanged);
+        }
     }
 
     /// Ends a session for everybody connected to it.

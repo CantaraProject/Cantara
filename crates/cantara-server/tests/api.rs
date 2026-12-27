@@ -1754,3 +1754,276 @@ async fn the_web_build_is_sent_compressed_and_kept_by_the_browser() {
     assert_eq!(get("/s/a-link").await, ("gzip".into(), asked.clone()));
     assert_eq!(get("/assets/old-dxh0.js").await, ("gzip".into(), asked));
 }
+
+/// What somebody uploaded is served from the address people are logged in at,
+/// so a page among it must not run there.
+#[tokio::test]
+async fn an_uploaded_page_does_not_run_on_the_servers_address() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Seite" })),
+        )
+        .await;
+    for (name, shown) in [
+        ("a.html", false),
+        ("a.svg", false),
+        ("a.png", true),
+        ("a.pdf", true),
+    ] {
+        let media = format!("{API_PREFIX}/sessions/{}/media?path={name}", session.uuid);
+        let request = server
+            .request("PUT", &media, &admin)
+            .body(Body::from("content"))
+            .unwrap();
+        assert_eq!(server.send(request).await.0, StatusCode::NO_CONTENT);
+        let request = server
+            .request("GET", &media, &admin)
+            .body(Body::empty())
+            .unwrap();
+        let (status, _, headers) = server.send(request).await;
+        assert_eq!(status, StatusCode::OK);
+        let text = |name| {
+            headers
+                .get(name)
+                .and_then(|value: &header::HeaderValue| value.to_str().ok())
+                .unwrap_or_default()
+        };
+        assert_eq!(text(header::X_CONTENT_TYPE_OPTIONS), "nosniff", "{name}");
+        assert_eq!(
+            text(header::CONTENT_DISPOSITION).starts_with("inline"),
+            shown,
+            "{name}"
+        );
+        assert_eq!(
+            text(header::CONTENT_SECURITY_POLICY).contains("sandbox"),
+            !shown,
+            "{name}"
+        );
+    }
+}
+
+/// What anybody can send is small; only an upload may be large.
+#[tokio::test]
+async fn only_an_upload_may_be_large() {
+    let Some(server) = server().await else { return };
+    let long = "x".repeat(100 * 1024);
+    for (path, body) in [
+        ("/auth/login", json!({ "email": long, "password": "x" })),
+        (
+            "/auth/register",
+            json!({ "email": "a@example.org", "password": long, "display_name": "x" }),
+        ),
+    ] {
+        assert_eq!(
+            server.status("POST", path, &As::Nobody, Some(body)).await,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{path}"
+        );
+    }
+    let request = Request::post("/login")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("email={long}&password=x")))
+        .unwrap();
+    assert_eq!(server.send(request).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Bilder" })),
+        )
+        .await;
+    let (status, answer) = server
+        .upload(
+            &format!("/tenants/{tenant}/libraries/{}/items", library.uuid),
+            &admin,
+            "gross.png",
+            &vec![7u8; cantara_server::BODY_LIMIT + 1024],
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+/// A password is changed because somebody else may know it.
+#[tokio::test]
+async fn a_new_password_ends_every_other_login() {
+    let Some(server) = server().await else { return };
+    let here = server.register("singer@example.org", "Sänger").await;
+    let there = server.login("singer@example.org", "a long password").await;
+    let change =
+        |current: &str, new: &str| Some(json!({ "current_password": current, "password": new }));
+
+    assert_eq!(
+        server
+            .status(
+                "PATCH",
+                "/me",
+                &here,
+                change("a long password", "another password")
+            )
+            .await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        server.status("GET", "/me", &here, None).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        server.status("GET", "/me", &there, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // And the old one cannot be found out here by trying.
+    for _ in 0..10 {
+        assert_eq!(
+            server
+                .status("PATCH", "/me", &here, change("a guess", "another password"))
+                .await,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(
+        server
+            .status(
+                "PATCH",
+                "/me",
+                &here,
+                change("another password", "a third password")
+            )
+            .await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+/// New links put out whoever came in by the old ones, and nobody else.
+#[tokio::test]
+async fn new_links_put_out_whoever_came_by_the_old_ones() {
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Gottesdienst" })),
+        )
+        .await;
+    let link = session.watch_link.unwrap();
+    let token = link.rsplit('/').next().unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = server.app.clone();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let url = format!(
+        "ws://{address}{API_PREFIX}/sessions/{}/socket",
+        session.uuid
+    );
+    let (mut watcher, _) = tokio_tungstenite::connect_async(format!("{url}?link={token}"))
+        .await
+        .unwrap();
+    let As::Cookie(cookie) = &admin else {
+        unreachable!()
+    };
+    let mut request = url.into_client_request().unwrap();
+    request.headers_mut().insert(
+        header::COOKIE,
+        format!("{SESSION_COOKIE}={cookie}").parse().unwrap(),
+    );
+    let (mut presenter, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+
+    let _: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions/{}/links", session.uuid),
+            &admin,
+            None,
+        )
+        .await;
+
+    let ended = async {
+        while let Some(Ok(message)) = watcher.next().await {
+            if let Message::Text(text) = message
+                && matches!(
+                    serde_json::from_str(text.as_str()).unwrap(),
+                    SessionServerMessage::Ended
+                )
+            {
+                return true;
+            }
+        }
+        false
+    };
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), ended)
+            .await
+            .expect("told in time")
+    );
+
+    let resync = serde_json::to_string(&SessionClientMessage::Resync).unwrap();
+    presenter.send(Message::Text(resync.into())).await.unwrap();
+    let mut snapshots = 0;
+    while snapshots < 2 {
+        let message = tokio::time::timeout(std::time::Duration::from_secs(5), presenter.next())
+            .await
+            .expect("an answer in time")
+            .expect("still connected")
+            .unwrap();
+        if let Message::Text(text) = message {
+            match serde_json::from_str(text.as_str()).unwrap() {
+                SessionServerMessage::Snapshot { .. } => snapshots += 1,
+                SessionServerMessage::Ended => panic!("the presenter was put out"),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// An archive that unpacks to a multiple of itself fills no disk.
+#[tokio::test]
+async fn an_archive_that_grows_without_measure_is_refused() {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Lieder" })),
+        )
+        .await;
+    let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    // Each of them within the limit for one file.
+    let nothing = vec![0u8; 20 * 1024 * 1024];
+    for index in 0..5 {
+        archive
+            .start_file(format!("{index}.png"), SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(&nothing).unwrap();
+    }
+    let bytes = archive.finish().unwrap().into_inner();
+    let (status, answer) = server
+        .upload(
+            &format!("/tenants/{tenant}/libraries/{}/import", library.uuid),
+            &admin,
+            "bomb.zip",
+            &bytes,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
+}

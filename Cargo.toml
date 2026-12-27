@@ -42,6 +42,10 @@ cantara-songlib = "0.8.2"
 # `docs/specs/0008-server-version.md`. Plain data, built on every target.
 cantara-api = { path = "crates/cantara-api" }
 markdown = "1"
+# Takes everything that runs out of the HTML of a Markdown slide before it is
+# put into a page. 4.1 shares its HTML parser with Dioxus; 4.2 would bring a
+# second one. MIT OR Apache-2.0.
+ammonia = "~4.1.11"
 rgb = { version = "0.8", features = ["serde"] }
 # The monitor view's clock widget needs the *local* time, which the standard
 # library cannot give on any target: it has no time zone database and no civil

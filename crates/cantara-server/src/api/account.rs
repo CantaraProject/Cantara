@@ -15,7 +15,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::auth::{
-    CurrentUser, MaybeUser, clear_cookie, cookie_value, create_token, session_cookie,
+    CurrentUser, MaybeUser, clear_cookie, cookie_value, create_token, end_other_logins,
+    session_cookie,
 };
 use crate::bootstrap::default_tenant;
 use crate::error::{AppError, AppResult};
@@ -122,6 +123,11 @@ pub async fn info(State(state): State<AppState>) -> Json<ServerInfo> {
 pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppResult<CurrentUser> {
     if !state.config.password_login {
         return Err(AppError::Forbidden);
+    }
+    // No address is longer (RFC 5321), and the brake below keeps what it is
+    // given in memory.
+    if email.trim().len() > 254 {
+        return Err(AppError::Unauthorized);
     }
     let key = format!("login:{}", email.trim().to_lowercase());
     if !state.limiter.allows(&key) {
@@ -308,6 +314,7 @@ pub struct UpdateMe {
 pub async fn update_me(
     State(state): State<AppState>,
     user: CurrentUser,
+    headers: HeaderMap,
     Json(update): Json<UpdateMe>,
 ) -> AppResult<Json<UserInfo>> {
     let mut user = user;
@@ -329,17 +336,31 @@ pub async fn update_me(
                 .bind(user.uuid)
                 .fetch_one(&state.db)
                 .await?;
+        let had_one = stored.is_some();
         if let Some(stored) = stored {
+            // Whoever finds a browser logged in must not be able to try out
+            // passwords here either.
+            let key = format!("password:{}", user.uuid);
+            if !state.limiter.allows(&key) {
+                return Err(AppError::TooManyRequests);
+            }
             let current = update.current_password.unwrap_or_default();
             if !verify_password(&current, &stored) {
+                state.limiter.failed(&key);
                 return Err(AppError::Forbidden);
             }
+            state.limiter.succeeded(&key);
         }
         sqlx::query("UPDATE users SET password_hash = $2 WHERE uuid = $1")
             .bind(user.uuid)
             .bind(hash_password(&password)?)
             .execute(&state.db)
             .await?;
+        // A password is changed because somebody else may know it, and they
+        // may be logged in with it.
+        if had_one {
+            end_other_logins(&state, user.uuid, &headers).await?;
+        }
     }
     Ok(Json(user_info(&user)))
 }

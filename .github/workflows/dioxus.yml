@@ -475,7 +475,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           # Each line is a command of its own, and the first that fails ends it.
+          #
+          # Google Play services are switched off first. On this image they
+          # sometimes die in the first minutes, and Android then ends every app
+          # that has a font from them, Cantara too ("depends on provider …
+          # FontsProvider in dying proc com.google.android.gms.persistent").
+          # Here rather than in the scripts, which may be run on a real phone.
           script: |
+            adb shell pm disable-user --user 0 com.google.android.gms
             packaging/scripts/smoke-test-android.sh apk/cantara-release.apk smoke/start
             python3 -u packaging/scripts/test-android-relaunch.py apk/cantara-release.apk smoke/relaunch
       - uses: actions/upload-artifact@v6

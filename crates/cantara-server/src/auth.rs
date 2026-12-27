@@ -125,6 +125,31 @@ pub fn origin_of(url: &str) -> String {
         .unwrap_or_else(|_| url.to_string())
 }
 
+/// The token a request is made with: a program's, or a browser's cookie.
+fn token_of(headers: &HeaderMap) -> Option<String> {
+    bearer(headers).or_else(|| cookie_value(headers, SESSION_COOKIE))
+}
+
+/// Who the token in `headers` belongs to by now — for a connection that stays
+/// open for longer than the answer it was let in with is worth.
+pub async fn user_of_headers(state: &AppState, headers: &HeaderMap) -> AppResult<MaybeUser> {
+    Ok(MaybeUser(match token_of(headers) {
+        Some(token) => user_of_token(state, &token).await?,
+        None => None,
+    }))
+}
+
+/// Logs `user` out everywhere but where the request in `headers` came from.
+pub async fn end_other_logins(state: &AppState, user: Uuid, headers: &HeaderMap) -> AppResult<()> {
+    let kept = token_of(headers).map(|token| hash_token(&token));
+    sqlx::query("DELETE FROM auth_tokens WHERE user_uuid = $1 AND token_hash IS DISTINCT FROM $2")
+        .bind(user)
+        .bind(kept)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
 impl FromRequestParts<AppState> for MaybeUser {
     type Rejection = AppError;
 

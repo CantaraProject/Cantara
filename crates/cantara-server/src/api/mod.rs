@@ -4,11 +4,13 @@
 //! `cantara-api`, so it cannot say something the server does not do.
 
 use axum::Json;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::get;
 use utoipa::OpenApi;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
+use crate::PUBLIC_BODY_LIMIT;
 use crate::state::AppState;
 
 pub mod account;
@@ -70,15 +72,23 @@ impl utoipa::Modify for Security {
     }
 }
 
-fn router() -> OpenApiRouter<AppState> {
+fn router(max_upload_bytes: u64) -> OpenApiRouter<AppState> {
+    // Answered to anybody, logged in or not.
+    let public = DefaultBodyLimit::max(PUBLIC_BODY_LIMIT);
+    // The forms a file travels in, with room for the form around it.
+    let uploads = DefaultBodyLimit::max(
+        usize::try_from(max_upload_bytes)
+            .unwrap_or(usize::MAX)
+            .saturating_add(1024 * 1024),
+    );
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(account::info))
-        .routes(routes!(account::login))
-        .routes(routes!(account::register))
+        .routes(routes!(account::login).layer(public))
+        .routes(routes!(account::register).layer(public))
         .routes(routes!(account::logout))
-        .routes(routes!(account::token))
-        .routes(routes!(crate::device::authorize))
-        .routes(routes!(crate::device::token))
+        .routes(routes!(account::token).layer(public))
+        .routes(routes!(crate::device::authorize).layer(public))
+        .routes(routes!(crate::device::token).layer(public))
         .routes(routes!(account::me, account::update_me, account::delete_me))
         .routes(routes!(account::export_me))
         .routes(routes!(account::tokens))
@@ -106,16 +116,12 @@ fn router() -> OpenApiRouter<AppState> {
             libraries::delete
         ))
         .routes(routes!(libraries::index))
-        .routes(routes!(libraries::upload))
-        .routes(routes!(
-            libraries::item,
-            libraries::replace,
-            libraries::delete_item
-        ))
+        .routes(routes!(libraries::upload).layer(uploads))
+        .routes(routes!(libraries::item, libraries::replace, libraries::delete_item).layer(uploads))
         .routes(routes!(libraries::versions))
         .routes(routes!(libraries::restore))
         .routes(routes!(libraries::content))
-        .routes(routes!(libraries::import))
+        .routes(routes!(libraries::import).layer(uploads))
         .routes(routes!(settings::list))
         .routes(routes!(settings::create))
         .routes(routes!(settings::save, settings::delete))
@@ -136,12 +142,12 @@ fn router() -> OpenApiRouter<AppState> {
 
 /// The OpenAPI document, as the server publishes it.
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    router().split_for_parts().1
+    router(0).split_for_parts().1
 }
 
 /// The API, ready to be nested under `/api/v1`.
-pub fn routes() -> axum::Router<AppState> {
-    let (router, document) = router().split_for_parts();
+pub fn routes(max_upload_bytes: u64) -> axum::Router<AppState> {
+    let (router, document) = router(max_upload_bytes).split_for_parts();
     router
         .route("/openapi.json", get(move || async move { Json(document) }))
         .route("/docs", get(docs))

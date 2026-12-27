@@ -2,7 +2,9 @@
 
 use axum::Json;
 use axum::extract::{Multipart, Path, Query, Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, ETAG};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, ETAG, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use cantara_api::{
@@ -528,6 +530,18 @@ pub async fn content(
     serve_blob(&state, &location.sha256, &location.file_name, request).await
 }
 
+/// Whether a browser can show a file of this type without running anything
+/// that is in it.
+fn is_harmless(mime: &mime_guess::Mime) -> bool {
+    match mime.type_().as_str() {
+        "image" => mime.subtype() != "svg" && mime.suffix().is_none(),
+        "audio" | "video" => true,
+        "application" => mime.subtype() == "pdf",
+        "text" => mime.subtype() == "plain",
+        _ => false,
+    }
+}
+
 pub async fn serve_blob(
     state: &AppState,
     sha256: &str,
@@ -544,8 +558,23 @@ pub async fn serve_blob(
     if let Ok(etag) = HeaderValue::from_str(&format!("\"{sha256}\"")) {
         headers.insert(ETAG, etag);
     }
+    // What is served here was uploaded by somebody, and it is served from the
+    // address people are logged in at. Only what cannot carry a script is
+    // shown by the browser; anything else is a download, and one that could
+    // do nothing if it were opened after all. An `<img>` shows an SVG
+    // regardless.
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    let harmless = is_harmless(&mime);
+    if !harmless {
+        headers.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        );
+    }
+    let shown = if harmless { "inline" } else { "attachment" };
     let encoded: String = url::form_urlencoded::byte_serialize(file_name.as_bytes()).collect();
-    if let Ok(disposition) = HeaderValue::from_str(&format!("inline; filename*=UTF-8''{encoded}")) {
+    if let Ok(disposition) = HeaderValue::from_str(&format!("{shown}; filename*=UTF-8''{encoded}"))
+    {
         headers.insert(CONTENT_DISPOSITION, disposition);
     }
     Ok(response.into_response())
@@ -622,6 +651,22 @@ pub async fn import(
     Ok(Json(report))
 }
 
+/// How many entries an archive may have. Each file in it becomes one here, so a
+/// million empty ones would cost something although they weigh nothing. The
+/// same number as the program's own limit for a repository.
+const MOST_ENTRIES: usize = 50_000;
+
+/// How much an archive of `size` bytes may unpack to, all of it together.
+///
+/// Twenty times its size, and always 64 MiB: song texts shrink to a third, and
+/// what shrinks a thousandfold is no library but an attempt to fill the disk.
+/// Never more than twice what a single upload may be.
+fn may_unpack_to(size: u64, limit: u64) -> u64 {
+    size.saturating_mul(20)
+        .saturating_add(64 * 1024 * 1024)
+        .min(limit.saturating_mul(2))
+}
+
 /// The files of an archive Cantara reads, each received into the blob store's
 /// temporary space, and the names of those it does not.
 fn unpack(
@@ -632,6 +677,11 @@ fn unpack(
     let file = std::fs::File::open(archive.file.path())?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|error| AppError::BadRequest(format!("not a ZIP archive: {error}")))?;
+
+    if zip.len() > MOST_ENTRIES {
+        return Err(AppError::TooLarge);
+    }
+    let mut left = may_unpack_to(archive.size, limit);
 
     let mut names: Vec<String> = Vec::new();
     for index in 0..zip.len() {
@@ -672,7 +722,9 @@ fn unpack(
             skipped.push(relative);
             continue;
         }
-        let mut incoming = blobs.incoming(limit)?;
+        // Counted as it is written: what the archive says about its sizes is up
+        // to whoever made it.
+        let mut incoming = blobs.incoming(limit.min(left))?;
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             let read = std::io::Read::read(&mut entry, &mut buffer)?;
@@ -681,7 +733,9 @@ fn unpack(
             }
             incoming.write(&buffer[..read])?;
         }
-        files.push((relative, incoming.finish()?));
+        let received = incoming.finish()?;
+        left = left.saturating_sub(received.size);
+        files.push((relative, received));
     }
     Ok((files, skipped))
 }
@@ -704,7 +758,23 @@ fn common_root(names: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::common_root;
+    use super::{common_root, is_harmless};
+
+    #[test]
+    fn only_what_cannot_run_is_shown_by_the_browser() {
+        let harmless =
+            |name: &str| is_harmless(&mime_guess::from_path(name).first_or_octet_stream());
+        for name in [
+            "a.png", "a.jpg", "a.webp", "a.pdf", "a.mp4", "a.webm", "a.txt",
+        ] {
+            assert!(harmless(name), "{name}");
+        }
+        for name in [
+            "a.html", "a.htm", "a.xhtml", "a.svg", "a.svgz", "a.xml", "a.js", "a.song", "a",
+        ] {
+            assert!(!harmless(name), "{name}");
+        }
+    }
 
     #[test]
     fn a_single_top_folder_is_the_root() {

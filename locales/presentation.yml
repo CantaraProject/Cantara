@@ -39,6 +39,12 @@ presenter:
     wrong_password:
       en: "That is not the password."
       de: "Das Passwort ist falsch."
+    too_many_attempts:
+      en: "Too many attempts. Please try again in a minute."
+      de: "Zu viele Versuche. Bitte versuche es in einer Minute noch einmal."
+    needs_a_password_here:
+      en: "Without a password, this page only opens at the address Cantara shows. To use it at another one, set a password for it in Cantara."
+      de: "Ohne Passwort öffnet sich diese Seite nur unter der Adresse, die Cantara anzeigt. Für eine andere Adresse muss in Cantara ein Passwort gesetzt sein."
     unreachable:
       en: "The console could not be reached."
       de: "Die Konsole ist nicht erreichbar."

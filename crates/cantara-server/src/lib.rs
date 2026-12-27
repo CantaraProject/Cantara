@@ -46,31 +46,52 @@ use crate::blobs::BlobStore;
 use crate::config::Config;
 use crate::state::AppState;
 
+/// The most a request may hold that somebody who is not logged in can send: an
+/// address, a password, a code. It is read into memory before anything is
+/// checked.
+pub const PUBLIC_BODY_LIMIT: usize = 64 * 1024;
+
+/// The most a request may hold that is not an upload — a design, a running
+/// order. Uploads are written to a file as they arrive and have a limit of
+/// their own, `max_upload_bytes`.
+pub const BODY_LIMIT: usize = 8 * 1024 * 1024;
+
 /// Every route the server answers, with `state` in it.
 pub fn app(state: AppState) -> Router {
-    let body_limit = usize::try_from(state.config.max_upload_bytes)
-        .unwrap_or(usize::MAX)
-        .saturating_add(1024 * 1024);
+    let max_upload_bytes = state.config.max_upload_bytes;
     let web_dir = state.config.web_dir.clone();
 
     let router = Router::new()
-        .nest(cantara_api::API_PREFIX, api::routes())
-        .route("/login", get(pages::login_page).post(pages::login_submit))
+        .nest(cantara_api::API_PREFIX, api::routes(max_upload_bytes))
+        .route(
+            "/login",
+            get(pages::login_page)
+                .post(pages::login_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
+        )
         .route(
             "/register",
-            get(pages::register_page).post(pages::register_submit),
+            get(pages::register_page)
+                .post(pages::register_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
         )
         .route(
             "/invite/{token}",
-            get(pages::invite_page).post(pages::invite_accept),
+            get(pages::invite_page)
+                .post(pages::invite_accept)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
         )
         .route(
             "/authorize",
-            get(pages::authorize_page).post(pages::authorize_submit),
+            get(pages::authorize_page)
+                .post(pages::authorize_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
         )
         .route(
             "/device",
-            get(device::device_page).post(device::device_submit),
+            get(device::device_page)
+                .post(device::device_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
         )
         .route("/auth/oidc/callback", get(oidc::callback))
         .route("/auth/oidc/{provider}", get(oidc::start))
@@ -105,7 +126,7 @@ pub fn app(state: AppState) -> Router {
         // already, and a PDF is read in pieces: a viewer that is sent it
         // compressed is not told how long it is and has to take it whole.
         .layer(CompressionLayer::new().compress_when(is_text))
-        .layer(DefaultBodyLimit::max(body_limit))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

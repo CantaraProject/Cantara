@@ -200,6 +200,10 @@ struct TestServer {
 /// organisation's own provider lets anybody new in — knowing `idp` as a
 /// provider of the whole deployment.
 async fn server(idp: &Idp) -> Option<TestServer> {
+    server_with(idp, |_| {}).await
+}
+
+async fn server_with(idp: &Idp, change: impl FnOnce(&mut Config)) -> Option<TestServer> {
     let Ok(base) = std::env::var("CANTARA_TEST_DATABASE_URL") else {
         eprintln!("CANTARA_TEST_DATABASE_URL is not set; skipping");
         return None;
@@ -223,6 +227,7 @@ async fn server(idp: &Idp) -> Option<TestServer> {
         client_id: CLIENT_ID.to_string(),
         client_secret: Some(CLIENT_SECRET.to_string()),
     }];
+    change(&mut config);
     let state = cantara_server::prepare(config).await.unwrap();
     Some(TestServer {
         app: cantara_server::app(state),
@@ -232,6 +237,8 @@ async fn server(idp: &Idp) -> Option<TestServer> {
 
 struct Answer {
     status: StatusCode,
+    /// The cookie that says a login was started here, as it is sent back.
+    mark: Option<String>,
     location: Option<String>,
     cookie: Option<String>,
     body: String,
@@ -264,10 +271,14 @@ impl TestServer {
                 .map(|(_, token)| token.to_string())
                 .filter(|token| !token.is_empty())
         });
+        let mark = header_text(header::SET_COOKIE)
+            .filter(|cookie| cookie.starts_with("cantara_login_"))
+            .and_then(|cookie| cookie.split(';').next().map(str::to_string));
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         Answer {
             status,
+            mark,
             location,
             cookie,
             body: String::from_utf8_lossy(&body).into_owned(),
@@ -344,11 +355,16 @@ impl TestServer {
             },
         );
         let back = url::Url::parse(&query["redirect_uri"]).unwrap();
-        self.get(
-            &format!("{}?code={code}&state={}", back.path(), query["state"]),
-            None,
-        )
-        .await
+        let request = Request::get(format!(
+            "{}?code={code}&state={}",
+            back.path(),
+            query["state"]
+        ))
+        .header(header::ACCEPT_LANGUAGE, "en")
+        .header(header::COOKIE, sent.mark.expect("the login is marked"))
+        .body(Body::empty())
+        .unwrap();
+        self.send(request).await
     }
 
     async fn me(&self, cookie: &str) -> Me {
@@ -548,4 +564,132 @@ async fn a_token_that_does_not_answer_this_login_is_refused() {
         .await;
     assert_eq!(forged.status, StatusCode::BAD_REQUEST);
     assert!(forged.cookie.is_none());
+}
+
+/// Whoever runs an organisation decides what its own provider says. That must
+/// not open accounts there is more in than this organisation.
+#[tokio::test]
+async fn an_organisations_own_provider_opens_no_account_beyond_it() {
+    let idp = start_idp().await;
+    let Some(server) = server(&idp).await else {
+        return;
+    };
+    let admin = server.admin().await;
+    let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
+    add_provider(&server, &admin, tenant, &idp.base, true).await;
+    let start = "/auth/oidc/t/default/bistum";
+
+    // The administrator of the server, "verified" by the organisation.
+    let refused = server
+        .log_in(&idp, start, &person("admin@example.org"), None)
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert!(refused.cookie.is_none());
+
+    // One of its own people is let in …
+    let hildegard = person("hildegard@bistum.example");
+    let answer = server.log_in(&idp, start, &hildegard, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let cookie = answer.cookie.unwrap();
+
+    // … and an account of theirs is joined by another login of the same
+    // address, as long as it is in this organisation alone.
+    let mut again = hildegard.clone();
+    again.subject = "another-subject".to_string();
+    let answer = server.log_in(&idp, start, &again, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // A second organisation takes them in.
+    let (status, second) = server
+        .json(
+            "POST",
+            "/tenants",
+            &admin,
+            Some(json!({ "name": "Nachbargemeinde", "slug": "nachbar" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let second = second["uuid"].as_str().unwrap().to_string();
+    let (status, _) = server
+        .json(
+            "POST",
+            &format!("/tenants/{second}/invitations"),
+            &admin,
+            Some(json!({ "email": "hildegard@bistum.example" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The first one's provider does not take up the second one's invitation …
+    let mut third = hildegard.clone();
+    third.subject = "a-third-subject".to_string();
+    let answer = server.log_in(&idp, start, &third, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(server.me(&cookie).await.tenants.len(), 1);
+
+    // … the server's own does, and from then on the first one's provider
+    // opens this account no more, not even for a login it knows.
+    let central = person("hildegard@bistum.example");
+    let answer = server
+        .log_in(&idp, "/auth/oidc/zentral", &central, None)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(server.me(&cookie).await.tenants.len(), 2);
+    let refused = server.log_in(&idp, start, &hildegard, None).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert!(refused.cookie.is_none());
+}
+
+/// The address a provider sends somebody back to logs in whoever started that
+/// login, and nobody it is handed on to.
+#[tokio::test]
+async fn a_login_is_finished_in_the_browser_it_was_started_in() {
+    let idp = start_idp().await;
+    let Some(server) = server(&idp).await else {
+        return;
+    };
+    let sent = server.get("/auth/oidc/zentral", None).await;
+    let location = url::Url::parse(&sent.location.unwrap()).unwrap();
+    let query: HashMap<String, String> = location.query_pairs().into_owned().collect();
+    idp.grants.lock().unwrap().insert(
+        "a-code".to_string(),
+        Grant {
+            person: person("admin@example.org"),
+            nonce: query["nonce"].clone(),
+            challenge: query["code_challenge"].clone(),
+            redirect_uri: query["redirect_uri"].clone(),
+        },
+    );
+    let back = format!("/auth/oidc/callback?code=a-code&state={}", query["state"]);
+
+    let elsewhere = server.get(&back, None).await;
+    assert_eq!(elsewhere.status, StatusCode::BAD_REQUEST);
+    assert!(elsewhere.cookie.is_none());
+
+    // And it is not used up by that.
+    let request = Request::get(&back)
+        .header(header::COOKIE, sent.mark.unwrap())
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(server.send(request).await.status, StatusCode::SEE_OTHER);
+}
+
+/// On a server for several organisations, one's provider cannot be used to ask
+/// around in the network the server stands in.
+#[tokio::test]
+async fn a_provider_inside_the_servers_network_is_not_asked() {
+    let idp = start_idp().await;
+    let Some(server) = server_with(&idp, |config| config.allow_private_oidc = false).await else {
+        return;
+    };
+    let admin = server.admin().await;
+    let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
+    add_provider(&server, &admin, tenant, &idp.base, true).await;
+    let refused = server.get("/auth/oidc/t/default/bistum", None).await;
+    assert!(!refused.status.is_redirection(), "{}", refused.status);
+    assert!(refused.location.is_none());
+
+    // The deployment's own is wherever it was configured to be.
+    let sent = server.get("/auth/oidc/zentral", None).await;
+    assert_eq!(sent.status, StatusCode::SEE_OTHER, "{}", sent.body);
 }

@@ -102,6 +102,42 @@ impl Default for Limits {
     }
 }
 
+/// How much an archive that arrived as one file — a running order, a design —
+/// may still unpack to.
+///
+/// Measured against the archive itself rather than by a fixed number: what is
+/// read here is held in memory, and a running order with videos in it may well
+/// be large. But its size is then that of the file somebody chose. Songs shrink
+/// to a third and pictures not at all, so twenty times the size is out of
+/// reach for a real one, and a bomb grows a thousandfold.
+pub struct Budget {
+    left: u64,
+}
+
+impl Budget {
+    pub fn for_archive(bytes: &[u8]) -> Budget {
+        Budget {
+            left: (bytes.len() as u64)
+                .saturating_mul(20)
+                .saturating_add(64 * 1024 * 1024),
+        }
+    }
+
+    /// Everything `entry` holds, unless that is more than is left.
+    pub fn read(&mut self, entry: impl std::io::Read) -> std::io::Result<Vec<u8>> {
+        let mut contents = Vec::new();
+        // One byte more than is left, to tell "exactly" from "too much".
+        let read = std::io::Read::read_to_end(
+            &mut entry.take(self.left.saturating_add(1)),
+            &mut contents,
+        )? as u64;
+        self.left = self.left.checked_sub(read).ok_or_else(|| {
+            std::io::Error::other("the archive unpacks to far more than its own size")
+        })?;
+        Ok(contents)
+    }
+}
+
 /// Why an archive was not unpacked.
 ///
 /// Carries the numbers, because the message reaches a person who added a
@@ -809,5 +845,18 @@ mod tests {
             allowed: 1024 * 1024 * 1024,
         };
         assert!(large.to_string().contains("1024 MB"));
+    }
+
+    /// A file somebody sent may not fill the memory.
+    #[test]
+    fn a_single_archive_has_a_budget() {
+        let mut budget = Budget::for_archive(&[]);
+        let most = 64 * 1024 * 1024;
+        assert_eq!(budget.read(&b"song"[..]).unwrap(), b"song");
+        assert!(budget.read(std::io::repeat(0)).is_err());
+
+        let mut budget = Budget::for_archive(&[]);
+        assert!(budget.read(std::io::repeat(0).take(most)).is_ok());
+        assert!(budget.read(&b"x"[..]).is_err(), "all of it together");
     }
 }
