@@ -24,6 +24,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{Client, client_for};
+use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::RunningPresentation;
 
 /// What the settings and the presentation options show about a share.
@@ -47,6 +48,10 @@ struct Shared {
     seen: Option<RunningPresentation>,
     /// The pictures, documents and videos `published` names.
     media: Vec<String>,
+    /// Every file this program itself has put on a slide or behind one since
+    /// the share began. What a controller names beyond these is not on offer —
+    /// see [`leave_out_files_not_ours`].
+    ours: std::collections::HashSet<String>,
     /// What the server says it is, as of the last message from it.
     remote: Option<Value>,
     /// Messages sent and not yet reflected back. While any are on their way,
@@ -156,6 +161,7 @@ pub fn start(instance: Uuid, tenant: Uuid, session: SessionInfo) -> Result<(), S
             published: None,
             seen: None,
             media: Vec::new(),
+            ours: Default::default(),
             remote: None,
             in_flight: 0,
             remote_changed: false,
@@ -194,6 +200,9 @@ fn tell(shared: &mut Shared, now: &RunningPresentation) {
     let Ok(value) = serde_json::to_value(now) else {
         return;
     };
+    // A change that came from a controller has been through `take_up`, which
+    // left nothing in it that was not here already.
+    files_named_by(&value, &mut shared.ours);
     if shared.published.as_ref() == Some(&value) {
         shared.seen = Some(now.clone());
         return;
@@ -264,6 +273,9 @@ pub async fn upload_media() {
             .media
             .iter()
             .filter(|path| !shared.uploaded.contains(*path) && !shared.uploading.contains(*path))
+            // A slide shows pictures, documents and videos. A path that is none
+            // of these — out of a design somebody sent, say — stays here.
+            .filter(|path| SourceFileType::of(path).is_some())
             .cloned()
             .collect();
         if wanted.is_empty() {
@@ -327,11 +339,88 @@ fn take_up(shared: &mut Shared) -> Option<RunningPresentation> {
         return None;
     }
     let remote = shared.remote.clone()?;
-    let presentation = serde_json::from_value(remote.clone()).ok()?;
-    shared.media = cantara_api::media_paths(&remote);
+    let mut theirs = remote.clone();
+    if leave_out_files_not_ours(&mut theirs, &shared.ours) {
+        log::warn!("a controller named a file this presentation does not show; it is left out");
+    }
+    let presentation = serde_json::from_value(theirs.clone()).ok()?;
+    shared.media = cantara_api::media_paths(&theirs);
     shared.published = Some(remote);
     shared.seen = None;
     Some(presentation)
+}
+
+/// The fields of a presentation that name a file on this computer.
+const FILE_FIELDS: [&str; 5] = [
+    "picture_path",
+    "pdf_path",
+    "video_path",
+    "linked_file",
+    // Of a source file: a chapter's own, and a design's background picture.
+    "path",
+];
+
+/// The file a field names, without the page a picture of a document carries.
+fn file_of(path: &str) -> &str {
+    path.rsplit_once("#page=").map_or(path, |(file, _)| file)
+}
+
+/// Adds every file `value` names to `found`.
+fn files_named_by(value: &Value, found: &mut std::collections::HashSet<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                match value.as_str() {
+                    Some(path) if FILE_FIELDS.contains(&key.as_str()) => {
+                        found.insert(file_of(path).to_string());
+                    }
+                    _ => files_named_by(value, found),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| files_named_by(item, found)),
+        _ => {}
+    }
+}
+
+/// Takes the files out of `value` that are not among `ours`, and says whether
+/// there were any.
+///
+/// A controller moves what is shown; the files are on this computer, and a
+/// controller has no business choosing among them. Whatever path arrived used
+/// to be opened, drawn and handed to the server — so anybody holding the link
+/// to control a presentation could read any file the person presenting can.
+/// The name of a file that is not on offer is emptied rather than the change
+/// refused, so that everything else in it still happens.
+fn leave_out_files_not_ours(value: &mut Value, ours: &std::collections::HashSet<String>) -> bool {
+    match value {
+        Value::Object(map) => {
+            let mut left_out = false;
+            for (key, value) in map {
+                match value.as_str() {
+                    Some(path) if FILE_FIELDS.contains(&key.as_str()) => {
+                        if !path.is_empty() && !ours.contains(file_of(path)) {
+                            *value = Value::String(String::new());
+                            left_out = true;
+                        }
+                    }
+                    _ => {
+                        let changed = leave_out_files_not_ours(value, ours);
+                        // A background without a file is no background.
+                        if changed && key == "background_image" {
+                            *value = Value::Null;
+                        }
+                        left_out |= changed;
+                    }
+                }
+            }
+            left_out
+        }
+        Value::Array(items) => items.iter_mut().fold(false, |left_out, item| {
+            leave_out_files_not_ours(item, ours) | left_out
+        }),
+        _ => false,
+    }
 }
 
 // ── The connection ───────────────────────────────────────────────────────────
@@ -526,6 +615,7 @@ mod tests {
             published: None,
             seen: None,
             media: Vec::new(),
+            ours: Default::default(),
             remote: None,
             in_flight: 0,
             remote_changed: false,
@@ -564,6 +654,80 @@ mod tests {
 
         tell(&mut shared, &first);
         assert!(sent().is_some_and(|message| message.contains("is_black_screen")));
+    }
+
+    /// Whoever controls a presentation says what is shown, not which files of
+    /// this computer are read.
+    #[test]
+    fn a_controller_cannot_ask_for_a_file_that_is_not_shown() {
+        let (mut shared, mut sent) = listened_to();
+        let first = crate::logic::fixtures::picture_service();
+        tell(&mut shared, &first);
+        let offered = shared.media.clone();
+        assert_eq!(offered.len(), 1);
+        while sent.try_recv().is_ok() {}
+
+        let mut state = serde_json::to_value(&first).unwrap();
+        fn point_elsewhere(value: &mut Value) {
+            match value {
+                Value::Object(map) => {
+                    for (key, value) in map {
+                        if key == "picture_path" {
+                            *value = json!("/home/somebody/.ssh/id_rsa#page=1");
+                        } else {
+                            point_elsewhere(value);
+                        }
+                    }
+                }
+                Value::Array(items) => items.iter_mut().for_each(point_elsewhere),
+                _ => {}
+            }
+        }
+        point_elsewhere(&mut state);
+        state["is_black_screen"] = json!(true);
+        shared.remote = Some(state);
+        shared.in_flight = 0;
+        settle(&mut shared);
+
+        let theirs = take_up(&mut shared).expect("the rest of the change");
+        assert!(theirs.is_black_screen, "what they may do still happens");
+        assert!(shared.media.is_empty(), "{:?}", shared.media);
+        let shown = serde_json::to_string(&theirs).unwrap();
+        assert!(!shown.contains("id_rsa"), "{shown}");
+
+        // Nor by way of the next change made here.
+        tell(&mut shared, &theirs);
+        assert!(shared.media.is_empty(), "{:?}", shared.media);
+
+        // What was shown before may be shown again.
+        shared.remote = serde_json::to_value(&first).ok();
+        shared.in_flight = 0;
+        settle(&mut shared);
+        assert!(take_up(&mut shared) == Some(first));
+        assert_eq!(shared.media, offered);
+    }
+
+    /// A file named in any of the places a presentation names one.
+    #[test]
+    fn a_file_is_left_out_wherever_it_is_named() {
+        let ours = std::collections::HashSet::from(["/songs/a.pdf".to_string()]);
+        let mut state = json!({
+            "slides": [{ "pdf_path": "/songs/a.pdf" }, { "picture_path": "/songs/a.pdf#page=2" }],
+            "design": { "background_image": { "name": "x", "path": "/etc/passwd" } },
+            "source_file": { "name": "x", "path": "/etc/passwd" },
+            "clip": { "video_path": "/etc/passwd" },
+        });
+        assert!(leave_out_files_not_ours(&mut state, &ours));
+        assert_eq!(
+            state,
+            json!({
+                "slides": [{ "pdf_path": "/songs/a.pdf" }, { "picture_path": "/songs/a.pdf#page=2" }],
+                "design": { "background_image": null },
+                "source_file": { "name": "x", "path": "" },
+                "clip": { "video_path": "" },
+            })
+        );
+        assert!(!leave_out_files_not_ours(&mut state, &ours));
     }
 
     #[test]

@@ -1272,6 +1272,17 @@ async fn socket(
     })
 }
 
+/// Whether `path` can only lead to a file inside the program's own folder.
+///
+/// What answers it takes the path as it comes: it decodes it a second time,
+/// ends the program where that is not text, and follows a `..` out of the
+/// folder. So nothing gets that far that is more than plain names — no `%`
+/// left to decode, no step up, no root, no drive.
+fn names_an_asset(path: &str) -> bool {
+    path.split('/')
+        .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['%', '\\', ':', '\0']))
+}
+
 /// A file of the program's own: a stylesheet, a font, the PDF viewer.
 async fn asset(
     State(shared): State<Arc<Shared>>,
@@ -1280,6 +1291,10 @@ async fn asset(
 ) -> Response {
     if !shared.may_fetch(&headers) {
         return locked();
+    }
+
+    if !names_an_asset(&path) {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
     }
 
     match dioxus::asset_resolver::native::serve_asset(&format!("/assets/{path}")) {
@@ -1599,6 +1614,33 @@ mod tests {
         // videos of the service that has finished go with it.
         shared.set_videos(video_paths(None));
         assert!(!shared.may_serve_video("clip.mp4"));
+    }
+
+    /// The folder of the program's own files is all there is to be had.
+    #[test]
+    fn an_asset_is_a_file_of_the_programs_own() {
+        for asset in [
+            "main.css",
+            "fonts/Noto Sans.ttf",
+            "pdfjs/build/pdf.mjs",
+            "a..b.js",
+        ] {
+            assert!(names_an_asset(asset), "{asset}");
+        }
+        for other in [
+            "",
+            "../Cargo.toml",
+            "fonts/../../secret",
+            "/etc/passwd",
+            "fonts//etc/passwd",
+            "./main.css",
+            "..\\..\\secret",
+            "C:/secret",
+            "%2e%2e/secret",
+            "%FF",
+        ] {
+            assert!(!names_an_asset(other), "{other}");
+        }
     }
 
     /// The router builds at all.

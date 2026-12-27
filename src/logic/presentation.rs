@@ -193,16 +193,37 @@ pub fn get_markdown_html(main_text: &str) -> Option<&str> {
     main_text.strip_prefix(MARKDOWN_HTML_PREFIX)
 }
 
+/// HTML as it may be put into a page: what Markdown can say, and nothing that
+/// runs.
+///
+/// Rendered Markdown is safe by itself. But a slide's text says of itself that
+/// it is rendered Markdown, by starting with [MARKDOWN_HTML_PREFIX], and a
+/// slide's text also comes out of a song file somebody sent, or from whoever
+/// controls a shared presentation. So it is cleaned where it is put into the
+/// page, wherever it came from.
+pub fn clean_html(html: &str) -> String {
+    static CLEANER: std::sync::LazyLock<ammonia::Builder<'static>> =
+        std::sync::LazyLock::new(|| {
+            let mut cleaner = ammonia::Builder::default();
+            cleaner
+                .link_rel(None)
+                // The language of a code block.
+                .add_tag_attributes("code", ["class"]);
+            cleaner
+        });
+    CLEANER.clean(html).to_string()
+}
+
 /// Renders Markdown source to HTML for reading it as a document.
 ///
 /// Unlike [slides_from_markdown] nothing is split here: a `---` line is a
 /// horizontal rule again, because a document is read as a whole and only a
 /// presentation needs it cut into slides. Text that already carries the
-/// [MARKDOWN_HTML_PREFIX] is passed through, so a slide's stored HTML can be
+/// [MARKDOWN_HTML_PREFIX] is only cleaned ([clean_html]), so a slide's stored HTML can be
 /// shown without rendering it twice.
 pub fn markdown_to_html(source: &str) -> String {
     match get_markdown_html(source) {
-        Some(html) => html.to_string(),
+        Some(html) => clean_html(html),
         None => markdown::to_html(source),
     }
 }
@@ -2375,6 +2396,45 @@ mod tests {
 
         let already_rendered = format!("{MARKDOWN_HTML_PREFIX}<h1>Hello</h1>");
         assert_eq!(markdown_to_html(&already_rendered), "<h1>Hello</h1>");
+    }
+
+    /// A text can claim to be rendered Markdown and be anything.
+    #[test]
+    fn html_that_runs_is_taken_out() {
+        for bad in [
+            "<img src=x onerror=alert(1)>",
+            "<script>alert(1)</script>",
+            "<svg onload=alert(1)></svg>",
+            "<iframe src=\"file:///etc/passwd\"></iframe>",
+            "<a href=\"javascript:alert(1)\">x</a>",
+            "<p style=\"position:fixed\" onclick=\"alert(1)\">x</p>",
+        ] {
+            let html = markdown_to_html(&format!("{MARKDOWN_HTML_PREFIX}{bad}"));
+            for part in ["alert", "file:", "<script", "<svg", "<iframe", "style="] {
+                assert!(!html.contains(part), "{bad} became {html}");
+            }
+        }
+    }
+
+    /// Cleaning leaves what Markdown says as it is.
+    #[test]
+    fn rendered_markdown_survives_cleaning() {
+        let html = markdown::to_html(
+            "# A\n\n> b *c* **d**\n\n3. e\n4. [f](https://example.org \"g\")\n\n```rust\nh\n```\n\n![i](j.png)",
+        );
+        let cleaned = clean_html(&html);
+        for part in [
+            "<h1>A</h1>",
+            "<blockquote>",
+            "<em>c</em>",
+            "<strong>d</strong>",
+            "<ol start=\"3\">",
+            "href=\"https://example.org\"",
+            "class=\"language-rust\"",
+            "src=\"j.png\"",
+        ] {
+            assert!(cleaned.contains(part), "{part} is missing in {cleaned}");
+        }
     }
 
     #[test]

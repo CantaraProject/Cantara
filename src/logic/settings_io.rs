@@ -450,8 +450,17 @@ pub fn import_design(
 ) -> Result<DesignImportOutcome, SelectionIoError> {
     let mut outcome = DesignImportOutcome::default();
     let mut design = package.design.clone();
+    // The path in the design is one on another computer, or whatever somebody
+    // wrote there. Here it would name some file of this one, which would then
+    // be shown and shared.
+    if let Some(template) = design.presentation_design_settings.template_mut() {
+        template.background_image = None;
+    }
 
-    if let Some((file_name, bytes)) = &package.background_image {
+    if let Some((file_name, bytes)) = &package.background_image
+        && SourceFileType::of(&crate::logic::selection_io::plain_file_name(file_name))
+            == Some(SourceFileType::Image)
+    {
         let path = write_beside(picture_folder, file_name, bytes)?;
         if let Some(template) = design.presentation_design_settings.template_mut()
             && let Some(picture) = ImageSourceFile::new(SourceFile {
@@ -493,6 +502,7 @@ fn write_beside(
     file_name: &str,
     content: &[u8],
 ) -> Result<PathBuf, SelectionIoError> {
+    let file_name = &crate::logic::selection_io::plain_file_name(file_name);
     std::fs::create_dir_all(folder).map_err(|error| SelectionIoError::Unreadable {
         name: folder.display().to_string(),
         reason: error.to_string(),
@@ -827,6 +837,38 @@ mod tests {
                 .map(|picture| picture.as_source().path.clone()),
             Some(written)
         );
+    }
+
+    /// A design that names a picture and brings none names a file of *this*
+    /// computer, if any. It must not be shown, and so not shared either.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn an_imported_design_names_no_file_it_did_not_bring() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut settings = Settings::default();
+        let mut design = design_with_font("Arial");
+        design
+            .presentation_design_settings
+            .template_mut()
+            .expect("a template")
+            .background_image = ImageSourceFile::new(SourceFile {
+            name: "private".to_string(),
+            file_type: SourceFileType::Image,
+            md5_hash: None,
+            relative_path: None,
+            path: PathBuf::from("/home/somebody/private.jpg"),
+        });
+        let package = DesignPackage {
+            design,
+            background_image: None,
+            fonts: vec![],
+        };
+
+        import_design(&mut settings, &package, folder.path()).expect("imported");
+
+        let imported = settings.presentation_designs.last().expect("the design");
+        let template = imported.presentation_design_settings.template();
+        assert_eq!(template.expect("a template").background_image, None);
     }
 
     /// Two divisions that differ only in their name are one division: what is

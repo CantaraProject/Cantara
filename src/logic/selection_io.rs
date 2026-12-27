@@ -1115,6 +1115,11 @@ pub fn import_selection(
                     outcome.left_out += 1;
                     continue;
                 };
+                // Nothing is written that could not be shown anyway.
+                if SourceFileType::of(&plain_file_name(&entry.item.file_name)).is_none() {
+                    outcome.left_out += 1;
+                    continue;
+                }
                 let path = write_asset(directory, &entry.item.file_name, content)?;
                 outcome.written.push(path.clone());
                 Some(path)
@@ -1130,6 +1135,33 @@ pub fn import_selection(
     Ok(outcome)
 }
 
+/// A file name out of somebody else's file, as a name and nothing more.
+///
+/// Whatever is imported says itself what its files are called, and that is put
+/// after the folder they go into. Taken as it is, `../../.config/autostart/x`
+/// or an absolute path would lead out of that folder — on Windows also by way
+/// of a backslash or a drive.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn plain_file_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let cleaned: String = last
+        .chars()
+        .map(|character| match character {
+            ':' => '_',
+            other if other.is_control() => '_',
+            other => other,
+        })
+        .collect();
+    // No hidden files, and no `..`; Windows drops dots and spaces at the end.
+    let cleaned = cleaned
+        .trim_start_matches(['.', ' '])
+        .trim_end_matches(['.', ' ']);
+    match cleaned {
+        "" => "file".to_string(),
+        name => name.to_string(),
+    }
+}
+
 /// Writes one element into `directory` without overwriting anything.
 ///
 /// A file of the same name that is already there and already holds the same
@@ -1143,6 +1175,7 @@ fn write_asset(
     file_name: &str,
     content: &[u8],
 ) -> Result<PathBuf, SelectionIoError> {
+    let file_name = &plain_file_name(file_name);
     std::fs::create_dir_all(directory).map_err(|error| SelectionIoError::Unreadable {
         name: directory.display().to_string(),
         reason: error.to_string(),
@@ -2041,5 +2074,55 @@ mod tests {
         };
 
         assert!(selected_item_of(&resolved, None).is_none());
+    }
+
+    /// What a file is called is up to whoever made the running order. Where it
+    /// goes is not.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn an_imported_file_stays_in_the_folder_it_goes_into() {
+        let outer = tempfile::tempdir().expect("a folder");
+        let library = outer.path().join("library");
+        let song = "#title: A\n\nb\n";
+        let absolute = outer.path().join("absolute.song");
+        for name in [
+            "../outside.song",
+            "..\\outside.song",
+            "../../a/b/outside.song",
+            absolute.to_str().unwrap(),
+        ] {
+            let path = write_asset(&library, name, song.as_bytes()).expect("written");
+            assert_eq!(path.parent(), Some(library.as_path()), "{name}");
+        }
+        let beside: Vec<_> = std::fs::read_dir(outer.path()).unwrap().flatten().collect();
+        assert_eq!(beside.len(), 1, "{beside:?}");
+
+        for (name, plain) in [
+            ("Amazing Grace (2).song.yml", "Amazing Grace (2).song.yml"),
+            ("C:\\x\\a.song", "a.song"),
+            ("a.song:stream", "a.song_stream"),
+            (".bashrc", "bashrc"),
+            ("..", "file"),
+            ("", "file"),
+        ] {
+            assert_eq!(plain_file_name(name), plain);
+        }
+    }
+
+    /// Only what Cantara can show is written at all.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_file_that_cannot_be_shown_is_not_written() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let resolved = ResolvedSelection {
+            items: vec![ResolvedItem {
+                item: DocumentItem::of_file("evil.desktop", b"[Desktop Entry]".to_vec()),
+                origin: AssetOrigin::New,
+            }],
+            ..Default::default()
+        };
+        let outcome = import_selection(&resolved, folder.path()).expect("imported");
+        assert_eq!(outcome.left_out, 1);
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 }

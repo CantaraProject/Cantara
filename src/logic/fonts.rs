@@ -347,6 +347,8 @@ pub enum InstallError {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn install(file_name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, InstallError> {
     let folder = imported_folder().ok_or(InstallError::NoFolder)?;
+    // The name comes out of a design somebody else made.
+    let file_name = &crate::logic::selection_io::plain_file_name(file_name);
     if font_format(file_name).is_none() {
         return Err(InstallError::NotAFont(file_name.to_string()));
     }

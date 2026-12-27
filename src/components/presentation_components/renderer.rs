@@ -729,7 +729,7 @@ fn slide_body(
         SlideContent::SingleLanguageMainContent(main_slide) => {
             let text = main_slide.clone().main_text();
             if let Some(html) = get_markdown_html(&text) {
-                let html_owned = html.to_string();
+                let html_owned = crate::logic::presentation::clean_html(html);
                 rsx! {
                     MarkdownSlideComponent {
                         html_content: html_owned,
