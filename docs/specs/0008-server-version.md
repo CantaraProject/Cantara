@@ -746,6 +746,9 @@ is skipped. Covered:
 - without joining, only somebody invited gets in, and the invitation is used up;
 - an existing account is joined to a provider by a verified e-mail address
   only;
+- a tenant's own provider opens only accounts that are in that tenant alone,
+  and never a server administrator's — who runs the tenant decides what its
+  provider vouches for;
 - an ID token with somebody else's nonce, and a state the server never handed
   out, are refused.
 

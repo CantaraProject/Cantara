@@ -1754,3 +1754,100 @@ async fn the_web_build_is_sent_compressed_and_kept_by_the_browser() {
     assert_eq!(get("/s/a-link").await, ("gzip".into(), asked.clone()));
     assert_eq!(get("/assets/old-dxh0.js").await, ("gzip".into(), asked));
 }
+
+/// What somebody uploaded is served from the address people are logged in at,
+/// so a page among it must not run there.
+#[tokio::test]
+async fn an_uploaded_page_does_not_run_on_the_servers_address() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Seite" })),
+        )
+        .await;
+    for (name, shown) in [
+        ("a.html", false),
+        ("a.svg", false),
+        ("a.png", true),
+        ("a.pdf", true),
+    ] {
+        let media = format!("{API_PREFIX}/sessions/{}/media?path={name}", session.uuid);
+        let request = server
+            .request("PUT", &media, &admin)
+            .body(Body::from("content"))
+            .unwrap();
+        assert_eq!(server.send(request).await.0, StatusCode::NO_CONTENT);
+        let request = server
+            .request("GET", &media, &admin)
+            .body(Body::empty())
+            .unwrap();
+        let (status, _, headers) = server.send(request).await;
+        assert_eq!(status, StatusCode::OK);
+        let text = |name| {
+            headers
+                .get(name)
+                .and_then(|value: &header::HeaderValue| value.to_str().ok())
+                .unwrap_or_default()
+        };
+        assert_eq!(text(header::X_CONTENT_TYPE_OPTIONS), "nosniff", "{name}");
+        assert_eq!(
+            text(header::CONTENT_DISPOSITION).starts_with("inline"),
+            shown,
+            "{name}"
+        );
+        assert_eq!(
+            text(header::CONTENT_SECURITY_POLICY).contains("sandbox"),
+            !shown,
+            "{name}"
+        );
+    }
+}
+
+/// What anybody can send is small; only an upload may be large.
+#[tokio::test]
+async fn only_an_upload_may_be_large() {
+    let Some(server) = server().await else { return };
+    let long = "x".repeat(100 * 1024);
+    for (path, body) in [
+        ("/auth/login", json!({ "email": long, "password": "x" })),
+        (
+            "/auth/register",
+            json!({ "email": "a@example.org", "password": long, "display_name": "x" }),
+        ),
+    ] {
+        assert_eq!(
+            server.status("POST", path, &As::Nobody, Some(body)).await,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{path}"
+        );
+    }
+    let request = Request::post("/login")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!("email={long}&password=x")))
+        .unwrap();
+    assert_eq!(server.send(request).await.0, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Bilder" })),
+        )
+        .await;
+    let (status, answer) = server
+        .upload(
+            &format!("/tenants/{tenant}/libraries/{}/items", library.uuid),
+            &admin,
+            "gross.png",
+            &vec![7u8; cantara_server::BODY_LIMIT + 1024],
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+}

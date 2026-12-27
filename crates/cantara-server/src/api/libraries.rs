@@ -2,7 +2,9 @@
 
 use axum::Json;
 use axum::extract::{Multipart, Path, Query, Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, ETAG};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, ETAG, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use cantara_api::{
@@ -528,6 +530,18 @@ pub async fn content(
     serve_blob(&state, &location.sha256, &location.file_name, request).await
 }
 
+/// Whether a browser can show a file of this type without running anything
+/// that is in it.
+fn is_harmless(mime: &mime_guess::Mime) -> bool {
+    match mime.type_().as_str() {
+        "image" => mime.subtype() != "svg" && mime.suffix().is_none(),
+        "audio" | "video" => true,
+        "application" => mime.subtype() == "pdf",
+        "text" => mime.subtype() == "plain",
+        _ => false,
+    }
+}
+
 pub async fn serve_blob(
     state: &AppState,
     sha256: &str,
@@ -544,8 +558,23 @@ pub async fn serve_blob(
     if let Ok(etag) = HeaderValue::from_str(&format!("\"{sha256}\"")) {
         headers.insert(ETAG, etag);
     }
+    // What is served here was uploaded by somebody, and it is served from the
+    // address people are logged in at. Only what cannot carry a script is
+    // shown by the browser; anything else is a download, and one that could
+    // do nothing if it were opened after all. An `<img>` shows an SVG
+    // regardless.
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    let harmless = is_harmless(&mime);
+    if !harmless {
+        headers.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        );
+    }
+    let shown = if harmless { "inline" } else { "attachment" };
     let encoded: String = url::form_urlencoded::byte_serialize(file_name.as_bytes()).collect();
-    if let Ok(disposition) = HeaderValue::from_str(&format!("inline; filename*=UTF-8''{encoded}")) {
+    if let Ok(disposition) = HeaderValue::from_str(&format!("{shown}; filename*=UTF-8''{encoded}"))
+    {
         headers.insert(CONTENT_DISPOSITION, disposition);
     }
     Ok(response.into_response())
@@ -704,7 +733,23 @@ fn common_root(names: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::common_root;
+    use super::{common_root, is_harmless};
+
+    #[test]
+    fn only_what_cannot_run_is_shown_by_the_browser() {
+        let harmless =
+            |name: &str| is_harmless(&mime_guess::from_path(name).first_or_octet_stream());
+        for name in [
+            "a.png", "a.jpg", "a.webp", "a.pdf", "a.mp4", "a.webm", "a.txt",
+        ] {
+            assert!(harmless(name), "{name}");
+        }
+        for name in [
+            "a.html", "a.htm", "a.xhtml", "a.svg", "a.svgz", "a.xml", "a.js", "a.song", "a",
+        ] {
+            assert!(!harmless(name), "{name}");
+        }
+    }
 
     #[test]
     fn a_single_top_folder_is_the_root() {

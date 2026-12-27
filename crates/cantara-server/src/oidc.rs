@@ -321,6 +321,7 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
     let user = find_or_create(
         state,
         &provider.id,
+        found.tenant.map(|(tenant, _)| tenant),
         &subject,
         email.as_deref(),
         verified,
@@ -399,9 +400,53 @@ async fn create_unasked(
     Ok(user)
 }
 
+/// Whether an organisation's own provider may let somebody into `user`.
+///
+/// Whoever administers the organisation decides what that provider says, up to
+/// and including whose address it vouches for. So it opens only accounts there
+/// is nothing in beyond that organisation: not a server administrator's, and
+/// not one that is in another organisation too. Asked at every login and not
+/// only at the first — the account may have joined another one since, and the
+/// provider may have been pointed somewhere else.
+async fn within_reach(state: &AppState, tenant: Uuid, user: &CurrentUser) -> AppResult<bool> {
+    if user.is_server_admin {
+        return Ok(false);
+    }
+    let elsewhere: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM memberships WHERE user_uuid = $1 AND tenant_uuid <> $2)",
+    )
+    .bind(user.uuid)
+    .bind(tenant)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(!elsewhere)
+}
+
+async fn is_member(state: &AppState, tenant: Uuid, user: &CurrentUser) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM memberships WHERE user_uuid = $1 AND tenant_uuid = $2)",
+    )
+    .bind(user.uuid)
+    .bind(tenant)
+    .fetch_one(&state.db)
+    .await?)
+}
+
+fn out_of_reach() -> AppError {
+    AppError::BadRequest(
+        "Dieses Konto gehört nicht allein zu dieser Organisation. Bitte melde dich auf der \
+         Anmeldeseite des Servers an. / This account does not belong to this organisation alone. \
+         Please log in on the login page of the server."
+            .to_string(),
+    )
+}
+
+/// The account behind what a provider said. `tenant` is the organisation whose
+/// own provider it is, and `None` for one of the whole server.
 async fn find_or_create(
     state: &AppState,
     provider: &str,
+    tenant: Option<Uuid>,
     subject: &str,
     email: Option<&str>,
     verified: bool,
@@ -424,15 +469,23 @@ async fn find_or_create(
         is_server_admin,
     };
     if let Some(row) = known {
-        return Ok(to_user(row));
+        let user = to_user(row);
+        if let Some(tenant) = tenant
+            && !within_reach(state, tenant, &user).await?
+        {
+            return Err(out_of_reach());
+        }
+        return Ok(user);
     }
 
     let email = email.filter(|_| verified).ok_or(AppError::Forbidden)?;
     let invitation: Option<String> = sqlx::query_scalar(
         "SELECT uuid::text FROM invitations WHERE lower(email) = lower($1) AND accepted_at IS NULL AND expires_at > now()
+            AND ($2::uuid IS NULL OR tenant_uuid = $2)
           ORDER BY created_at DESC LIMIT 1",
     )
     .bind(email)
+    .bind(tenant)
     .fetch_optional(&state.db)
     .await?;
 
@@ -447,7 +500,18 @@ async fn find_or_create(
         // An account that exists is joined to the provider by a verified
         // address — the bootstrap administrator logging in through the
         // organisation's provider for the first time, for one.
-        Some(row) => to_user(row),
+        Some(row) => {
+            let user = to_user(row);
+            // An organisation's own provider joins its members' accounts, and
+            // nobody else's: an address is all it would take.
+            if let Some(tenant) = tenant
+                && !(is_member(state, tenant, &user).await?
+                    && within_reach(state, tenant, &user).await?)
+            {
+                return Err(out_of_reach());
+            }
+            user
+        }
         None => {
             if invitation.is_none() && !state.config.registration_open {
                 return Err(AppError::Forbidden);
@@ -479,11 +543,14 @@ async fn find_or_create(
     .execute(&state.db)
     .await?;
 
-    // Invitations waiting for this address are taken up at once.
+    // Invitations waiting for this address are taken up at once — by an
+    // organisation's own provider only the ones of that organisation.
     let tokens: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT uuid FROM invitations WHERE lower(email) = lower($1) AND accepted_at IS NULL AND expires_at > now()",
+        "SELECT uuid FROM invitations WHERE lower(email) = lower($1) AND accepted_at IS NULL AND expires_at > now()
+            AND ($2::uuid IS NULL OR tenant_uuid = $2)",
     )
     .bind(email)
+    .bind(tenant)
     .fetch_all(&state.db)
     .await?;
     for invitation in tokens {

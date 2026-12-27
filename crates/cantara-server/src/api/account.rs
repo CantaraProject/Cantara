@@ -123,6 +123,11 @@ pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppRe
     if !state.config.password_login {
         return Err(AppError::Forbidden);
     }
+    // No address is longer (RFC 5321), and the brake below keeps what it is
+    // given in memory.
+    if email.trim().len() > 254 {
+        return Err(AppError::Unauthorized);
+    }
     let key = format!("login:{}", email.trim().to_lowercase());
     if !state.limiter.allows(&key) {
         return Err(AppError::TooManyRequests);

@@ -549,3 +549,77 @@ async fn a_token_that_does_not_answer_this_login_is_refused() {
     assert_eq!(forged.status, StatusCode::BAD_REQUEST);
     assert!(forged.cookie.is_none());
 }
+
+/// Whoever runs an organisation decides what its own provider says. That must
+/// not open accounts there is more in than this organisation.
+#[tokio::test]
+async fn an_organisations_own_provider_opens_no_account_beyond_it() {
+    let idp = start_idp().await;
+    let Some(server) = server(&idp).await else {
+        return;
+    };
+    let admin = server.admin().await;
+    let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
+    add_provider(&server, &admin, tenant, &idp.base, true).await;
+    let start = "/auth/oidc/t/default/bistum";
+
+    // The administrator of the server, "verified" by the organisation.
+    let refused = server
+        .log_in(&idp, start, &person("admin@example.org"), None)
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert!(refused.cookie.is_none());
+
+    // One of its own people is let in …
+    let hildegard = person("hildegard@bistum.example");
+    let answer = server.log_in(&idp, start, &hildegard, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    let cookie = answer.cookie.unwrap();
+
+    // … and an account of theirs is joined by another login of the same
+    // address, as long as it is in this organisation alone.
+    let mut again = hildegard.clone();
+    again.subject = "another-subject".to_string();
+    let answer = server.log_in(&idp, start, &again, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+
+    // A second organisation takes them in.
+    let (status, second) = server
+        .json(
+            "POST",
+            "/tenants",
+            &admin,
+            Some(json!({ "name": "Nachbargemeinde", "slug": "nachbar" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let second = second["uuid"].as_str().unwrap().to_string();
+    let (status, _) = server
+        .json(
+            "POST",
+            &format!("/tenants/{second}/invitations"),
+            &admin,
+            Some(json!({ "email": "hildegard@bistum.example" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The first one's provider does not take up the second one's invitation …
+    let mut third = hildegard.clone();
+    third.subject = "a-third-subject".to_string();
+    let answer = server.log_in(&idp, start, &third, None).await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(server.me(&cookie).await.tenants.len(), 1);
+
+    // … the server's own does, and from then on the first one's provider
+    // opens this account no more, not even for a login it knows.
+    let central = person("hildegard@bistum.example");
+    let answer = server
+        .log_in(&idp, "/auth/oidc/zentral", &central, None)
+        .await;
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    assert_eq!(server.me(&cookie).await.tenants.len(), 2);
+    let refused = server.log_in(&idp, start, &hildegard, None).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert!(refused.cookie.is_none());
+}
