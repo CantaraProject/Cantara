@@ -28,7 +28,8 @@ struct Words {
 pub struct SongFacts {
     pub has_notes: bool,
     title: String,
-    /// Without the `uuid`, which a server puts there and nobody else.
+    /// Without the `uuid`, which a server puts there and nobody else, and the
+    /// title, which the classic importer repeats among the tags.
     tags: BTreeMap<String, String>,
     /// The parts as they are sung, one after the other.
     parts: Vec<(SongPartType, Vec<Words>)>,
@@ -59,7 +60,7 @@ impl SongFacts {
                 .tags()
                 .iter()
                 .map(|(key, value)| (key.trim().to_lowercase(), value.trim().to_string()))
-                .filter(|(key, value)| key != "uuid" && !value.is_empty())
+                .filter(|(key, value)| key != "uuid" && key != "title" && !value.is_empty())
                 .collect(),
             parts: song
                 .ordered_parts()
@@ -81,9 +82,10 @@ impl SongFacts {
         }
     }
 
-    /// Whether this song holds everything `other` does: the same title, the
-    /// same tags, and the same parts with the same words. It may have more to
-    /// it than that — the notes, or in which language the words are.
+    /// Whether this song holds everything `other` does: the same title, all of
+    /// its tags, and the same parts with the same words. It may have more to
+    /// it than that — the notes, further tags, or in which language the words
+    /// are.
     pub fn covers(&self, other: &SongFacts) -> bool {
         let same_words = |mine: &Words, theirs: &Words| {
             mine.lines == theirs.lines
@@ -91,7 +93,10 @@ impl SongFacts {
         };
         (self.has_notes || !other.has_notes)
             && self.title == other.title
-            && self.tags == other.tags
+            && other
+                .tags
+                .iter()
+                .all(|(key, value)| self.tags.get(key) == Some(value))
             && self.parts.len() == other.parts.len()
             && self.parts.iter().zip(&other.parts).all(
                 |((mine, my_words), (theirs, their_words))| {
@@ -187,6 +192,11 @@ mod tests {
         let hyphens = yml.replace("Lobe den", "Lo -- be den");
         assert_ne!(hyphens, yml);
         assert!(facts("Lob.song.yml", &hyphens).covers(&original));
+
+        // One that was written by hand need not repeat the title.
+        let by_hand = "version: 0.1\ntitle: Lob\ntags:\n  key: G\nparts:\n  - type: stanza\n    number: 1\n    contents:\n      - type: lyrics\n        content: Lobe den Herren\n";
+        let classic = "#title: Lob\n\nLobe den Herren\n";
+        assert!(facts("Lob.song.yml", by_hand).covers(&facts("Lob.song", classic)));
     }
 
     #[test]
