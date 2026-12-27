@@ -64,8 +64,8 @@ display:
     en: Notes
     de: Noten
   jianpu:
-    en: Numbered notation (Jianpu, 简谱)
-    de: Ziffernnotation (Jianpu, 简谱)
+    en: Use Chinese numbered notation (Jianpu, 简谱)
+    de: Chinesische Ziffernnotation (Jianpu, 简谱) verwenden
   jianpu_hint:
     en: Shows the notes on the slides as the numbers of the scale, as they are read in China. Applies wherever a song is shown with notes.
     de: Zeigt die Noten auf den Folien als Ziffern der Tonleiter, wie sie in China gelesen werden. Gilt überall, wo ein Lied mit Noten gezeigt wird.

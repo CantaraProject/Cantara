@@ -19,9 +19,9 @@ mod cache;
 mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use cache::{count, files_of, forget};
+pub(super) use cache::{count, files_of, forget, look_again};
 #[cfg(target_arch = "wasm32")]
-pub(super) use web::{files_of, forget};
+pub(super) use web::{files_of, forget, look_again};
 
 /// An archive on the network that is a repository.
 #[derive(Clone, Debug, PartialEq)]

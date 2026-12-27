@@ -218,6 +218,16 @@ impl RepositoryType {
         }
     }
 
+    /// Has the next look at the files find what has changed on the network.
+    ///
+    /// A folder and a server are read anew every time anyway. A download is
+    /// otherwise only asked for once in a run of the program.
+    pub async fn look_again(&self) {
+        if let Some(download) = self.download() {
+            downloads::look_again(&download).await;
+        }
+    }
+
     /// Parses a GitHub repository identifier string (e.g. `owner/repo` or
     /// `https://github.com/owner/repo`)
     /// into (owner, repo) tuple. Returns None if the format is invalid.

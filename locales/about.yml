@@ -28,8 +28,8 @@ about:
     en: About the program
     de: Über das Programm
   settings_description:
-    en: The version you are running, who wrote it, and under which licence.
-    de: Die laufende Version, wer sie geschrieben hat und unter welcher Lizenz.
+    en: Information about Cantara, its authors and the licence terms
+    de: Informationen zu Cantara, den Autoren und den Lizenzbedingungen
   settings_button:
     en: Show information about the program
     de: Informationen über das Programm anzeigen

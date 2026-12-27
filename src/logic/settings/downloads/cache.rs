@@ -125,6 +125,14 @@ pub async fn forget(download: &Download) {
     }
 }
 
+/// Has the next [`files_of`] ask the network once more, although it has
+/// answered since the program was started.
+pub async fn look_again(download: &Download) {
+    if let Some(dir) = directory(download) {
+        set_up_to_date(&dir, false);
+    }
+}
+
 /// Asks for the archive and unpacks it, unless it is the one that is known.
 async fn update(dir: &Path, download: &Download, known: Option<&Index>) -> Result<Index, String> {
     let client = http_client_builder()
