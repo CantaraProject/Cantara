@@ -28,6 +28,12 @@
 // Make sure that no terminal window is shown on windows
 #![windows_subsystem = "windows"]
 
+// Named for its `wasm_js` feature alone, see Cargo.toml.
+#[cfg(target_arch = "wasm32")]
+use getrandom as _;
+#[cfg(target_arch = "wasm32")]
+use getrandom_0_4 as _;
+
 mod app_hooks;
 mod components;
 mod logic;

@@ -18,5 +18,8 @@
     "test:server": "playwright test -c playwright.server.config.js",
     "test:window": "cargo build --features test-harness && ./target/debug/cantara --test-harness measure",
     "test:stress": "cargo build --features test-harness && playwright test -c playwright.stress.config.js"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

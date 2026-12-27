@@ -18,6 +18,7 @@ on:
       - Cargo.lock
       - packaging/android/**
       - packaging/scripts/build-android-apk.sh
+      - packaging/scripts/test-android-relaunch.py
       - src/components/file_input.rs
       - src/logic/android_share.rs
       - src/logic/outgoing_files.rs
@@ -46,8 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -58,7 +59,7 @@ jobs:
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the npm packages of the build and the test
@@ -94,8 +95,11 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: node tests/android/files.mjs out/cantara.apk files
-      - uses: actions/upload-artifact@v4
+          # The first is about the activity, which is in packaging/android too.
+          script: |
+            python3 -u packaging/scripts/test-android-relaunch.py out/cantara.apk files/relaunch
+            node tests/android/files.mjs out/cantara.apk files
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: android-files

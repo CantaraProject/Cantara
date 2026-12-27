@@ -20,7 +20,7 @@ static KEYRING: AtomicBool = AtomicBool::new(true);
 
 /// Keeps tokens out of the keyring from now on; [`store`] then reports that it
 /// could not keep them, and they go into the settings instead.
-#[cfg_attr(not(feature = "test-harness"), allow(dead_code))]
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub fn without_keyring() {
     KEYRING.store(false, Ordering::Relaxed);
 }

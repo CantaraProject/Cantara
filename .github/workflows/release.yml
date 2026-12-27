@@ -21,9 +21,10 @@ name: Release packages
 # installers are installed silently and Cantara started from each, the .deb,
 # the AppImage (in a bare Debian, to show that it brings what it needs) and
 # the Flatpak run under a virtual display, both macOS apps on the runner (the
-# Intel one under Rosetta), the APK on an Android emulator. Each check also
-# requires the web view to have come up. A package that builds but does not
-# start is a failed job, not an asset.
+# Intel one under Rosetta). Each check also requires the web view to have come
+# up. A package that builds but does not start is a failed job, not an asset.
+# The APK is the exception: it is attached as soon as it is built, and started
+# on an emulator with every change instead (`test-android` in dioxus.yml).
 #
 # To build the packages for a release again — after fixing this workflow, say —
 # run it by hand with the release's tag. Existing assets are replaced.
@@ -76,7 +77,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       version_core: ${{ steps.version.outputs.version_core }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
       - id: version
@@ -92,10 +93,10 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the npm packages the build embeds
@@ -144,13 +145,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./packaging/scripts/smoke-test-windows.ps1 "out/Cantara-$env:VERSION-windows-x64-setup-with-webview2.exe" smoke/offline
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-windows
           path: smoke/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: packages-windows
           path: out/*
@@ -166,7 +167,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
       - name: Install the build dependencies
@@ -178,7 +179,7 @@ jobs:
           # every GStreamer plugin installed here goes into it.
           sudo apt-get install -y patchelf gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-gl
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the npm packages the build embeds
@@ -192,7 +193,7 @@ jobs:
       # version; the cache keeps the binary for the next release.
       - name: Restore dioxus-cli
         id: dx-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cargo/bin/dx
           key: dx-${{ env.DIOXUS_CLI_VERSION }}-ubuntu-22.04
@@ -249,13 +250,13 @@ jobs:
             apt-get install -y -qq xvfb procps dbus imagemagick libegl1 libgl1 libgles2 > /dev/null
             APPIMAGE_EXTRACT_AND_RUN=1 packaging/scripts/smoke-test-linux.sh smoke/appimage ./out/Cantara-'"${VERSION}"'-x86_64.AppImage
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-linux
           path: smoke/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: packages-linux
           path: out/*
@@ -287,10 +288,10 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the npm packages the build embeds
@@ -397,7 +398,7 @@ jobs:
           hdiutil create -volname "Cantara ${VERSION}" -srcfolder "$staging" -ov -format UDZO \
             "out/Cantara-${VERSION}-macos-${{ matrix.arch }}.dmg"
           hdiutil verify "out/Cantara-${VERSION}-macos-${{ matrix.arch }}.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: packages-macos-${{ matrix.arch }}
           path: out/*
@@ -413,10 +414,10 @@ jobs:
       ANDROID_API_LEVEL: "34"
       ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -427,7 +428,7 @@ jobs:
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the npm packages the build embeds
@@ -449,67 +450,28 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: packaging/scripts/build-android-apk.sh "out/Cantara-${VERSION}-android.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: packages-android
           path: out/*
           if-no-files-found: error
 
-  # The APK on an emulator, before it goes anywhere near a phone. x86_64,
-  # because that is what runs at full speed on the runner; it is the same
-  # build as the arm64 library next to it in the APK.
-  android-test:
-    name: Start the APK on an emulator
-    needs: android
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: packages-android
-          path: apk
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: packaging/scripts/smoke-test-android.sh "$(ls apk/*.apk | head -n 1)" smoke/android
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-android
-          path: smoke/
-          if-no-files-found: ignore
-
   publish:
     name: Attach to the release
-    needs: [version, windows, linux, flatpak, macos, android, android-test]
+    needs: [version, windows, linux, flatpak, macos, android]
     # Whatever was built is attached even when another platform failed, so
     # that one broken runner does not hold back the rest; the job still fails
-    # afterwards, to make the gap visible. An APK that did not start on the
-    # emulator is never attached.
+    # afterwards, to make the gap visible.
     if: ${{ !cancelled() && needs.version.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: packages-*
           path: artifacts
           merge-multiple: true
-      - name: Leave out an APK that failed on the emulator
-        if: needs.android-test.result != 'success'
-        run: rm -f artifacts/*.apk
       - name: Make sure there is something to attach
         run: |
           if [ -z "$(ls -A artifacts 2> /dev/null)" ]; then

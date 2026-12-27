@@ -22,7 +22,8 @@ The version is taken from the release's tag (`v3.0.0`, `v3.1.0-beta.1`) and
 stamped into `Cargo.toml` before the build; the tag is what decides, not what
 `Cargo.toml` says at the time. Each package is started once before it is
 attached (see the workflow for how), so a package that builds but does not
-start fails the run instead of reaching anybody.
+start fails the run instead of reaching anybody. The APK is attached
+without that; it is started on an emulator with every change instead.
 
 To build the packages for an existing release again, run the workflow by hand
 (*Actions → Release packages → Run workflow*) with the release's tag. Assets of

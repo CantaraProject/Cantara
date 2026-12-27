@@ -340,3 +340,18 @@ test('the slide in the room is marked', async ({ page, request }) => {
   await next(request);
   await expect(page.locator('.team-slide[data-current="true"]')).toBeVisible();
 });
+
+test('another element is read from its beginning', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 300 });
+  await openTeam(page);
+  await sync(page).click();
+  await mode(page, /Text/).click();
+  const stage = page.locator('.team-stage');
+  await expect(stage.locator('.detail-song-text')).toContainText('Through many dangers');
+  await stage.evaluate((stage) => stage.scrollTo({ top: 120, behavior: 'instant' }));
+  expect(await stage.evaluate((stage) => stage.scrollTop)).toBeGreaterThan(0);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(stage).toContainText('Weiß ich den Weg auch nicht');
+  await expect.poll(() => stage.evaluate((stage) => stage.scrollTop)).toBe(0);
+});

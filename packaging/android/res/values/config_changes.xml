@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The changes of the system that Cantara's activity takes as it is, for
+         `android:configChanges` in the manifest; see
+         packaging/scripts/build-android-apk.sh. A number, because Android 14 has
+         no name for the last of them (the values are ActivityInfo.CONFIG_*):
+
+         0x0000ffff  mcc, mnc, locale, touchscreen, keyboard, keyboardHidden,
+                     navigation, orientation, screenLayout, uiMode, screenSize,
+                     smallestScreenSize, density, layoutDirection, colorMode,
+                     grammaticalGender
+         0x10000000  fontWeightAdjustment
+         0x40000000  fontScale
+         0x80000000  the paths of the assets: other colours of the system, as
+                     with another wallpaper -->
+    <integer name="cantara_config_changes">0xd000ffff</integer>
+</resources>

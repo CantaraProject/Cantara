@@ -88,13 +88,25 @@ fn restore_synced_files() {
 /// still register them as well, for the separate windows the desktop opens:
 /// each of those runs its own `VirtualDom`, in which `App` does not exist.
 pub const PRESENTATION_CSS: Asset = asset!("/assets/presentation.css");
-pub const PRESENTATION_JS: Asset = asset!("/assets/presentation_positioning.js");
+pub const PRESENTATION_JS: Asset = asset!(
+    "/assets/presentation_positioning.js",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 /// Shortens the spoiler of a slide that is too tall for its stage. Registered
 /// before [`MORPH_JS`], which measures where the lines of a new slide are and
 /// has to find them where they will stay.
-pub const SLIDE_FIT_JS: Asset = asset!("/assets/slide_fit.js");
+pub const SLIDE_FIT_JS: Asset = asset!(
+    "/assets/slide_fit.js",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 /// Installs the observer behind [`SlideTransition::Morph`].
-pub const MORPH_JS: Asset = asset!("/assets/morph_transition.js");
+pub const MORPH_JS: Asset = asset!(
+    "/assets/morph_transition.js",
+    // Only dx's web build brings the esbuild that makes it smaller.
+    AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
+);
 
 /// The `%%staffsep` value at which abcjs engraves exactly as it does without
 /// the directive at all.

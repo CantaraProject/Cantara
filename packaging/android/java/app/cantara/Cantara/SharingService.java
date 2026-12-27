@@ -42,6 +42,8 @@ public final class SharingService extends Service {
         return START_NOT_STICKY;
     }
 
+    // Android before 8 has only the builder without a channel.
+    @SuppressWarnings("deprecation")
     private Notification notification(String title) {
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -48,7 +48,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       VERSION: ${{ inputs.version || 'test' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
       - name: Install flatpak-builder
@@ -59,7 +59,7 @@ jobs:
           # namespaces, which is what bubblewrap builds in.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - uses: cargo-bins/cargo-binstall@v1.31.0
@@ -70,7 +70,7 @@ jobs:
         run: packaging/scripts/set-version.sh "$TAG"
       - name: Put the build's downloads next to the sources
         run: packaging/scripts/prepare-flatpak-sources.sh
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: .flatpak-builder
           key: flatpak-builder-${{ hashFiles('packaging/flatpak/app.cantara.Cantara.yml') }}-${{ hashFiles('Cargo.lock') }}
@@ -98,13 +98,13 @@ jobs:
       # that starts under X11 alone says nothing about most desktops.
       - name: Start it under Wayland
         run: SMOKE_SESSION=wayland packaging/scripts/smoke-test-linux.sh smoke/flatpak-wayland flatpak run app.cantara.Cantara
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: smoke-flatpak
           path: smoke/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: packages-flatpak
           path: out/*

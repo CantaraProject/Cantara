@@ -350,50 +350,53 @@ pub fn TeamView(
                     on_select: move |chapter| go_to(Place { chapter, slide: 0 }),
                 }
                 // A place of its own for every page, so that each one is read
-                // from its beginning.
-                main {
-                    key: "{page}",
-                    class: "team-stage",
-                    match (mode, chapter.song.as_ref()) {
-                        (TeamMode::Overview, _) => rsx! {
-                            { slide_tiles(&shown, Tiles {
-                                layout: layout_size(&running.read()),
-                                width: TILE_WIDTH * u32::from(size) / 100,
-                                current: live().map(|live| (live.chapter, live.slide)),
-                                mirrors: false,
-                                centered_in: None,
-                                on_select: Callback::new(move |(chapter, slide)| {
-                                    go_to(Place { chapter, slide });
-                                    preferences.write().mode = TeamMode::Slides;
-                                }),
-                            }) }
-                        },
-                        (TeamMode::Notes, Some(song)) => rsx! {
-                            h3 { "{song.title}" }
-                            match notes {
-                                NotesLayout::Whole => rsx! {
-                                    SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
-                                },
-                                NotesLayout::AsSung => rsx! {
-                                    SungStaffs { song: (**song).clone(), size, current: sung }
-                                },
-                            }
-                        },
-                        (TeamMode::Text, Some(song)) => rsx! {
-                            div { style: "font-size: {size}%;",
-                                SongText { song: (**song).clone(), editable: false, current: sung }
-                            }
-                        },
-                        _ => rsx! {
-                            TeamSlide {
-                                key: "{place.slide}-{media_generation}",
-                                chapter: chapter.clone(),
-                                slide: place.slide,
-                                is_live: live() == Some(place),
-                                layout: layout_size(&running.read()),
-                                size,
-                            }
-                        },
+                // from its beginning. In a list, because Dioxus looks at the
+                // key of nothing else.
+                for page in [page] {
+                    main {
+                        key: "{page}",
+                        class: "team-stage",
+                        match (mode, chapter.song.as_ref()) {
+                            (TeamMode::Overview, _) => rsx! {
+                                { slide_tiles(&shown, Tiles {
+                                    layout: layout_size(&running.read()),
+                                    width: TILE_WIDTH * u32::from(size) / 100,
+                                    current: live().map(|live| (live.chapter, live.slide)),
+                                    mirrors: false,
+                                    centered_in: None,
+                                    on_select: Callback::new(move |(chapter, slide)| {
+                                        go_to(Place { chapter, slide });
+                                        preferences.write().mode = TeamMode::Slides;
+                                    }),
+                                }) }
+                            },
+                            (TeamMode::Notes, Some(song)) => rsx! {
+                                h3 { "{song.title}" }
+                                match notes {
+                                    NotesLayout::Whole => rsx! {
+                                        SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
+                                    },
+                                    NotesLayout::AsSung => rsx! {
+                                        SungStaffs { song: (**song).clone(), size, current: sung }
+                                    },
+                                }
+                            },
+                            (TeamMode::Text, Some(song)) => rsx! {
+                                div { style: "font-size: {size}%;",
+                                    SongText { song: (**song).clone(), editable: false, current: sung }
+                                }
+                            },
+                            _ => rsx! {
+                                TeamSlide {
+                                    key: "{place.slide}-{media_generation}",
+                                    chapter: chapter.clone(),
+                                    slide: place.slide,
+                                    is_live: live() == Some(place),
+                                    layout: layout_size(&running.read()),
+                                    size,
+                                }
+                            },
+                        }
                     }
                 }
             }

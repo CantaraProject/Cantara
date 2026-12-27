@@ -97,18 +97,38 @@ grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"
 # (`[android.application]` in Dioxus.toml); without it the page is always light.
 grep -q 'Theme.AppCompat.DayNight' "$manifest"
 
+# --- What the Gradle plugin warns about ---------------------------------------------
+#
+# Three things in dx's templates that are said differently now: how the native
+# libraries are packed belongs into the build file and not into the manifest, the
+# Kotlin options have a block of their own, and `buildConfig` is switched on in the
+# build file already.
+gradle="$project/app/build.gradle.kts"
+perl -0pi -e 's/\s+android:extractNativeLibs="true"//' "$manifest"
+perl -0pi -e 's/\n    kotlinOptions \{\s*jvmTarget = "17"\s*\}/\n    packaging {\n        jniLibs.useLegacyPackaging = true\n    }/' "$gradle"
+if ! grep -q 'compilerOptions' "$gradle"; then
+    printf '\nkotlin {\n    compilerOptions {\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }\n}\n' >> "$gradle"
+fi
+perl -ni -e 'print unless /^android\.defaults\.buildfeatures\.buildconfig=/' "$project/gradle.properties"
+if grep -q 'extractNativeLibs' "$manifest"; then
+    echo "extractNativeLibs is still in the manifest" >&2
+    exit 1
+fi
+grep -q 'useLegacyPackaging = true' "$gradle"
+grep -q 'buildConfig = true' "$gradle"
+
 # --- Changes of the system while the app runs --------------------------------------
 #
 # Android builds the activity anew when something about the system changes that
 # the activity does not say it handles. wry then makes a second web view, but
 # Dioxus has sent the page to the first one and does not send it again, so the
 # screen stays blank until the app is closed. Right after the phone has started
-# is when such changes come. dx names most of them in the manifest; these are the
-# rest, such as a SIM card that is found (mcc, mnc). The page needs none of them.
-if ! grep -q 'configChanges="[^"]*mcc' "$manifest"; then
-    perl -pi -e 's/(android:configChanges="[^"]*)"/$1|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender"/' "$manifest"
-fi
-grep -q 'configChanges="[^"]*|mcc|mnc|touchscreen|navigation|' "$manifest"
+# is when such changes come. The page needs none of them, so the activity says
+# that it handles them all. As a reference to a number: the one that comes with
+# other colours of the system has no name that could be written into the manifest
+# (packaging/android/res/values/config_changes.xml, copied with the icons below).
+perl -pi -e 's/android:configChanges="[^"]*"/android:configChanges="\@integer\/cantara_config_changes"/' "$manifest"
+grep -q 'android:configChanges="@integer/cantara_config_changes"' "$manifest"
 
 # --- The share sheet -----------------------------------------------------------
 #
@@ -134,6 +154,17 @@ fi
 grep -q 'android:foregroundServiceType="connectedDevice"' "$manifest"
 mkdir -p "$project/app/src/main/java"
 cp -r packaging/android/java/. "$project/app/src/main/java/"
+
+# --- Starting again ---------------------------------------------------------------
+#
+# Should Android build the activity anew after all, for a change that a later
+# version brings: packaging/android/MainActivity.kt starts Cantara again by this
+# activity.
+if ! grep -q 'RestartActivity' "$manifest"; then
+    perl -0pi -e 's|</application>|    <activity\n            android:name="app.cantara.Cantara.RestartActivity"\n            android:exported="false"\n            android:excludeFromRecents="true"\n            android:process=":restart"\n            android:theme="\@android:style/Theme.Translucent.NoTitleBar" />\n    </application>|' "$manifest"
+fi
+grep -q 'android:process=":restart"' "$manifest"
+grep -rq 'fun startAgain' "$project/app/src/main" --include=MainActivity.kt
 
 # --- The icon -----------------------------------------------------------------
 #
