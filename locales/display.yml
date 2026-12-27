@@ -27,6 +27,9 @@ display:
     layout_complex:
       en: "Notation with %{count} language(s) under it: %{languages}"
       de: "Noten mit %{count} Sprache(n) darunter: %{languages}"
+    jianpu:
+      en: Notes as numbers (Jianpu, 简谱)
+      de: Noten als Ziffern (Jianpu, 简谱)
     title_slide:
       en: Begins with a title slide
       de: Beginnt mit einer Titelfolie
@@ -57,6 +60,15 @@ display:
     whole_block:
       en: A whole verse per slide
       de: Eine ganze Strophe je Folie
+  notes:
+    en: Notes
+    de: Noten
+  jianpu:
+    en: Numbered notation (Jianpu, 简谱)
+    de: Ziffernnotation (Jianpu, 简谱)
+  jianpu_hint:
+    en: Shows the notes on the slides as the numbers of the scale, as they are read in China. Applies wherever a song is shown with notes.
+    de: Zeigt die Noten auf den Folien als Ziffern der Tonleiter, wie sie in China gelesen werden. Gilt überall, wo ein Lied mit Noten gezeigt wird.
   mode:
     en: Layout
     de: Layout

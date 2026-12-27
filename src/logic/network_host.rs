@@ -1219,7 +1219,7 @@ mod tests {
         let mut running = crate::logic::presentation::build_presentation(
             &[item],
             &PresentationDesign::default(),
-            &cantara_songlib::slides::SlideSettings::default(),
+            &crate::logic::settings::SlideSettings::default(),
             &[
                 ViewDefaults {
                     id: plain,
@@ -1332,7 +1332,7 @@ mod tests {
         let mut running = crate::logic::presentation::build_presentation(
             &[item],
             &PresentationDesign::default(),
-            &cantara_songlib::slides::SlideSettings::default(),
+            &crate::logic::settings::SlideSettings::default(),
             &[
                 ViewDefaults {
                     id: plain,

@@ -570,10 +570,10 @@ pub fn import_slide_settings(settings: &mut Settings, division: &SongSlideSettin
 mod tests {
     use super::*;
     use crate::logic::css::CssFontFamily;
+    use crate::logic::settings::SlideSettings;
     use crate::logic::settings::{
         FontRepresentation, PresentationDesignSettings, PresentationDesignTemplate,
     };
-    use cantara_songlib::slides::SlideSettings;
 
     fn design_with_font(family: &str) -> PresentationDesign {
         let mut template = PresentationDesignTemplate::default();

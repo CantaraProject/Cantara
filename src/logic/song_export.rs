@@ -12,6 +12,7 @@
 use crate::components::presentation_components::{ENGRAVE_JS, ENGRAVE_MARKER, abcjs_url};
 use crate::logic::detail::part_label;
 use crate::logic::export::{ExportError, ExportFormat, file_stem};
+use crate::logic::jianpu;
 use crate::logic::outgoing_files::OutgoingFile;
 use crate::logic::paper::{self, PrintSettings};
 use crate::logic::sourcefiles::{SourceFile, read_source_file_bytes};
@@ -26,7 +27,7 @@ const SONG_PDF_JS: &str = include_str!("../../assets/song_pdf.js");
 /// What one element can be exported as.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ElementExport {
-    /// The staff with the words under it, engraved by abcjs.
+    /// The notes with the words under them, as a staff or as digits.
     PdfNotes,
     /// The words alone.
     PdfText,
@@ -133,12 +134,15 @@ impl ElementExport {
     }
 
     /// Makes the file. `song` is the element in the key it is to be written
-    /// in; there is none if the element is not a song.
+    /// in; there is none if the element is not a song. With `jianpu`, the
+    /// notes drawn here are digits. LilyPond and ABC are read by other
+    /// programs, and stay what those understand.
     pub async fn make(
         self,
         file: &SourceFile,
         song: Option<&Song>,
         print: &PrintSettings,
+        jianpu: bool,
     ) -> Result<OutgoingFile, ExportError> {
         let bytes = match (self, song) {
             (ElementExport::Source, _) => {
@@ -149,7 +153,7 @@ impl ElementExport {
             }
             (_, None) => return Err(ExportError::NoSongs),
             (ElementExport::PdfNotes, Some(song)) => {
-                draw_pdf(&Sheet::with_notes(song)?, print).await?
+                draw_pdf(&Sheet::with_notes(song, jianpu)?, print).await?
             }
             (ElementExport::PdfText, Some(song)) => draw_pdf(&Sheet::of_words(song), print).await?,
             (ElementExport::PdfLilyPond, Some(song)) => lilypond::pdf(song, print).await?,
@@ -239,7 +243,8 @@ impl Sheet {
         }
     }
 
-    fn with_notes(song: &Song) -> Result<Sheet, ExportError> {
+    /// With the notes as a staff, or as digits.
+    fn with_notes(song: &Song, jianpu: bool) -> Result<Sheet, ExportError> {
         let abc = abc_from_song(song, &AbcSettings::default()).map_err(|reason| {
             ExportError::SongFailed {
                 title: song.title.clone(),
@@ -247,7 +252,7 @@ impl Sheet {
             }
         })?;
         Ok(Sheet {
-            tune: Some(without_heading(&abc)),
+            tune: Some(jianpu::written(&without_heading(&abc), song, jianpu)),
             ..Sheet::heading(song)
         })
     }
@@ -623,8 +628,10 @@ mod tests {
     fn the_sheet_has_the_heading_once_and_every_part_once() {
         let song = song("Sei nicht stolz auf das, was du bist.song.yml");
 
-        let notes = Sheet::with_notes(&song).unwrap();
+        let notes = Sheet::with_notes(&song, false).unwrap();
         let tune = notes.tune.unwrap();
+        let digits = Sheet::with_notes(&song, true).unwrap().tune.unwrap();
+        assert_eq!(digits, format!("%%jianpu 4\n{tune}"));
         assert!(!tune.contains("T:") && !tune.contains("\nC:"));
         assert!(tune.contains("w:"), "the words belong under the staff");
 

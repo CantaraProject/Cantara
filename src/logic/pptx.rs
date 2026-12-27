@@ -1411,7 +1411,8 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    use cantara_songlib::slides::{Slide, SlideSettings};
+    use crate::logic::settings::SlideSettings;
+    use cantara_songlib::slides::Slide;
 
     /// A deck of one element.
     fn deck_from_slides(

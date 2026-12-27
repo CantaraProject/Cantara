@@ -19,11 +19,11 @@ use crate::logic::file_dialogs;
 use crate::logic::selection_io::{
     ImportOutcome, ResolvedSelection, SelectionIoError, import_designs, resolve_selection,
 };
+use crate::logic::settings::SlideSettings;
 use crate::logic::settings::use_settings;
 use crate::logic::settings_io::{ImportedFile, import_design, import_slide_settings, read_import};
 use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
 use crate::logic::sourcefiles::SourceFile;
-use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
 use rust_i18n::t;
 

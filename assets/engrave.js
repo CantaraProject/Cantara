@@ -8,6 +8,15 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale, zoom) {
     var words = (parseFloat(String(vocalFont).split(' ').pop()) || 14) * 4 / 3;
 
     var width = (element.clientWidth > 0 ? element.clientWidth : 700) / scale;
+    if (isJianpu(abc)) {
+        // A digit is read like a letter, so it is a little larger than the
+        // words are, and grows with the scale while they do not.
+        drawJianpu(element, abc, {
+            width: width, words: words, family: wordFamily(vocalFont),
+            size: 1.15 * words * scale, zoom: zoom || 1
+        });
+        return;
+    }
     var tune = renderZoomed(ABCJS, element, abc, width, zoom || 1, {
         responsive: 'resize',
         paddingtop: 0,
@@ -60,6 +69,18 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale, zoom) {
             node.setAttribute('stroke', 'currentColor');
         }
     });
+}
+
+// Whether a tune is to be shown in numbered notation, by `jianpu.js`. That
+// needs no abcjs, so ask before loading it.
+function isJianpu(abc) {
+    return /^%%jianpu\b/m.test(abc);
+}
+
+// The family in a `"family size"` string, as CSS wants it.
+function wordFamily(vocalFont) {
+    var family = String(vocalFont).split(' ').slice(0, -1).join(' ');
+    return family && family !== 'sans-serif' ? '"' + family + '", sans-serif' : 'sans-serif';
 }
 
 // How wide each system came out.

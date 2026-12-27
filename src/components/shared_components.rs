@@ -10,9 +10,9 @@ use crate::logic::presentation::{
     create_amazing_grace_presentation, create_single_item_presentation,
 };
 use crate::logic::reorder::Layout;
+use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
-use cantara_songlib::slides::SlideSettings;
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;

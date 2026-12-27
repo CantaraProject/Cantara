@@ -83,6 +83,8 @@ pub mod states;
 pub mod contexts;
 // Two versions of a text side by side, and one made out of both.
 pub mod compare;
+// The notes of a song as digits, which is how they are read in China.
+pub mod jianpu;
 // Which language the text on a slide is in, and where its words divide.
 pub mod language;
 // What has been typed into the editor and not saved.

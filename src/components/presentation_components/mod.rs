@@ -106,7 +106,10 @@ pub const MORPH_JS: Asset = asset!("/assets/morph_transition.js");
 const ABCJS_NEUTRAL_STAFF_SEPARATION: f64 = 46.0;
 const ABC_RENDER_JS: &str = include_str!("../../../assets/abc_render_inline.js");
 /// How a tune is drawn, for the program's own pages and the stream's alike.
-pub(crate) const ENGRAVE_JS: &str = include_str!("../../../assets/engrave.js");
+pub(crate) const ENGRAVE_JS: &str = concat!(
+    include_str!("../../../assets/jianpu.js"),
+    include_str!("../../../assets/engrave.js")
+);
 /// Where a script expects [`ENGRAVE_JS`].
 pub(crate) const ENGRAVE_MARKER: &str = "/*CANTARA_ENGRAVE*/";
 /// abcjs is bundled from `node_modules` so that notation renders without a

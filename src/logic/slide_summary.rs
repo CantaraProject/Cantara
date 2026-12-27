@@ -10,7 +10,8 @@
 //! language, and can be tested without a view. See
 //! [`crate::components::shared_components::translate`].
 
-use cantara_songlib::slides::{LanguageConfiguration, SlideElement, SlideSettings};
+use crate::logic::settings::SlideSettings;
+use cantara_songlib::slides::{LanguageConfiguration, SlideElement};
 
 /// One line of the summary: a translation key and what to put into it.
 pub type SummaryLine = (&'static str, Vec<(&'static str, String)>);
@@ -23,6 +24,9 @@ pub fn summary_lines(settings: &SlideSettings) -> Vec<SummaryLine> {
     let mut lines: Vec<SummaryLine> = Vec::new();
 
     lines.push(layout_line(&settings.language));
+    if settings.jianpu {
+        lines.push(("display.summary.jianpu", vec![]));
+    }
 
     if settings.title_slide {
         lines.push(("display.summary.title_slide", vec![]));
@@ -315,6 +319,13 @@ mod tests {
 
         assert_eq!(keys(&with_staff)[0], "display.summary.layout_complex");
         assert_eq!(keys(&without_staff)[0], "display.summary.layout_multi");
+
+        let digits = SlideSettings {
+            jianpu: true,
+            ..with_staff.clone()
+        };
+        assert!(keys(&digits).contains(&"display.summary.jianpu"));
+        assert!(!keys(&with_staff).contains(&"display.summary.jianpu"));
     }
 
     /// A line wrap is worth saying out loud — it is the setting that decides

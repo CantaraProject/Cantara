@@ -13,13 +13,14 @@ use super::{
 };
 
 use crate::logic::language::StatedLanguages;
+use crate::logic::settings::SlideSettings;
 use crate::logic::song_options::SongOptions;
 use crate::logic::sung_parts;
 use crate::logic::tag_mapping::TagMapping;
 use cantara_songlib::exporter::slides::slides_from_song;
 use cantara_songlib::importer::classic_song::slides_from_classic_song;
 use cantara_songlib::slides::{
-    SimplePictureSlide, SingleLanguageMainContentSlide, Slide, SlideContent, SlideSettings,
+    SimplePictureSlide, SingleLanguageMainContentSlide, Slide, SlideContent,
 };
 use cantara_songlib::song::Song;
 use dioxus::prelude::*;
@@ -302,7 +303,11 @@ fn read_song(
             .as_ref()
             .map(|song| options.apply_to_classic_text(song, content));
         let content = shortened.as_deref().unwrap_or(content);
-        let slides = slides_from_classic_song(content, slide_settings, backup_title.to_string());
+        let slides = slides_from_classic_song(
+            content,
+            &slide_settings.for_songlib(),
+            backup_title.to_string(),
+        );
         let song = song.map(|mut song| {
             options.apply_to_song(&mut song);
             Arc::new(options.as_sung(&song, slide_settings))
@@ -323,13 +328,30 @@ fn read_song(
     let mut song = crate::logic::tag_mapping::apply(&song, tag_mappings);
     let slide_settings = options.apply_to_settings(&song, slide_settings);
     options.apply_to_song(&mut song);
-    let slides = slides_from_song(&song, &slide_settings);
+    let mut slides = slides_from_song(&song, &slide_settings.for_songlib());
+    if slide_settings.jianpu {
+        write_as_jianpu(&mut slides, &song);
+    }
     Ok(ElementContent {
         sung_parts: sung_parts::of_slides(&song, &slide_settings, slides.len()),
         slides,
         languages: StatedLanguages::of_song(&song),
         song: Some(Arc::new(options.as_sung(&song, &slide_settings))),
     })
+}
+
+/// Has the notes on the slides drawn as digits.
+fn write_as_jianpu(slides: &mut [Slide], song: &Song) {
+    let octave = crate::logic::jianpu::octave_of(song);
+    for slide in slides {
+        if let SlideContent::Complex(content) = &mut slide.slide_content {
+            for row in content.rows.iter_mut().chain(&mut content.spoiler) {
+                if row.is_notation() {
+                    row.content = crate::logic::jianpu::marked(&row.content, octave);
+                }
+            }
+        }
+    }
 }
 
 /// What an element of the running order comes to once its file has been read.
@@ -983,7 +1005,7 @@ pub fn create_single_item_presentation(
 pub fn amazing_grace_slides(slide_settings: &SlideSettings) -> Vec<Slide> {
     slides_from_classic_song(
         AMAZING_GRACE_SONG,
-        slide_settings,
+        &slide_settings.for_songlib(),
         "Amazing Grace".to_string(),
     )
 }
@@ -1488,6 +1510,7 @@ mod tests {
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            jianpu: false,
             title_slide: false,
             empty_last_slide: false,
             show_spoiler: true,
@@ -1587,6 +1610,7 @@ mod tests {
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            jianpu: false,
             title_slide: true,
             empty_last_slide: false,
             show_spoiler: false,
@@ -1633,6 +1657,7 @@ mod tests {
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            jianpu: false,
             title_slide: false,
             empty_last_slide: false,
             show_spoiler: false,
@@ -1662,6 +1687,7 @@ mod tests {
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let base = SlideSettings {
             show_chords: true,
+            jianpu: false,
             title_slide: false,
             empty_last_slide: false,
             show_spoiler: false,
@@ -1700,6 +1726,63 @@ mod tests {
                 .any(|slide| matches!(slide.slide_content, SlideContent::Complex(_))),
             "the complex layout produced no complex slides"
         );
+    }
+
+    /// The notes on the slides are digits if the slide settings say so, in the
+    /// key the song is moved to and with the same octave without dots on every
+    /// slide. Nothing else about the slides is another.
+    #[test]
+    fn notes_are_written_as_digits_if_wanted() {
+        use cantara_songlib::slides::SlideElement;
+
+        let mut item = SelectedItemRepresentation::for_test(
+            "Amazing Grace",
+            "testfiles/Amazing Grace.song.yml",
+            SourceFileType::Song,
+        );
+        let staff = SlideSettings {
+            language: LanguageConfiguration::Complex(vec![
+                SlideElement::Notation,
+                SlideElement::Lyrics("en".to_string()),
+            ]),
+            max_lines: Some(1),
+            ..SlideSettings::default()
+        };
+        let digits = SlideSettings {
+            jianpu: true,
+            ..staff.clone()
+        };
+        let notes = |item: &SelectedItemRepresentation, settings: &SlideSettings| -> Vec<String> {
+            create_presentation_slides(item, settings, &[])
+                .unwrap()
+                .iter()
+                .filter_map(|slide| match &slide.slide_content {
+                    SlideContent::Complex(content) => Some(content.rows.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .filter(|row| row.is_notation())
+                .map(|row| row.content)
+                .collect()
+        };
+
+        let before = notes(&item, &staff);
+        assert!(before.len() > 4);
+        assert!(before.iter().all(|abc| abc.starts_with("X:1")));
+        let after = notes(&item, &digits);
+        assert_eq!(after.len(), before.len());
+        for (before, after) in before.iter().zip(&after) {
+            assert_eq!(after, &format!("%%jianpu 4\n{before}"));
+        }
+
+        // From F to B flat above, and with it the octave without dots.
+        item.song_options.transpose = Some(5);
+        let moved = notes(&item, &digits);
+        assert!(moved.iter().all(|abc| abc.starts_with("%%jianpu 4\n")));
+        assert!(moved.iter().all(|abc| abc.contains("K:Bb")));
+        item.song_options.transpose = Some(-7);
+        let moved = notes(&item, &digits);
+        assert!(moved.iter().all(|abc| abc.starts_with("%%jianpu 3\n")));
     }
 
     #[test]

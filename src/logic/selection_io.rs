@@ -47,12 +47,12 @@
 //! the formats testable without a disk, and it is also what lets the user be
 //! asked before anything of theirs is written to.
 
+use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{PresentationDesign, SlideTimerSettings, SlideTransition};
 use crate::logic::song_options::SongOptions;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, SourceReadError};
 use crate::logic::states::{SelectedItemRepresentation, VideoSettings};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use cantara_songlib::slides::SlideSettings;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 

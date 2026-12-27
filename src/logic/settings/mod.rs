@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 use crate::logic::sourcefiles::{count_source_files, get_source_files};
 // `Path` goes with the directory scan above and so is desktop-only; `PathBuf`
 // is not — `repository_folder` hands one back on every target.
-use cantara_songlib::slides::SlideSettings;
 use dioxus::prelude::*;
 use rgb::*;
 use rust_i18n::t;
@@ -26,6 +25,7 @@ use uuid::Uuid;
 
 mod css_values;
 mod design;
+mod division;
 mod downloads;
 mod font;
 mod monitor;
@@ -39,6 +39,7 @@ mod stream;
 
 pub use css_values::*;
 pub use design::*;
+pub use division::*;
 pub use font::*;
 pub use monitor::*;
 #[cfg(not(target_arch = "wasm32"))]
@@ -214,6 +215,12 @@ pub struct Settings {
     #[serde(default = "default_notation_size")]
     pub notation_size: u16,
 
+    /// Whether notes are shown as digits (jianpu) rather than as a staff
+    /// wherever they are not on a slide. What the slides show is decided by
+    /// [`SlideSettings::jianpu`].
+    #[serde(default)]
+    pub jianpu: bool,
+
     /// The paper of the last export, offered again for the next one.
     #[serde(default)]
     pub print: crate::logic::paper::PrintSettings,
@@ -319,6 +326,7 @@ impl Default for Settings {
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),
             notation_size: default_notation_size(),
+            jianpu: false,
             print: Default::default(),
             tag_mappings: Vec::new(),
             transpositions: BTreeMap::new(),

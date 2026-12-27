@@ -28,8 +28,8 @@ impl Default for PresentationDesign {
 
 /// A slide division the user maintains, under a name.
 ///
-/// [`SlideSettings`] is the song library's, and says how a song is broken into
-/// slides. What it has no room for is what the *user* needs to tell one of
+/// [`SlideSettings`] says how a song is broken into slides, and is compared to
+/// tell whether two of them do the same. What it has no room for is what the *user* needs to tell one of
 /// them from another in a list — so the name and the description are added
 /// here rather than there.
 ///
@@ -47,7 +47,7 @@ pub struct SongSlideSettings {
     #[serde(default)]
     pub description: String,
 
-    /// The division itself, as the song library understands it.
+    /// The division itself, as the slides are made by it.
     #[serde(flatten)]
     pub settings: SlideSettings,
 }

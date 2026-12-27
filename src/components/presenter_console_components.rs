@@ -8,9 +8,12 @@ use crate::components::icons::{
 use crate::components::sharing_components::address_of_view;
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
+use crate::logic::jianpu::{marked, octave_of};
 use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
-use crate::logic::settings::{PresentationDesign, PresenterConsoleView, use_settings};
+use crate::logic::settings::{
+    PresentationDesign, PresenterConsoleView, try_settings, use_settings,
+};
 use crate::logic::song_notation::staff_of_part;
 use crate::logic::states::{
     Division, RunningPresentation, SlideChapter, VideoCommand, VideoPlayback,
@@ -530,10 +533,12 @@ type SlideStaffs = (Option<Result<String, String>>, Vec<Result<String, String>>)
 /// The notes of every slide of a chapter.
 ///
 /// A slide that shows notes itself has them here as well. The others have the
-/// staff of the verse they are from, once, however many slides it takes.
-fn staffs_of(chapter: &SlideChapter) -> Vec<SlideStaffs> {
+/// staff of the verse they are from, once, however many slides it takes. All of
+/// them are digits with `jianpu`, whatever the slide shows.
+fn staffs_of(chapter: &SlideChapter, jianpu: bool) -> Vec<SlideStaffs> {
     let song = chapter.song.as_ref().filter(|_| chapter_has_notes(chapter));
     let parts = song.map(|song| song.ordered_parts()).unwrap_or_default();
+    let octave = song.filter(|_| jianpu).and_then(|song| octave_of(song));
     let sung = |slide: usize| chapter.sung_parts.get(slide).copied().flatten();
 
     chapter
@@ -546,7 +551,7 @@ fn staffs_of(chapter: &SlideChapter) -> Vec<SlideStaffs> {
                     .rows
                     .iter()
                     .filter(|row| row.is_notation())
-                    .map(|row| Ok(row.content.clone()))
+                    .map(|row| Ok(marked(&row.content, octave)))
                     .collect();
                 if !own.is_empty() {
                     return (None, own);
@@ -557,7 +562,8 @@ fn staffs_of(chapter: &SlideChapter) -> Vec<SlideStaffs> {
             let staff = part
                 .filter(|_| begins)
                 .and_then(|part| parts.get(part))
-                .and_then(|part| staff_of_part(song?, part));
+                .and_then(|part| staff_of_part(song?, part))
+                .map(|staff| staff.map(|abc| marked(&abc, octave)));
             match staff {
                 Some(staff) if sung(index + 1) == part => (Some(staff), Vec::new()),
                 Some(staff) => (None, vec![staff]),
@@ -607,13 +613,21 @@ pub fn SlideList(
         let song = |chapter: &SlideChapter| (chapter.id, chapter.slides.len());
         rp.presentation.iter().map(song).collect::<Vec<_>>()
     });
+    // The list is also drawn for the stream and on monitors, where there are no
+    // settings. A component without them must not ask for them.
+    let settings = use_hook(try_settings);
+    let jianpu = use_memo(move || settings.is_some_and(|settings| settings.read().jianpu));
     let staffs = use_memo(use_reactive!(|notes| {
         songs.read();
+        let jianpu = jianpu();
         if !notes {
             return Vec::new();
         }
         let rp = running_presentation.peek();
-        rp.presentation.iter().map(staffs_of).collect::<Vec<_>>()
+        rp.presentation
+            .iter()
+            .map(|chapter| staffs_of(chapter, jianpu))
+            .collect::<Vec<_>>()
     }));
     // An entry with notes stays in place when it becomes the current one: put
     // there anew, as the others are, its staff would be drawn again.
@@ -1652,7 +1666,7 @@ mod tests {
         let shown = |staffs: &SlideStaffs| (staffs.0.is_some(), staffs.1.len());
 
         // The title, and two verses with a slide each.
-        let staffs = staffs_of(&chapter);
+        let staffs = staffs_of(&chapter, false);
         assert_eq!(staffs.len(), chapter.slides.len());
         assert_eq!(shown(&staffs[0]), (false, 0));
         assert_eq!(shown(&staffs[1]), (false, 1));
@@ -1661,13 +1675,22 @@ mod tests {
         // The first verse on two slides: its staff stands over them.
         chapter.slides.insert(1, chapter.slides[1].clone());
         chapter.sung_parts.insert(1, chapter.sung_parts[1]);
-        let staffs = staffs_of(&chapter);
+        let staffs = staffs_of(&chapter, false);
         assert_eq!(shown(&staffs[1]), (true, 0));
         assert_eq!(shown(&staffs[2]), (false, 0));
 
+        // The same as digits, if the settings say so.
+        let digits = staffs_of(&chapter, true);
+        for (staff, digits) in staffs.iter().zip(&digits) {
+            assert_eq!(shown(staff), shown(digits));
+            for abc in digits.0.iter().chain(&digits.1) {
+                assert!(abc.as_ref().unwrap().starts_with("%%jianpu 4\n"));
+            }
+        }
+
         // Without a melody there is nothing to show.
         assert!(!chapter_has_notes(&running.presentation[1]));
-        let staffs = staffs_of(&running.presentation[1]);
+        let staffs = staffs_of(&running.presentation[1], false);
         assert!(staffs.iter().all(|staff| shown(staff) == (false, 0)));
     }
 

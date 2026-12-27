@@ -41,8 +41,9 @@ without it the file is offered to the readers for a Cantara 2 selection
 instead. The division itself is written flat rather than nested one level
 deeper, so the file reads as what it is.
 
-The name and the description are Cantara 3's; the rest is the song library's
-`SlideSettings` and is written by serde exactly as the settings hold it.
+The name and the description are Cantara 3's; the rest is `SlideSettings` and
+is written by serde exactly as the settings hold it. `"jianpu": true` in it
+shows the notes as digits, and is left out where they are a staff.
 
 On import the division is added to the user's list — unless a division that
 does the same thing is already there. What is compared is the switches, not the

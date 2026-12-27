@@ -103,6 +103,7 @@ fn SettingsContent() -> Element {
             t!("settings.presentation_headline"),
         ),
         JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
+        JumpTarget::section("settings-notation", t!("settings.notation_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
         // in this list because the list is what the page is read through — a
@@ -168,6 +169,8 @@ fn SettingsContent() -> Element {
                     SongSlideSettingsSection {}
                 }
                 hr {}
+                section { id: "settings-notation", onclick: move |_| mark("settings-notation"), NotationSection {} }
+                hr {}
                 section { id: "settings-tag-mapping", onclick: move |_| mark("settings-tag-mapping"), TagMappingSection {} }
 
                 TranspositionSection {}
@@ -205,6 +208,32 @@ fn AboutSection() -> Element {
                 nav.push(Route::AboutPage {});
             },
             { t!("about.settings_button").to_string() }
+        }
+    }
+}
+
+/// How notes are shown wherever they are not on a slide.
+#[component]
+fn NotationSection() -> Element {
+    let mut settings = use_settings();
+
+    rsx! {
+        hgroup {
+            h3 { { t!("settings.notation_headline").to_string() } }
+            p { { t!("settings.notation_description").to_string() } }
+        }
+        label {
+            input {
+                id: "settings-jianpu",
+                r#type: "checkbox",
+                role: "switch",
+                checked: settings.read().jianpu,
+                onchange: move |event| {
+                    settings.write().jianpu = event.checked();
+                    settings.peek().save();
+                },
+            }
+            { t!("display.jianpu").to_string() }
         }
     }
 }

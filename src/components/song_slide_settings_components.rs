@@ -4,11 +4,10 @@ use crate::components::icons::{FaGripVertical, Icon};
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{MetadataFieldset, translate};
 use crate::logic::reorder::{Layout, index_after_move};
+use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{SongSlideSettings, use_settings};
 use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
-use cantara_songlib::slides::{
-    LanguageConfiguration, ShowMetaInformation, SlideElement, SlideSettings,
-};
+use cantara_songlib::slides::{LanguageConfiguration, ShowMetaInformation, SlideElement};
 use dioxus::core_macro::{component, rsx};
 use dioxus::hooks::use_signal;
 use dioxus::logger::tracing;
@@ -704,6 +703,28 @@ fn DisplaySettings(
                         }
                     }
                 },
+            }
+
+            // Not only where the layout has notes: a song in the running order
+            // can be shown with them whatever the layout says.
+            fieldset {
+                legend { {t!("display.notes").to_string()} }
+
+                label {
+                    input {
+                        id: "slides-jianpu",
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: settings().jianpu,
+                        onchange: move |event| {
+                            let checked = event.checked();
+                            update(&|settings: &mut SlideSettings| settings.jianpu = checked);
+                        },
+                    }
+                    {t!("display.jianpu").to_string()}
+                    br {}
+                    small { {t!("display.jianpu_hint").to_string()} }
+                }
             }
 
             fieldset {

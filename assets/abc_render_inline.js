@@ -26,7 +26,7 @@
 
     try {
         // 1. Load abcjs, once for all the notation rows of a slide.
-        await loadAbcjs(__ABCJS_URL__);
+        if (!isJianpu(__ABC_NOTATION__)) await loadAbcjs(__ABCJS_URL__);
 
         // 2. Wait two animation frames so the browser has laid the container
         //    out — abcjs sizes the staff to the width it finds.
@@ -58,8 +58,8 @@
                 element.style.width = wider * 100 + '%';
                 // abcjs keeps the height in parts of the page's width, not of
                 // the drawing's, and the end of the tune was cut off.
-                element.style.paddingBottom =
-                    parseFloat(element.style.paddingBottom) * wider + '%';
+                var height = parseFloat(element.style.paddingBottom);
+                if (height > 0) element.style.paddingBottom = height * wider + '%';
             }
         }
     } catch (error) {

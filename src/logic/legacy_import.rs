@@ -622,7 +622,8 @@ fn background_image_of(
 
 /// The slide division Cantara 2's slide settings describe.
 pub fn slide_settings_of(config: &LegacyConfig, name: String) -> SongSlideSettings {
-    use cantara_songlib::slides::{ShowMetaInformation, SlideSettings};
+    use crate::logic::settings::SlideSettings;
+    use cantara_songlib::slides::ShowMetaInformation;
 
     SongSlideSettings {
         name,
