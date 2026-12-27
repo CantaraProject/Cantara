@@ -801,28 +801,27 @@ fn read_cantara_json(text: &str) -> Result<SelectionDocument, SelectionIoError> 
 
 /// Reads Cantara 3's own archive.
 fn read_cantara_zip(bytes: &[u8]) -> Result<SelectionDocument, SelectionIoError> {
-    use std::io::Read;
-
+    let mut budget = crate::logic::archive::Budget::for_archive(bytes);
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec()))
         .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
 
     let manifest: SelectionManifest = {
-        let mut file = archive
+        let file = archive
             .by_name(MANIFEST_NAME)
             .map_err(|_| SelectionIoError::Malformed(format!("no {MANIFEST_NAME}")))?;
-        let mut json = String::new();
-        file.read_to_string(&mut json)
+        let json = budget
+            .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
-        serde_json::from_str(&json)
+        serde_json::from_slice(&json)
             .map_err(|error| SelectionIoError::Malformed(error.to_string()))?
     };
 
     document_of_manifest(manifest, &mut |path| {
-        let mut file = archive.by_name(path).map_err(|_| {
+        let file = archive.by_name(path).map_err(|_| {
             SelectionIoError::Malformed(format!("{path} is named but not in the archive"))
         })?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
+        let bytes = budget
+            .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
         Ok(bytes)
     })

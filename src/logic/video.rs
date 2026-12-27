@@ -247,18 +247,6 @@ pub struct VideoAnswer {
     pub body: Vec<u8>,
 }
 
-#[cfg(feature = "network")]
-impl VideoAnswer {
-    /// An answer that is nothing but its status.
-    fn status(code: u16) -> VideoAnswer {
-        VideoAnswer {
-            status: code,
-            headers: Vec::new(),
-            body: Vec::new(),
-        }
-    }
-}
-
 /// What a presentation is served as. The program in the page that reads it
 /// looks inside and does not ask.
 #[cfg(feature = "network")]
@@ -266,21 +254,100 @@ const LAYERED_PRESENTATION: &str = "application/octet-stream";
 
 /// What an answer is read from: a file, or bytes in memory.
 #[cfg(feature = "network")]
-trait ReadAndSeek: std::io::Read + std::io::Seek {}
+pub trait ReadAndSeek: std::io::Read + std::io::Seek + Send {}
 
 #[cfg(feature = "network")]
-impl<T: std::io::Read + std::io::Seek> ReadAndSeek for T {}
+impl<T: std::io::Read + std::io::Seek + Send> ReadAndSeek for T {}
+
+/// An answer whose body has not been read yet.
+#[cfg(feature = "network")]
+pub struct OpenVideo {
+    pub status: u16,
+    /// Complete, in the order they should be written.
+    pub headers: Vec<(&'static str, String)>,
+    /// Standing at the first byte to send, and how many there are.
+    pub body: Option<(Box<dyn ReadAndSeek>, u64)>,
+}
+
+#[cfg(feature = "network")]
+impl OpenVideo {
+    /// An answer that is nothing but its status.
+    fn status(status: u16) -> OpenVideo {
+        OpenVideo {
+            status,
+            headers: Vec::new(),
+            body: None,
+        }
+    }
+}
+
+/// How much of a file is in memory for each browser that is being sent it.
+#[cfg(feature = "network")]
+const PIECE: u64 = 256 * 1024;
+
+/// `length` bytes of `source`, read as they are sent.
+///
+/// What answers the network must not hold what it sends: a video is as large
+/// as it likes to be, and a handful of browsers asking for all of it at once
+/// was as many copies of it in memory. The next piece is read when the last
+/// one has gone out, and not on a thread that others are waiting for.
+#[cfg(feature = "network")]
+pub fn in_pieces(source: Box<dyn ReadAndSeek>, length: u64) -> axum::body::Body {
+    use std::io::Read;
+
+    axum::body::Body::from_stream(futures_util::stream::try_unfold(
+        (source, length),
+        |(mut source, left)| async move {
+            if left == 0 {
+                return Ok::<_, std::io::Error>(None);
+            }
+            tokio::task::spawn_blocking(move || {
+                let mut piece = vec![0u8; left.min(PIECE) as usize];
+                source.read_exact(&mut piece)?;
+                let left = left - piece.len() as u64;
+                Ok(Some((axum::body::Bytes::from(piece), (source, left))))
+            })
+            .await
+            .map_err(std::io::Error::other)?
+        },
+    ))
+}
+
+/// The answer to [`open_video_request`] with all of its body, for a window of
+/// this program, which takes nothing else.
+#[cfg(feature = "network")]
+pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer {
+    use std::io::Read;
+
+    let open = open_video_request(url_path, range);
+    let mut body = Vec::new();
+    if let Some((mut source, length)) = open.body {
+        body = vec![0u8; length as usize];
+        if source.read_exact(&mut body).is_err() {
+            return VideoAnswer {
+                status: 500,
+                headers: Vec::new(),
+                body: Vec::new(),
+            };
+        }
+    }
+    VideoAnswer {
+        status: open.status,
+        headers: open.headers,
+        body,
+    }
+}
 
 /// What to send back for a request for `url_path`, asking for `range`.
 ///
 /// `url_path` is the path a [`video_url`] produced, with or without an origin
 /// in front of it; `range` is the request's `Range` header, if it carried one.
 #[cfg(feature = "network")]
-pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer {
-    use std::io::{Read, Seek, SeekFrom};
+pub fn open_video_request(url_path: &str, range: Option<&str>) -> OpenVideo {
+    use std::io::SeekFrom;
 
     let Some(file_path) = path_of_video_url(url_path) else {
-        return VideoAnswer::status(400);
+        return OpenVideo::status(400);
     };
 
     let file_path = std::path::PathBuf::from(&file_path);
@@ -303,7 +370,7 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         }
         Some(crate::logic::sourcefiles::SourceFileType::Pdf) => "application/pdf",
         Some(crate::logic::sourcefiles::SourceFileType::Presentation) => LAYERED_PRESENTATION,
-        _ => return VideoAnswer::status(403),
+        _ => return OpenVideo::status(403),
     };
 
     // What the page is given of a presentation is not the file but the one
@@ -312,14 +379,14 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         .then(|| crate::logic::office::deck(&file_path.to_string_lossy()));
     let mut source: Box<dyn ReadAndSeek> = match deck {
         Some(Some(deck)) => Box::new(std::io::Cursor::new(deck.layered.clone())),
-        Some(None) => return VideoAnswer::status(404),
+        Some(None) => return OpenVideo::status(404),
         None => match std::fs::File::open(&file_path) {
             Ok(file) => Box::new(file),
-            Err(_) => return VideoAnswer::status(404),
+            Err(_) => return OpenVideo::status(404),
         },
     };
     let Ok(length) = source.seek(SeekFrom::End(0)) else {
-        return VideoAnswer::status(404);
+        return OpenVideo::status(404);
     };
 
     // No `Range` means the whole file, and that is a `200`. A `Range` that
@@ -330,10 +397,10 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         Some(header) => match parse_byte_range(header, length) {
             Some(wanted) => (wanted, true),
             None => {
-                return VideoAnswer {
+                return OpenVideo {
                     status: 416,
                     headers: vec![("Content-Range", format!("bytes */{length}"))],
-                    body: Vec::new(),
+                    body: None,
                 };
             }
         },
@@ -343,14 +410,12 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
             // one-byte range here meant the read below failed and the answer
             // was a 500 — an internal error reported for a file that is simply
             // empty, which is a wrong thing to go looking for.
-            None => return VideoAnswer::status(404),
+            None => return OpenVideo::status(404),
         },
     };
 
-    let mut body = vec![0u8; wanted.length() as usize];
-    if source.seek(SeekFrom::Start(wanted.start)).is_err() || source.read_exact(&mut body).is_err()
-    {
-        return VideoAnswer::status(500);
+    if source.seek(SeekFrom::Start(wanted.start)).is_err() {
+        return OpenVideo::status(500);
     }
 
     let mut headers = vec![
@@ -358,7 +423,7 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         // Without this a web view will not seek at all: it takes the absence
         // of the header to mean the whole file or nothing.
         ("Accept-Ranges", "bytes".to_string()),
-        ("Content-Length", body.len().to_string()),
+        ("Content-Length", wanted.length().to_string()),
     ];
     if partial {
         headers.push((
@@ -367,10 +432,10 @@ pub fn answer_video_request(url_path: &str, range: Option<&str>) -> VideoAnswer 
         ));
     }
 
-    VideoAnswer {
+    OpenVideo {
         status: if partial { 206 } else { 200 },
         headers,
-        body,
+        body: Some((source, wanted.length())),
     }
 }
 

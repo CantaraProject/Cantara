@@ -720,6 +720,13 @@ A provider can let its people join: whoever logs in through it becomes a
 member of the organisation, invited or not, and gets an account if they have
 none.
 
+Where such a provider may stand depends on the server. With one organisation
+(`CANTARA_SINGLE_TENANT`) its administrators run the server too, and it may be
+the Keycloak in the next container. With several, it is asked over https and at
+public addresses only, so that no organisation can have the server ask around
+in the network it stands in. `CANTARA_ALLOW_PRIVATE_OIDC` decides otherwise.
+Providers the deployment configures itself may be anywhere.
+
 **Videos when sharing.** The presenting program hands videos over like
 pictures, but streams the upload from the file. A viewer does not fetch them;
 the `<video>` plays them straight from the server, with range requests, so
@@ -750,7 +757,16 @@ is skipped. Covered:
   and never a server administrator's — who runs the tenant decides what its
   provider vouches for;
 - an ID token with somebody else's nonce, and a state the server never handed
-  out, are refused.
+  out, are refused;
+- a login is finished only in the browser it was started in;
+- a tenant's provider inside the server's own network is not asked where that
+  is not allowed.
+
+**When access ends.** Changing a password ends every other login of that
+account, those of programs included. Whoever is connected to a presentation is
+asked again every 30 seconds whether they may be, and at once when its links
+are renewed; a membership, a grant, a login or a link that is gone ends the
+connection, a changed role takes effect without connecting again.
 
 ## And finally
 

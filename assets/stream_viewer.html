@@ -431,7 +431,9 @@
         if (response.ok) {
           start();
         } else {
-          error.textContent = 'That is not the password.';
+          error.textContent = response.status === 429
+            ? 'Too many attempts. Please try again in a minute.'
+            : 'That is not the password.';
           field.select();
         }
       }).catch(function () {

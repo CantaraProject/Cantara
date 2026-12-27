@@ -76,7 +76,7 @@
         window.location.reload();
         return;
       }
-      problem.textContent = "{wrong}";
+      problem.textContent = answer.status === 429 ? "{too_many}" : "{wrong}";
     } catch (error) {
       problem.textContent = "{unreachable}";
     }

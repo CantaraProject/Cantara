@@ -302,10 +302,9 @@ screen, skip songs or end the presentation in front of the congregation.
    viewer session is never a console session. `session_cookie`,
    `constant_time_eq` and the `HttpOnly`/`SameSite` handling in
    `stream/server.rs` are reused as they stand.
-4. **Slow the guessing down.** The viewer login has no rate limit, which is
-   defensible for a read-only page on a LAN. Control deserves better: a short
-   delay after a wrong password and a cap on attempts per connection. Cheap,
-   and it keeps a four-character password from being walked through in seconds.
+4. **Slow the guessing down.** A short delay after a wrong password, and ten
+   wrong ones a minute from one device; after that it is not even asked. The
+   viewer login has the same limit.
 5. **What is changed applies to whoever is already in.** Switching the console
    off, or giving it another password, ends the consoles that are open. Their
    page notices, as it does when a phone has lost the wi-fi, and opens again
@@ -315,7 +314,14 @@ screen, skip songs or end the presentation in front of the congregation.
    written down in `StreamSwitch`: a program that was remote-controlled once
    must not quietly offer it again next Sunday. The *password* is a setting; the
    *switch* is a decision about this service.
-6. **Still plain HTTP.** Everything `logic/stream/mod.rs` says about that
+7. **Only for pages of ours.** A browser lets any page open a socket to any
+   address, so a page from elsewhere, open in some browser of the network,
+   could drive a console without a password. The socket is refused to a page
+   whose `Origin` is not the address it connects to. A name out of the internet
+   can be made to lead here and then passes that test, so without a password
+   the console opens only at an address of the network itself: a number, a
+   plain name, or an ending like `.local`. A page says so to everybody else.
+8. **Still plain HTTP.** Everything `logic/stream/mod.rs` says about that
    applies here and should be repeated in the UI text: the password keeps the
    curious out, not someone who is actually trying. This is for a church LAN.
 

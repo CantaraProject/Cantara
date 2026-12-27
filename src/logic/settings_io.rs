@@ -370,19 +370,18 @@ fn archive_holds(bytes: &[u8], name: &str) -> bool {
 
 /// Reads a design archive.
 pub fn read_design(bytes: &[u8]) -> Result<DesignPackage, SelectionIoError> {
-    use std::io::Read;
-
+    let mut budget = crate::logic::archive::Budget::for_archive(bytes);
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec()))
         .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
 
     let manifest: DesignManifest = {
-        let mut file = archive
+        let file = archive
             .by_name(DESIGN_MANIFEST)
             .map_err(|_| SelectionIoError::Malformed(format!("no {DESIGN_MANIFEST}")))?;
-        let mut json = String::new();
-        file.read_to_string(&mut json)
+        let json = budget
+            .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
-        serde_json::from_str(&json)
+        serde_json::from_slice(&json)
             .map_err(|error| SelectionIoError::Malformed(error.to_string()))?
     };
 
@@ -394,11 +393,11 @@ pub fn read_design(bytes: &[u8]) -> Result<DesignPackage, SelectionIoError> {
     }
 
     let mut read_entry = |path: &str| -> Result<(String, Vec<u8>), SelectionIoError> {
-        let mut file = archive.by_name(path).map_err(|_| {
+        let file = archive.by_name(path).map_err(|_| {
             SelectionIoError::Malformed(format!("{path} is named but not in the archive"))
         })?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
+        let bytes = budget
+            .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
         let name = path.rsplit('/').next().unwrap_or(path).to_string();
         Ok((name, bytes))
