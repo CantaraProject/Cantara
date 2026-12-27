@@ -54,7 +54,9 @@ pub enum WindowTarget {
     View(uuid::Uuid),
     /// The presenter console, when it has a window of its own.
     PresenterConsole,
-    /// The team view, which no setting gives a screen to.
+    /// The team view, which no setting gives a screen to. Only the desktop opens
+    /// it in a window.
+    #[cfg(feature = "desktop")]
     TeamView,
 }
 
