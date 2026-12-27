@@ -13,6 +13,7 @@
 //! Only the second step, the button, writes anything.
 
 use super::SelectedItemRepresentation;
+use super::import_elements::{ElementImport, are_elements};
 use crate::components::shared_components::translate;
 use crate::logic::contexts::use_source_files;
 use crate::logic::file_dialogs;
@@ -23,7 +24,8 @@ use crate::logic::settings::SlideSettings;
 use crate::logic::settings::use_settings;
 use crate::logic::settings_io::{ImportedFile, import_design, import_slide_settings, read_import};
 use crate::logic::slide_summary::{POSITION_SEPARATOR, summary_lines};
-use crate::logic::sourcefiles::SourceFile;
+use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+use dioxus::html::FileData;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
@@ -51,55 +53,88 @@ fn message_of(error: &SelectionIoError) -> String {
     message
 }
 
-/// Asks the platform for a file and gives back its name and content.
-///
-/// Only the desktop has a file dialog. Everywhere else the file arrives
-/// through an `<input type="file">` in the dialog itself, which is why this
-/// returns nothing there.
-fn pick_selection_file() -> Result<Option<(String, Vec<u8>)>, String> {
-    let Some(path) = file_dialogs::pick_file(
-        &t!("selection.import_file_filter"),
-        &["zip", "songtex", "json"],
-    ) else {
-        // Closing the dialog is not a failure and needs no message.
-        return Ok(None);
-    };
+/// The endings of the files that hold a selection, a design or a division.
+const SELECTION_EXTENSIONS: [&str; 3] = ["zip", "songtex", "json"];
 
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let bytes = std::fs::read(&path).map_err(|error| {
-        t!(
-            "selection.export_error_unreadable",
-            name = path.display().to_string(),
-            reason = error.to_string()
-        )
-        .to_string()
-    })?;
-    Ok(Some((name, bytes)))
+/// The endings of everything that can be opened here.
+fn extensions() -> Vec<&'static str> {
+    SELECTION_EXTENSIONS
+        .into_iter()
+        .chain(SourceFileType::extensions())
+        .collect()
 }
 
-/// The button that opens a selection file, and the dialog that follows it.
+/// What the dialog has been opened with.
+#[derive(Clone, PartialEq)]
+enum Opened {
+    /// Nothing yet: without a file dialog, the dialog asks for it itself.
+    Nothing,
+    /// A file that may hold a selection, a design or a division: its name and
+    /// its content.
+    File(String, Vec<u8>),
+    /// Songs, pictures and whatever else can be shown.
+    Elements(Vec<FileData>),
+}
+
+impl Opened {
+    async fn of(files: Vec<FileData>) -> Result<Opened, String> {
+        let names: Vec<String> = files.iter().map(|file| file.name()).collect();
+        if are_elements(&names) {
+            return Ok(Opened::Elements(files));
+        }
+        let Some(file) = files.first() else {
+            return Ok(Opened::Nothing);
+        };
+        let content = file.read_bytes().await.map_err(|error| {
+            t!(
+                "selection.export_error_unreadable",
+                name = file.name(),
+                reason = error.to_string()
+            )
+            .to_string()
+        })?;
+        Ok(Opened::File(file.name(), content.to_vec()))
+    }
+}
+
+/// The files chosen in the dialog of the platform; none if it was closed or
+/// there is no such dialog.
+fn pick() -> Vec<FileData> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        crate::components::file_input::files_on_disk(
+            file_dialogs::pick_files(&t!("selection.import_file_filter"), &extensions())
+                .unwrap_or_default(),
+        )
+    }
+    #[cfg(target_arch = "wasm32")]
+    Vec::new()
+}
+
+/// The button that opens a file, and the dialog that follows it.
 #[component]
 pub(crate) fn ImportButton(selected_items: Signal<Vec<SelectedItemRepresentation>>) -> Element {
-    let mut opened: Signal<Option<(String, Vec<u8>)>> = use_signal(|| None);
+    let mut opened: Signal<Option<Opened>> = use_signal(|| None);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
     rsx! {
         button {
+            id: "import",
             class: "outline secondary smaller-buttons",
-            onclick: move |_| {
+            onclick: move |_| async move {
                 error.set(None);
                 // Without a file dialog the dialog itself asks for the file,
                 // so the button only has to open it.
                 if !file_dialogs::has_file_dialog() {
-                    opened.set(Some((String::new(), Vec::new())));
+                    opened.set(Some(Opened::Nothing));
                     return;
                 }
-                match pick_selection_file() {
-                    Ok(Some(file)) => opened.set(Some(file)),
-                    Ok(None) => {}
+                let files = pick();
+                if files.is_empty() {
+                    return;
+                }
+                match Opened::of(files).await {
+                    Ok(file) => opened.set(Some(file)),
                     Err(message) => error.set(Some(message)),
                 }
             },
@@ -127,20 +162,13 @@ pub(crate) fn ImportButton(selected_items: Signal<Vec<SelectedItemRepresentation
 /// What the file holds, and what keeping it would do.
 #[component]
 fn ImportDialog(
-    /// The file that was opened: its name and its bytes. Empty on a platform
-    /// without a file dialog, where the dialog asks for it itself.
-    opened: Signal<Option<(String, Vec<u8>)>>,
+    /// `None` closes the dialog.
+    opened: Signal<Option<Opened>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) -> Element {
     let mut settings = use_settings();
     let source_files: Signal<Vec<SourceFile>> = use_source_files();
 
-    let mut file: Signal<Option<(String, Vec<u8>)>> = use_signal(|| {
-        opened
-            .read()
-            .clone()
-            .filter(|(name, bytes)| !name.is_empty() || !bytes.is_empty())
-    });
     let mut error: Signal<Option<String>> = use_signal(|| None);
     let mut import_assets = use_signal(|| true);
     let mut import_designs_too = use_signal(|| true);
@@ -169,9 +197,9 @@ fn ImportDialog(
     // A running order, a design and a slide division all arrive through this
     // one button, because a user has a file and should not have to know which
     // of Cantara's kinds it is. See [`crate::logic::settings_io::read_import`].
-    let document = use_memo(move || {
-        let (name, bytes) = file.read().clone()?;
-        Some(read_import(&bytes, &name))
+    let document = use_memo(move || match opened.read().as_ref() {
+        Some(Opened::File(name, bytes)) => Some(read_import(bytes, name)),
+        _ => None,
     });
 
     // Only a running order has to be looked up in the library; the other two
@@ -194,6 +222,14 @@ fn ImportDialog(
             &settings.read().presentation_designs,
             &known_divisions,
         ))
+    });
+
+    let elements = use_memo(move || match opened.read().as_ref() {
+        Some(Opened::Elements(files)) => {
+            let names: Vec<String> = files.iter().map(|file| file.name()).collect();
+            Some((names.join("/"), files.clone()))
+        }
+        _ => None,
     });
 
     let close = move |_| {
@@ -294,23 +330,34 @@ fn ImportDialog(
                         crate::components::file_input::FileInput {
                             // Nothing for Android, which does not know what a
                             // `.songtex` is and would not let one be chosen.
-                            accept: (!cfg!(target_os = "android")).then(|| ".zip,.songtex,.json".to_string()),
-                            onfiles: move |files: Vec<dioxus::html::FileData>| async move {
-                                let Some(chosen) = files.first().cloned() else {
-                                    return;
-                                };
-                                match chosen.read_bytes().await {
-                                    Ok(bytes) => file.set(Some((chosen.name(), bytes.to_vec()))),
-                                    Err(reason) => {
-                                        error.set(Some(reason.to_string()));
-                                    }
+                            accept: (!cfg!(target_os = "android")).then(|| {
+                                extensions().iter().map(|it| format!(".{it}")).collect::<Vec<_>>().join(",")
+                            }),
+                            multiple: true,
+                            onfiles: move |files: Vec<FileData>| async move {
+                                error.set(None);
+                                match Opened::of(files).await {
+                                    Ok(file) => opened.set(Some(file)),
+                                    Err(message) => error.set(Some(message)),
                                 }
                             },
                         }
                     }
                 }
 
+                // Another choice is another list, not the one before with other
+                // names in it: hence the key, which only a list looks at.
+                for (names , files) in elements() {
+                    ElementImport {
+                        key: "{names}",
+                        files,
+                        selected_items,
+                        onclose: move |()| opened.set(None),
+                    }
+                }
+
                 match document() {
+                    None if elements.read().is_some() => rsx! {},
                     None => rsx! {
                         p { {t!("selection.import_choose_file").to_string()} }
                     },
@@ -482,15 +529,17 @@ fn ImportDialog(
                     p { class: "export-save-error", role: "alert", {message} }
                 }
 
-                div { class: "export-menu-actions",
-                    button { class: "outline secondary", onclick: close,
-                        {t!("general.cancel").to_string()}
-                    }
-                    button {
-                        class: "primary",
-                        disabled: !matches!(document(), Some(Ok(_))),
-                        onclick: keep,
-                        {t!("selection.import_confirm").to_string()}
+                if elements.read().is_none() {
+                    div { class: "export-menu-actions",
+                        button { class: "outline secondary", onclick: close,
+                            {t!("general.cancel").to_string()}
+                        }
+                        button {
+                            class: "primary",
+                            disabled: !matches!(document(), Some(Ok(_))),
+                            onclick: keep,
+                            {t!("selection.import_confirm").to_string()}
+                        }
                     }
                 }
             }

@@ -112,6 +112,49 @@ detail:
       Dieses Element liegt an mehreren Stellen. Wo soll die Änderung gespeichert werden?
 
       Wenn nicht überall, gibt es danach zwei getrennte Einträge.
+  delete:
+    en: Delete
+    de: Löschen
+  confirm_delete:
+    en: |-
+      Delete “%{name}” for good?
+
+      %{file}
+    de: |-
+      „%{name}“ endgültig löschen?
+
+      %{file}
+  where_to_delete:
+    en: |-
+      This element is stored in several places. Choose the ones it should be deleted from.
+    de: |-
+      Dieses Element ist an verschiedenen Orten gespeichert. Wählen Sie diejenigen aus, von denen es gelöscht werden soll.
+  where_to_delete_song:
+    en: |-
+      This song is stored in several places. Choose the ones it should be deleted from.
+    de: |-
+      Das Lied ist an verschiedenen Orten gespeichert. Wählen Sie diejenigen aus, von denen es gelöscht werden soll.
+  not_deleted:
+    en: "It could not be deleted: %{reason}"
+    de: "Es konnte nicht gelöscht werden: %{reason}"
+  convert:
+    en: Convert to song.yml
+    de: In song.yml umwandeln
+  convert_hint:
+    en: Turns this song into a .song.yml file, which can also hold notes and several languages. The original is deleted once that has worked.
+    de: Macht aus diesem Lied eine .song.yml-Datei, die auch Noten und mehrere Sprachen aufnehmen kann. Das Original wird gelöscht, sobald das gelungen ist.
+  convert_lossy:
+    en: The song was not converted, because something of it would have been lost. The original is unchanged.
+    de: Das Lied wurde nicht umgewandelt, weil dabei etwas verloren gegangen wäre. Das Original ist unverändert.
+  where_to_convert:
+    en: |-
+      This song lies in several places. Where should it be converted?
+
+      The original is deleted there.
+    de: |-
+      Dieses Lied liegt an mehreren Stellen. Wo soll es umgewandelt werden?
+
+      Das Original wird dort gelöscht.
   where_to_rename:
     en: |-
       This element lies in several places. Where should it be renamed?

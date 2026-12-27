@@ -1,4 +1,4 @@
-//! Making the notes larger and smaller.
+//! Making the notes, or the words, larger and smaller.
 
 use crate::logic::paper::{NORMAL, resized};
 use dioxus::prelude::*;
@@ -6,11 +6,44 @@ use rust_i18n::t;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-/// Smaller, the size in percent, larger, and back to the normal size.
+/// How large the notes are.
 #[component]
 pub fn NoteSizeControl(size: u16, onchange: EventHandler<u16>) -> Element {
+    rsx! {
+        SizeControl {
+            size,
+            onchange,
+            label: t!("note_size.label").to_string(),
+            smaller_label: t!("note_size.smaller").to_string(),
+            larger_label: t!("note_size.larger").to_string(),
+        }
+    }
+}
+
+/// How large the words of a song are.
+#[component]
+pub fn TextSizeControl(size: u16, onchange: EventHandler<u16>) -> Element {
+    rsx! {
+        SizeControl {
+            size,
+            onchange,
+            label: t!("note_size.text_label").to_string(),
+            smaller_label: t!("note_size.text_smaller").to_string(),
+            larger_label: t!("note_size.text_larger").to_string(),
+        }
+    }
+}
+
+/// Smaller, the size in percent, larger, and back to the normal size.
+#[component]
+fn SizeControl(
+    size: u16,
+    onchange: EventHandler<u16>,
+    label: String,
+    smaller_label: String,
+    larger_label: String,
+) -> Element {
     let (smaller, larger) = (resized(size, false), resized(size, true));
-    let label = t!("note_size.label").to_string();
     let button = |step: Option<u16>, sign: &'static str, title: String| {
         rsx! {
             button {
@@ -32,9 +65,9 @@ pub fn NoteSizeControl(size: u16, onchange: EventHandler<u16>) -> Element {
     rsx! {
         div { class: "transpose-control note-size-control", role: "group", aria_label: "{label}",
             span { class: "transpose-label", "{label}" }
-            {button(smaller, "−", t!("note_size.smaller").to_string())}
+            {button(smaller, "−", smaller_label)}
             output { class: "note-size", aria_live: "polite", strong { "{size} %" } }
-            {button(larger, "+", t!("note_size.larger").to_string())}
+            {button(larger, "+", larger_label)}
             if size != NORMAL {
                 button {
                     r#type: "button",

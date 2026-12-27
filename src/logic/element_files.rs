@@ -1,5 +1,5 @@
-//! Changing the files behind the elements of the library: what is in them, and
-//! what they are called.
+//! Changing the files behind the elements of the library: what is in them,
+//! what they are called, and whether they are there at all.
 //!
 //! An element may lie in several places (see [`crate::logic::library`]), and
 //! which of them a change is for is decided in the detail view. This is what
@@ -35,6 +35,15 @@ pub enum ElementFileError {
     /// The song could not be put into the format its file has.
     #[error("the song cannot be written: {0}")]
     Export(String),
+    /// Something of the song would be lost in the other format.
+    #[error("the converted song does not say the same as the original")]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Lossy,
+    #[error("not logged in to the server the file lies on")]
+    NotLoggedIn,
+    /// The server the file lies on did not delete it.
+    #[error("{0}")]
+    Server(String),
 }
 
 impl ElementFileError {
@@ -49,6 +58,11 @@ impl ElementFileError {
             ElementFileError::NameTaken => ("detail.name_taken", vec![]),
             ElementFileError::NotOnWeb => ("detail.no_write_on_web", vec![]),
             ElementFileError::NoWritableCopy => ("detail.no_writable_copy", vec![]),
+            ElementFileError::Lossy => ("detail.convert_lossy", vec![]),
+            ElementFileError::NotLoggedIn => ("detail.upload_error_login", vec![]),
+            ElementFileError::Server(reason) => {
+                ("detail.not_deleted", vec![("reason", reason.clone())])
+            }
         }
     }
 }
@@ -146,6 +160,94 @@ pub fn rename(_file: &SourceFile, _new_display_name: &str) -> Result<PathBuf, El
     Err(ElementFileError::NotOnWeb)
 }
 
+/// Deletes a file: from the folder it lies in, or from the server it came from.
+///
+/// What the program keeps of a server's file stays where it is. A presentation
+/// that is running may still need it, and it is cleared away with everything
+/// else the server no longer lists.
+pub async fn delete(file: &SourceFile) -> Result<(), ElementFileError> {
+    use crate::logic::server::{self, ClientError};
+
+    let path = file.path.to_string_lossy().to_string();
+    if let Some(item) = server::item_of(&path) {
+        let client = server::client_for(item.instance).ok_or(ElementFileError::NotLoggedIn)?;
+        client
+            .delete_item(item.tenant, item.library, item.lineage)
+            .await
+            .map_err(|error| match error {
+                ClientError::Unauthorized => ElementFileError::NotLoggedIn,
+                error => ElementFileError::Server(error.to_string()),
+            })?;
+        // A change on its way there has nothing to arrive at any more.
+        if server::pending::change_of(&path).is_some() {
+            server::pending::take_theirs(&path);
+        }
+        return Ok(());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::fs::remove_file(&file.path)
+            .map_err(|error| ElementFileError::Server(error.to_string()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    Err(ElementFileError::NotOnWeb)
+}
+
+/// Whether a file is a song in the classic format, which can be
+/// [converted](convert_to_yml).
+pub fn is_classic_song(file: &SourceFile) -> bool {
+    file.file_name().to_lowercase().ends_with(".song")
+}
+
+/// Puts a classic song, whose text is `content`, into a `.song.yml` beside it,
+/// and deletes the original. Gives back where it is now and what is in it.
+///
+/// The original goes last, and only once the new file has been found to say
+/// the same: nothing that goes wrong on the way costs the song.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn convert_to_yml(
+    file: &SourceFile,
+    content: &str,
+) -> Result<(PathBuf, String), ElementFileError> {
+    use crate::logic::song_facts::SongFacts;
+
+    let parsed = |name: &str, content: &str| {
+        crate::logic::export::song_from_content(name, content)
+            .map_err(|error| ElementFileError::Export(format!("{error:?}")))
+    };
+    let song = parsed(file.file_name(), content)?;
+    let yml = cantara_songlib::exporter::song_yml::song_yml_from_song(&song)
+        .map_err(ElementFileError::Export)?;
+
+    let stem = crate::logic::sourcefiles::SourceFileType::display_name(file.file_name());
+    let name = format!("{stem}.song.yml");
+    let converted = parsed(&name, &yml)?;
+    if !SongFacts::of(&converted).covers(&SongFacts::of(&song)) {
+        return Err(ElementFileError::Lossy);
+    }
+
+    let target = file.path.with_file_name(name);
+    if target.exists() {
+        return Err(ElementFileError::NameTaken);
+    }
+    let io = |error: std::io::Error| ElementFileError::Io(error.to_string());
+    crate::logic::atomic_file::write_document(&target, &yml).map_err(io)?;
+    if let Err(error) = std::fs::remove_file(&file.path) {
+        // Otherwise the song would be there twice.
+        let _ = std::fs::remove_file(&target);
+        return Err(io(error));
+    }
+    Ok((target, yml))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn convert_to_yml(
+    _file: &SourceFile,
+    _content: &str,
+) -> Result<(PathBuf, String), ElementFileError> {
+    Err(ElementFileError::NotOnWeb)
+}
+
 /// Whether a song can be written back after an inline change.
 ///
 /// The song library exports YAML, so a song already kept that way is saved in
@@ -223,6 +325,58 @@ mod tests {
 
         assert!(rename(&file, "   ").is_err());
         assert!(dir.join("Alt.song.yml").exists());
+    }
+
+    fn classic_song(dir: &std::path::Path, content: &str) -> SourceFile {
+        let path = dir.join("Lob.song");
+        std::fs::write(&path, content).unwrap();
+        SourceFile {
+            path,
+            ..temp_song(dir, "Lob (other)")
+        }
+    }
+
+    const CLASSIC: &str = "#title: Lob\n#author: Somebody\n\nLobe den Herren\n\nZweite\n";
+
+    #[test]
+    fn test_a_converted_song_takes_the_place_of_the_original() {
+        let dir = scratch("convert");
+        let file = classic_song(&dir, CLASSIC);
+
+        let (target, yml) = convert_to_yml(&file, CLASSIC).expect("convert");
+
+        assert_eq!(target, dir.join("Lob.song.yml"));
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), yml);
+        assert!(yml.contains("Lobe den Herren") && yml.contains("Somebody"));
+        assert!(!file.path.exists(), "the original has to go");
+    }
+
+    /// Neither the original nor what lies in the way may be lost.
+    #[test]
+    fn test_a_song_is_not_converted_over_another() {
+        let dir = scratch("convert-taken");
+        let file = classic_song(&dir, CLASSIC);
+        std::fs::write(dir.join("Lob.song.yml"), "mine").unwrap();
+
+        assert_eq!(
+            convert_to_yml(&file, CLASSIC),
+            Err(ElementFileError::NameTaken)
+        );
+        assert!(file.path.exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("Lob.song.yml")).unwrap(),
+            "mine"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_a_deleted_file_is_gone_and_missing_it_is_an_error() {
+        let dir = scratch("delete");
+        let file = temp_song(&dir, "Alt");
+
+        delete(&file).await.expect("delete");
+        assert!(!file.path.exists());
+        assert!(delete(&file).await.is_err());
     }
 
     /// Cantara can only write the YAML format, so a classic `.song` or a CCLI

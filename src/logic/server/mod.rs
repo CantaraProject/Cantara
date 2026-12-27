@@ -943,6 +943,20 @@ impl Client {
         .await
     }
 
+    /// Deletes an item of a library. The server keeps its versions, but the
+    /// library no longer lists it.
+    pub async fn delete_item(
+        &self,
+        tenant: Uuid,
+        library: Uuid,
+        lineage: Uuid,
+    ) -> Result<(), ClientError> {
+        self.delete(&format!(
+            "/tenants/{tenant}/libraries/{library}/items/{lineage}"
+        ))
+        .await
+    }
+
     pub async fn create_session(
         &self,
         tenant: Uuid,

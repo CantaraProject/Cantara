@@ -1,4 +1,4 @@
-# How large notes are shown and printed.
+# How large notes and words are shown and printed.
 _version: 2
 note_size:
   label:
@@ -13,3 +13,12 @@ note_size:
   normal:
     en: Normal size
     de: Normalgröße
+  text_label:
+    en: Text size
+    de: Schriftgröße
+  text_smaller:
+    en: Smaller text
+    de: Schrift verkleinern
+  text_larger:
+    en: Larger text
+    de: Schrift vergrößern

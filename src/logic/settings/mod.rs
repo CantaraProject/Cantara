@@ -215,6 +215,10 @@ pub struct Settings {
     #[serde(default = "default_notation_size")]
     pub notation_size: u16,
 
+    /// How large the words of a song are shown there, in percent.
+    #[serde(default = "default_notation_size")]
+    pub song_text_size: u16,
+
     /// Whether notes are shown as digits (jianpu) rather than as a staff
     /// wherever they are not on a slide. What the slides show is decided by
     /// [`SlideSettings::jianpu`].
@@ -326,6 +330,7 @@ impl Default for Settings {
             show_design_preview: default_show_design_preview(),
             detail_list_percent: default_detail_list_percent(),
             notation_size: default_notation_size(),
+            song_text_size: default_notation_size(),
             jianpu: false,
             print: Default::default(),
             tag_mappings: Vec::new(),

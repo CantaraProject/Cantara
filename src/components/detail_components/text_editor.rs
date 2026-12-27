@@ -5,6 +5,7 @@ use super::song_view::{SongStaff, SongText};
 use crate::components::compare_dialog::{CompareDialog, Version};
 use crate::components::dialogs::message_box;
 use crate::components::unsaved_text::may_leave;
+use crate::logic::element_files::is_classic_song;
 use crate::logic::library::LibraryCopy;
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
@@ -91,9 +92,17 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
         }
     };
     let unsaved = mine() && UNSAVED.read().is_some();
+    let settings = crate::logic::settings::use_settings();
 
     // Any of the copies may be on its way to a server.
     let copies = open_element.library_copies.read().of(&file);
+    // In a folder of this computer: what a server's file is called, and with
+    // it the format, is the server's to say.
+    let can_be_converted = cfg!(not(target_arch = "wasm32"))
+        && is_classic_song(&file)
+        && copies
+            .iter()
+            .any(|copy| copy.origin.writable && !copy.origin.cloud);
 
     rsx! {
         div { class: "detail-editor",
@@ -132,6 +141,34 @@ pub(super) fn TextEditor(file: SourceFile, kind: EditorKind) -> Element {
                             }
                         },
                         {t!("detail.save").to_string()}
+                    }
+                    if can_be_converted {
+                        button {
+                            id: "convert-song",
+                            class: "outline",
+                            title: t!("detail.convert_hint").to_string(),
+                            onclick: {
+                                let file = file.clone();
+                                move |_| {
+                                    let file = file.clone();
+                                    async move {
+                                        // With what has been typed, whether it
+                                        // was saved before or not.
+                                        let content = draft.peek().clone();
+                                        match open_element.convert(&file, &content, settings).await {
+                                            Ok(true) => {
+                                                mine.set(false);
+                                                overtaken_by.set(None);
+                                                status.set(None);
+                                            }
+                                            Ok(false) => {}
+                                            Err(error) => status.set(Some(said(&error))),
+                                        }
+                                    }
+                                }
+                            },
+                            {t!("detail.convert").to_string()}
+                        }
                     }
                     if unsaved {
                         span { class: "detail-editor-status", {t!("detail.unsaved").to_string()} }

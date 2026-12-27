@@ -15,6 +15,8 @@ rust_i18n::i18n!("locales", fallback = "en");
 pub(super) fn InlineEditable(
     /// What the field currently holds.
     value: String,
+    /// What is shown while it is only read, where that is not the same.
+    shown: Option<String>,
     /// Whether the text runs over several lines, like a stanza.
     #[props(default)]
     multiline: bool,
@@ -33,13 +35,14 @@ pub(super) fn InlineEditable(
         editing.set(false);
     }));
 
+    let shown = shown.unwrap_or_else(|| value.clone());
     if !editable {
         return rsx! {
             div { class: "inline-editable",
                 if multiline {
-                    pre { "{value}" }
+                    pre { "{shown}" }
                 } else {
-                    span { "{value}" }
+                    span { "{shown}" }
                 }
             }
         };
@@ -113,9 +116,9 @@ pub(super) fn InlineEditable(
                 }
             } else {
                 if multiline {
-                    pre { ondoubleclick: move |_| editing.set(true), "{value}" }
+                    pre { ondoubleclick: move |_| editing.set(true), "{shown}" }
                 } else {
-                    span { ondoubleclick: move |_| editing.set(true), "{value}" }
+                    span { ondoubleclick: move |_| editing.set(true), "{shown}" }
                 }
 
                 button {

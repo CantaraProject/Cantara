@@ -227,12 +227,17 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("start") {
                 logic::start_check::run();
             }
+            // With `library`, songs are converted and deleted in it — see
+            // [`logic::library_check`].
+            if arguments.get(2).map(String::as_str) == Some("library") {
+                logic::library_check::run();
+            }
             // With `stress`, the program is started for the test in
             // `tests/stress/` to operate — see [`logic::stress`].
             if arguments.get(2).map(String::as_str) == Some("stress") {
                 logic::stress::run(&arguments[3..]);
             }
-            // With `scroll` or `slides`, the surfaces of a service are
+            // With `scroll`, `slides` or `timer`, the surfaces of a service are
             // checked for keeping in step — see [`logic::sync_check`].
             if let Some(check) = arguments
                 .get(2)

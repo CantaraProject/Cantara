@@ -1,5 +1,5 @@
 use super::element_menu::ElementMenu;
-use crate::components::icons::{FaCloud, FaLaptop, Icon};
+use crate::components::icons::{FaCloud, FaLaptop, Icon, TrebleClef};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::{use_library_copies, use_library_loading};
 use crate::logic::library::{Place, is_same_element};
@@ -9,6 +9,7 @@ use crate::logic::states::SelectedItemRepresentation;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use rust_i18n::t;
+use std::path::PathBuf;
 
 /// What a click on an element in the list means.
 ///
@@ -31,6 +32,7 @@ pub(crate) enum ItemClickAction {
 pub(crate) fn SourceMark(file: SourceFile) -> Element {
     let library_copies = use_library_copies();
     let place = library_copies.read().place_of(&file);
+    let has_notes = library_copies.read().has_notes(&file);
     let meaning = match place {
         Place::Both => t!("selection.local_and_cloud"),
         Place::Local => t!("selection.only_local"),
@@ -49,6 +51,16 @@ pub(crate) fn SourceMark(file: SourceFile) -> Element {
             }
             if place != Place::Local {
                 Icon { icon: FaCloud, width: 16, height: 16 }
+            }
+        }
+        // After the other one, and so to the left of it: both float.
+        if has_notes {
+            span {
+                class: "notes-mark",
+                role: "img",
+                title: t!("selection.has_notes").to_string(),
+                aria_label: t!("selection.has_notes").to_string(),
+                Icon { icon: TrebleClef, width: 8, height: 20 }
             }
         }
     }
@@ -495,52 +507,80 @@ pub(crate) async fn process_dropped_files(
     source_files: Signal<Vec<SourceFile>>,
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
 ) {
-    let files = event.data().files();
-    for file_data in files {
-        let file_name = file_data.name();
-        // Only the desktop keeps dropped files where they lie; the web build
-        // copies the bytes into its VFS below.
-        #[cfg(not(target_arch = "wasm32"))]
-        add_file_at_path(file_data.path(), &file_name, source_files, selected_items);
-
-        #[cfg(target_arch = "wasm32")]
-        {
-            use crate::logic::settings::RepositoryType;
-            let mut selected_items = selected_items;
-
-            // The same classifier the directory scan uses, so a file that can be
-            // opened from a repository can also be dropped onto the window.
-            let Some(file_type) = SourceFileType::of(&file_name) else {
-                log::info!("Skipping dropped file with unsupported extension: {file_name}");
-                continue;
-            };
-            let stem = SourceFileType::display_name(&file_name);
-
-            // The browser build has no file system to leave the file in, so
-            // its bytes have to be carried into the VFS whatever they weigh.
-            let content = match file_data.read_bytes().await {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    log::warn!("Failed to read dropped file '{file_name}': {e}");
-                    continue;
-                }
-            };
-
-            let md5_hash = Some(format!("{:x}", md5::compute(&*content)));
-            let vfs_path = format!("drop://{file_name}");
-            RepositoryType::store_web_file(&vfs_path, content.to_vec());
-            let sf = SourceFile {
-                name: stem,
-                path: std::path::PathBuf::from(&vfs_path),
-                file_type,
-                md5_hash,
-                relative_path: None,
-            };
-            selected_items
-                .write()
-                .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
-            add_to_library(source_files, sf);
+    for file in event.data().files() {
+        // Whatever cannot be shown is left out, and the rest is taken.
+        if let Err(problem) = add_file(&file, None, source_files, selected_items).await {
+            log::warn!("'{}' was not added: {problem}", file.name());
         }
+    }
+}
+
+/// Adds a file the user has dropped or chosen to the selection. `kept` is where
+/// it has been put, if it is to stay; otherwise it is there for as long as the
+/// program runs.
+pub(crate) async fn add_file(
+    file: &dioxus::html::FileData,
+    kept: Option<PathBuf>,
+    source_files: Signal<Vec<SourceFile>>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
+) -> Result<(), String> {
+    let file_name = file.name();
+    // The same classifier the directory scan uses, so a file that can be
+    // opened from a repository can also be dropped onto the window.
+    let Some(file_type) = SourceFileType::of(&file_name) else {
+        return Err(t!("detail.add_unknown_kind").to_string());
+    };
+
+    // Where there is a file system, the file is used where it lies …
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = file_type;
+        let path = match kept {
+            Some(path) => path,
+            // … but for one the page has handed over, which goes with the
+            // dialog it was chosen in.
+            None if cfg!(target_os = "android") => {
+                let folder = std::env::temp_dir().join(format!("cantara-{}", uuid::Uuid::new_v4()));
+                let path = folder.join(&file_name);
+                std::fs::create_dir_all(&folder)
+                    .and_then(|()| std::fs::copy(file.path(), &path))
+                    .map_err(|error| error.to_string())?;
+                path
+            }
+            None => file.path(),
+        };
+        // A copy is named anew if there was one of its name already.
+        let name = path
+            .file_name()
+            .map_or(file_name, |name| name.to_string_lossy().to_string());
+        add_file_at_path(path, &name, source_files, selected_items);
+        Ok(())
+    }
+
+    // A browser has none, so the bytes have to be carried into the VFS
+    // whatever they weigh.
+    #[cfg(target_arch = "wasm32")]
+    {
+        use crate::logic::settings::RepositoryType;
+        let mut selected_items = selected_items;
+
+        let _ = kept;
+        let content = file.read_bytes().await.map_err(|error| error.to_string())?;
+        let md5_hash = Some(format!("{:x}", md5::compute(&*content)));
+        let vfs_path = format!("drop://{file_name}");
+        RepositoryType::store_web_file(&vfs_path, content.to_vec());
+        let sf = SourceFile {
+            name: SourceFileType::display_name(&file_name),
+            path: PathBuf::from(&vfs_path),
+            file_type,
+            md5_hash,
+            relative_path: None,
+        };
+        selected_items
+            .write()
+            .push(SelectedItemRepresentation::new_with_sourcefile(sf.clone()));
+        add_to_library(source_files, sf);
+        Ok(())
     }
 }
 

@@ -3,7 +3,7 @@
 use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
 use crate::components::icons::{FaPlus, Icon};
-use crate::components::note_size::NoteSizeControl;
+use crate::components::note_size::{NoteSizeControl, TextSizeControl};
 use crate::components::presentation_components::AbcNotationRenderer;
 use crate::components::transposition::{TransposeControl, look_at, looked_at};
 use crate::logic::detail::DetailTab;
@@ -77,6 +77,9 @@ pub(super) fn SongViewer(
         }
     };
 
+    let mut settings = use_settings();
+    let text_size = settings.read().song_text_size;
+
     rsx! {
         if !editable {
             p { class: "detail-hint", {t!("detail.only_yml_editable").to_string()} }
@@ -94,10 +97,19 @@ pub(super) fn SongViewer(
                     SongNotation { file: shown, song: current.clone() }
                 },
                 Ok(current) => rsx! {
-                    SongText {
-                        song: current.clone(),
-                        editable,
-                        on_changed,
+                    TextSizeControl {
+                        size: text_size,
+                        onchange: move |size: u16| {
+                            settings.write().song_text_size = size;
+                            settings.peek().save();
+                        },
+                    }
+                    div { style: "font-size: {text_size}%;",
+                        SongText {
+                            song: current.clone(),
+                            editable,
+                            on_changed,
+                        }
                     }
                 },
             }
@@ -198,14 +210,11 @@ pub(crate) fn SongText(
                                     {language_label(language, default_language.as_deref())}
                                 }
                                 InlineEditable {
-                                    // As it is stored where it is
-                                    // edited, and without the marks for the
-                                    // notes where it is only read.
-                                    value: if editable {
-                                        content.content.clone()
-                                    } else {
-                                        lyrics_for_reading(&content.content)
-                                    },
+                                    // As it is stored while it is being
+                                    // edited. Until then without the marks for
+                                    // the notes: people sing from this page.
+                                    value: content.content.clone(),
+                                    shown: lyrics_for_reading(&content.content),
                                     multiline: true,
                                     editable,
                                     on_commit: {

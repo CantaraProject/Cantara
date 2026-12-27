@@ -108,6 +108,8 @@ pub mod typst_pdf;
 pub mod song_notation;
 // Which part of a song each of its slides shows.
 pub mod song_text;
+
+pub mod song_facts;
 pub mod sung_parts;
 // What went wrong, in a file that can be sent to somebody.
 #[cfg(not(target_arch = "wasm32"))]
@@ -259,6 +261,10 @@ pub mod hidden_window_check;
 // Checking, in the whole program, that a presentation starts.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod start_check;
+
+// Checking, in the whole program, what the detail view does to the files.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod library_check;
 
 // The whole program under the control of the long-running test in
 // `tests/stress/`.

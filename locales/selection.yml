@@ -13,6 +13,9 @@ selection:
   only_local:
     en: On this device
     de: Auf diesem Gerät
+  has_notes:
+    en: With notes
+    de: Mit Noten
   only_cloud:
     en: In the cloud
     de: In der Cloud
@@ -443,14 +446,23 @@ selection:
     de: "Cantara-2-Auswahl (.json): nur Lieder"
 
   import_title:
-    en: Open a selection
-    de: Auswahl öffnen
+    en: Import
+    de: Importieren
   import_choose_file:
-    en: Choose a selection file (.cantara.zip, .songtex or .json).
-    de: Wählen Sie eine Auswahl-Datei (.cantara.zip, .songtex oder .json).
+    en: Choose a selection file (.cantara.zip, .songtex or .json), or the songs, pictures and other files to add to the selection.
+    de: Wählen Sie eine Auswahl-Datei (.cantara.zip, .songtex oder .json) oder die Lieder, Bilder und anderen Dateien, die zur Auswahl hinzugefügt werden sollen.
   import_file_filter:
-    en: Cantara selections
-    de: Cantara-Auswahlen
+    en: Selections, songs, pictures and other elements
+    de: Auswahlen, Lieder, Bilder und andere Elemente
+  import_keep:
+    en: "Add the file to a collection:"
+    de: "Datei zu einer Sammlung hinzufügen:"
+  import_not_kept:
+    en: Otherwise it is only added to the selection and is gone when Cantara is closed.
+    de: Andernfalls wird sie nur zur Auswahl hinzugefügt und ist nach dem Beenden von Cantara nicht mehr vorhanden.
+  import_add:
+    en: Add to the selection
+    de: Zur Auswahl hinzufügen
   import_confirm:
     en: Open
     de: Öffnen

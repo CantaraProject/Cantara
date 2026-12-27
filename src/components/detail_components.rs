@@ -24,7 +24,7 @@ pub use song_view::tag_label;
 pub(crate) use song_view::{SongStaff, SongText, Staff};
 
 use crate::components::dialogs::message_box;
-use crate::components::icons::{FaCircleInfo, FaGear, FaList, Icon};
+use crate::components::icons::{FaCircleInfo, FaGear, FaList, FaTrashCan, Icon};
 use crate::components::selection_components::search_ui::{SearchInput, SearchResults};
 use crate::components::selection_components::sidebar::SelectionFilterSideBar;
 use crate::components::selection_components::source_items::{
@@ -111,6 +111,7 @@ pub fn Detail(element: Vec<String>) -> Element {
         library_copies,
         active: active_detailed_item_id,
         copy: open_copy,
+        selected_items,
     });
     // Not a signal of this view's own: opening an element replaces the address,
     // which re-mounts this component, and a fresh signal would send the list
@@ -453,6 +454,37 @@ pub fn ViewModeToggle() -> Element {
     }
 }
 
+/// Deletes the open element, after asking.
+///
+/// Not there for one that lies only where nothing can be deleted, such as a
+/// downloaded repository.
+#[component]
+fn DeleteButton(file: SourceFile) -> Element {
+    let open_element: OpenElement = use_context();
+    let copies = open_element.library_copies.read().of(&file);
+    if !copies.iter().any(|copy| copy.origin.writable) {
+        return rsx! {};
+    }
+
+    rsx! {
+        button {
+            id: "delete-element",
+            class: "outline secondary smaller-buttons detail-remove",
+            title: t!("detail.delete").to_string(),
+            aria_label: t!("detail.delete").to_string(),
+            onclick: move |_| {
+                let file = file.clone();
+                async move {
+                    if let Err(error) = open_element.delete(&file).await {
+                        message_box(said(&error)).await;
+                    }
+                }
+            },
+            Icon { icon: FaTrashCan, width: 16, height: 16 }
+        }
+    }
+}
+
 /// One opened element: its heading, its tabs, and the viewer or editor.
 #[component]
 fn DetailPane(subject: DetailSubject) -> Element {
@@ -550,6 +582,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
                 }
                 AddToSelectionButton { file: file.clone() }
                 ExportButton { file: file.clone() }
+                DeleteButton { file: file.clone() }
             }
         }
 

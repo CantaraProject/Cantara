@@ -26,14 +26,15 @@ pub fn pick_folder() -> Option<PathBuf> {
     }
 }
 
-/// Asks for a file with one of `extensions`, listed under `filter_name`.
+/// Asks for files with one of `extensions`, listed under `filter_name`.
 /// `None` when the user closed the dialog, or when there is no dialog.
-pub fn pick_file(filter_name: &str, extensions: &[&str]) -> Option<PathBuf> {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn pick_files(filter_name: &str, extensions: &[&str]) -> Option<Vec<PathBuf>> {
     #[cfg(feature = "desktop")]
     {
         rfd::FileDialog::new()
             .add_filter(filter_name, extensions)
-            .pick_file()
+            .pick_files()
     }
     #[cfg(not(feature = "desktop"))]
     {
