@@ -9,6 +9,7 @@
 
 use dioxus::prelude::*;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use super::start_check::{fail, home, launch, until};
@@ -48,9 +49,29 @@ async fn files_are(what: &str, name: &str, expected: [bool; 2]) {
     fail(&format!("{what}: {name} is in {:?}", there(name)));
 }
 
+/// Like [`until`], for a script that does something before it returns true: it
+/// does so once and no more. On a busy machine the page's answer can get lost,
+/// and the script is then asked again — for a dialog that it has closed itself,
+/// say.
+async fn act(what: &str, script: &str) {
+    static ACTS: AtomicU32 = AtomicU32::new(0);
+    let act = ACTS.fetch_add(1, Ordering::Relaxed);
+    until(
+        what,
+        &format!(
+            r#"window.__acts ??= new Set();
+               if (window.__acts.has({act})) return true;
+               const done = (() => {{ {script} }})();
+               if (done) window.__acts.add({act});
+               return done;"#
+        ),
+    )
+    .await;
+}
+
 /// Clicks what `selector` finds, once it is there.
 async fn click(selector: &str) {
-    until(
+    act(
         &format!("there is no {selector}"),
         &format!(
             r#"const found = document.querySelector({});
@@ -67,10 +88,12 @@ async fn click(selector: &str) {
 fn Driven() -> Element {
     use_future(|| async {
         click("#view-mode-toggle").await;
-        // One entry for the two files that are the same.
-        until(
+        // One entry for the two files that are the same. The selection has such
+        // a list as well, where a click does something else.
+        act(
             "the library was not shown",
-            r#"const items = [...document.querySelectorAll(".selection_item")];
+            r#"if (!document.querySelector(".detail-pane")) return false;
+               const items = [...document.querySelectorAll(".selection_item")];
                const song = items.find((item) => item.textContent.trim() === "Lob");
                if (items.length !== 2 || !song) return false;
                song.click();
@@ -88,17 +111,15 @@ fn Driven() -> Element {
         println!("  ok    Ctrl+F leads to the search field");
 
         // The editor, and in it the button that converts.
-        until(
-            "a classic song cannot be converted",
-            r#"const button = document.querySelector('#convert-song');
-               if (button) { button.click(); return true; }
-               const modes = document.querySelectorAll(".detail-pane button.outline.secondary.smaller-buttons");
-               for (const mode of modes) {
-                   if (/^(Edit|Bearbeiten)$/.test(mode.textContent.trim())) mode.click();
-               }
-               return false;"#,
+        act(
+            "a classic song cannot be edited",
+            r#"const buttons = [...document.querySelectorAll(".detail-header-actions button")];
+               const edit = buttons.find((button) => /^(Edit|Bearbeiten)$/.test(button.textContent.trim()));
+               edit?.click();
+               return !!edit;"#,
         )
         .await;
+        click("#convert-song").await;
         click(".cantara-dialog-actions button:last-child").await;
         files_are("converting", "Lob.song.yml", [true, true]).await;
         files_are("converting", "Lob.song", [false, false]).await;
@@ -116,7 +137,7 @@ fn Driven() -> Element {
 
         // Nothing is ticked at first, so nothing is deleted by accident.
         click("#delete-element").await;
-        until(
+        act(
             "the places were not offered, or were ticked already",
             r#"const boxes = [...document.querySelectorAll(".cantara-dialog-choices input")];
                if (boxes.length !== 2 || boxes.some((box) => box.checked)) return false;
