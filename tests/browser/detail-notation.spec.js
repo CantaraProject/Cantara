@@ -10,9 +10,6 @@ test.use({ baseURL: WEB });
 const SONGS = ['Amazing Grace', 'Sei nicht stolz auf das, was du bist'];
 
 test('the notes follow when another song is opened', async ({ page }) => {
-  // The web build loads the engraver from a CDN; the test brings its own.
-  await page.route('**/abcjs-basic-min.js', (route) =>
-    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openLibrary(page);
 
   const words = page.locator('.detail-song-notation svg');
@@ -34,8 +31,6 @@ test('the notes follow when another song is opened', async ({ page }) => {
 
 test('the notes have room around them and stay inside it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.route('**/abcjs-basic-min.js', (route) =>
-    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openLibrary(page);
   await page.locator('.selection_item').filter({ hasText: SONGS[1] }).last().click();
   await page.locator('.detail-tabs button').nth(1).click();

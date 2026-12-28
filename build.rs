@@ -37,6 +37,7 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
 /// library that draws presentations. See `packaging/scripts/bundle-office.mjs`.
 const REQUIRED_NPM_PACKAGES: &[&str] = &[
     "pdfjs-dist",
+    "pdfjs-dist-web",
     "abcjs",
     "pptxgenjs",
     "@picocss/pico",

@@ -25,8 +25,10 @@ pub const PDF_VIEWER_JS: Asset = asset!(
 
 /// PDF.js, and the worker it hands the parsing to.
 ///
-/// The desktop serves them from the bundled `node_modules`; the web build has
-/// no file system to serve them from and takes them from a CDN.
+/// The web build has an older one, which runs in browsers that do not have
+/// what the newer one asks for. It comes from the server's own address like the
+/// rest of the page: a script from somewhere else could do whatever the person
+/// logged in may do.
 #[cfg(not(target_arch = "wasm32"))]
 pub const PDFJS_LIB: Asset = asset!(
     "/node_modules/pdfjs-dist/build/pdf.min.mjs",
@@ -40,20 +42,18 @@ pub const PDFJS_WORKER: Asset = asset!(
     AssetOptions::js().with_minify(cfg!(target_arch = "wasm32"))
 );
 #[cfg(target_arch = "wasm32")]
-pub const PDFJS_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+pub const PDFJS_LIB: Asset = asset!(
+    "/node_modules/pdfjs-dist-web/build/pdf.min.mjs",
+    AssetOptions::js().with_minify(false)
+);
 #[cfg(target_arch = "wasm32")]
-pub const PDFJS_CDN_WORKER: &str =
-    "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+pub const PDFJS_WORKER: Asset = asset!(
+    "/node_modules/pdfjs-dist-web/build/pdf.worker.min.mjs",
+    AssetOptions::js().with_minify(false)
+);
 
 fn pdfjs_urls() -> (String, String) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        (format!("{PDFJS_LIB}"), format!("{PDFJS_WORKER}"))
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        (PDFJS_CDN_LIB.to_string(), PDFJS_CDN_WORKER.to_string())
-    }
+    (format!("{PDFJS_LIB}"), format!("{PDFJS_WORKER}"))
 }
 
 /// A JavaScript string literal, so a path with a quote or a backslash in it —

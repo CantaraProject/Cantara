@@ -86,9 +86,6 @@ test('a verse that is unticked is not shown', async ({ page }) => {
 });
 
 test('languages, notes and chords are chosen for the song', async ({ page }) => {
-  // The web build loads the engraver from a CDN; the test brings its own.
-  await page.route('**/abcjs-basic-min.js', (route) =>
-    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openSelection(page);
   await drop(page, 'Zwei Sprachen.song.yml', BILINGUAL);
   await openOptions(page);

@@ -448,8 +448,6 @@ test.describe('in the settings', () => {
   const SONG = 'Amazing Grace';
 
   test.beforeEach(async ({ page }) => {
-    await page.route('**/abcjs-basic-min.js', (route) =>
-      route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   });
 
   const higher = (page) =>
