@@ -792,6 +792,9 @@ keeps can be limited too (`CANTARA_MAX_ORGANISATION_BYTES`); content it has
 already takes no room. Both answer 507 with the code `quota_exceeded`. A
 message on a session's socket is 16 MiB at most.
 
+**Stopping.** The server ends on SIGTERM as on Ctrl+C. Running requests have
+eight seconds to finish, because Docker kills after ten.
+
 ## And finally
 
 **S3-compatible storage** (Q5). Content can be kept in a bucket instead of

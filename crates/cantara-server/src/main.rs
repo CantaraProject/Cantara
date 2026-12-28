@@ -42,16 +42,60 @@ async fn main() {
         }
     };
     tracing::info!("serving on {listen}");
+    let (stopping, stopped) = tokio::sync::oneshot::channel();
     let shutdown = async {
-        let _ = tokio::signal::ctrl_c().await;
+        asked_to_stop().await;
+        tracing::info!("stopping");
+        let _ = stopping.send(());
     };
     let app =
         cantara_server::app(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    if let Err(error) = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
-        .await
-    {
-        tracing::error!("{error}");
-        std::process::exit(1);
+    let serve = axum::serve(listener, app).with_graceful_shutdown(shutdown);
+    let out_of_time = async {
+        // Never where the server was not asked to stop but could not go on.
+        if stopped.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+        tokio::time::sleep(TIME_TO_FINISH).await;
+    };
+    tokio::select! {
+        served = serve => {
+            if let Err(error) = served {
+                tracing::error!("{error}");
+                std::process::exit(1);
+            }
+        }
+        () = out_of_time => tracing::info!("requests still running were cut off"),
     }
+}
+
+/// How long requests may still take once the server is to stop. Docker waits
+/// ten seconds before it kills.
+const TIME_TO_FINISH: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Until somebody presses Ctrl+C or, as `docker stop` and systemd do, sends
+/// SIGTERM. In a container nothing else would answer that: the first process
+/// there is not ended by a signal it does not listen for.
+async fn asked_to_stop() {
+    let interrupted = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut terminated) => {
+                tokio::select! {
+                    () = interrupted => {}
+                    _ = terminated.recv() => {}
+                }
+            }
+            Err(error) => {
+                tracing::warn!("SIGTERM is not listened for: {error}");
+                interrupted.await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    interrupted.await;
 }
