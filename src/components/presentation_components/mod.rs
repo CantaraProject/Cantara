@@ -382,6 +382,13 @@ pub fn PresentationPage() -> Element {
         div {
             tabindex: 0,
             style: PRESENTATION_WINDOW_STYLE,
+            // A monitor view has nothing in it that takes the keys. In a
+            // projection it is the slide, which has asked for them itself.
+            onmounted: move |event: Event<MountedData>| async move {
+                if shown_monitor_design.peek().is_some() {
+                    let _ = event.set_focus(true).await;
+                }
+            },
             oncontextmenu: move |event: Event<MouseData>| {
                 event.prevent_default();
                 if watch_only {

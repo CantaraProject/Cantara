@@ -283,6 +283,10 @@ fn PresenterConsoleRunning() -> Element {
         div {
             class: "presenter-console",
             tabindex: 0,
+            // The keys lead through the slides without a click first.
+            onmounted: move |event: Event<MountedData>| async move {
+                let _ = event.set_focus(true).await;
+            },
             onkeydown: move |event: Event<KeyboardData>| {
                 if let Some(step) = SlideStep::of(&event.key()) {
                     event.prevent_default();

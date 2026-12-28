@@ -58,6 +58,9 @@ pub struct WindowRequest {
     /// Told to [`live_windows::remember`](crate::logic::live_windows::remember)
     /// by the window itself, as against the screen it happens to be over now.
     pub on: Option<String>,
+    /// Whether the keys are to arrive here once it is open. Of the windows of
+    /// one start, only one may say so.
+    takes_the_keys: bool,
 }
 
 impl WindowRequest {
@@ -75,7 +78,15 @@ impl WindowRequest {
             page,
             builder,
             on,
+            takes_the_keys: true,
         }
+    }
+
+    /// Opens the window without taking the focus from another one.
+    pub fn in_the_background(mut self) -> Self {
+        self.takes_the_keys = false;
+        self.builder = self.builder.with_focused(false);
+        self
     }
 }
 
@@ -175,10 +186,19 @@ pub fn WindowHost() -> Element {
                 },
                 match request.page {
                     WindowPage::View(view) => rsx! {
-                        ViewWindow { view, target: request.target, on: request.on }
+                        ViewWindow {
+                            view,
+                            target: request.target,
+                            on: request.on,
+                            takes_the_keys: request.takes_the_keys,
+                        }
                     },
                     WindowPage::Console => rsx! {
-                        ConsoleWindow { target: request.target, on: request.on }
+                        ConsoleWindow {
+                            target: request.target,
+                            on: request.on,
+                            takes_the_keys: request.takes_the_keys,
+                        }
                     },
                     WindowPage::Team => rsx! {
                         TeamWindow { target: request.target, on: request.on }
@@ -279,24 +299,41 @@ fn fill_the_screen(was_given_one: bool) {
 }
 
 #[component]
-fn ViewWindow(view: uuid::Uuid, target: WindowTarget, on: Option<String>) -> Element {
+fn ViewWindow(
+    view: uuid::Uuid,
+    target: WindowTarget,
+    on: Option<String>,
+    takes_the_keys: bool,
+) -> Element {
     // Which of the settings' views this window is drawing.
     use_context_provider(|| ShownView(view));
     head_for_this_window(false);
     #[cfg(target_os = "macos")]
     fill_the_screen(on.is_some());
     remember_this_window(target, on);
-    say_that_it_is_there();
+    say_that_it_is_there(takes_the_keys);
     rsx! { PresentationPage {} }
 }
 
 /// Takes the notice of a starting presentation away once this window's page
-/// answers, which it does when it has been loaded and drawn into.
-fn say_that_it_is_there() {
+/// answers, which it does when it has been loaded and drawn into, and has the
+/// keys arrive here if they are to.
+///
+/// A new window does not have them by itself everywhere, and the web view in it
+/// is something the focus has to be given to once more. Inside the page, the
+/// presentation and the console ask for it themselves.
+fn say_that_it_is_there(takes_the_keys: bool) {
     let start = use_context::<PresentationStart>();
     use_future(move || async move {
         crate::logic::window_edits::ask("return true;").await;
         start.opened();
+        if takes_the_keys {
+            let window = dioxus::desktop::window();
+            window.set_focus();
+            if let Err(error) = window.webview.focus() {
+                log::warn!("the keys do not arrive in the new window: {error}");
+            }
+        }
     });
 }
 
@@ -327,14 +364,14 @@ pub fn sets_the_layout(view: uuid::Uuid) -> bool {
 }
 
 #[component]
-fn ConsoleWindow(target: WindowTarget, on: Option<String>) -> Element {
+fn ConsoleWindow(target: WindowTarget, on: Option<String>, takes_the_keys: bool) -> Element {
     // Which console this is. Without it the console would take itself for the
     // routed one and navigate a router that is not there. See
     // [`crate::logic::console_host`].
     use_context_provider(|| ConsoleHost::SeparateWindow);
     head_for_this_window(true);
     remember_this_window(target, on);
-    say_that_it_is_there();
+    say_that_it_is_there(takes_the_keys);
     rsx! { PresenterConsolePage {} }
 }
 

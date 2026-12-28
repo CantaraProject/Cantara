@@ -300,6 +300,13 @@ pub fn PresentationRendererComponent(
                 event.stop_propagation();
                 turn(step);
             },
+            // The keys of the program's user are meant for the presentation
+            // from the moment it is there, without a click into it first.
+            onmounted: move |event: Event<MountedData>| async move {
+                if role.is_audience_view() && !watch_only {
+                    let _ = event.set_focus(true).await;
+                }
+            },
             onclick: move |_| {
                 if turns_on_click {
                     turn(SlideStep::Next);
