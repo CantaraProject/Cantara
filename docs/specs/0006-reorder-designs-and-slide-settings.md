@@ -177,8 +177,8 @@ the design).
 
 **Proposed:** the same rule as in the running order.
 
-* **Mouse and pen:** the whole tile can be dragged, after the 5 px threshold.
-  A press on ‹ or › never starts a drag.
+* **Mouse and pen:** by the same grip as with a finger, after the 5 px
+  threshold. Dragging across the picture turns its pages, as a swipe does.
 * **Touch:** only a **grip** in the tile's top-left corner, the one element
   with `touch-action: none`. It is always shown on devices with a coarse
   pointer (`@media (pointer: coarse)`), and on hover elsewhere. Large enough

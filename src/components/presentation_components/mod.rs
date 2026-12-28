@@ -594,6 +594,14 @@ impl SlideStep {
             _ => None,
         }
     }
+
+    /// Goes there.
+    pub fn take_in(self, running_presentation: &mut RunningPresentation) {
+        match self {
+            SlideStep::Next => running_presentation.next_slide(),
+            SlideStep::Previous => running_presentation.previous_slide(),
+        }
+    }
 }
 
 /// What a rendering of a presentation is *for*.

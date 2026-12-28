@@ -15,6 +15,7 @@
 
 import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
+import { middleOf, mouseDrag, swipe, touchDrag } from './gestures.js';
 
 test.use({ baseURL: WEB });
 
@@ -107,51 +108,6 @@ async function expectAtRest(items) {
     .toBe(true);
 }
 
-/// The middle of an element, on screen.
-async function middleOf(locator) {
-  const box = await locator.boundingBox();
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/// Drags with the mouse from one point to another, in steps, the way a hand
-/// does. A single jump would be one `pointermove`, which is not a drag anyone
-/// makes and would not exercise the threshold.
-async function mouseDrag(page, from, to) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 2, from.y + 2, { steps: 2 });
-  await page.mouse.move(to.x, to.y, { steps: 12 });
-  await page.mouse.up();
-}
-
-/// Drags with a finger, through the DevTools protocol.
-///
-/// Playwright's own `touchscreen` only taps. `Input.dispatchTouchEvent` goes
-/// through the browser's input pipeline like a real finger, so it produces
-/// pointer events of type `touch`, it honours `touch-action`, and a finger
-/// that is not claimed scrolls the page. Chromium only — which is the only
-/// browser this suite runs (spec 0004).
-async function touchDrag(page, from, to, { steps = 12, holdAtEnd = 0 } = {}) {
-  const client = await page.context().newCDPSession(page);
-  const point = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1 }];
-
-  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.x, from.y) });
-  for (let step = 1; step <= steps; step += 1) {
-    const x = from.x + ((to.x - from.x) * step) / steps;
-    const y = from.y + ((to.y - from.y) * step) / steps;
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x, y) });
-    await page.waitForTimeout(16);
-  }
-  // Held still at the end — at the edge of the screen, this is where the page
-  // scrolls by itself.
-  for (let tick = 0; tick < holdAtEnd; tick += 1) {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(to.x, to.y) });
-    await page.waitForTimeout(50);
-  }
-  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await client.detach();
-}
-
 /// The scroll position of the settings page — the `main` element scrolls, not
 /// the document.
 async function pageScroll(page) {
@@ -159,6 +115,9 @@ async function pageScroll(page) {
 }
 
 test.describe('the designs, with a mouse', () => {
+  // A mouse that is dragged across the picture turns its pages.
+  const gripOf = (tile) => tile.locator('.presentation-design-grip');
+
   // Wide enough for two tiles to a line beside the jump list and the buttons,
   // and tall enough for the three tiles to be on screen together.
   test.use({ viewport: { width: 1600, height: 1000 } });
@@ -170,7 +129,7 @@ test.describe('the designs, with a mouse', () => {
   test('a design dragged behind the last one is the last one', async ({ page }) => {
     const tiles = page.locator(DESIGNS);
 
-    const from = await middleOf(tiles.nth(0));
+    const from = await middleOf(gripOf(tiles.nth(0)));
     const lastBox = await tiles.nth(2).boundingBox();
     // The right half of the last tile is the gap after it.
     await mouseDrag(page, from, {
@@ -186,7 +145,7 @@ test.describe('the designs, with a mouse', () => {
     const tiles = page.locator(DESIGNS);
 
     const lastBox = await tiles.nth(2).boundingBox();
-    await mouseDrag(page, await middleOf(tiles.nth(0)), {
+    await mouseDrag(page, await middleOf(gripOf(tiles.nth(0))), {
       x: lastBox.x + lastBox.width * 0.85,
       y: lastBox.y + lastBox.height / 2,
     });
@@ -204,7 +163,7 @@ test.describe('the designs, with a mouse', () => {
     await expect(page.locator('.presentation-design-actions h6')).toHaveText('A');
 
     const lastBox = await tiles.nth(2).boundingBox();
-    await mouseDrag(page, await middleOf(tiles.nth(0)), {
+    await mouseDrag(page, await middleOf(gripOf(tiles.nth(0))), {
       x: lastBox.x + lastBox.width * 0.85,
       y: lastBox.y + lastBox.height / 2,
     });
@@ -221,7 +180,7 @@ test.describe('the designs, with a mouse', () => {
     const tiles = page.locator(DESIGNS);
 
     const lastBox = await tiles.nth(2).boundingBox();
-    await mouseDrag(page, await middleOf(tiles.nth(0)), {
+    await mouseDrag(page, await middleOf(gripOf(tiles.nth(0))), {
       x: lastBox.x + lastBox.width * 0.85,
       y: lastBox.y + lastBox.height / 2,
     });
@@ -257,11 +216,26 @@ test.describe('the designs, with a mouse', () => {
     expect(await designOrder(page)).toEqual(['A', 'B', 'C']);
   });
 
+  test('a mouse dragged across the picture turns its page and moves nothing', async ({ page }) => {
+    const tile = page.locator(DESIGNS).nth(1);
+    const position = tile.locator('.preview-navigation-position');
+    await expect(position).toHaveText(/^1 \/ /);
+
+    await swipe(page, tile.locator('.presentation-preview'), 'left');
+    await expect(position).toHaveText(/^2 \/ /);
+    await swipe(page, tile.locator('.presentation-preview'), 'right');
+    await expect(position).toHaveText(/^1 \/ /);
+
+    expect(await designOrder(page)).toEqual(['A', 'B', 'C']);
+    // Nor is it a click, which would open the design.
+    await expect(tile).not.toHaveClass(/active/);
+  });
+
   test('Escape during a drag puts everything back', async ({ page }) => {
     const tiles = page.locator(DESIGNS);
     const before = await storedSettings(page);
 
-    const from = await middleOf(tiles.nth(0));
+    const from = await middleOf(gripOf(tiles.nth(0)));
     const lastBox = await tiles.nth(2).boundingBox();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();

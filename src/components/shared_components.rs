@@ -4,15 +4,18 @@ use crate::components::icons::{
     FaFileCode, FaFilePdf, FaFilePowerpoint, FaFilm, FaGripVertical, FaImage, FaMusic,
     FaPenToSquare, FaTrashCan, Icon,
 };
-use crate::components::presentation_components::{PresentationRendererComponent, PresentationRole};
+use crate::components::monitor_view::DesignedPresentation;
+use crate::components::presentation_components::{PresentationRole, SlideStep};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
+use crate::components::selection_components::keep_key_press;
+use crate::components::swipe::SwipeArea;
 use crate::logic::presentation::{
     create_amazing_grace_presentation, create_single_item_presentation,
 };
 use crate::logic::reorder::Layout;
 use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
-use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
+use crate::logic::states::{Division, RunningPresentation, SelectedItemRepresentation};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -117,7 +120,6 @@ pub fn PresentationDesignSelector(
     /// rather than a copy that has to be written back.
     presentation_designs: ReadSignal<Vec<PresentationDesign>>,
     song_slide_settings: Option<SlideSettings>,
-    viewer_width: usize,
     active_item: Signal<Option<usize>>,
     /// A design was dragged: the one at the first position, into the gap at
     /// the second — see [`crate::logic::reorder`]. The caller changes the
@@ -146,7 +148,6 @@ pub fn PresentationDesignSelector(
                     design: design.clone(),
                     index,
                     song_slide_settings: song_slide_settings(),
-                    viewer_width,
                     active_item,
                     drag,
                 }
@@ -165,29 +166,9 @@ fn DesignTile(
     design: PresentationDesign,
     index: usize,
     song_slide_settings: SlideSettings,
-    viewer_width: usize,
     active_item: Signal<Option<usize>>,
     drag: ReorderDrag,
 ) -> Element {
-    // The preview is built from the design, and only built again when the
-    // design changes — not each time the tile is drawn somewhere else.
-    let build = |design: &PresentationDesign, settings: &SlideSettings| {
-        (
-            design.clone(),
-            settings.clone(),
-            create_amazing_grace_presentation(design, settings),
-        )
-    };
-    let mut preview = use_signal(|| build(&design, &song_slide_settings));
-    let stale = {
-        let current = preview.peek();
-        current.0 != design || current.1 != song_slide_settings
-    };
-    if stale {
-        preview.set(build(&design, &song_slide_settings));
-    }
-    let presentation = preview.peek().2.clone();
-
     rsx! {
         span {
             class: if active_item() == Some(index) {
@@ -203,44 +184,38 @@ fn DesignTile(
             tabindex: 0,
             "data-reorder-index": "{index}",
             onmounted: move |event: Event<MountedData>| drag.mounted(index, event),
-            // A mouse or a pen picks the tile up anywhere on it; a
-            // finger only by the grip, so that the page still scrolls
-            // under a finger on the tile.
-            onpointerdown: move |event: Event<PointerData>| drag.press(index, &event.data(), false),
             onkeydown: move |event: Event<KeyboardData>| {
                 drag.keydown(index, &event, false);
             },
-            // The grip a finger drags the tile by. Shown always where
-            // the pointer is a finger, and on hover elsewhere — see
+            // The grip the tile is dragged by, with a finger and with a mouse
+            // alike: anywhere else on the tile, moving sideways turns the
+            // pages of the preview. Shown always where the pointer is a
+            // finger, and on hover elsewhere — see
             // `.presentation-design-grip` in `assets/main.css`.
             span {
                 class: "presentation-design-grip reorder-grip",
                 style: GRIP_STYLE,
                 aria_label: t!("selection.reorder_handle").to_string(),
                 title: t!("selection.reorder_hint").to_string(),
-                onpointerdown: move |event: Event<PointerData>| {
-                    // The tile's own handler would otherwise start the
-                    // same drag a second time.
-                    event.stop_propagation();
-                    drag.press(index, &event.data(), true);
-                },
+                onpointerdown: move |event: Event<PointerData>| drag.press(index, &event.data(), true),
                 // Pressing the grip is not choosing the design.
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
                 Icon { icon: FaGripVertical }
             }
-            // Not `content-visibility` here: this element has no size of
-            // its own, so a skipped tile collapses and the page height
-            // changes as it scrolls into view. It sits one level in, on
-            // the frame that states its size in pixels — see [`PresentationViewer`],
-            // where the same idea works because the box cannot
-            // collapse. Do not put it back here.
-            SelectablePresentationViewer {
-                presentation,
-                width: viewer_width,
-                title: design.name,
-                index,
-                current_selection: active_item,
-                drag,
+            DesignPreview {
+                title: design.name.clone(),
+                design,
+                slide_settings: song_slide_settings,
+                selected: active_item() == Some(index),
+                onclick: move |_| {
+                    // The release at the end of a drag is a click as far as the
+                    // browser is concerned. It is not choosing a design.
+                    if drag.swallows_click() {
+                        return;
+                    }
+                    tracing::debug!("Selected Presentation: {}", index);
+                    active_item.set(Some(index));
+                },
             }
         }
     }
@@ -250,36 +225,25 @@ fn DesignTile(
 /// from.
 const DESIGN_LIST_ID: &str = "presentation-design-list";
 
-/// A wrapper component around PresentationViewer that allows selecting it.
+/// "Amazing Grace" in a design: a tile in the list of designs, and the live
+/// preview beside the editor.
+///
+/// Built from the design, and only built again when the design or the division
+/// changes — not each time it is drawn somewhere else.
 #[component]
-fn SelectablePresentationViewer(
-    presentation: RunningPresentation,
-    width: usize,
-    title: String,
-    index: usize,
-    current_selection: Signal<Option<usize>>,
-    drag: ReorderDrag,
+pub fn DesignPreview(
+    design: PresentationDesign,
+    slide_settings: SlideSettings,
+    #[props(default)] title: Option<String>,
+    #[props(default)] selected: bool,
+    #[props(default)] onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
+    let presentation = use_memo(use_reactive!(|(design, slide_settings)| {
+        create_amazing_grace_presentation(&design, &slide_settings)
+    }));
+
     rsx! {
-        PresentationViewer {
-            presentation,
-            width,
-            title: Some(title),
-            selected: Some(index == current_selection().unwrap_or(usize::MAX)),
-            // A design is judged on more than its title slide: this is where
-            // the verses, the spoiler line and the empty last slide can be
-            // looked at without opening the editor.
-            navigable: true,
-            onclick: move |_| {
-                // The release at the end of a drag is a click as far as the
-                // browser is concerned. It is not choosing a design.
-                if drag.swallows_click() {
-                    return;
-                }
-                tracing::debug!("Selected Presentation: {}", index);
-                current_selection.set(Some(index));
-            }
-        }
+        PresentationViewer { presentation: presentation(), title, selected, onclick }
     }
 }
 
@@ -394,190 +358,153 @@ pub fn RangeInput(
     }
 }
 
+/// A presentation in small, to be paged through: the one preview there is.
+///
+/// It is turned by the arrows that come up over it, by swiping, by the keys and,
+/// where a click means nothing else, by a click.
+///
+/// The slide is laid out at the presentation's own resolution and scaled down
+/// as a whole, so that its lines break where they do in the room. How wide it is
+/// shown is up to the stylesheet; see `.presentation-preview` in
+/// `assets/main.css`.
 #[component]
 pub fn PresentationViewer(
     presentation: RunningPresentation,
-    width: usize,
-    title: Option<String>,
-    selected: Option<bool>,
-    onclick: Option<EventHandler<MouseEvent>>,
-    /// Whether the preview can be paged through.
-    ///
-    /// Off by default: most previews stand for a *thing* — the design in the
-    /// list, the example beside a setting — and a control on them would invite
-    /// a click that means nothing. Where the point is to look at more than the
-    /// first slide, the list of designs, it is on.
+    #[props(default)] title: Option<String>,
+    /// Whether it is marked as the one that has been chosen.
     #[props(default)]
-    navigable: bool,
+    selected: bool,
+    /// Whether a slide timer runs in it.
+    #[props(default = PresentationRole::Follower)]
+    role: PresentationRole,
+    /// What a click does instead of turning the page.
+    #[props(default)]
+    onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
-    // Rendered at the presentation's own resolution and scaled down to the
-    // width that was asked for.
-    //
-    // The scaling is a `transform` and not `zoom`. `zoom` would be the neater
-    // of the two: it changes an element's layout size, so the box simply
-    // becomes the scaled size and nothing around it has to know. But WebKitGTK — the engine behind the Linux build — re-lays-out a zoomed
-    // subtree as the page scrolls, and each of these is a whole presentation.
-    // That makes the settings pages stall and then jump while scrolling.
-    //
-    // A `transform` never touches layout, so the cost is paid once. In exchange
-    // the scaled box no longer occupies the space it appears to, and the frame
-    // around it has to state that size — which is what `frame_w`/`frame_h` are.
-    let (native_w, native_h) = presentation.presentation_resolution;
-    let scale = width as f64 / native_w as f64;
-    let frame_w = width;
-    let frame_h = (native_h as f64 * scale).round() as usize;
-    let css_class = selected.map_or("rounded-corners-inactive", |s| {
-        if s {
-            "rounded-corners-active"
-        } else {
-            "rounded-corners-inactive"
+    let mut presentation = presentation;
+    let mut shown = use_signal(|| presentation.clone());
+    // Only when what is shown has changed, and then at the slide it was on:
+    // somebody trying out settings compares them on the slide they turned to.
+    let changed = {
+        let shown = shown.peek();
+        presentation.continue_preview(&shown)
+    };
+    if changed {
+        shown.set(presentation);
+    }
+
+    let mut turn = move |step: SlideStep| step.take_in(&mut shown.write());
+
+    let running = shown.read();
+    let (native_w, native_h) = running.presentation_resolution;
+    // Counted the way every other counter in the program counts — see
+    // [`RunningPresentation::counter_in`].
+    let (current, total) = running.counter_in(Division::Projection).unwrap_or((0, 0));
+    let timer_seconds = running
+        .get_current_timer_settings()
+        .map(|timer| timer.timer_seconds);
+    let arrows = [
+        (
+            SlideStep::Previous,
+            running.has_previous_slide(),
+            t!("settings.design_preview.previous"),
+            "‹",
+        ),
+        (
+            SlideStep::Next,
+            running.has_next_slide(),
+            t!("settings.design_preview.next"),
+            "›",
+        ),
+    ]
+    .map(|(step, possible, label, sign)| {
+        rsx! {
+            button {
+                r#type: "button",
+                class: "preview-navigation-button",
+                aria_label: "{label}",
+                disabled: !possible,
+                // An unsteady hand on a small button does not swipe.
+                onpointerdown: move |event: Event<PointerData>| event.stop_propagation(),
+                onclick: move |event: MouseEvent| {
+                    // Turning the page is not a click on the preview.
+                    event.stop_propagation();
+                    turn(step);
+                },
+                "{sign}"
+            }
         }
     });
-
-    let mut presentation_signal = use_signal(|| presentation.clone());
-    // Only the *content* is taken from the prop. Where the preview stands
-    // within it belongs to the preview: comparing the whole thing put a
-    // preview that had been paged forward back to its first slide the next
-    // time anything redrew this — see [`SelectedItemPreview`], which had to
-    // learn the same thing.
-    if presentation_signal.peek().presentation != presentation.presentation {
-        presentation_signal.set(presentation);
-    }
+    let [back, forth] = arrows;
 
     rsx! {
-        // The frame is what the page sees: an empty box of the finished size.
-        // It carries nothing but that size, because everything else has to be
-        // *inside* the scaling to look as it did — the selection border is
-        // 18 pixels at presentation scale, which came out at four and a half.
-        // Left on the frame it would be four times too heavy.
-        div {
-            class: "inline-div",
-            // `content-visibility: auto` lets the engine skip laying out and
-            // painting a tile that is off screen. Each of these is a whole
-            // presentation, rendered at the *target screen's* resolution and
-            // shrunk with a transform — so on a 4K projector every tile is a
-            // 3840 x 2160 subtree, and a list of designs is that many. The cost
-            // of scrolling was measured in the area of the screen the service
-            // will be shown on, which is why a big projector made this page
-            // crawl and a small one did not.
-            //
-            // This was tried once before and taken out again, because it sat on
-            // the wrapper around this box — an element with no size of its own,
-            // which therefore collapsed to nothing while it was skipped and
-            // changed the page height as it came back into view. Here it is on
-            // the frame, whose width and height are written out in pixels just
-            // below: skipping the contents cannot change the size of a box that
-            // states its own, whatever shape the design is.
-            style: format!(
-                "position: relative; width: {frame_w}px; height: {frame_h}px;                  content-visibility: auto;                  contain-intrinsic-size: {frame_w}px {frame_h}px;"
-            ),
-            onclick: move |event| if let Some(onclick_event) = onclick { onclick_event.call(event) },
-            div {
-                // Everything in here is laid out in the presentation's own
-                // pixels, exactly as before — only the way it is shrunk has
-                // changed.
-                class: format!("{} presentation-preview", css_class),
-                style: format!(
-                    "position: absolute; top: 0; left: 0; width: {native_w}px; \
-                     height: {native_h}px; transform: scale({scale}); \
-                     transform-origin: top left;"
-                ),
-            // Drawn the way the design says, which for a monitor design is
-            // its layout rather than a single slide. The card in the settings
-            // used to show one slide for every design, including the ones
-            // that do not describe one — see [`DesignedPresentation`].
-            crate::components::monitor_view::DesignedPresentation {
-                running_presentation: presentation_signal,
-                role: PresentationRole::Follower,
-                // Inside a box that is scaled down, not filling a window.
-                contained: true,
+        SwipeArea {
+            class: if selected { "presentation-preview presentation-preview-selected" } else { "presentation-preview" },
+            style: "--preview-native-width: {native_w}; --preview-native-height: {native_h};",
+            onswipe: turn,
+            onclick: move |event| match onclick {
+                Some(onclick) => onclick.call(event),
+                None => turn(SlideStep::Next),
+            },
+            div { class: "presentation-preview-slide",
+                // Drawn the way the design says, which for a monitor design is
+                // its layout rather than a single slide.
+                DesignedPresentation {
+                    running_presentation: shown,
+                    role,
+                    // Inside a box that is scaled down, not filling a window.
+                    contained: true,
+                    turns_on_click: false,
+                }
             }
             if let Some(title) = title {
-                div {
-                    class: "presentation-title",
-                    // Undoes the scaling, so that the name is as large on a
-                    // small preview as the text around it.
-                    style: format!(
-                        "position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; font-size: {:.1}px; line-height: 1.4; padding: 0.1em 0.5em; background-color: black; color: white; z-index: 99;",
-                        13.0 / scale,
-                    ),
-                    { title }
-                }
+                div { class: "presentation-title", "{title}" }
             }
-            if navigable {
+            if let Some(seconds) = timer_seconds {
+                SlideCountdown { seconds, slide: current }
+            }
+            if total > 1 {
                 // Across the lower third of the preview, and only there while
-                // the pointer is on it — see `.preview-navigation`. Everything
-                // here is sized in the presentation's own pixels, because the
-                // preview around it is scaled down: a 24-pixel button would
-                // come out at five.
-                div { class: "preview-navigation",
-                    button {
-                        r#type: "button",
-                        class: "preview-navigation-button",
-                        aria_label: t!("settings.design_preview.previous").to_string(),
-                        // Turning the page is not picking the tile up.
-                        onpointerdown: move |event: Event<PointerData>| event.stop_propagation(),
-                        onclick: move |event: Event<MouseData>| {
-                            // The preview as a whole selects the design; a
-                            // click on the arrow only turns the page.
-                            event.stop_propagation();
-                            presentation_signal.write().previous_slide();
-                        },
-                        "‹"
-                    }
-                    button {
-                        r#type: "button",
-                        class: "preview-navigation-button",
-                        aria_label: t!("settings.design_preview.next").to_string(),
-                        onpointerdown: move |event: Event<PointerData>| event.stop_propagation(),
-                        onclick: move |event: Event<MouseData>| {
-                            event.stop_propagation();
-                            presentation_signal.write().next_slide();
-                        },
-                        "›"
-                    }
+                // the pointer is on it — see `.preview-navigation`.
+                div {
+                    class: "preview-navigation",
+                    // A button is pressed by the space bar, which the selection
+                    // would otherwise send to the search field.
+                    onkeydown: keep_key_press,
+                    {back}
+                    span { class: "preview-navigation-position", "{current} / {total}" }
+                    {forth}
                 }
             }
+        }
+    }
+}
+
+/// How long the slide has left before the timer turns the page, as a bar at the
+/// bottom of a preview.
+#[component]
+pub fn SlideCountdown(seconds: u32, slide: usize) -> Element {
+    rsx! {
+        // In a list, because Dioxus looks at the key of nothing else, and only
+        // a new element runs its animation again.
+        for slide in [slide] {
+            div {
+                key: "{slide}",
+                class: "slide-countdown",
+                style: "animation-duration: {seconds}s;",
             }
         }
     }
 }
 
-/// Displays an example presentation in 16:9 format scaled to a fixed width.
-#[component]
-pub fn ExamplePresentationViewer(
-    presentation_design: PresentationDesign,
-    song_slide_settings: Option<Signal<SlideSettings>>,
-    width: usize,
-    increase_font_size_in_percent: Option<usize>,
-) -> Element {
-    let presentation = create_amazing_grace_presentation(
-        &presentation_design,
-        &song_slide_settings.map_or(SlideSettings::default(), |s| s()),
-    );
-
-    rsx! {
-        PresentationViewer {
-            presentation,
-            width,
-        }
-    }
-}
-
-/// Displays a live preview of the currently selected item with its actual slides,
-/// transition effects, and countdown timer bar. Click advances to the next slide.
+/// A live preview of the selected element with its own slides, its transition
+/// and its slide timer.
 #[component]
 pub fn SelectedItemPreview(
     selected_item: SelectedItemRepresentation,
     default_presentation_design: PresentationDesign,
     default_slide_settings: SlideSettings,
-    width: usize,
 ) -> Element {
-    let timer_seconds = selected_item
-        .timer_settings_option
-        .as_ref()
-        .map(|t| t.timer_seconds);
-
     // The preview is what the audience will see, so it reads the song by
     // the same rules the presentation will — tag mappings included.
     let settings = use_settings();
@@ -585,90 +512,20 @@ pub fn SelectedItemPreview(
         std::slice::from_ref(&selected_item),
         &settings.read(),
     );
-    let mut presentation = create_single_item_presentation(
+    let presentation = create_single_item_presentation(
         as_shown.first().unwrap_or(&selected_item),
         &default_presentation_design,
         &default_slide_settings,
         &settings.read().tag_mappings,
     );
 
-    let mut presentation_signal = use_signal(|| presentation.clone());
-    // Only when what is shown has changed, and then at the slide it was on: a
-    // click turns the page, and somebody trying out settings compares them on
-    // the slide they turned to.
-    let changed = {
-        let shown = presentation_signal.peek();
-        presentation.continue_preview(&shown)
-    };
-    if changed {
-        presentation_signal.set(presentation.clone());
-    }
-
-    // Which slide of how many, counted the way every other counter in the
-    // program counts — see [`crate::logic::states::RunningPresentation::counter_in`].
-    let counter = use_memo(move || {
-        presentation_signal
-            .read()
-            .counter_in(crate::logic::states::Division::Projection)
-            .unwrap_or((0, 0))
-    });
-    let current_slide_number = use_memo(move || counter().0);
-    let total_slides = use_memo(move || counter().1);
-
-    // The frame at its finished size, with the full-size slide scaled down
-    // inside it. See `PresentationViewer` for why this is a `transform` and
-    // not `zoom`.
-    let (native_w, native_h) = presentation.presentation_resolution;
-    let scale = width as f64 / native_w as f64;
-    let frame_w = width;
-    let frame_h = (native_h as f64 * scale).round() as usize;
-
     rsx! {
-        div {
-            // The rounding sits on the frame rather than inside the scaling.
-            // It used to be scaled along with everything else, which turned a
-            // requested 8 pixels into two — the corners were as good as square.
-            class: "presentation-preview",
-            style: format!(
-                "position: relative; width: {frame_w}px; height: {frame_h}px; \
-                 cursor: pointer; overflow: hidden; border-radius: 8px;"
-            ),
-            div {
-                style: format!(
-                    "position: absolute; top: 0; left: 0; width: {native_w}px; \
-                     height: {native_h}px; transform: scale({scale}); \
-                     transform-origin: top left;"
-                ),
-            PresentationRendererComponent {
-                running_presentation: presentation_signal,
-                // It shows what a slide timer does, so it has to run —
-                // but it is a preview on the selection page, not the
-                // screen the audience is looking at.
-                role: PresentationRole::SelfRunning,
-            }
-            // Countdown timer bar at the bottom
-            if let Some(seconds) = timer_seconds {
-                div {
-                    key: "{current_slide_number()}",
-                    style: format!(
-                        "position: absolute; bottom: 0; left: 0; height: 6px; width: 100%; background: rgba(255, 255, 255, 0.7); z-index: 100; animation: countdownBar {}s linear forwards;",
-                        seconds
-                    ),
-                }
-            }
-            // Slide counter overlay
-            if total_slides() == 0 {
-                div {
-                    style: "position: absolute; bottom: 8px; right: 8px; background: rgba(0, 0, 0, 0.6); color: white; padding: 2px 8px; border-radius: 4px; font-size: 20px; z-index: 100;",
-                    { "0 / 0" }
-                }
-            } else {
-                div {
-                    style: "position: absolute; bottom: 8px; right: 8px; background: rgba(0, 0, 0, 0.6); color: white; padding: 2px 8px; border-radius: 4px; font-size: 20px; z-index: 100;",
-                    { format!("{} / {}", current_slide_number(), total_slides()) }
-                }
-            }
-            }
+        PresentationViewer {
+            presentation,
+            // It shows what a slide timer does, so it has to run — but it is a
+            // preview on the selection page, not the screen the audience is
+            // looking at.
+            role: PresentationRole::SelfRunning,
         }
     }
 }
@@ -884,7 +741,6 @@ mod design_selector_tests {
             rsx! {
                 PresentationDesignSelector {
                     presentation_designs: designs,
-                    viewer_width: 400,
                     active_item: active,
                     on_move: move |_| {},
                 }

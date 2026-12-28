@@ -308,7 +308,6 @@ fn SpecificOptions(
                 // actually look like.
                 default_presentation_design: settings.read().default_presentation_design(),
                 default_slide_settings: settings.read().default_song_slide_settings(),
-                width: 400,
             }
         }
 

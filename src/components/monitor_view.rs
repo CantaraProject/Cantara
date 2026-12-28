@@ -73,6 +73,10 @@ pub fn DesignedPresentation(
     /// Whether this is drawn inside a box rather than filling a window.
     #[props(default)]
     contained: bool,
+    /// Whether a click on an audience rendering turns to the next slide. See
+    /// [`PresentationRendererComponent`](crate::components::presentation_components::PresentationRendererComponent).
+    #[props(default = true)]
+    turns_on_click: bool,
 ) -> Element {
     let design = design.unwrap_or_else(|| {
         running_presentation
@@ -97,6 +101,7 @@ pub fn DesignedPresentation(
                 // chapter's own design, and the design being *edited* is
                 // never on the chapter — so the editor's preview ignored it.
                 design: Some(design),
+                turns_on_click,
             }
         },
     }

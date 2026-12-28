@@ -82,6 +82,13 @@
     }
 }
 
+/* Around the page, see `components::swipe`. */
+.team-pages {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+}
+
 .team-stage {
     flex: 1 1 auto;
     min-width: 0;

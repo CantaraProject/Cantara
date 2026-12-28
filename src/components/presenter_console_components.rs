@@ -35,7 +35,9 @@ use super::presentation_components::{
     PresentationRendererComponent, PresentationRole, SlideStep, StaticSlideRendererComponent,
 };
 use super::selection_components::keep_key_press;
+use super::shared_components::SlideCountdown;
 use super::splitter::{self, Splitter};
+use super::swipe::SwipeArea;
 
 /// The stylesheet of the presenter console.
 ///
@@ -230,14 +232,6 @@ fn PresenterConsoleRunning() -> Element {
         running_presentation,
     );
 
-    let mut go_to_next_slide = move || {
-        running_presentation.write().next_slide();
-    };
-
-    let mut go_to_previous_slide = move || {
-        running_presentation.write().previous_slide();
-    };
-
     let mut quit_presentation = move || {
         // Clean up sync state on web
         #[cfg(target_arch = "wasm32")]
@@ -292,10 +286,7 @@ fn PresenterConsoleRunning() -> Element {
             onkeydown: move |event: Event<KeyboardData>| {
                 if let Some(step) = SlideStep::of(&event.key()) {
                     event.prevent_default();
-                    match step {
-                        SlideStep::Next => go_to_next_slide(),
-                        SlideStep::Previous => go_to_previous_slide(),
-                    }
+                    step.take_in(&mut running_presentation.write());
                     return;
                 }
                 match event.key() {
@@ -1294,12 +1285,18 @@ fn PresenterPreviewPanel(
             // while the overview is up.
             aria_hidden: hidden.to_string(),
             h4 { {t!("presenter.preview").to_string()} }
-            div {
-                class: "presentation-preview presenter-preview slide-scale slide-fitted",
-                style: "{measures}",
+            SwipeArea {
+                class: "presenter-preview slide-scale slide-fitted",
+                style: measures,
+                onswipe: move |step: SlideStep| step.take_in(&mut running_presentation.write()),
+                onclick: move |_| running_presentation.write().next_slide(),
                 div {
                     class: "slide-scale-inner",
-                    PresentationRendererComponent { running_presentation, role: PresentationRole::Follower }
+                    PresentationRendererComponent {
+                        running_presentation,
+                        role: PresentationRole::Follower,
+                        turns_on_click: false,
+                    }
                 }
                 // The timer and the counter belong to the console, not to the
                 // slide, so they sit outside the scaled box and are read at
@@ -1307,13 +1304,7 @@ fn PresenterPreviewPanel(
                 // everything else — a counter set in twenty pixels arrived on
                 // screen in five.
                 if let Some(seconds) = timer_seconds {
-                    div {
-                        key: "{current_slide}",
-                        style: format!(
-                            "position: absolute; bottom: 0; left: 0; height: 6px; width: 100%; background: rgba(255, 255, 255, 0.7); z-index: 100; animation: countdownBar {}s linear forwards;",
-                            seconds,
-                        ),
-                    }
+                    SlideCountdown { seconds, slide: current_slide }
                 }
                 div { style: "position: absolute; bottom: 8px; right: 8px; background: rgba(0, 0, 0, 0.6); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.9rem; z-index: 100;",
                     {format!("{current_slide} / {total_slides}")}

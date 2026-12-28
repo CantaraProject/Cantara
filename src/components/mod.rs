@@ -137,6 +137,9 @@ pub mod about_components;
 
 pub mod shared_components;
 
+// Turning a page by swiping.
+pub mod swipe;
+
 pub mod icons;
 
 pub mod wizard_components;

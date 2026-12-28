@@ -2,6 +2,7 @@
 // sing from it. See `docs/specs/0011-team-view.md`.
 
 import { test, expect } from '@playwright/test';
+import { swipe, touchDrag } from './gestures.js';
 import { show, next, previous, serveAssets, teamOn, teamOff } from './service.js';
 
 const PASSWORD = 'band';
@@ -83,6 +84,18 @@ test('it goes along with the presentation until somebody pages by hand', async (
   await stage.goto('/');
   await expect(stage.locator('#stage')).toContainText('sweet the sound');
 });
+
+for (const [hand, drag] of [['a mouse', undefined], ['a finger', touchDrag]]) {
+  test(`a swipe with ${hand} goes to the next element and back`, async ({ page }) => {
+    await openTeam(page);
+    const pages = page.locator('.team-pages');
+    await expect(current(page)).toContainText('Amazing Grace');
+    await swipe(page, pages, 'left', drag);
+    await expect(current(page)).toContainText('Weiß ich den Weg');
+    await swipe(page, pages, 'right', drag);
+    await expect(current(page)).toContainText('Amazing Grace');
+  });
+}
 
 test('it follows to the next element', async ({ page, request }) => {
   await openTeam(page);

@@ -10,8 +10,9 @@
 use crate::components::detail_components::{SongStaff, SongText, Staff};
 use crate::components::icons::{FaChevronLeft, FaChevronRight, FaXmark, Icon};
 use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
-use crate::components::presentation_components::StaticSlideRendererComponent;
+use crate::components::presentation_components::{SlideStep, StaticSlideRendererComponent};
 use crate::components::presenter_console_components::{Tiles, slide_tiles};
+use crate::components::swipe::{SwipeArea, use_swipe};
 use crate::logic::contexts::{use_selected_items, use_shared_presentations};
 use crate::logic::jianpu::{marked, octave_of};
 use crate::logic::presentation::PresentationPlan;
@@ -166,6 +167,7 @@ pub fn TeamView(
 
     let mut preferences = use_preferences();
     use_following(chapters, live, reader, preferences);
+    let swipe = use_swipe();
 
     let place = reader.read().place();
     let shown = chapters.read();
@@ -350,53 +352,67 @@ pub fn TeamView(
                     title: t!("presenter.chapters").to_string(),
                     on_select: move |chapter| go_to(Place { chapter, slide: 0 }),
                 }
-                // A place of its own for every page, so that each one is read
-                // from its beginning. In a list, because Dioxus looks at the
-                // key of nothing else.
-                for page in [page] {
-                    main {
-                        key: "{page}",
-                        class: "team-stage",
-                        match (mode, chapter.song.as_ref()) {
-                            (TeamMode::Overview, _) => rsx! {
-                                { slide_tiles(&shown, Tiles {
-                                    layout: layout_size(&running.read()),
-                                    width: TILE_WIDTH * u32::from(size) / 100,
-                                    current: live().map(|live| (live.chapter, live.slide)),
-                                    mirrors: false,
-                                    centered_in: None,
-                                    on_select: Callback::new(move |(chapter, slide)| {
-                                        go_to(Place { chapter, slide });
-                                        preferences.write().mode = TeamMode::Slides;
-                                    }),
-                                }) }
-                            },
-                            (TeamMode::Notes, Some(song)) => rsx! {
-                                h3 { "{song.title}" }
-                                match notes {
-                                    NotesLayout::Whole => rsx! {
-                                        SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
-                                    },
-                                    NotesLayout::AsSung => rsx! {
-                                        SungStaffs { song: (**song).clone(), size, current: sung }
-                                    },
-                                }
-                            },
-                            (TeamMode::Text, Some(song)) => rsx! {
-                                div { style: "font-size: {size}%;",
-                                    SongText { song: (**song).clone(), editable: false, current: sung }
-                                }
-                            },
-                            _ => rsx! {
-                                TeamSlide {
-                                    key: "{place.slide}-{media_generation}",
-                                    chapter: chapter.clone(),
-                                    slide: place.slide,
-                                    is_live: live() == Some(place),
-                                    layout: layout_size(&running.read()),
-                                    size,
-                                }
-                            },
+                // To the next element whatever is shown of it; the slides of
+                // one have the buttons and the keys.
+                SwipeArea {
+                    class: "team-pages",
+                    swipe,
+                    scrolls_first: true,
+                    onswipe: move |to| step(match to {
+                        SlideStep::Next => Step::NextElement,
+                        SlideStep::Previous => Step::PreviousElement,
+                    }),
+                    // A place of its own for every page, so that each one is read
+                    // from its beginning. In a list, because Dioxus looks at the
+                    // key of nothing else.
+                    for page in [page] {
+                        main {
+                            key: "{page}",
+                            class: "team-stage",
+                            match (mode, chapter.song.as_ref()) {
+                                (TeamMode::Overview, _) => rsx! {
+                                    { slide_tiles(&shown, Tiles {
+                                        layout: layout_size(&running.read()),
+                                        width: TILE_WIDTH * u32::from(size) / 100,
+                                        current: live().map(|live| (live.chapter, live.slide)),
+                                        mirrors: false,
+                                        centered_in: None,
+                                        on_select: Callback::new(move |(chapter, slide)| {
+                                            if swipe.swallows_click() {
+                                                return;
+                                            }
+                                            go_to(Place { chapter, slide });
+                                            preferences.write().mode = TeamMode::Slides;
+                                        }),
+                                    }) }
+                                },
+                                (TeamMode::Notes, Some(song)) => rsx! {
+                                    h3 { "{song.title}" }
+                                    match notes {
+                                        NotesLayout::Whole => rsx! {
+                                            SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
+                                        },
+                                        NotesLayout::AsSung => rsx! {
+                                            SungStaffs { song: (**song).clone(), size, current: sung }
+                                        },
+                                    }
+                                },
+                                (TeamMode::Text, Some(song)) => rsx! {
+                                    div { style: "font-size: {size}%;",
+                                        SongText { song: (**song).clone(), editable: false, current: sung }
+                                    }
+                                },
+                                _ => rsx! {
+                                    TeamSlide {
+                                        key: "{place.slide}-{media_generation}",
+                                        chapter: chapter.clone(),
+                                        slide: place.slide,
+                                        is_live: live() == Some(place),
+                                        layout: layout_size(&running.read()),
+                                        size,
+                                    }
+                                },
+                            }
                         }
                     }
                 }
