@@ -47,7 +47,7 @@ stop() { # name [signal]
     unset "PIDS[$1]"
 }
 cleanup() {
-    for name in devices app cdn server screen2 screen1 namespace; do stop $name; done
+    for name in devices app server screen2 screen1 namespace; do stop $name; done
     stop database INT
     [ -z "$SOCKET_DIR" ] || rm -rf "$SOCKET_DIR"
 }
@@ -86,7 +86,6 @@ record() {
     # A unix socket's path must be short, so it cannot live in target/.
     SOCKET_DIR=$(mktemp -d); export SOCKET_DIR
     openssl rand -hex 12 > run/demo-pass
-    openssl req -x509 -newkey rsa:2048 -nodes -keyout run/k.pem -out run/c.pem -days 2 -subj /CN=cdn.jsdelivr.net 2>/dev/null
     "$PG/initdb" -D pg -U cantara -A trust --locale=C.UTF-8 >/dev/null
     start database "$PG/postgres" -D "$W/pg" -c listen_addresses= -c unix_socket_directories="$SOCKET_DIR" -c port=5499 -c fsync=off
     until_ok 20 "The database" "$PG/createdb" -h "$SOCKET_DIR" -p 5499 -U cantara cantara
@@ -113,7 +112,6 @@ record() {
     "$inside" python3 "$HERE/film/take1.py"
 
     say "Second take: every device"
-    start cdn "$inside" python3 "$HERE/stage/cdn.py"
     until_ok 20 "The shared session" "$inside" "$HERE/stage/link.sh"
     start devices "$inside" "$HERE/stage/devices.sh" "$("$inside" "$HERE/stage/link.sh")"
     sleep 6

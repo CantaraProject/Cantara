@@ -37,14 +37,10 @@ const PPTX_EXPORT_JS: &str = include_str!("../../../assets/pptx_export_inline.js
 /// `var PptxGenJS = ...`, which only becomes a global because a classic script
 /// puts its `var`s on `window`. The minifier renames it — the file then loads
 /// without error and registers nothing at all.
-#[cfg(not(target_arch = "wasm32"))]
 const PPTXGEN_LIB: Asset = asset!(
     "/node_modules/pptxgenjs/dist/pptxgen.bundle.js",
     AssetOptions::js().with_minify(false)
 );
-/// The web build has no `node_modules`, so it takes the library from a CDN.
-#[cfg(target_arch = "wasm32")]
-const PPTXGEN_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js";
 
 /// Read and parse every song of the selection, each in the key it is shown in:
 /// the one chosen for the element, or else the one the settings keep for it.
@@ -350,14 +346,7 @@ fn save_selection_file(file: &SelectionFile) -> Result<SaveOutcome, String> {
 
 /// Where PptxGenJS is loaded from.
 fn pptxgen_url() -> String {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        format!("{PPTXGEN_LIB}")
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        PPTXGEN_CDN_LIB.to_string()
-    }
+    format!("{PPTXGEN_LIB}")
 }
 
 /// Copy a string to the system clipboard.

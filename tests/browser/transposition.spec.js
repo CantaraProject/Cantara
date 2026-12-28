@@ -16,8 +16,6 @@ const press = (page, name) =>
   page.locator('.transpose-control').getByRole('button', { name, exact: true }).click();
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/abcjs-basic-min.js', (route) =>
-    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
 });
 
 const openNotes = async (page, title) => {

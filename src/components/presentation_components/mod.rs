@@ -129,25 +129,13 @@ pub(crate) const ENGRAVE_JS: &str = concat!(
 pub(crate) const ENGRAVE_MARKER: &str = "/*CANTARA_ENGRAVE*/";
 /// abcjs is bundled from `node_modules` so that notation renders without a
 /// network connection — a presentation in a church hall often has none.
-#[cfg(not(target_arch = "wasm32"))]
+///
 /// Already minified, and minifying it again risks breaking the UMD wrapper that
 /// publishes `window.ABCJS` — the way it broke PptxGenJS.
 const ABCJS_LIB: Asset = asset!(
     "/node_modules/abcjs/dist/abcjs-basic-min.js",
     AssetOptions::js().with_minify(false)
 );
-/// On the web target `node_modules` is not available, so the library comes
-/// from a CDN, as it does for PDF.js.
-#[cfg(target_arch = "wasm32")]
-const ABCJS_CDN_LIB: &str = "https://cdn.jsdelivr.net/npm/abcjs@6.6.4/dist/abcjs-basic-min.js";
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg(not(target_arch = "wasm32"))]
-/// CDN URL for PDF.js library (used on the web/WASM target where node_modules are unavailable).
-/// Loaded via dynamic `import()` in JavaScript, which does not support Subresource Integrity (SRI).
-#[cfg(target_arch = "wasm32")]
-#[cfg(target_arch = "wasm32")]
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 /// The presentation page as the entry point for the presentation window.
 /// Works as a standalone desktop window, an in-app routed page, or a synced

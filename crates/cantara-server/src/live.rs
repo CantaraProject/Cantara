@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Map, Value};
 use sqlx::PgPool;
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Semaphore, broadcast};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -22,10 +22,9 @@ use crate::error::{AppError, AppResult};
 /// What every connection to a session is told.
 #[derive(Clone, Debug)]
 pub enum Event {
-    Replaced {
-        revision: i64,
-        state: Value,
-    },
+    /// The state is another one altogether. It is not in here: these are kept
+    /// until everybody has read them, and it can be large.
+    Replaced,
     Patched {
         revision: i64,
         changes: Map<String, Value>,
@@ -37,11 +36,23 @@ pub enum Event {
     Ended,
 }
 
+/// How many events are kept for somebody who is slow to read them. Whoever
+/// falls further behind is sent the whole state.
+const KEPT_EVENTS: usize = 64;
+
+/// Changes larger than this are not kept either, but read from the state.
+const LARGEST_KEPT: usize = 256 * 1024;
+
+/// How many files are received for one presentation at the same time.
+const UPLOADS_AT_ONCE: usize = 4;
+
 pub struct Live {
     pub uuid: Uuid,
     current: Mutex<(i64, Option<Value>)>,
     events: broadcast::Sender<Event>,
     viewers: AtomicUsize,
+    /// Turns for handing files over.
+    pub uploads: Semaphore,
 }
 
 #[derive(Default)]
@@ -62,12 +73,13 @@ impl LiveSessions {
         .bind(uuid)
         .fetch_one(db)
         .await?;
-        let (events, _) = broadcast::channel(256);
+        let (events, _) = broadcast::channel(KEPT_EVENTS);
         let live = Arc::new(Live {
             uuid,
             current: Mutex::new((revision, state)),
             events,
             viewers: AtomicUsize::new(0),
+            uploads: Semaphore::new(UPLOADS_AT_ONCE),
         });
         let mut sessions = self.sessions.lock().map_err(AppError::internal)?;
         Ok(sessions.entry(uuid).or_insert(live).clone())
@@ -150,8 +162,8 @@ impl Live {
         let mut current = self.current.lock().await;
         let revision = current.0 + 1;
         persist(db, self.uuid, revision, &state).await?;
-        *current = (revision, Some(state.clone()));
-        let _ = self.events.send(Event::Replaced { revision, state });
+        *current = (revision, Some(state));
+        let _ = self.events.send(Event::Replaced);
         Ok(())
     }
 
@@ -169,7 +181,12 @@ impl Live {
         let revision = current.0 + 1;
         persist(db, self.uuid, revision, &state).await?;
         *current = (revision, Some(state));
-        let _ = self.events.send(Event::Patched { revision, changes });
+        let size = serde_json::to_string(&changes).map_or(usize::MAX, |changes| changes.len());
+        let _ = self.events.send(if size > LARGEST_KEPT {
+            Event::Replaced
+        } else {
+            Event::Patched { revision, changes }
+        });
         Ok(())
     }
 }

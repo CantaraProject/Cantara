@@ -223,6 +223,7 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
     let sha256 = content.sha256.clone();
     let md5 = content.md5.clone();
     let size = content.size as i64;
+    crate::quota::check_tenant(state, request.tenant, &sha256, content.size).await?;
     state.blobs.store(content).await?;
 
     let mut tx = state.db.begin().await?;

@@ -23,7 +23,7 @@ use cantara_api::{
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Client, client_for};
+use super::{Client, ClientError, client_for};
 use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::RunningPresentation;
 
@@ -309,6 +309,16 @@ pub async fn upload_media() {
         };
         let sent = match result {
             Some(Ok(())) => true,
+            // Too large, or no room for it. Sending it again and again, a video
+            // of gigabytes maybe, would not change that.
+            Some(Err(
+                error @ ClientError::Refused {
+                    status: 413 | 507, ..
+                },
+            )) => {
+                log::warn!("{path} cannot be shared: {error}");
+                true
+            }
             Some(Err(error)) => {
                 log::warn!("{path} cannot be shared: {error}");
                 false

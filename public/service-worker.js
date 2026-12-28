@@ -16,10 +16,6 @@ const SCOPE = new URL(self.registration.scope);
 // application, and an old answer from them would be a wrong one.
 const OF_THE_SERVER = /^(api|auth|authorize|device|healthz|invite|login|readyz|register)(\/|$)/;
 
-// Where the notation and PDF libraries come from. Their addresses carry a
-// version.
-const LIBRARIES = 'https://cdn.jsdelivr.net';
-
 /// The part of an address below the application's own, or null outside it.
 function below(url) {
   return url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname)
@@ -29,9 +25,6 @@ function below(url) {
 
 /// Whether something the page loads belongs to the application.
 function isPart(url) {
-  if (url.origin === LIBRARIES) {
-    return true;
-  }
   const path = below(url);
   return path !== null && !OF_THE_SERVER.test(path);
 }
@@ -78,9 +71,8 @@ self.addEventListener('message', (event) => {
       for (const address of loaded) {
         const url = new URL(address);
         if (isPart(url) && !(await cache.match(address))) {
-          const mode = url.origin === SCOPE.origin ? 'same-origin' : 'no-cors';
-          const response = await fetch(address, { mode }).catch(() => null);
-          if (response && (response.ok || response.type === 'opaque')) {
+          const response = await fetch(address, { mode: 'same-origin' }).catch(() => null);
+          if (response && response.ok) {
             await cache.put(address, response);
           }
         }
@@ -118,7 +110,7 @@ async function file(request, url) {
     // A file that is gone is answered with the page by some hosts, and that
     // must not be kept under the file's name.
     const isPage = (response.headers.get('content-type') || '').startsWith('text/html');
-    if ((response.status === 200 && !isPage) || response.type === 'opaque') {
+    if (response.status === 200 && !isPage) {
       await cache.put(request, response.clone()).catch(() => {});
     }
     return response;

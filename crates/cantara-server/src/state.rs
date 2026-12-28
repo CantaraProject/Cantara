@@ -10,6 +10,7 @@ use crate::config::Config;
 use crate::limiter::Limiter;
 use crate::live::LiveSessions;
 use crate::oidc::OidcClients;
+use crate::passwords::Passwords;
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -20,8 +21,9 @@ pub struct Inner {
     pub blobs: BlobStore,
     /// The presentations running on this server, with whoever is connected.
     pub live: LiveSessions,
-    /// Counts failed logins, so that a password cannot be guessed at speed.
+    /// Counts attempts to log in, so that a password cannot be guessed at speed.
     pub limiter: Limiter,
+    pub passwords: Passwords,
     pub oidc: OidcClients,
     pub mailer: crate::mail::Mailer,
 }
@@ -36,6 +38,7 @@ impl AppState {
             mailer,
             live: LiveSessions::default(),
             limiter: Limiter::default(),
+            passwords: Passwords::default(),
             oidc,
             config,
             db,

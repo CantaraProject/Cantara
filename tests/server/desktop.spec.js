@@ -39,6 +39,10 @@ test('a device without a browser logs in with a code', async ({ page, request })
   // Somebody on a phone: opens the address, logs in, types the code in.
   await logIn(page, '/device');
   await page.getByLabel('Code').fill(code.toLowerCase());
+  await page.getByRole('button', { name: /Continue/ }).click();
+  // What is let in, and into which account.
+  await expect(page.getByText(code)).toBeVisible();
+  await expect(page.getByText(/Logged in as admin@example\.org/)).toBeVisible();
   await page.getByRole('button', { name: /Allow/ }).click();
   await expect(page.getByText('The device is now logged in')).toBeVisible();
   await loggedIn(request);

@@ -114,9 +114,6 @@ test('a presentation is found by its words and shown in the library', async ({ p
 });
 
 test('the PowerPoint export takes the slides over as they are', async ({ page }, testInfo) => {
-  // A web build gets PptxGenJS from elsewhere, which is not what is tested.
-  await page.route(/cdn\.jsdelivr\.net.*pptxgen/, (route) =>
-    route.fulfill({ path: 'node_modules/pptxgenjs/dist/pptxgen.bundle.js' }));
   await openSelection(page);
   await page.locator('.selection_item', { hasText: 'Alas' }).first().click();
   await takeAnimated(page, 'pptx');

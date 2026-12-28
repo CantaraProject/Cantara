@@ -15,6 +15,7 @@ pub mod api;
 pub mod auth;
 pub mod blobs;
 pub mod bootstrap;
+pub mod client_address;
 pub mod config;
 pub mod device;
 pub mod error;
@@ -25,6 +26,9 @@ pub mod live;
 pub mod mail;
 pub mod oidc;
 pub mod pages;
+pub mod passwords;
+pub mod policy;
+pub mod quota;
 pub mod secrets;
 pub mod songs;
 pub mod state;
@@ -114,7 +118,7 @@ pub fn app(state: AppState) -> Router {
                 .fallback(ServeFile::new(index));
             router.fallback_service(
                 ServiceBuilder::new()
-                    .layer(axum::middleware::from_fn(cache_web_build))
+                    .layer(axum::middleware::from_fn(serve_web_build))
                     .service(files),
             )
         }
@@ -157,7 +161,10 @@ fn is_text(
 /// changes, and is not asked for again. Everything else — above all the page
 /// that names those files — is asked about every time, or a browser would go
 /// on running the version before the last update.
-async fn cache_web_build(request: Request, next: Next) -> Response {
+///
+/// The page itself is also told what it may load, see [`policy`].
+async fn serve_web_build(request: Request, next: Next) -> Response {
+    let shared = request.uri().path().starts_with("/s/");
     let hashed = request
         .uri()
         .path()
@@ -170,6 +177,16 @@ async fn cache_web_build(request: Request, next: Next) -> Response {
         .headers()
         .get(header::CONTENT_TYPE)
         .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    if is_page {
+        policy::set(
+            response.headers_mut(),
+            if shared {
+                policy::SHARED_PRESENTATION
+            } else {
+                policy::WEB_BUILD
+            },
+        );
+    }
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static(if hashed && !is_page {

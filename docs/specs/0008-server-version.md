@@ -555,7 +555,7 @@ program alone.
 **S1 — Server and deployment.** `crates/cantara-server` (AGPL-3.0-or-later):
 axum, sqlx/PostgreSQL with migrations run on start, configuration from the
 environment, `/healthz` and `/readyz`. The OpenAPI document is generated with
-utoipa (`/api/v1/openapi.json`, rendered at `/api/v1/docs`) and committed as
+utoipa (`/api/v1/openapi.json`, readable at `/api/v1/docs`) and committed as
 `crates/cantara-server/openapi.json`. A test fails when the document no longer
 matches the code. Also built: a `Dockerfile` that builds the server and the
 web build in its server flavour, plus `deploy/docker-compose.yml` (PostgreSQL,
@@ -570,9 +570,14 @@ Self-registration can be switched on, and an invitation allows registration
 even where it is off. Browser sessions are HTTP-only cookies; a request that
 carries the cookie, changes something and comes from another origin is
 refused. A desktop program gets an API token through the authorisation-code
-flow with PKCE to a loopback port. Tokens can be listed and revoked, and a
-user can export their data and delete their account. Repeated failed logins
-are slowed down.
+flow with PKCE to a loopback port. It ends after 180 days without use
+(`CANTARA_PROGRAM_DAYS`). Tokens can be listed and revoked, and a
+user can export their data and delete their account. Attempts to log in are
+limited to ten a minute per account and, where the address of the client is
+known (`CANTARA_BEHIND_PROXY` behind a reverse proxy), a hundred per address.
+An attempt is counted before the password is checked, so that sending many at
+once does not get more of them checked, and an unknown address takes as long
+as a wrong password.
 
 **S3 — Libraries.** Items have immutable versions. Content lives in a
 directory addressed by SHA-256, which is the Docker volume. Metadata (title,
@@ -674,7 +679,8 @@ it is put into the running order or opened in the detail view
 
 **Device-code login (RFC 8628).** `POST /auth/device` gives a device a code to
 show. The user types it in at `/device` on any device where they are logged
-in, and the device, polling `POST /auth/device/token`, receives a token.
+in, is shown the device's name and the account it will use, and allows it. The
+device, polling `POST /auth/device/token`, receives a token.
 Requests that poll too often are answered with `slow_down`. The program offers
 it as *Log in with a code* next to the browser login.
 
@@ -753,9 +759,14 @@ is skipped. Covered:
 - without joining, only somebody invited gets in, and the invitation is used up;
 - an existing account is joined to a provider by a verified e-mail address
   only;
+- an account whose address nobody had shown to be theirs loses its password and
+  every login when a provider first opens it, because anybody can register with
+  anybody's address (`users.email_verified`);
 - a tenant's own provider opens only accounts that are in that tenant alone,
   and never a server administrator's — who runs the tenant decides what its
   provider vouches for;
+- a provider may change its signing key: what it said about itself is asked for
+  again after an hour, and at once when a signature fits none of its keys;
 - an ID token with somebody else's nonce, and a state the server never handed
   out, are refused;
 - a login is finished only in the browser it was started in;
@@ -767,6 +778,22 @@ account, those of programs included. Whoever is connected to a presentation is
 asked again every 30 seconds whether they may be, and at once when its links
 are renewed; a membership, a grant, a login or a link that is gone ends the
 connection, a changed role takes effect without connecting again.
+
+**What a page may load.** Every page of the server says it in its
+Content-Security-Policy (`src/policy.rs`). The pages the server draws itself
+run no script and appear in nobody's frame. The web build runs scripts from the
+server's own address only, so abcjs, pdf.js and PptxGenJS are part of it and no
+longer come from a CDN. A presentation opened by its link may be shown in
+another page. `/api/v1/docs` is drawn by the server, without a script.
+
+**Limits on what is kept.** For one shared presentation 10 GiB may be handed
+over (`CANTARA_MAX_SHARED_BYTES`), counted as it arrives. What an organisation
+keeps can be limited too (`CANTARA_MAX_ORGANISATION_BYTES`); content it has
+already takes no room. Both answer 507 with the code `quota_exceeded`. A
+message on a session's socket is 16 MiB at most.
+
+**Stopping.** The server ends on SIGTERM as on Ctrl+C. Running requests have
+eight seconds to finish, because Docker kills after ten.
 
 ## And finally
 

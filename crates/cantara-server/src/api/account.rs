@@ -15,15 +15,15 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::auth::{
-    CurrentUser, MaybeUser, clear_cookie, cookie_value, create_token, end_other_logins,
-    session_cookie,
+    CurrentUser, MaybeUser, clear_cookie, cookie_value, create_session_for_password, create_token,
+    end_other_logins, session_cookie,
 };
 use crate::bootstrap::default_tenant;
+use crate::client_address::ClientAddress;
 use crate::error::{AppError, AppResult};
 use crate::invitations;
-use crate::secrets::{
-    check_password_rules, hash_password, hash_token, pkce_matches, verify_password,
-};
+use crate::limiter::{PER_ACCOUNT, PER_ADDRESS};
+use crate::secrets::{check_password_rules, hash_token, pkce_matches};
 use crate::state::AppState;
 
 pub fn user_info(user: &CurrentUser) -> UserInfo {
@@ -118,9 +118,14 @@ pub async fn info(State(state): State<AppState>) -> Json<ServerInfo> {
     })
 }
 
-/// Checks an e-mail address and a password. Shared by the API and the login
-/// page.
-pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppResult<CurrentUser> {
+/// Logs in with an e-mail address and a password, and returns the token of the
+/// new browser session. Shared by the API and the login page.
+pub async fn log_in(
+    state: &AppState,
+    address: &ClientAddress,
+    email: &str,
+    password: &str,
+) -> AppResult<(CurrentUser, String)> {
     if !state.config.password_login {
         return Err(AppError::Forbidden);
     }
@@ -129,8 +134,14 @@ pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppRe
     if email.trim().len() > 254 {
         return Err(AppError::Unauthorized);
     }
-    let key = format!("login:{}", email.trim().to_lowercase());
-    if !state.limiter.allows(&key) {
+    let from = address.0.map(|address| format!("address:{address}"));
+    if let Some(from) = &from
+        && !state.limiter.attempt(from, PER_ADDRESS)
+    {
+        return Err(AppError::TooManyRequests);
+    }
+    let account = format!("login:{}", email.trim().to_lowercase());
+    if !state.limiter.attempt(&account, PER_ACCOUNT) {
         return Err(AppError::TooManyRequests);
     }
 
@@ -142,23 +153,27 @@ pub async fn check_login(state: &AppState, email: &str, password: &str) -> AppRe
     .fetch_optional(&state.db)
     .await?;
 
-    match row {
-        Some((uuid, email, display_name, is_server_admin, Some(hash)))
-            if verify_password(password, &hash) =>
-        {
-            state.limiter.succeeded(&key);
-            Ok(CurrentUser {
-                uuid,
-                email,
-                display_name,
-                is_server_admin,
-            })
-        }
-        _ => {
-            state.limiter.failed(&key);
-            Err(AppError::Unauthorized)
-        }
+    let stored = row.as_ref().and_then(|(.., hash)| hash.as_deref());
+    let right = state.passwords.verify(password, stored).await?;
+    let Some((uuid, email, display_name, is_server_admin, Some(hash))) = row.filter(|_| right)
+    else {
+        return Err(AppError::Unauthorized);
+    };
+    let token = create_session_for_password(state, uuid, &hash)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+
+    state.limiter.succeeded(&account);
+    if let Some(from) = &from {
+        state.limiter.take_back(from);
     }
+    let user = CurrentUser {
+        uuid,
+        email,
+        display_name,
+        is_server_admin,
+    };
+    Ok((user, token))
 }
 
 fn with_cookie(state: &AppState, token: &str, body: impl IntoResponse) -> Response {
@@ -174,10 +189,10 @@ fn with_cookie(state: &AppState, token: &str, body: impl IntoResponse) -> Respon
     responses((status = 200, body = Me), (status = 401, body = ApiError)))]
 pub async fn login(
     State(state): State<AppState>,
+    address: ClientAddress,
     Json(request): Json<LoginRequest>,
 ) -> AppResult<Response> {
-    let user = check_login(&state, &request.email, &request.password).await?;
-    let token = create_token(&state, user.uuid, "session", "").await?;
+    let (user, token) = log_in(&state, &address, &request.email, &request.password).await?;
     Ok(with_cookie(
         &state,
         &token,
@@ -213,6 +228,7 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
         return Err(AppError::Forbidden);
     }
 
+    let password_hash = state.passwords.hash(&request.password).await?;
     let user = CurrentUser {
         uuid: Uuid::now_v7(),
         email: email.to_string(),
@@ -225,7 +241,7 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
     .bind(user.uuid)
     .bind(&user.email)
     .bind(&user.display_name)
-    .bind(hash_password(&request.password)?)
+    .bind(password_hash)
     .execute(&state.db)
     .await
     .map_err(|error| match AppError::from(error) {
@@ -341,26 +357,28 @@ pub async fn update_me(
             // Whoever finds a browser logged in must not be able to try out
             // passwords here either.
             let key = format!("password:{}", user.uuid);
-            if !state.limiter.allows(&key) {
+            if !state.limiter.attempt(&key, PER_ACCOUNT) {
                 return Err(AppError::TooManyRequests);
             }
             let current = update.current_password.unwrap_or_default();
-            if !verify_password(&current, &stored) {
-                state.limiter.failed(&key);
+            if !state.passwords.verify(&current, Some(&stored)).await? {
                 return Err(AppError::Forbidden);
             }
             state.limiter.succeeded(&key);
         }
+        let password_hash = state.passwords.hash(&password).await?;
+        let mut tx = state.db.begin().await?;
         sqlx::query("UPDATE users SET password_hash = $2 WHERE uuid = $1")
             .bind(user.uuid)
-            .bind(hash_password(&password)?)
-            .execute(&state.db)
+            .bind(password_hash)
+            .execute(&mut *tx)
             .await?;
         // A password is changed because somebody else may know it, and they
         // may be logged in with it.
         if had_one {
-            end_other_logins(&state, user.uuid, &headers).await?;
+            end_other_logins(&mut *tx, user.uuid, &headers).await?;
         }
+        tx.commit().await?;
     }
     Ok(Json(user_info(&user)))
 }

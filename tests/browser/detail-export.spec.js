@@ -11,8 +11,6 @@ test.use({ baseURL: WEB, locale: 'en-US' });
 const SONG = 'Sei nicht stolz auf das, was du bist';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/abcjs-basic-min.js', (route) =>
-    route.fulfill({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' }));
   await openLibrary(page);
 });
 

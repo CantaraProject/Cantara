@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use axum::extract::{Path, Query, State};
 use axum::http::header::{LOCATION, SET_COOKIE};
@@ -18,8 +19,9 @@ use axum::response::{IntoResponse, Response};
 use chrono::{Duration, Utc};
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::{
-    AuthorizationCode, ClientId, ClientSecret, CsrfToken, HttpRequest, HttpResponse, IssuerUrl,
-    Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AuthorizationCode, ClaimsVerificationError, ClientId, ClientSecret, CsrfToken, HttpRequest,
+    HttpResponse, IssuerUrl, Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope,
+    TokenResponse,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -34,11 +36,16 @@ use crate::error::{AppError, AppResult};
 use crate::pages;
 use crate::state::AppState;
 
-/// The providers, and what each one said about itself the first time it was
-/// asked — discovery is a network round trip, and its answer rarely changes.
+/// How long what a provider said about itself is believed. Its keys are part
+/// of that, and one it has withdrawn — because somebody else has it — must not
+/// open accounts here for much longer.
+const KEPT: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// The providers, and what each one said about itself when it was last asked —
+/// discovery is a network round trip, and its answer rarely changes.
 pub struct OidcClients {
     providers: Vec<OidcProvider>,
-    metadata: Mutex<HashMap<String, CoreProviderMetadata>>,
+    metadata: Mutex<HashMap<String, (Instant, CoreProviderMetadata)>>,
 }
 
 impl OidcClients {
@@ -68,7 +75,7 @@ const LARGEST_ANSWER: usize = 1024 * 1024;
 
 /// Whether an address is one of the internet, and not of this machine or the
 /// network around it.
-fn is_public(address: IpAddr) -> bool {
+pub fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => {
             let [a, b, c, _] = v4.octets();
@@ -188,15 +195,14 @@ fn redirect_url(state: &AppState) -> AppResult<RedirectUrl> {
 }
 
 async fn metadata(state: &AppState, provider: &OidcProvider) -> AppResult<CoreProviderMetadata> {
-    if let Some(found) = state
-        .oidc
-        .metadata
-        .lock()
-        .map_err(AppError::internal)?
-        .get(&provider.id)
-    {
-        return Ok(found.clone());
+    match state.oidc.known(&provider.id, Instant::now()) {
+        Some(known) => Ok(known),
+        None => discover(state, provider).await,
     }
+}
+
+/// Asks a provider about itself, whatever it said before.
+async fn discover(state: &AppState, provider: &OidcProvider) -> AppResult<CoreProviderMetadata> {
     let issuer = IssuerUrl::new(provider.issuer.clone()).map_err(AppError::internal)?;
     let discovered = CoreProviderMetadata::discover_async(issuer, &http_client(state, provider)?)
         .await
@@ -206,7 +212,7 @@ async fn metadata(state: &AppState, provider: &OidcProvider) -> AppResult<CorePr
         .metadata
         .lock()
         .map_err(AppError::internal)?
-        .insert(provider.id.clone(), discovered.clone());
+        .insert(provider.id.clone(), (Instant::now(), discovered.clone()));
     Ok(discovered)
 }
 
@@ -262,6 +268,13 @@ async fn provider(state: &AppState, key: &str) -> AppResult<Found> {
 }
 
 impl OidcClients {
+    /// What a provider said about itself, if that is not too long ago.
+    fn known(&self, key: &str, now: Instant) -> Option<CoreProviderMetadata> {
+        let metadata = self.metadata.lock().ok()?;
+        let (at, said) = metadata.get(key)?;
+        (now.duration_since(*at) < KEPT).then(|| said.clone())
+    }
+
     /// Forgets what a provider said about itself — after an admin changed or
     /// removed it.
     pub fn forget(&self, key: &str) {
@@ -467,15 +480,17 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
     let found = provider(state, &provider_id).await?;
     let provider = found.provider.clone();
     let metadata = metadata(state, &provider).await?;
-    let client = CoreClient::from_provider_metadata(
-        metadata,
-        ClientId::new(provider.client_id.clone()),
-        provider.client_secret.clone().map(ClientSecret::new),
-    )
-    .set_redirect_uri(redirect_url(state)?);
+    let client = |metadata| {
+        CoreClient::from_provider_metadata(
+            metadata,
+            ClientId::new(provider.client_id.clone()),
+            provider.client_secret.clone().map(ClientSecret::new),
+        )
+    };
+    let asking = client(metadata).set_redirect_uri(redirect_url(state)?);
 
     let http = http_client(state, &provider)?;
-    let response = client
+    let response = asking
         .exchange_code(AuthorizationCode::new(code))
         .map_err(AppError::internal)?
         .set_pkce_verifier(PkceCodeVerifier::new(verifier))
@@ -487,8 +502,18 @@ async fn finish(state: &AppState, query: CallbackQuery) -> AppResult<(CurrentUse
     let id_token = response
         .id_token()
         .ok_or_else(|| AppError::BadRequest("the provider sent no ID token".to_string()))?;
-    let claims = id_token
-        .claims(&client.id_token_verifier(), &Nonce::new(nonce))
+    let nonce = Nonce::new(nonce);
+    let claims = match id_token.claims(&asking.id_token_verifier(), &nonce) {
+        // Signed with a key the provider did not have when it was last asked.
+        // Providers change them, and nobody could log in until the old ones
+        // are forgotten.
+        Err(ClaimsVerificationError::SignatureVerification(_)) => {
+            let asking = client(discover(state, &provider).await?);
+            id_token.claims(&asking.id_token_verifier(), &nonce)
+        }
+        claims => claims,
+    };
+    let claims = claims
         .map_err(|error| AppError::BadRequest(format!("the ID token is not valid: {error}")))?;
 
     let subject = claims.subject().as_str().to_string();
@@ -565,12 +590,7 @@ async fn create_unasked(
         display_name: name.to_string(),
         is_server_admin: false,
     };
-    sqlx::query("INSERT INTO users (uuid, email, display_name) VALUES ($1, $2, $3)")
-        .bind(user.uuid)
-        .bind(&user.email)
-        .bind(&user.display_name)
-        .execute(&state.db)
-        .await?;
+    insert_user(state, &user, state.config.single_tenant).await?;
     sqlx::query(
         "INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)",
     )
@@ -624,6 +644,73 @@ fn out_of_reach() -> AppError {
     )
 }
 
+async fn insert_user(state: &AppState, user: &CurrentUser, email_verified: bool) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO users (uuid, email, display_name, email_verified) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(user.uuid)
+    .bind(&user.email)
+    .bind(&user.display_name)
+    .bind(email_verified)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Takes from an account whose address nobody has shown to be theirs whatever
+/// its maker could still get in with, before it is opened to the person the
+/// address belongs to.
+///
+/// Registering asks for an address and does not check it. Somebody could make
+/// an account in another's name, wait for them to log in through their provider
+/// and be in the same account from then on, with every invitation the other
+/// takes up. Whoever did make it themselves loses the password, and can set a
+/// new one.
+///
+/// `proven` says whether the address counts as shown from now on.
+async fn shut_strangers_out(state: &AppState, user: &CurrentUser, proven: bool) -> AppResult<()> {
+    let mut tx = state.db.begin().await?;
+    // The row stays locked to the end, see `auth::create_session_for_password`.
+    let (verified, has_password): (bool, bool) = sqlx::query_as(
+        "SELECT email_verified, password_hash IS NOT NULL FROM users WHERE uuid = $1 FOR UPDATE",
+    )
+    .bind(user.uuid)
+    .fetch_one(&mut *tx)
+    .await?;
+    if verified || !(proven || has_password) {
+        return Ok(());
+    }
+    sqlx::query("UPDATE users SET password_hash = NULL, email_verified = $2 WHERE uuid = $1")
+        .bind(user.uuid)
+        .bind(proven)
+        .execute(&mut *tx)
+        .await?;
+    for ways_in in [
+        "DELETE FROM auth_tokens WHERE user_uuid = $1",
+        // Tokens about to be fetched.
+        "DELETE FROM auth_codes WHERE user_uuid = $1",
+        "DELETE FROM device_codes WHERE user_uuid = $1",
+    ] {
+        sqlx::query(ways_in)
+            .bind(user.uuid)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if proven {
+        // Logins through a provider that vouched for less.
+        sqlx::query("DELETE FROM oidc_identities WHERE user_uuid = $1")
+            .bind(user.uuid)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    tracing::info!(
+        "the account {} was opened by a login provider for the first time; its earlier logins are gone",
+        user.uuid
+    );
+    Ok(())
+}
+
 /// The account behind what a provider said. `tenant` is the organisation whose
 /// own provider it is, and `None` for one of the whole server.
 async fn find_or_create(
@@ -662,6 +749,10 @@ async fn find_or_create(
     }
 
     let email = email.filter(|_| verified).ok_or(AppError::Forbidden)?;
+    // Whose address it is, a provider of the whole server says for everybody.
+    // An organisation's own says it for that organisation, which is everybody
+    // only where there is no other.
+    let proven = tenant.is_none() || state.config.single_tenant;
     let invitation: Option<String> = sqlx::query_scalar(
         "SELECT uuid::text FROM invitations WHERE lower(email) = lower($1) AND accepted_at IS NULL AND expires_at > now()
             AND ($2::uuid IS NULL OR tenant_uuid = $2)
@@ -693,6 +784,7 @@ async fn find_or_create(
             {
                 return Err(out_of_reach());
             }
+            shut_strangers_out(state, &user, proven).await?;
             user
         }
         None => {
@@ -705,12 +797,7 @@ async fn find_or_create(
                 display_name: name.to_string(),
                 is_server_admin: false,
             };
-            sqlx::query("INSERT INTO users (uuid, email, display_name) VALUES ($1, $2, $3)")
-                .bind(user.uuid)
-                .bind(&user.email)
-                .bind(&user.display_name)
-                .execute(&state.db)
-                .await?;
+            insert_user(state, &user, proven).await?;
             crate::api::account::admit(state, &user, None).await?;
             user
         }
@@ -775,6 +862,28 @@ async fn accept_by_uuid(state: &AppState, invitation: Uuid, user: &CurrentUser) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_provider_said_is_not_believed_forever() {
+        let said: CoreProviderMetadata = serde_json::from_value(serde_json::json!({
+            "issuer": "https://login.example.org",
+            "authorization_endpoint": "https://login.example.org/authorize",
+            "jwks_uri": "https://login.example.org/jwks",
+            "response_types_supported": ["code"],
+            "subject_types_supported": ["public"],
+            "id_token_signing_alg_values_supported": ["RS256"],
+        }))
+        .unwrap();
+        let clients = OidcClients::new(Vec::new());
+        let then = Instant::now();
+        clients
+            .metadata
+            .lock()
+            .unwrap()
+            .insert("zentral".to_string(), (then, said));
+        assert!(clients.known("zentral", then + KEPT / 2).is_some());
+        assert!(clients.known("zentral", then + KEPT).is_none());
+    }
 
     #[test]
     fn a_public_address_is_not_one_of_this_network() {

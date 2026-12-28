@@ -1182,11 +1182,36 @@ async fn a_device_without_a_browser_is_let_in_by_code() {
     let (_, error) = poll(device.device_code.clone()).await;
     assert_eq!(error.unwrap().code, "slow_down", "asked again at once");
 
-    // Somebody logged in types the code in, the way the page sends it.
+    // Somebody logged in types the code in and is shown what they let in.
+    let page = |path: String, who: As| async move {
+        let request = server.request("GET", &path, &who).body(Body::empty());
+        let (status, body, headers) = server.send(request.unwrap()).await;
+        (status, String::from_utf8(body).unwrap(), headers)
+    };
+    let typed = device.user_code.to_lowercase().replace('-', " ");
+    let (status, asked, _) = page(
+        format!("/device?code={}", typed.replace(' ', "+")),
+        admin.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for shown in ["Notenpult", "admin@example.org", &device.user_code] {
+        assert!(asked.contains(shown), "{shown} is not in {asked}");
+    }
+    // Without a code there is nothing to say yes to, and whoever is not logged
+    // in is not told what is waiting.
+    let (_, asked, _) = page("/device".to_string(), admin.clone()).await;
+    assert!(!asked.contains("Allow"), "{asked}");
+    let (status, _, headers) = page(format!("/device?code={}", device.user_code), As::Nobody).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        headers[header::LOCATION],
+        format!("/login?next=%2Fdevice%3Fcode%3D{}", device.user_code)
+    );
+
     let As::Cookie(cookie) = admin else {
         unreachable!()
     };
-    let typed = device.user_code.to_lowercase().replace('-', " ");
     let request = Request::post("/device")
         .header(header::COOKIE, format!("{SESSION_COOKIE}={cookie}"))
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -2026,4 +2051,435 @@ async fn an_archive_that_grows_without_measure_is_refused() {
         )
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
+}
+
+/// One attempt to log in, as if from `address`.
+fn attempt(email: &str, password: &str, address: &str) -> Request<Body> {
+    Request::post(format!("{API_PREFIX}/auth/login"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .extension(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+            address.parse().unwrap(),
+            40000,
+        )))
+        .body(Body::from(
+            json!({ "email": email, "password": password }).to_string(),
+        ))
+        .unwrap()
+}
+
+/// How many of `count` attempts sent at the same time were checked at all, and
+/// not turned away.
+async fn checked_at_once(
+    server: &TestServer,
+    count: usize,
+    request: impl Fn(usize) -> Request<Body>,
+) -> usize {
+    let mut sent = tokio::task::JoinSet::new();
+    for number in 0..count {
+        let app = server.app.clone();
+        let request = request(number);
+        sent.spawn(async move { app.oneshot(request).await.unwrap().status() });
+    }
+    sent.join_all()
+        .await
+        .into_iter()
+        .filter(|status| *status != StatusCode::TOO_MANY_REQUESTS)
+        .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sending_many_passwords_at_once_does_not_get_more_of_them_checked() {
+    let Some(server) = server().await else { return };
+    let checked = checked_at_once(&server, 50, |number| {
+        attempt("admin@example.org", &format!("wrong {number}"), "1.1.1.1")
+    })
+    .await;
+    assert_eq!(checked, 10);
+
+    // The right one is turned away as well, or it would be told apart.
+    let (status, ..) = server
+        .send(attempt("admin@example.org", "admin-password", "1.1.1.1"))
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trying_out_the_current_password_is_braked_just_as_much() {
+    let Some(server) = server().await else { return };
+    let user = server.register("otto@example.org", "Otto").await;
+    let checked = checked_at_once(&server, 30, |number| {
+        server
+            .request("PATCH", &format!("{API_PREFIX}/me"), &user)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "password": "another long one", "current_password": format!("wrong {number}") })
+                    .to_string(),
+            ))
+            .unwrap()
+    })
+    .await;
+    assert_eq!(checked, 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_address_cannot_try_every_account() {
+    let Some(server) = server().await else { return };
+    let stranger = |number: usize| format!("person{number}@example.org");
+    let checked = checked_at_once(&server, 120, |number| {
+        attempt(&stranger(number), "a guess", "1.1.1.1")
+    })
+    .await;
+    assert_eq!(checked, 100);
+
+    let (status, ..) = server
+        .send(attempt("admin@example.org", "admin-password", "1.1.1.1"))
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // Everybody else gets in, and so does whoever is behind a proxy the server
+    // was not told about.
+    for address in ["1.0.0.1", "172.18.0.1"] {
+        let (status, ..) = server
+            .send(attempt("admin@example.org", "admin-password", address))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{address}");
+    }
+}
+
+/// How long an answer takes must not say whether there is an account.
+#[tokio::test]
+async fn an_unknown_address_takes_as_long_as_a_wrong_password() {
+    let Some(server) = server().await else { return };
+    let mut fastest = [std::time::Duration::MAX; 2];
+    for _ in 0..4 {
+        for (fastest, email) in fastest
+            .iter_mut()
+            .zip(["admin@example.org", "nobody@example.org"])
+        {
+            let start = std::time::Instant::now();
+            let (status, ..) = server.send(attempt(email, "wrong", "1.1.1.1")).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            *fastest = start.elapsed().min(*fastest);
+        }
+    }
+    let [known, unknown] = fastest;
+    // Far apart from the thousandfold it is without the work being done, and
+    // wide enough for a busy machine.
+    assert!(
+        unknown * 3 > known && known * 3 > unknown,
+        "{known:?} with an account, {unknown:?} without"
+    );
+}
+
+#[tokio::test]
+async fn a_program_that_is_not_used_is_logged_out_in_time() {
+    let Some(server) = server().await else { return };
+    let (admin, _) = admin_and_tenant(&server).await;
+    let me: Me = server.ok("GET", "/me", &admin, None).await;
+    let token = cantara_server::auth::create_token(&server.state, me.user.uuid, "api", "Laptop")
+        .await
+        .unwrap();
+    let program = As::Bearer(token);
+    let days_left = || async {
+        let tokens: Vec<ApiTokenInfo> = server.ok("GET", "/me/tokens", &admin, None).await;
+        let left = tokens[0].expires_at.expect("an end") - chrono::Utc::now();
+        left.num_hours() as f64 / 24.0
+    };
+    let set_end = |days: i32| {
+        sqlx::query(
+            "UPDATE auth_tokens SET last_used_at = NULL, expires_at = now() + make_interval(days => $1)
+              WHERE kind = 'api'",
+        )
+        .bind(days)
+        .execute(&server.state.db)
+    };
+    assert!(days_left().await > 179.0);
+
+    // Used shortly before its end, it has its whole time again.
+    set_end(1).await.unwrap();
+    assert_eq!(
+        server.status("GET", "/me", &program, None).await,
+        StatusCode::OK
+    );
+    assert!(days_left().await > 179.0);
+
+    set_end(-1).await.unwrap();
+    assert_eq!(
+        server.status("GET", "/me", &program, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+/// Nothing from elsewhere may run on a page people are logged in at, and none
+/// of the server's own can be put into somebody else's frame.
+#[tokio::test]
+async fn every_page_says_what_it_may_load() {
+    let Some(server) = server().await else { return };
+    let (admin, _) = admin_and_tenant(&server).await;
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let mut config = server.state.config.clone();
+    config.web_dir = Some(web.path().to_path_buf());
+    let (db, blobs) = (server.state.db.clone(), server.state.blobs.clone());
+    let app = cantara_server::app(cantara_server::state::AppState::new(config, db, blobs));
+    let get = async |path: &str, who: &As| {
+        let request = server.request("GET", path, who).body(Body::empty());
+        let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+        let policy = response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .unwrap_or_else(|| panic!("{path} has no policy"))
+            .to_str()
+            .unwrap()
+            .to_string();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (policy, String::from_utf8_lossy(&body).into_owned())
+    };
+
+    let authorize = format!(
+        "/authorize?client_id={DESKTOP_CLIENT_ID}&redirect_uri=http%3A%2F%2F127.0.0.1%3A5000%2F&code_challenge={}",
+        "a".repeat(43)
+    );
+    for (path, who) in [
+        ("/login", &As::Nobody),
+        ("/register", &As::Nobody),
+        ("/invite/unknown", &As::Nobody),
+        ("/device", &admin),
+        (&authorize, &admin),
+        ("/api/v1/docs", &As::Nobody),
+    ] {
+        let (policy, page) = get(path, who).await;
+        assert!(policy.contains("default-src 'none'"), "{path}: {policy}");
+        assert!(
+            policy.contains("frame-ancestors 'none'"),
+            "{path}: {policy}"
+        );
+        assert!(!page.contains("<script"), "{path}");
+        // Only here does the form lead on to the program that asked.
+        assert_eq!(
+            policy.contains("http:"),
+            path == authorize,
+            "{path}: {policy}"
+        );
+    }
+
+    let (policy, _) = get("/settings", &As::Nobody).await;
+    assert!(policy.contains("script-src 'self'"), "{policy}");
+    assert!(policy.contains("frame-ancestors 'self'"), "{policy}");
+    // A shared presentation may be shown in a congregation's own page.
+    let (policy, _) = get("/s/a-link", &As::Nobody).await;
+    assert!(policy.contains("script-src 'self'"), "{policy}");
+    assert!(!policy.contains("frame-ancestors"), "{policy}");
+}
+
+/// The same server with other limits.
+fn with_limits(
+    server: &TestServer,
+    change: impl FnOnce(&mut Config),
+) -> (Router, cantara_server::state::AppState) {
+    let mut config = server.state.config.clone();
+    change(&mut config);
+    let (db, blobs) = (server.state.db.clone(), server.state.blobs.clone());
+    let state = cantara_server::state::AppState::new(config, db, blobs);
+    (cantara_server::app(state.clone()), state)
+}
+
+#[tokio::test]
+async fn only_so_much_is_taken_for_one_presentation() {
+    let Some(mut server) = server().await else {
+        return;
+    };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    (server.app, server.state) =
+        with_limits(&server, |config| config.max_shared_bytes = 1024 * 1024);
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Voll" })),
+        )
+        .await;
+    let put = async |name: &str, content: Vec<u8>| {
+        let path = format!("{API_PREFIX}/sessions/{}/media?path={name}", session.uuid);
+        let request = server
+            .request("PUT", &path, &admin)
+            .body(Body::from(content));
+        let (status, body, _) = server.send(request.unwrap()).await;
+        let code = serde_json::from_slice::<ApiError>(&body).map(|error| error.code);
+        (status, code.unwrap_or_default())
+    };
+    let half = |byte: u8| vec![byte; 512 * 1024];
+    let done = (StatusCode::NO_CONTENT, String::new());
+    let full = (
+        StatusCode::INSUFFICIENT_STORAGE,
+        "quota_exceeded".to_string(),
+    );
+
+    assert_eq!(put("a.png", half(1)).await, done);
+    // The same again takes nothing.
+    assert_eq!(put("a.png", half(1)).await, done);
+    assert_eq!(put("b.png", vec![2; 1024 * 1024]).await, full);
+    // Replacing does: what was there is still on the disk.
+    assert_eq!(put("a.png", half(3)).await, done);
+    assert_eq!(put("c.png", vec![4]).await, full);
+
+    // Files with nothing in them come to an end as well.
+    sqlx::query("UPDATE sessions SET media_bytes = 0")
+        .execute(&server.state.db)
+        .await
+        .unwrap();
+    let mut taken = 0;
+    while put(&format!("{taken}.png"), Vec::new()).await == done {
+        taken += 1;
+    }
+    assert_eq!(taken, 16);
+}
+
+#[tokio::test]
+async fn an_organisation_keeps_no_more_than_it_may() {
+    let Some(mut server) = server().await else {
+        return;
+    };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    (server.app, server.state) =
+        with_limits(&server, |config| config.max_tenant_bytes = Some(1000));
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Bilder" })),
+        )
+        .await;
+    let items = format!("/tenants/{tenant}/libraries/{}/items", library.uuid);
+    let store = async |name: &str, content: &[u8]| {
+        server
+            .upload(&items, &admin, name, content, &[("relative_path", name)])
+            .await
+            .0
+    };
+    assert_eq!(store("a.png", &[1; 600]).await, StatusCode::OK);
+    assert_eq!(
+        store("b.png", &[2; 600]).await,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+    // Content that is there already takes no room, and less of it fits.
+    assert_eq!(store("again.png", &[1; 600]).await, StatusCode::OK);
+    assert_eq!(store("c.png", &[3; 400]).await, StatusCode::OK);
+
+    // What is shown in a presentation is the organisation's as well.
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Voll" })),
+        )
+        .await;
+    let path = format!("{API_PREFIX}/sessions/{}/media?path=d.png", session.uuid);
+    let request = server.request("PUT", &path, &admin).body(Body::from("x"));
+    assert_eq!(
+        server.send(request.unwrap()).await.0,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+}
+
+/// Whoever may control a presentation could otherwise have the server hold
+/// whatever they send in memory, many times over.
+#[tokio::test]
+async fn a_presentation_is_told_in_messages_of_bounded_size() {
+    use tokio_tungstenite::tungstenite::Message;
+
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Gross", "anonymous_control": true })),
+        )
+        .await;
+    let link = session.control_link.unwrap();
+    let link = link.rsplit('/').next().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = server.app.clone();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let (mut socket, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{address}{API_PREFIX}/sessions/{}/socket?link={link}",
+        session.uuid
+    ))
+    .await
+    .unwrap();
+    let send = |message: SessionClientMessage| {
+        Message::Text(serde_json::to_string(&message).unwrap().into())
+    };
+    let changes = |field: &str, length: usize| {
+        let mut changes = serde_json::Map::new();
+        changes.insert(field.to_string(), Value::String("x".repeat(length)));
+        changes
+    };
+
+    // One answer for every change, however large: the program counts them.
+    let replace = SessionClientMessage::Replace {
+        state: json!({ "slide": 0 }),
+    };
+    socket.send(send(replace)).await.unwrap();
+    for (field, length) in [("small", 10), ("large", 1024 * 1024), ("last", 10)] {
+        let patch = SessionClientMessage::Patch {
+            changes: changes(field, length),
+        };
+        socket.send(send(patch)).await.unwrap();
+    }
+    let mut state = Value::Null;
+    let mut answers = 0;
+    // The greeting, and the four changes.
+    while answers < 5 {
+        let message = tokio::time::timeout(std::time::Duration::from_secs(10), socket.next())
+            .await
+            .expect("an answer for each")
+            .unwrap()
+            .unwrap();
+        let Message::Text(message) = message else {
+            continue;
+        };
+        match serde_json::from_str(message.as_str()).unwrap() {
+            SessionServerMessage::Snapshot { state: whole, .. } => {
+                state = whole.unwrap_or_default();
+                answers += 1;
+            }
+            SessionServerMessage::Patch { changes, .. } => {
+                apply_patch(&mut state, &changes);
+                answers += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(state["small"], "x".repeat(10));
+    assert_eq!(state["large"].as_str().unwrap().len(), 1024 * 1024);
+    assert_eq!(state["last"], "x".repeat(10));
+
+    // Too much, and the connection is over.
+    let patch = SessionClientMessage::Patch {
+        changes: changes("huge", 17 * 1024 * 1024),
+    };
+    let _ = socket.send(send(patch)).await;
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while let Some(Ok(message)) = socket.next().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    });
+    ended.await.expect("the connection ends");
+    let (revision, _) = server
+        .state
+        .live
+        .get(&server.state.db, session.uuid)
+        .await
+        .unwrap()
+        .snapshot()
+        .await;
+    assert_eq!(revision, 4, "it was not taken");
 }

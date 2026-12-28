@@ -20,6 +20,7 @@ use crate::api::grants::{require, resource_role};
 use crate::auth::{CurrentUser, MaybeUser, member, origin_of, user_of_headers};
 use crate::error::{AppError, AppResult};
 use crate::live::{Event, Live};
+use crate::quota;
 use crate::secrets::random_token;
 use crate::state::AppState;
 
@@ -292,6 +293,9 @@ pub async fn socket(
         link: query.link,
         headers,
     };
+    let upgrade = upgrade
+        .max_message_size(LARGEST_MESSAGE)
+        .max_frame_size(LARGEST_MESSAGE);
     Ok(upgrade.on_upgrade(move |socket| serve(state, live, entry, access, socket)))
 }
 
@@ -368,15 +372,37 @@ pub async fn put_media(
     if query.path.is_empty() || query.path.len() > 4096 {
         return Err(AppError::BadRequest("a path is needed".to_string()));
     }
-    let mut incoming = state.blobs.incoming(state.config.max_upload_bytes)?;
+    // What is on its way takes room as well, so only a few may be at a time.
+    let live = state.live.get(&state.db, session).await?;
+    let _turn = live.uploads.acquire().await.map_err(AppError::internal)?;
+    let largest = state.config.max_upload_bytes;
+    let left = quota::left_for_session(&state, session).await?;
+    let mut incoming = state.blobs.incoming(largest.min(left))?;
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| AppError::BadRequest(error.to_string()))?;
-        incoming.write(&chunk)?;
+        incoming.write(&chunk).map_err(|error| match error {
+            AppError::TooLarge if left < largest => AppError::QuotaExceeded,
+            other => other,
+        })?;
     }
     let received = incoming.finish()?;
     let sha256 = received.sha256.clone();
     let size = received.size as i64;
+    let (tenant, known): (Uuid, bool) = sqlx::query_as(
+        "SELECT tenant_uuid, EXISTS (
+            SELECT 1 FROM session_media WHERE session_uuid = $1 AND path = $2 AND sha256 = $3)
+           FROM sessions WHERE uuid = $1",
+    )
+    .bind(session)
+    .bind(&query.path)
+    .bind(&sha256)
+    .fetch_one(&state.db)
+    .await?;
+    if !known {
+        quota::check_tenant(&state, tenant, &sha256, received.size).await?;
+        quota::count_for_session(&state, session, received.size).await?;
+    }
     state.blobs.store(received).await?;
     let file_name = query
         .path
@@ -433,14 +459,20 @@ fn text(message: &SessionServerMessage) -> Option<Message> {
         .map(|text| Message::Text(text.into()))
 }
 
-async fn snapshot(live: &Live, access: SessionAccess) -> Option<Message> {
+/// The whole state, and the revision it has, which is noted in `sent`.
+async fn snapshot(live: &Live, access: SessionAccess, sent: &mut i64) -> Option<Message> {
     let (revision, state) = live.snapshot().await;
+    *sent = revision;
     text(&SessionServerMessage::Snapshot {
         revision,
         state,
         access,
     })
 }
+
+/// The most a message to a presentation may hold. The longest is a whole
+/// presentation, which names its pictures and does not contain them.
+const LARGEST_MESSAGE: usize = 16 * 1024 * 1024;
 
 /// How often somebody connected is asked again whether they may be. A
 /// membership, a grant or a login can end while a presentation runs.
@@ -489,9 +521,10 @@ async fn serve(
     ask_again.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let (mut sender, mut receiver) = socket.split();
     let mut events = live.subscribe();
+    let mut sent = 0;
     live.join();
 
-    if let Some(message) = snapshot(&live, access).await
+    if let Some(message) = snapshot(&live, access, &mut sent).await
         && sender.send(message).await.is_err()
     {
         live.leave();
@@ -508,12 +541,15 @@ async fn serve(
                         ask = true;
                         None
                     }
-                    Ok(Event::Replaced { revision, state }) => text(&SessionServerMessage::Snapshot {
-                        revision,
-                        state: Some(state),
-                        access,
-                    }),
-                    Ok(Event::Patched { revision, changes }) => text(&SessionServerMessage::Patch { revision, changes }),
+                    // One answer for each change, because whoever sent it counts
+                    // them. Where the state went out with a later change in it
+                    // already, it goes out again rather than back.
+                    Ok(Event::Replaced) => snapshot(&live, access, &mut sent).await,
+                    Ok(Event::Patched { revision, .. }) if revision <= sent => snapshot(&live, access, &mut sent).await,
+                    Ok(Event::Patched { revision, changes }) => {
+                        sent = revision;
+                        text(&SessionServerMessage::Patch { revision, changes })
+                    }
                     Ok(Event::Viewers(count)) => text(&SessionServerMessage::Viewers { count }),
                     Ok(Event::Ended) => {
                         if let Some(message) = text(&SessionServerMessage::Ended) {
@@ -522,7 +558,7 @@ async fn serve(
                         break;
                     }
                     // Too far behind to catch up change by change: start over.
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => snapshot(&live, access).await,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => snapshot(&live, access, &mut sent).await,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 };
                 if let Some(message) = message
@@ -539,7 +575,7 @@ async fn serve(
                 let reply = match serde_json::from_str::<SessionClientMessage>(body.as_str()) {
                     Err(error) => Some(format!("not a message: {error}")),
                     Ok(SessionClientMessage::Resync) => {
-                        if let Some(message) = snapshot(&live, access).await
+                        if let Some(message) = snapshot(&live, access, &mut sent).await
                             && sender.send(message).await.is_err() { break; }
                         None
                     }
@@ -568,7 +604,7 @@ async fn serve(
             };
             if now != access {
                 access = now;
-                if let Some(message) = snapshot(&live, access).await
+                if let Some(message) = snapshot(&live, access, &mut sent).await
                     && sender.send(message).await.is_err()
                 {
                     break;

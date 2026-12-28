@@ -77,6 +77,10 @@ pub struct Config {
     /// presentations) start with it, and OpenID Connect redirects come back
     /// to it.
     pub public_url: String,
+    /// Whether a proxy that writes `X-Forwarded-For` is in front of the server.
+    /// Only then is that header believed: without a proxy, whoever sends the
+    /// request writes it.
+    pub behind_proxy: bool,
     pub database_url: String,
     /// Where file content is kept. In the container, a volume.
     pub blob_dir: PathBuf,
@@ -91,8 +95,14 @@ pub struct Config {
     pub bootstrap_admin_password: Option<String>,
     /// The largest file accepted, in bytes.
     pub max_upload_bytes: u64,
+    /// The most that may be handed over for one shared presentation, in bytes.
+    pub max_shared_bytes: u64,
+    /// The most an organisation may keep, in bytes, if there is a limit.
+    pub max_tenant_bytes: Option<u64>,
     /// How long a browser session lasts without being used, in days.
     pub session_days: i64,
+    /// How long a program stays logged in without being used, in days.
+    pub program_days: i64,
     /// Whether presentations may be shared through this server.
     pub sharing_enabled: bool,
     pub oidc_providers: Vec<OidcProvider>,
@@ -245,6 +255,7 @@ impl Config {
             name: var("CANTARA_SERVER_NAME").unwrap_or_else(|| "Cantara".to_string()),
             listen,
             public_url,
+            behind_proxy: flag("CANTARA_BEHIND_PROXY", false)?,
             database_url: var("DATABASE_URL").ok_or(ConfigError::Missing("DATABASE_URL"))?,
             blob_dir: var("CANTARA_BLOB_DIR")
                 .map(PathBuf::from)
@@ -258,7 +269,13 @@ impl Config {
             bootstrap_admin_email: var("CANTARA_BOOTSTRAP_ADMIN_EMAIL"),
             bootstrap_admin_password: var("CANTARA_BOOTSTRAP_ADMIN_PASSWORD"),
             max_upload_bytes: number("CANTARA_MAX_UPLOAD_BYTES", 2 * 1024 * 1024 * 1024)?,
+            max_shared_bytes: number("CANTARA_MAX_SHARED_BYTES", 10 * 1024 * 1024 * 1024)?,
+            max_tenant_bytes: match number("CANTARA_MAX_ORGANISATION_BYTES", 0)? {
+                0 => None,
+                most => Some(most),
+            },
             session_days: number("CANTARA_SESSION_DAYS", 30)?,
+            program_days: number("CANTARA_PROGRAM_DAYS", 180)?,
             sharing_enabled: flag("CANTARA_ALLOW_SHARING", true)?,
             oidc_providers,
         })
@@ -278,6 +295,7 @@ impl Config {
             name: "Test".to_string(),
             listen: ([127, 0, 0, 1], 0).into(),
             public_url: "http://localhost:8080".to_string(),
+            behind_proxy: false,
             database_url: database_url.to_string(),
             blob_dir,
             web_dir: None,
@@ -288,7 +306,10 @@ impl Config {
             bootstrap_admin_email: Some("admin@example.org".to_string()),
             bootstrap_admin_password: Some("admin-password".to_string()),
             max_upload_bytes: 50 * 1024 * 1024,
+            max_shared_bytes: 50 * 1024 * 1024,
+            max_tenant_bytes: None,
             session_days: 30,
+            program_days: 180,
             sharing_enabled: true,
             oidc_providers: Vec::new(),
             allow_private_oidc: true,
