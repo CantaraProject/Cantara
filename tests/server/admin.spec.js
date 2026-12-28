@@ -2,7 +2,7 @@
 // invitation is.
 
 import { test, expect } from '@playwright/test';
-import { logIn } from './server.js';
+import { adminApi, logIn } from './server.js';
 
 test('an invitation lets a new person in', async ({ page, browser }) => {
   await logIn(page, '/admin');
@@ -54,4 +54,64 @@ test('an organisation adds its own login provider', async ({ page }) => {
   await page.getByRole('article').filter({ hasText: 'Bistums-Login' }).getByText('remove').click();
   await page.getByRole('button', { name: 'Yes' }).click();
   await expect(page.getByText('/auth/oidc/t/default/bistum')).toHaveCount(0);
+});
+
+test('a server administrator creates an organisation and renames it', async ({ page, browser }) => {
+  // Nothing deletes one, and the other tests take the first by name.
+  const name = `Zweite Gemeinde Süd ${Date.now()}`;
+  await logIn(page, '/admin');
+  const organisations = page.locator('.admin-organisations');
+  await organisations.getByText('New organisation').click();
+  await organisations.getByLabel('Name of the organisation').fill(name);
+  const slug = name.toLowerCase().replace('ü', 'ue').replaceAll(' ', '-');
+  await expect(organisations.getByLabel('Short name')).toHaveValue(slug);
+  await organisations.getByRole('button', { name: 'Create organisation' }).click();
+
+  // The page administers the new one, whose only member created it.
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'admin@example.org' })).toHaveCount(1);
+  const email = `south-${Date.now()}@example.org`;
+  await page.getByPlaceholder('E-mail address').fill(email);
+  await page.getByRole('button', { name: 'Invite' }).click();
+  const link = await page.locator('code', { hasText: '/invite/' }).textContent();
+
+  // The same short name again is refused.
+  await organisations.getByLabel('Name of the organisation').fill(name);
+  await organisations.getByRole('button', { name: 'Create organisation' }).click();
+  await expect(organisations.getByText('Another organisation has that short name already.')).toBeVisible();
+
+  const row = organisations.getByRole('row').filter({ hasText: slug });
+  await row.getByRole('button', { name: 'Rename' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill(`${name} neu`);
+  await dialog.getByRole('textbox').press('Enter');
+  await expect(page.getByRole('heading', { name: `${name} neu` })).toBeVisible();
+  await expect(row).toContainText(`${name} neu`);
+
+  // And back to the first, which is what the program still works with.
+  await organisations.getByRole('row').first().getByRole('button', { name: 'Administer' }).click();
+  await expect(page.getByRole('heading', { name })).toHaveCount(0);
+
+  // Whoever was invited is in that organisation alone, and is offered none.
+  const invited = await (await browser.newContext()).newPage();
+  await invited.goto(link);
+  await invited.getByRole('link', { name: 'Create an account' }).click();
+  await invited.getByLabel('Name').fill('Süd');
+  await invited.getByLabel('Password').fill('a long enough password');
+  await invited.getByRole('button', { name: 'Create account' }).click();
+  await expect(invited).not.toHaveURL(/\/register/);
+  const me = await (await invited.request.get('/api/v1/me')).json();
+  expect(me.tenants.map((membership) => membership.tenant.name)).toEqual([`${name} neu`]);
+
+  // An administrator of that one organisation is none of the server.
+  const api = await adminApi();
+  const tenant = me.tenants[0].tenant.uuid;
+  const made = await api.patch(`/api/v1/tenants/${tenant}/members/${me.user.uuid}`, { data: { is_admin: true } });
+  expect(made.ok()).toBeTruthy();
+  await invited.goto('/admin');
+  await expect(invited.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(invited.getByText('New organisation')).toHaveCount(0);
+  const refused = await invited.request.post('/api/v1/tenants', { data: { name: 'Eigene', slug: 'eigene' } });
+  expect(refused.status()).toBe(403);
+  await invited.context().close();
 });

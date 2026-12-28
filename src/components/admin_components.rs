@@ -7,8 +7,8 @@
 //! leaves out what would be refused anyway.
 
 use cantara_api::{
-    CreateGrant, CreateInvitation, GrantInfo, Grantee, GroupInfo, GroupMemberInfo, GroupRole,
-    LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary,
+    CreateGrant, CreateInvitation, CreateTenant, GrantInfo, Grantee, GroupInfo, GroupMemberInfo,
+    GroupRole, LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary, TenantInfo,
 };
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::dialogs::{confirm_box, prompt_box};
 use crate::Route;
-use crate::logic::server::{Client, client_for};
+use crate::logic::server::{Client, ClientError, client_for};
 use crate::logic::settings::use_settings;
 
 rust_i18n::i18n!("locales", fallback = "en");
@@ -60,14 +60,11 @@ async fn overview(target: Target) -> Result<Overview, String> {
 pub fn AdminPage() -> Element {
     let settings = use_settings();
     let nav = use_navigator();
-    let instances: Vec<_> = settings
-        .read()
-        .server_instances
-        .iter()
-        .filter(|instance| instance.tenant.is_some())
-        .cloned()
-        .collect();
+    let instances: Vec<_> = settings.read().server_instances.to_vec();
     let mut chosen: Signal<Option<Uuid>> = use_signal(|| None);
+    // An organisation picked here is administered, and no more than that: the
+    // program goes on working with the libraries of its own.
+    let picked: Signal<Option<Picked>> = use_signal(|| None);
     let instance = chosen()
         .and_then(|uuid| {
             instances
@@ -76,6 +73,14 @@ pub fn AdminPage() -> Element {
                 .cloned()
         })
         .or_else(|| instances.first().cloned());
+    let administered = instance.as_ref().and_then(|instance| {
+        match picked().filter(|picked| picked.instance == instance.uuid) {
+            Some(picked) => Some((picked.tenant.uuid, picked.tenant.name)),
+            None => instance
+                .tenant
+                .map(|tenant| (tenant, instance.tenant_name.clone())),
+        }
+    });
 
     rsx! {
         main { class: "container admin-page",
@@ -102,14 +107,272 @@ pub fn AdminPage() -> Element {
             match instance {
                 None => rsx! { p { { t!("admin.no_server").to_string() } } },
                 Some(instance) => rsx! {
-                    AdminContent {
-                        key: "{instance.uuid}",
-                        target: Target { instance: instance.uuid, tenant: instance.tenant.unwrap_or_default() },
-                        name: format!("{} — {}", instance.name, instance.tenant_name),
+                    Organisations {
+                        key: "organisations-{instance.uuid}",
+                        instance: instance.uuid,
+                        administered: administered.as_ref().map(|(tenant, _)| *tenant),
+                        picked,
+                    }
+                    if let Some((tenant, name)) = administered {
+                        // Another organisation is another page: nothing typed
+                        // for one is to end up in the other.
+                        AdminContent {
+                            key: "{instance.uuid}-{tenant}",
+                            target: Target { instance: instance.uuid, tenant },
+                            name: format!("{} — {}", instance.name, name),
+                        }
                     }
                 },
             }
         }
+    }
+}
+
+/// An organisation chosen on the page, in place of the program's own.
+#[derive(Clone, PartialEq)]
+struct Picked {
+    instance: Uuid,
+    tenant: TenantInfo,
+}
+
+/// The organisations a user administers on a server, and what the server is
+/// set up for.
+#[derive(Clone, PartialEq)]
+struct Administered {
+    tenants: Vec<TenantInfo>,
+    /// Whether they may create further ones.
+    may_create: bool,
+    /// Whether the server takes itself to have only one.
+    single_tenant: bool,
+}
+
+async fn administered_on(instance: Uuid) -> Result<Administered, String> {
+    let client = client_for(instance).ok_or_else(|| t!("settings.server_unknown").to_string())?;
+    let me = client.me().await.map_err(|error| error.to_string())?;
+    let info = client.info().await.map_err(|error| error.to_string())?;
+    Ok(Administered {
+        tenants: me
+            .tenants
+            .into_iter()
+            .filter(|membership| membership.is_admin)
+            .map(|membership| membership.tenant)
+            .collect(),
+        may_create: me.user.is_server_admin,
+        single_tenant: info.single_tenant,
+    })
+}
+
+/// The name as it can stand in an address, which is what the server asks for
+/// beside it: `Gemeinde Süd` becomes `gemeinde-sued`.
+fn slug_of(name: &str) -> String {
+    let mut slug = String::new();
+    for character in name.to_lowercase().chars() {
+        match character {
+            'a'..='z' | '0'..='9' => slug.push(character),
+            'ä' => slug.push_str("ae"),
+            'ö' => slug.push_str("oe"),
+            'ü' => slug.push_str("ue"),
+            'ß' => slug.push_str("ss"),
+            _ if slug.is_empty() || slug.ends_with('-') => {}
+            _ => slug.push('-'),
+        }
+    }
+    // As long as the server takes, all of it ASCII by now.
+    slug.truncate(64);
+    slug.trim_end_matches('-').to_string()
+}
+
+fn tenant_error(error: ClientError) -> String {
+    match error {
+        ClientError::Refused { status: 409, .. } => t!("admin.tenant_slug_taken").to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// The organisations of a server: which one the page administers, their names,
+/// and for whoever runs the server a way to create another.
+///
+/// Nothing is shown to somebody who administers a single one and may not
+/// create any.
+#[component]
+fn Organisations(
+    instance: Uuid,
+    administered: Option<Uuid>,
+    picked: Signal<Option<Picked>>,
+) -> Element {
+    let mut settings = use_settings();
+    let mut generation = use_signal(|| 0u32);
+    let mut message: Signal<Option<String>> = use_signal(|| None);
+    let data = use_resource(move || async move {
+        let _ = generation();
+        administered_on(instance).await
+    });
+    let mut name = use_signal(String::new);
+    // Follows the name until somebody types one.
+    let mut slug: Signal<Option<String>> = use_signal(|| None);
+
+    // The name the program knows its own organisation by, or, where it has
+    // none yet, the organisation itself.
+    let mut remember = move |tenant: &TenantInfo| {
+        let own = settings
+            .peek()
+            .server_instance(instance)
+            .and_then(|instance| instance.tenant);
+        if own.is_none() || own == Some(tenant.uuid) {
+            settings
+                .write()
+                .set_server_tenant(instance, tenant.uuid, tenant.name.clone());
+        }
+    };
+
+    let create = move |event: Event<FormData>| {
+        event.prevent_default();
+        let request = CreateTenant {
+            name: name().trim().to_string(),
+            slug: slug().unwrap_or_else(|| slug_of(&name())),
+        };
+        spawn(async move {
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            match client.create_tenant(&request).await {
+                Ok(tenant) => {
+                    name.set(String::new());
+                    slug.set(None);
+                    message.set(Some(
+                        t!("admin.tenant_created", name = tenant.name).to_string(),
+                    ));
+                    remember(&tenant);
+                    picked.set(Some(Picked { instance, tenant }));
+                }
+                Err(error) => message.set(Some(tenant_error(error))),
+            }
+            generation += 1;
+        });
+    };
+
+    let rename = move |tenant: TenantInfo| {
+        spawn(async move {
+            let Some(name) =
+                prompt_box(t!("admin.tenant_name").to_string(), tenant.name.clone()).await
+            else {
+                return;
+            };
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            // The short name stays: it is part of the addresses of the
+            // organisation's login providers.
+            let request = CreateTenant {
+                name,
+                slug: tenant.slug,
+            };
+            match client.update_tenant(tenant.uuid, &request).await {
+                Ok(tenant) => {
+                    message.set(None);
+                    remember(&tenant);
+                    if administered == Some(tenant.uuid) {
+                        picked.set(Some(Picked { instance, tenant }));
+                    }
+                }
+                Err(error) => message.set(Some(tenant_error(error))),
+            }
+            generation += 1;
+        });
+    };
+
+    let shown = match data.read().clone() {
+        // What went wrong is said further down as well, where there is an
+        // organisation to administer.
+        None => return rsx! {},
+        Some(Err(error)) if administered.is_none() => return rsx! { p { { error } } },
+        Some(Err(_)) => return rsx! {},
+        Some(Ok(shown)) => shown,
+    };
+    if !shown.may_create && shown.tenants.len() < 2 {
+        return rsx! {
+            if administered.is_none() {
+                p { { t!("admin.no_tenant").to_string() } }
+            }
+        };
+    }
+    rsx! {
+        section { class: "admin-organisations",
+            h4 { { t!("admin.tenants").to_string() } }
+            if let Some(message) = message() {
+                p { role: "status", class: "admin-message", { message } }
+            }
+            if shown.tenants.is_empty() {
+                p { { t!("admin.tenants_none").to_string() } }
+            }
+            table {
+                tbody {
+                    for tenant in shown.tenants.clone() {
+                        tr { key: "{tenant.uuid}",
+                            td {
+                                if administered == Some(tenant.uuid) {
+                                    strong { aria_current: "true", { tenant.name.clone() } }
+                                } else {
+                                    { tenant.name.clone() }
+                                }
+                                br {}
+                                small { class: "muted", { tenant.slug.clone() } }
+                            }
+                            td { style: "text-align: right",
+                                if administered != Some(tenant.uuid) {
+                                    button {
+                                        class: "smaller-buttons",
+                                        onclick: {
+                                            let tenant = tenant.clone();
+                                            move |_| {
+                                                message.set(None);
+                                                picked.set(Some(Picked { instance, tenant: tenant.clone() }));
+                                            }
+                                        },
+                                        { t!("admin.open").to_string() }
+                                    }
+                                    " "
+                                }
+                                button {
+                                    class: "secondary smaller-buttons",
+                                    onclick: move |_| rename(tenant.clone()),
+                                    { t!("admin.tenant_rename").to_string() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if shown.may_create {
+                details { open: shown.tenants.is_empty(),
+                    summary { { t!("admin.tenant_add").to_string() } }
+                    if shown.single_tenant {
+                        p { class: "muted", { t!("admin.tenant_single").to_string() } }
+                    }
+                    form { onsubmit: create,
+                        div { class: "grid",
+                            label {
+                                { t!("admin.tenant_name").to_string() }
+                                input { required: true, value: name(), oninput: move |event| name.set(event.value()) }
+                            }
+                            label {
+                                { t!("admin.tenant_slug").to_string() }
+                                input {
+                                    required: true,
+                                    maxlength: 64,
+                                    title: t!("admin.tenant_slug_hint").to_string(),
+                                    pattern: "[a-z0-9\\-]+",
+                                    value: slug().unwrap_or_else(|| slug_of(&name())),
+                                    oninput: move |event| slug.set(Some(event.value()).filter(|slug| !slug.is_empty())),
+                                }
+                            }
+                        }
+                        button { r#type: "submit", { t!("admin.tenant_create").to_string() } }
+                    }
+                }
+            }
+        }
+        hr {}
     }
 }
 
@@ -818,5 +1081,27 @@ fn OidcProviders(target: Target) -> Element {
                 p { role: "status", { message } }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_name_is_one_the_server_takes() {
+        for (name, slug) in [
+            ("Gemeinde Süd", "gemeinde-sued"),
+            (
+                "  St. Johannis (Groß-Umstadt) ",
+                "st-johannis-gross-umstadt",
+            ),
+            ("Église 2", "glise-2"),
+            ("教会", ""),
+        ] {
+            assert_eq!(slug_of(name), slug);
+        }
+        let long = slug_of(&"ab ".repeat(40));
+        assert!(long.len() <= 64 && !long.ends_with('-'), "{long}");
     }
 }

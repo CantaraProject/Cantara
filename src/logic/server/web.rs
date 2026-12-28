@@ -276,7 +276,27 @@ pub async fn connect_to_origin(
         .iter()
         .find(|membership| Some(membership.tenant.uuid) == previous)
         .or_else(|| me.tenants.first());
-    let Some(membership) = membership.cloned() else {
+    let membership = membership.cloned();
+    if membership.is_none() && me.user.is_server_admin {
+        // The server has no organisation yet. Whoever runs it creates the
+        // first on the administration page, which needs to know the server.
+        let mut settings = settings.write();
+        settings.wizard_completed = true;
+        settings.add_server_instance(ServerInstance {
+            uuid: SAME_ORIGIN,
+            url: client.base().to_string(),
+            name,
+            tenant: None,
+            tenant_name: String::new(),
+            user_email: me.user.email.clone(),
+            user_name: me.user.display_name.clone(),
+            sharing,
+            token_fallback: None,
+        });
+        settings.save();
+        return;
+    }
+    let Some(membership) = membership else {
         log::warn!("the account belongs to no organisation on this server");
         return;
     };

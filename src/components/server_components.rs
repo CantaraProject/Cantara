@@ -21,6 +21,8 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[derive(Clone, PartialEq)]
 struct Offered {
     tenants: Vec<TenantMembership>,
+    /// Whether the user runs the server, and so may create organisations.
+    is_server_admin: bool,
     libraries: Result<Vec<LibraryInfo>, String>,
 }
 
@@ -28,10 +30,15 @@ async fn offered(instance: ServerInstance) -> Offered {
     let Some(client) = client_for(instance.uuid) else {
         return Offered {
             tenants: Vec::new(),
+            is_server_admin: false,
             libraries: Err(t!("settings.server_unknown").to_string()),
         };
     };
-    let tenants = client.me().await.map(|me| me.tenants).unwrap_or_default();
+    let (tenants, is_server_admin) = client
+        .me()
+        .await
+        .map(|me| (me.tenants, me.user.is_server_admin))
+        .unwrap_or_default();
     let libraries = match instance.tenant {
         Some(tenant) => client
             .libraries(tenant)
@@ -39,7 +46,11 @@ async fn offered(instance: ServerInstance) -> Offered {
             .map_err(|error| error.to_string()),
         None => Ok(Vec::new()),
     };
-    Offered { tenants, libraries }
+    Offered {
+        tenants,
+        is_server_admin,
+        libraries,
+    }
 }
 
 #[component]
@@ -181,7 +192,7 @@ fn ServerInstanceCard(instance: ServerInstance) -> Element {
                 span { style: "float:right", class: "secondary", onclick: logout,
                     { t!("settings.server_logout").to_string() }
                 }
-                if offered.read().as_ref().is_some_and(|offered| offered.tenants.iter().any(|membership| Some(membership.tenant.uuid) == tenant && membership.is_admin)) {
+                if offered.read().as_ref().is_some_and(|offered| offered.is_server_admin || offered.tenants.iter().any(|membership| Some(membership.tenant.uuid) == tenant && membership.is_admin)) {
                     Link { style: "float:right; margin-right: 1rem", to: crate::Route::AdminPage {},
                         { t!("admin.open").to_string() }
                     }

@@ -759,6 +759,19 @@ impl Client {
 
     // ── Administration ───────────────────────────────────────────────────
 
+    pub async fn create_tenant(&self, tenant: &CreateTenant) -> Result<TenantInfo, ClientError> {
+        self.send(reqwest::Method::POST, "/tenants", tenant).await
+    }
+
+    pub async fn update_tenant(
+        &self,
+        uuid: Uuid,
+        tenant: &CreateTenant,
+    ) -> Result<TenantInfo, ClientError> {
+        self.send(reqwest::Method::PATCH, &format!("/tenants/{uuid}"), tenant)
+            .await
+    }
+
     pub async fn members(&self, tenant: Uuid) -> Result<Vec<MemberInfo>, ClientError> {
         self.get(&format!("/tenants/{tenant}/members")).await
     }
