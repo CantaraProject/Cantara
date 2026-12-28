@@ -2270,3 +2270,216 @@ async fn every_page_says_what_it_may_load() {
     assert!(policy.contains("script-src 'self'"), "{policy}");
     assert!(!policy.contains("frame-ancestors"), "{policy}");
 }
+
+/// The same server with other limits.
+fn with_limits(
+    server: &TestServer,
+    change: impl FnOnce(&mut Config),
+) -> (Router, cantara_server::state::AppState) {
+    let mut config = server.state.config.clone();
+    change(&mut config);
+    let (db, blobs) = (server.state.db.clone(), server.state.blobs.clone());
+    let state = cantara_server::state::AppState::new(config, db, blobs);
+    (cantara_server::app(state.clone()), state)
+}
+
+#[tokio::test]
+async fn only_so_much_is_taken_for_one_presentation() {
+    let Some(mut server) = server().await else {
+        return;
+    };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    (server.app, server.state) =
+        with_limits(&server, |config| config.max_shared_bytes = 1024 * 1024);
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Voll" })),
+        )
+        .await;
+    let put = async |name: &str, content: Vec<u8>| {
+        let path = format!("{API_PREFIX}/sessions/{}/media?path={name}", session.uuid);
+        let request = server
+            .request("PUT", &path, &admin)
+            .body(Body::from(content));
+        let (status, body, _) = server.send(request.unwrap()).await;
+        let code = serde_json::from_slice::<ApiError>(&body).map(|error| error.code);
+        (status, code.unwrap_or_default())
+    };
+    let half = |byte: u8| vec![byte; 512 * 1024];
+    let done = (StatusCode::NO_CONTENT, String::new());
+    let full = (
+        StatusCode::INSUFFICIENT_STORAGE,
+        "quota_exceeded".to_string(),
+    );
+
+    assert_eq!(put("a.png", half(1)).await, done);
+    // The same again takes nothing.
+    assert_eq!(put("a.png", half(1)).await, done);
+    assert_eq!(put("b.png", vec![2; 1024 * 1024]).await, full);
+    // Replacing does: what was there is still on the disk.
+    assert_eq!(put("a.png", half(3)).await, done);
+    assert_eq!(put("c.png", vec![4]).await, full);
+
+    // Files with nothing in them come to an end as well.
+    sqlx::query("UPDATE sessions SET media_bytes = 0")
+        .execute(&server.state.db)
+        .await
+        .unwrap();
+    let mut taken = 0;
+    while put(&format!("{taken}.png"), Vec::new()).await == done {
+        taken += 1;
+    }
+    assert_eq!(taken, 16);
+}
+
+#[tokio::test]
+async fn an_organisation_keeps_no_more_than_it_may() {
+    let Some(mut server) = server().await else {
+        return;
+    };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    (server.app, server.state) =
+        with_limits(&server, |config| config.max_tenant_bytes = Some(1000));
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Bilder" })),
+        )
+        .await;
+    let items = format!("/tenants/{tenant}/libraries/{}/items", library.uuid);
+    let store = async |name: &str, content: &[u8]| {
+        server
+            .upload(&items, &admin, name, content, &[("relative_path", name)])
+            .await
+            .0
+    };
+    assert_eq!(store("a.png", &[1; 600]).await, StatusCode::OK);
+    assert_eq!(
+        store("b.png", &[2; 600]).await,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+    // Content that is there already takes no room, and less of it fits.
+    assert_eq!(store("again.png", &[1; 600]).await, StatusCode::OK);
+    assert_eq!(store("c.png", &[3; 400]).await, StatusCode::OK);
+
+    // What is shown in a presentation is the organisation's as well.
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Voll" })),
+        )
+        .await;
+    let path = format!("{API_PREFIX}/sessions/{}/media?path=d.png", session.uuid);
+    let request = server.request("PUT", &path, &admin).body(Body::from("x"));
+    assert_eq!(
+        server.send(request.unwrap()).await.0,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+}
+
+/// Whoever may control a presentation could otherwise have the server hold
+/// whatever they send in memory, many times over.
+#[tokio::test]
+async fn a_presentation_is_told_in_messages_of_bounded_size() {
+    use tokio_tungstenite::tungstenite::Message;
+
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Gross", "anonymous_control": true })),
+        )
+        .await;
+    let link = session.control_link.unwrap();
+    let link = link.rsplit('/').next().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = server.app.clone();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let (mut socket, _) = tokio_tungstenite::connect_async(format!(
+        "ws://{address}{API_PREFIX}/sessions/{}/socket?link={link}",
+        session.uuid
+    ))
+    .await
+    .unwrap();
+    let send = |message: SessionClientMessage| {
+        Message::Text(serde_json::to_string(&message).unwrap().into())
+    };
+    let changes = |field: &str, length: usize| {
+        let mut changes = serde_json::Map::new();
+        changes.insert(field.to_string(), Value::String("x".repeat(length)));
+        changes
+    };
+
+    // One answer for every change, however large: the program counts them.
+    let replace = SessionClientMessage::Replace {
+        state: json!({ "slide": 0 }),
+    };
+    socket.send(send(replace)).await.unwrap();
+    for (field, length) in [("small", 10), ("large", 1024 * 1024), ("last", 10)] {
+        let patch = SessionClientMessage::Patch {
+            changes: changes(field, length),
+        };
+        socket.send(send(patch)).await.unwrap();
+    }
+    let mut state = Value::Null;
+    let mut answers = 0;
+    // The greeting, and the four changes.
+    while answers < 5 {
+        let message = tokio::time::timeout(std::time::Duration::from_secs(10), socket.next())
+            .await
+            .expect("an answer for each")
+            .unwrap()
+            .unwrap();
+        let Message::Text(message) = message else {
+            continue;
+        };
+        match serde_json::from_str(message.as_str()).unwrap() {
+            SessionServerMessage::Snapshot { state: whole, .. } => {
+                state = whole.unwrap_or_default();
+                answers += 1;
+            }
+            SessionServerMessage::Patch { changes, .. } => {
+                apply_patch(&mut state, &changes);
+                answers += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(state["small"], "x".repeat(10));
+    assert_eq!(state["large"].as_str().unwrap().len(), 1024 * 1024);
+    assert_eq!(state["last"], "x".repeat(10));
+
+    // Too much, and the connection is over.
+    let patch = SessionClientMessage::Patch {
+        changes: changes("huge", 17 * 1024 * 1024),
+    };
+    let _ = socket.send(send(patch)).await;
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while let Some(Ok(message)) = socket.next().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    });
+    ended.await.expect("the connection ends");
+    let (revision, _) = server
+        .state
+        .live
+        .get(&server.state.db, session.uuid)
+        .await
+        .unwrap()
+        .snapshot()
+        .await;
+    assert_eq!(revision, 4, "it was not taken");
+}

@@ -95,6 +95,10 @@ pub struct Config {
     pub bootstrap_admin_password: Option<String>,
     /// The largest file accepted, in bytes.
     pub max_upload_bytes: u64,
+    /// The most that may be handed over for one shared presentation, in bytes.
+    pub max_shared_bytes: u64,
+    /// The most an organisation may keep, in bytes, if there is a limit.
+    pub max_tenant_bytes: Option<u64>,
     /// How long a browser session lasts without being used, in days.
     pub session_days: i64,
     /// How long a program stays logged in without being used, in days.
@@ -265,6 +269,11 @@ impl Config {
             bootstrap_admin_email: var("CANTARA_BOOTSTRAP_ADMIN_EMAIL"),
             bootstrap_admin_password: var("CANTARA_BOOTSTRAP_ADMIN_PASSWORD"),
             max_upload_bytes: number("CANTARA_MAX_UPLOAD_BYTES", 2 * 1024 * 1024 * 1024)?,
+            max_shared_bytes: number("CANTARA_MAX_SHARED_BYTES", 10 * 1024 * 1024 * 1024)?,
+            max_tenant_bytes: match number("CANTARA_MAX_ORGANISATION_BYTES", 0)? {
+                0 => None,
+                most => Some(most),
+            },
             session_days: number("CANTARA_SESSION_DAYS", 30)?,
             program_days: number("CANTARA_PROGRAM_DAYS", 180)?,
             sharing_enabled: flag("CANTARA_ALLOW_SHARING", true)?,
@@ -297,6 +306,8 @@ impl Config {
             bootstrap_admin_email: Some("admin@example.org".to_string()),
             bootstrap_admin_password: Some("admin-password".to_string()),
             max_upload_bytes: 50 * 1024 * 1024,
+            max_shared_bytes: 50 * 1024 * 1024,
+            max_tenant_bytes: None,
             session_days: 30,
             program_days: 180,
             sharing_enabled: true,

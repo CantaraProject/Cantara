@@ -786,6 +786,12 @@ server's own address only, so abcjs, pdf.js and PptxGenJS are part of it and no
 longer come from a CDN. A presentation opened by its link may be shown in
 another page. `/api/v1/docs` is drawn by the server, without a script.
 
+**Limits on what is kept.** For one shared presentation 10 GiB may be handed
+over (`CANTARA_MAX_SHARED_BYTES`), counted as it arrives. What an organisation
+keeps can be limited too (`CANTARA_MAX_ORGANISATION_BYTES`); content it has
+already takes no room. Both answer 507 with the code `quota_exceeded`. A
+message on a session's socket is 16 MiB at most.
+
 ## And finally
 
 **S3-compatible storage** (Q5). Content can be kept in a bucket instead of

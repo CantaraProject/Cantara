@@ -31,6 +31,8 @@ pub enum AppError {
     Conflict(String),
     #[error("the file is larger than this server accepts")]
     TooLarge,
+    #[error("there is no room left for that on this server")]
+    QuotaExceeded,
     #[error("{0}")]
     Unsupported(String),
     #[error("too many attempts — try again in a minute")]
@@ -57,6 +59,7 @@ impl AppError {
             AppError::VersionConflict { .. } => (StatusCode::CONFLICT, "version_conflict"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
             AppError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
+            AppError::QuotaExceeded => (StatusCode::INSUFFICIENT_STORAGE, "quota_exceeded"),
             AppError::Unsupported(_) => (StatusCode::UNPROCESSABLE_ENTITY, "unsupported"),
             AppError::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             AppError::Device(code, _) => (StatusCode::BAD_REQUEST, code),

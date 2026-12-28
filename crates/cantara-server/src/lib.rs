@@ -28,6 +28,7 @@ pub mod oidc;
 pub mod pages;
 pub mod passwords;
 pub mod policy;
+pub mod quota;
 pub mod secrets;
 pub mod songs;
 pub mod state;

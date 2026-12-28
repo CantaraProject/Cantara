@@ -258,6 +258,7 @@ pub async fn put_package(
     let received = incoming.finish()?;
     let sha256 = received.sha256.clone();
     let size = received.size as i64;
+    crate::quota::check_tenant(&state, tenant, &sha256, received.size).await?;
     state.blobs.store(received).await?;
 
     let mut tx = state.db.begin().await?;
