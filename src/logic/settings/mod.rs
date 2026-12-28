@@ -225,6 +225,10 @@ pub struct Settings {
     #[serde(default)]
     pub jianpu: bool,
 
+    /// Whether the title of a song stands above its notes in the detail view.
+    #[serde(default)]
+    pub notation_title: bool,
+
     /// The paper of the last export, offered again for the next one.
     #[serde(default)]
     pub print: crate::logic::paper::PrintSettings,
@@ -332,6 +336,7 @@ impl Default for Settings {
             notation_size: default_notation_size(),
             song_text_size: default_notation_size(),
             jianpu: false,
+            notation_title: false,
             print: Default::default(),
             tag_mappings: Vec::new(),
             transpositions: BTreeMap::new(),

@@ -53,6 +53,7 @@ pub(crate) use office::OfficeScrollView;
 pub use picture::*;
 pub use renderer::*;
 use slide_timer::use_slide_timer;
+pub(crate) use slide_timer::use_timer_without_a_screen;
 pub use text::*;
 pub use video::*;
 
@@ -381,6 +382,13 @@ pub fn PresentationPage() -> Element {
         div {
             tabindex: 0,
             style: PRESENTATION_WINDOW_STYLE,
+            // A monitor view has nothing in it that takes the keys. In a
+            // projection it is the slide, which has asked for them itself.
+            onmounted: move |event: Event<MountedData>| async move {
+                if shown_monitor_design.peek().is_some() {
+                    let _ = event.set_focus(true).await;
+                }
+            },
             oncontextmenu: move |event: Event<MouseData>| {
                 event.prevent_default();
                 if watch_only {
@@ -591,6 +599,14 @@ impl SlideStep {
                 Some(SlideStep::Previous)
             }
             _ => None,
+        }
+    }
+
+    /// Goes there.
+    pub fn take_in(self, running_presentation: &mut RunningPresentation) {
+        match self {
+            SlideStep::Next => running_presentation.next_slide(),
+            SlideStep::Previous => running_presentation.previous_slide(),
         }
     }
 }

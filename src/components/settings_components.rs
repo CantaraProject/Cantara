@@ -235,6 +235,19 @@ fn NotationSection() -> Element {
             }
             { t!("display.jianpu").to_string() }
         }
+        label {
+            input {
+                id: "settings-notation-title",
+                r#type: "checkbox",
+                role: "switch",
+                checked: settings.read().notation_title,
+                onchange: move |event| {
+                    settings.write().notation_title = event.checked();
+                    settings.peek().save();
+                },
+            }
+            { t!("settings.notation_title").to_string() }
+        }
     }
 }
 
@@ -717,7 +730,6 @@ fn PresentationSettings() -> Element {
             class: "presentation-design-layout",
             PresentationDesignSelector {
                 presentation_designs,
-                viewer_width: 260,
                 active_item: selected_presentation_design_index,
                 on_move: move |(from, to): (usize, usize)| {
                     // Through the settings, which renumber every stored

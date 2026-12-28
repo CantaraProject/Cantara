@@ -376,11 +376,6 @@ body {
     width: 100% !important;
 }
 
-/* Show divs inline */
-div.inline-div {
-    float: left;
-}
-
 .clearBoth {
     clear: both;
 }
@@ -528,9 +523,95 @@ div.inline-div {
     }
 }
 
-/* Paging through a preview: across its lower third, and out of the way until
-   the pointer is on the preview. Sizes are in the presentation's own pixels,
-   because the preview as a whole is scaled down — see `PresentationViewer`. */
+/* --- Turning pages by swiping, see `components::swipe` --- */
+
+/* Up and down belongs to the page, sideways to the area: a swipe on a preview
+   must not take the panel around it along. */
+.swipe-area,
+.swipe-area * {
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Where the content may be wider, sideways scrolls that first — and never goes
+   back in the history of a browser. */
+.swipe-area-scrolls,
+.swipe-area-scrolls * {
+    touch-action: auto;
+    overscroll-behavior-x: contain;
+}
+
+/* --- The preview of a presentation, see `PresentationViewer` --- */
+
+/* The slide is laid out at the size it has in the room and scaled down as a
+   whole. Whoever shows a preview says how wide with `--preview-width`, in
+   pixels but without the unit, because it is divided by the slide's width.
+
+   With `transform` and not with `zoom`: WebKitGTK, the engine of the Linux
+   build, lays a zoomed subtree out again as the page scrolls, and with a whole
+   presentation inside it scrolling stalls and then jumps. A transform does not
+   change the size of the box, which is why the size is stated here.
+
+   `content-visibility` has the engine skip a preview that is off screen. It is
+   on the element that states its own size, so that skipping what is inside
+   does not change the height of the page. */
+.presentation-preview {
+    --preview-native-width: 1920;
+    --preview-native-height: 1080;
+    --preview-width: 400;
+    --preview-scale: calc(var(--preview-width) / var(--preview-native-width));
+    position: relative;
+    box-sizing: content-box;
+    width: calc(var(--preview-width) * 1px);
+    height: calc(var(--preview-scale) * var(--preview-native-height) * 1px);
+    overflow: hidden;
+    content-visibility: auto;
+    cursor: pointer;
+    line-height: 1.4;
+    border: 3px solid var(--pico-secondary-border);
+    border-radius: 6px;
+    /* A plain ring and not a blurred shadow, which WebKitGTK computes again for
+       every step the settings are scrolled. See `--pico-card-box-shadow` on
+       `.content`. */
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
+}
+
+.presentation-preview-selected {
+    border-color: var(--pico-primary-border);
+}
+
+.presentation-design-selector .presentation-preview {
+    --preview-width: 260;
+}
+
+.design-preview-pane .presentation-preview {
+    --preview-width: 480;
+}
+
+.presentation-preview-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--preview-native-width) * 1px);
+    height: calc(var(--preview-native-height) * 1px);
+    transform: scale(var(--preview-scale));
+    transform-origin: top left;
+}
+
+.presentation-preview .presentation-title {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0.1em 0.5em;
+    font-size: 13px;
+    background-color: black;
+    color: white;
+    z-index: 99;
+}
+
+/* Paging: across the lower third, and out of the way until the pointer is on
+   the preview. */
 .preview-navigation {
     position: absolute;
     left: 0;
@@ -540,18 +621,24 @@ div.inline-div {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 40px;
+    padding: 0 8px;
     z-index: 98;
     opacity: 0;
     transition: opacity 120ms ease-out;
-    /* Only the buttons take clicks; the rest of the strip still selects the
-       design underneath it. */
+    /* Only the buttons take clicks; the rest of the strip is the preview. */
     pointer-events: none;
 }
 
 .presentation-preview:hover .preview-navigation,
 .presentation-preview:focus-within .preview-navigation {
     opacity: 1;
+}
+
+/* A finger does not hover. */
+@media (hover: none) {
+    .preview-navigation {
+        opacity: 1;
+    }
 }
 
 /* Anyone who has asked for less movement gets them without the fade. */
@@ -563,15 +650,19 @@ div.inline-div {
 
 .preview-navigation .preview-navigation-button {
     pointer-events: auto;
-    width: 160px;
-    height: 160px;
-    padding: 0;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0 0 3px;
     margin: 0;
-    border: 4px solid rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.85);
     border-radius: 50%;
     background-color: rgba(0, 0, 0, 0.55);
     color: #fff;
-    font-size: 100pt;
+    font-size: 22px;
     line-height: 1;
     cursor: pointer;
 }
@@ -580,19 +671,25 @@ div.inline-div {
     background-color: rgba(0, 0, 0, 0.8);
 }
 
-/* The frame of a preview. Its shadow is a plain ring, not a blurred one: blurred,
-   WebKitGTK computes it again for every step the settings are scrolled, at the
-   full size of the presentation. See `--pico-card-box-shadow` on `.content`. */
-.rounded-corners-inactive {
-    border-radius: 2em;
-    box-shadow: 0 0 0 1em rgba(0, 0, 0, 0.1);
-    border: 18px solid var(--pico-secondary-border);
+.preview-navigation-position {
+    padding: 0 0.5em;
+    border-radius: 4px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    background-color: rgba(0, 0, 0, 0.55);
+    color: #fff;
 }
 
-.rounded-corners-active {
-    border-radius: 2em;
-    box-shadow: 0 0 0 1em rgba(0, 0, 0, 0.1);
-    border: 18px solid var(--pico-primary-border);
+/* What a slide timer has left, see `SlideCountdown`. */
+.slide-countdown {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    width: 100%;
+    height: 4px;
+    background-color: rgba(255, 255, 255, 0.7);
+    animation: countdownBar linear forwards;
 }
 
 /* Do not scale the CSS size as the default pico css configuration would do */
@@ -1174,78 +1271,8 @@ div.inline-div {
     min-width: 0;
 }
 
-/* Should the stage ever be wider than its column, it scrolls sideways rather
-   than pushing the whole page along with it.
-   This sits on the stage and not on the pane around it. `overflow-x: auto`
-   does not stay in its axis — the CSS overflow rules turn a `visible` on the
-   other axis into `auto` — so putting it on the pane made the pane a vertical
-   scroller as well, and the wheel moved that (which has nothing to scroll)
-   before it moved the page. Keeping it here leaves the pane an ordinary box.
-   On a narrow screen the pane still docks with `position: sticky`, which is
-   the other reason the two must not be the same element. */
-.design-preview-stage-scroll {
-    overflow-x: auto;
-    max-width: 100%;
-}
-
 .design-editor.preview-open .design-preview-pane {
     display: block;
-}
-
-/* The stage is the visible box, at the size the preview actually occupies:
-   1920 x 1080 at a quarter is 480 x 270. It carries the size itself because
-   the canvas inside it no longer has one the page can see — see below. */
-.design-preview-stage {
-    position: relative;
-    display: inline-block;
-    width: 480px;
-    height: 270px;
-    overflow: hidden;
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: var(--pico-border-radius);
-    /* A design may be light or dark, so the stage stays out of the way. */
-    background: transparent;
-}
-
-/* The slide renders as `.presentation`, which is absolutely positioned with
-   `inset: 0`. It needs a positioned ancestor at presentation size — without
-   one it resolves against the page and covers the whole window.
-   
-   Scaled with `transform` and not with `zoom`, which is what this used to say.
-   `zoom` was the tidier of the two on paper: it changes the layout size, so
-   the box around it needed no dimensions. In WebKitGTK — the engine the Linux
-   build runs on — a zoomed subtree is re-laid-out as the page scrolls, and
-   with a whole presentation inside it that made scrolling stall and then jump.
-   `transform` is only ever a paint-time operation, so the cost is paid once.
-   The price is that the scaled box no longer occupies the space it appears to,
-   which is why the stage above states the size. Keep the two in step. */
-.design-preview-canvas {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 1920px;
-    height: 1080px;
-    transform: scale(0.25);
-    transform-origin: top left;
-}
-
-.design-preview-controls {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-}
-
-.design-preview-controls button {
-    width: auto;
-    padding: 0.25rem 0.9rem;
-    margin: 0;
-}
-
-.design-preview-position {
-    font-variant-numeric: tabular-nums;
-    color: var(--pico-muted-color);
 }
 
 .design-preview-empty {
@@ -1276,20 +1303,18 @@ div.inline-div {
         display: none;
     }
 
-    .design-editor.preview-open .design-preview-controls {
-        margin-top: 0.5rem;
+    /* A docked bar is for glancing at, not for studying: it leaves the form
+       most of the screen. */
+    .design-preview-pane .presentation-preview {
+        --preview-width: 288;
+        margin-inline: auto;
     }
+}
 
-    /* A docked bar is for glancing at, not for studying: 1920 x 0.15 = 288,
-       which fits the narrowest phone and leaves the form most of the screen.
-       The stage states the size, the canvas is scaled to it. */
-    .design-editor.preview-open .design-preview-stage {
-        width: 288px;
-        height: 162px;
-    }
-
-    .design-editor.preview-open .design-preview-canvas {
-        transform: scale(0.15);
+/* The narrowest phone has room for this. */
+@media (max-width: 440px) {
+    .presentation-preview {
+        --preview-width: 304;
     }
 }
 

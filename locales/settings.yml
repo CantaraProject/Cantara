@@ -13,6 +13,9 @@ settings:
   notation_description:
     en: How notes are shown in the library, the presenter console, the team view and the PDF of a song. How they are shown on song slides is configured in the song slide settings.
     de: Anzeige der Noten in der Bibliothek, der Moderatorenkonsole, der Mitarbeiteransicht und im PDF eines Liedes. Die Darstellung bei Liedfolien wird in den Liedfolieneinstellungen konfiguriert.
+  notation_title:
+    en: Show the title in the detail view as well
+    de: In der Detailansicht auch den Titel anzeigen
   repositories_headline:
     en: Repositories
     de: Quellen

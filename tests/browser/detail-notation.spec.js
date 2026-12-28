@@ -52,3 +52,21 @@ test('the notes have room around them and stay inside it', async ({ page }) => {
   expect(left).toBeGreaterThan(6);
   expect(right).toBeGreaterThan(6);
 });
+
+test('the title is above the notes once the settings say so', async ({ page }) => {
+  const title = page.locator('.detail-notation-title');
+  const openNotes = async () => {
+    await page.locator('.selection_item').filter({ hasText: SONGS[1] }).last().click();
+    await page.locator('.detail-tabs button').nth(1).click();
+    await expect(page.locator('.detail-song-notation')).toBeVisible();
+  };
+  await openLibrary(page);
+  await openNotes();
+  await expect(title).toHaveCount(0);
+
+  await page.goto('/Cantara/settings');
+  await page.locator('#settings-notation-title').check();
+  await openLibrary(page);
+  await openNotes();
+  await expect(title).toHaveText(SONGS[1]);
+});

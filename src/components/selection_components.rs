@@ -590,6 +590,8 @@ fn open_view_window(
     // it changes. See [`ShownView`].
     view_id: uuid::Uuid,
     always_fullscreen: bool,
+    // Whether the keys are to lead through the presentation here.
+    takes_the_keys: bool,
 ) {
     use crate::logic::live_windows::WindowTarget;
     use crate::logic::screens::screen_key;
@@ -629,14 +631,17 @@ fn open_view_window(
     // one place that knows which screen it was *put* on, as against which one
     // it happens to be over now.
     let on = placement.monitor.as_ref().map(screen_key);
-    consume_context::<super::window_host::OpenWindows>().open(
-        super::window_host::WindowRequest::new(
-            WindowTarget::View(view_id),
-            super::window_host::WindowPage::View(view_id),
-            builder,
-            on,
-        ),
+    let request = super::window_host::WindowRequest::new(
+        WindowTarget::View(view_id),
+        super::window_host::WindowPage::View(view_id),
+        builder,
+        on,
     );
+    consume_context::<super::window_host::OpenWindows>().open(if takes_the_keys {
+        request
+    } else {
+        request.in_the_background()
+    });
 }
 
 /// Which of [`crate::logic::settings::Settings::views`] a window is drawing.
@@ -754,9 +759,25 @@ fn start_presentation(
         // Later, Cantara is going to support multiple presentations.
         running_presentations.set(vec![presentation]);
 
+        // The keys go to the console if it has a window, and to the first
+        // projection otherwise: that may lie over the main window. A monitor
+        // view does nothing with them.
+        let console_has_a_window =
+            settings.show_presenter_console && !settings.presenter_console_in_main_window;
+        let takes_the_keys = placements
+            .iter()
+            .map(|placement| placement.index)
+            .find(|index| settings.monitor_design_of_view(*index).is_none())
+            .filter(|_| !console_has_a_window);
+
         for placement in &placements {
             if let Some(view) = settings.views.get(placement.index) {
-                open_view_window(placement, view.id, settings.always_start_fullscreen);
+                open_view_window(
+                    placement,
+                    view.id,
+                    settings.always_start_fullscreen,
+                    takes_the_keys == Some(placement.index),
+                );
                 start.opening();
             }
         }

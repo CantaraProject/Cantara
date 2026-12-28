@@ -14,13 +14,16 @@
 //!   presentation page, and a change made in the presentation page reaches the
 //!   shared presentation and the console;
 //! - `timer`: the slides move on by themselves, one at a time, and a change
-//!   that is not one of the slide does not make them wait anew.
+//!   that is not one of the slide does not make them wait anew;
+//! - `timer-alone`: they do so as well where only the console is on a screen,
+//!   as on a phone.
 //!
 //! Both pages are drawn in one window. That is not a shortcut: every window
 //! is part of the one `VirtualDom` (see [`crate::components::window_host`]),
 //! and the keeping in step is between components, not between windows.
 //!
-//! Run with `cantara --test-harness scroll`, `… slides` or `… timer`, under a display.
+//! Run with `cantara --test-harness scroll`, `… slides`, `… timer`
+//! or `… timer-alone`, under a display.
 
 use dioxus::prelude::*;
 use std::time::Duration;
@@ -63,6 +66,7 @@ pub enum Check {
     Scroll,
     Slides,
     Timer,
+    TimerAlone,
 }
 
 impl Check {
@@ -72,6 +76,7 @@ impl Check {
             "scroll" => Some(Check::Scroll),
             "slides" => Some(Check::Slides),
             "timer" => Some(Check::Timer),
+            "timer-alone" => Some(Check::TimerAlone),
             _ => None,
         }
     }
@@ -97,6 +102,7 @@ pub fn run(check: Check) -> ! {
             Check::Scroll => Scrolling,
             Check::Slides => Slides,
             Check::Timer => Timed,
+            Check::TimerAlone => TimedAlone,
         });
 
     std::process::exit(0)
@@ -367,10 +373,9 @@ fn timed_service() -> RunningPresentation {
     running
 }
 
-/// The presentation page and the console, on a service with a slide timer.
-#[component]
-fn Timed() -> Element {
-    say("checking that the slides move on by themselves");
+/// Provides a service with a slide timer and settings to show it with, and
+/// exits with whether its slides move on by themselves.
+fn use_watched_timer() {
     let shared = use_context_provider(|| SharedPresentations(Signal::new(vec![timed_service()]))).0;
     use_context_provider(|| {
         crate::logic::settings::SettingsContext(Signal::new(
@@ -413,6 +418,13 @@ fn Timed() -> Element {
         ));
         std::process::exit(1);
     });
+}
+
+/// The presentation page and the console, on a service with a slide timer.
+#[component]
+fn Timed() -> Element {
+    say("checking that the slides move on by themselves");
+    use_watched_timer();
 
     rsx! {
         div { id: "audience", style: "height: 50vh; overflow: hidden;",
@@ -421,5 +433,18 @@ fn Timed() -> Element {
         div { id: "console",
             crate::components::presenter_console_components::PresenterConsolePage {}
         }
+    }
+}
+
+/// The console on its own, with no window the audience sees.
+#[component]
+fn TimedAlone() -> Element {
+    say("checking that the slides move on with nothing but the console");
+    use_watched_timer();
+    use_context_provider(|| crate::components::window_host::OpenWindows(Signal::new(vec![])));
+    crate::components::presentation_components::use_timer_without_a_screen(false);
+
+    rsx! {
+        crate::components::presenter_console_components::PresenterConsolePage {}
     }
 }

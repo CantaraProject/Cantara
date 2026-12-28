@@ -17,7 +17,7 @@ use super::{
     sourcefiles::SourceFile,
     timer::Timestamp,
 };
-use crate::logic::settings::SlideSettings;
+use crate::logic::settings::{AfterLastSlide, SlideSettings};
 use cantara_songlib::slides::Slide;
 
 #[derive(Clone)]
@@ -972,6 +972,16 @@ impl RunningPresentation {
                 .get(pos.chapter())
                 .and_then(|ch| ch.timer_settings_option.clone()),
             None => None,
+        }
+    }
+
+    /// Moves on because a slide timer has run out, to where its settings say.
+    pub fn advance_by_timer(&mut self, after_last_slide: AfterLastSlide) {
+        match after_last_slide {
+            AfterLastSlide::RestartCurrentChapter if self.is_last_slide_in_chapter() => {
+                self.restart_current_chapter();
+            }
+            _ => self.next_slide(),
         }
     }
 

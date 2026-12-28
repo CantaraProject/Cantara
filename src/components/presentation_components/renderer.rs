@@ -21,6 +21,10 @@ pub fn PresentationRendererComponent(
     /// therefore came out in Cantara's defaults whatever was being edited.
     #[props(default)]
     design: Option<PresentationDesign>,
+    /// Whether a click turns to the next slide. A box around this that takes
+    /// the clicks itself, to tell them from a swipe, says no.
+    #[props(default = true)]
+    turns_on_click: bool,
 ) -> Element {
     // Handed down rather than threaded through every slide component between
     // here and the `<video>` element that needs it. What a rendering is *for*
@@ -62,15 +66,9 @@ pub fn PresentationRendererComponent(
 
     let watch_only = use_hook(watches_only);
 
-    let mut go_to_next_slide = move || {
+    let mut turn = move |step: SlideStep| {
         if !watch_only {
-            running_presentation.write().next_slide();
-        }
-    };
-
-    let mut go_to_previous_slide = move || {
-        if !watch_only {
-            running_presentation.write().previous_slide();
+            step.take_in(&mut running_presentation.write());
         }
     };
 
@@ -300,13 +298,19 @@ pub fn PresentationRendererComponent(
                 // effect of a slide.
                 event.prevent_default();
                 event.stop_propagation();
-                match step {
-                    SlideStep::Next => go_to_next_slide(),
-                    SlideStep::Previous => go_to_previous_slide(),
+                turn(step);
+            },
+            // The keys of the program's user are meant for the presentation
+            // from the moment it is there, without a click into it first.
+            onmounted: move |event: Event<MountedData>| async move {
+                if role.is_audience_view() && !watch_only {
+                    let _ = event.set_focus(true).await;
                 }
             },
             onclick: move |_| {
-                go_to_next_slide();
+                if turns_on_click {
+                    turn(SlideStep::Next);
+                }
             },
             // Black screen overlay, the same one the static renderer puts
             // over a preview of a blacked-out screen.

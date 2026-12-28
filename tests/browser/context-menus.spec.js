@@ -37,6 +37,27 @@ test.describe('in the selection', () => {
     await expect(page.locator('.selection_item-active')).toContainText('Alas');
   });
 
+  test('leads to the element itself on a phone, and scrolls the list behind it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await openSelection(page);
+    const last = page.locator('.selection_item:not(.selected-item)').last();
+    const title = (await last.textContent()).trim();
+    await last.click({ button: 'right' });
+    await entry(page, 'Open in the detail view').click();
+
+    await expect(page.locator('.detail-pane')).toBeInViewport({ ratio: 0.5 });
+    const chosen = page.locator('.selection_item-active');
+    await expect(chosen).toContainText(title);
+    // Where it is in the list, though that is off to the side now.
+    await expect.poll(() => chosen.evaluate((item) => {
+      const list = item.closest('.scrollable-container').getBoundingClientRect();
+      const box = item.getBoundingClientRect();
+      return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    })).toBe(true);
+    await page.waitForTimeout(600);
+    await expect(page.locator('.detail-pane')).toBeInViewport({ ratio: 0.5 });
+  });
+
   test('picks nothing by being opened or closed', async ({ page }) => {
     await openSelection(page);
     const song = inLibrary(page, 'Alas');

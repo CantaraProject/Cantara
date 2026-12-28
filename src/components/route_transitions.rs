@@ -44,6 +44,10 @@ pub fn RouteFadeLayout() -> Element {
     let route = use_route::<Route>();
     #[cfg(feature = "desktop")]
     use_wanted_console();
+    crate::components::presentation_components::use_timer_without_a_screen(matches!(
+        route,
+        Route::PresentationPage {}
+    ));
 
     rsx! {
         div { key: "{page_key(&route)}", class: "route-fade",

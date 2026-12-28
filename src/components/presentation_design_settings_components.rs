@@ -3,12 +3,12 @@
 use crate::components::dialogs::message_box;
 use crate::components::font_settings::FontRepresentationsComponent;
 use crate::components::shared_components::{
-    MetadataFieldset, NumberedValidatedLengthInput, RangeInput, SettingsSkeleton,
+    DesignPreview, MetadataFieldset, NumberedValidatedLengthInput, RangeInput, SettingsSkeleton,
     use_after_first_paint,
 };
 use crate::logic::contexts::use_source_files;
 use crate::logic::conversions::*;
-use crate::logic::presentation::{amazing_grace_slides, amazing_grace_source_file};
+use crate::logic::presentation::amazing_grace_slides;
 use crate::logic::settings::{
     ContentBox, CssSize, DesignKind, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
     PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate,
@@ -244,11 +244,7 @@ pub fn PresentationDesignSettingsPage(
                 } else {
                     aside { class: "design-preview-pane", aria_hidden: "true",
                         span { class: "skeleton skeleton-heading" }
-                        div { class: "design-preview-stage-scroll",
-                            div { class: "design-preview-stage",
-                                div { class: "design-preview-canvas skeleton" }
-                            }
-                        }
+                        div { class: "presentation-preview skeleton" }
                     }
                 }
             }
@@ -1364,15 +1360,11 @@ fn VerticalAlignmentSelector(
     )
 }
 
-/// A live preview of the design being edited.
+/// A live preview of the design being edited, the same one the list of designs
+/// shows.
 ///
 /// It reads the design straight from the settings rather than from a snapshot,
 /// so every change made in the form on the left shows up immediately.
-///
-/// The slide is drawn by [`StaticSlideRendererComponent`] — the same component
-/// the presenter console uses for its thumbnails, and the same one a real
-/// presentation is built from — so the preview cannot drift from what the
-/// audience will see.
 #[component]
 fn PresentationDesignPreview(
     /// The index of the presentation design in the settings.
@@ -1380,122 +1372,28 @@ fn PresentationDesignPreview(
 ) -> Element {
     let settings = use_settings();
 
-    let design = use_memo(move || {
+    let design = use_memo(use_reactive!(|index| {
         settings
             .read()
             .presentation_designs
             .get(index as usize)
             .cloned()
             .unwrap_or_default()
-    });
-
-    let slides = use_memo(move || {
-        // The division the preview uses is the service's own choice, so
-        // the preview shows the slides the presentation would build — from
-        // the same example song the cards in the list of designs show.
-        let slide_settings = settings.read().default_song_slide_settings();
-        amazing_grace_slides(&slide_settings)
-    });
-
-    let mut position = use_signal(|| 0_usize);
-
-    // The slide count changes with the slide settings, so the position is
-    // clamped on read instead of being trusted.
-    let slide_count = slides.read().len();
-    let current = if slide_count == 0 {
-        0
-    } else {
-        position().min(slide_count - 1)
-    };
-
-    // The same preview slides as a running presentation, for a monitor design
-    // — which shows several slides at once and so cannot be previewed by
-    // handing one slide to a renderer. The buttons under the preview move this
-    // exactly as they move the single-slide preview, so a monitor layout can
-    // be stepped through and watched.
-    let mut preview_presentation =
-        use_signal(|| crate::logic::states::RunningPresentation::new(Vec::new()));
-
-    use_effect(move || {
-        // The chapter carries no design: the one being edited is named to
-        // [`DesignedPresentation`] below, so the preview follows every
-        // change to it without this being rebuilt.
-        let chapter = crate::logic::states::SlideChapter::new(
-            slides.read().clone(),
-            amazing_grace_source_file(),
-            None,
-            None,
-        );
-        let mut running = crate::logic::states::RunningPresentation::new(vec![chapter]);
-        // `position` is read here so this follows the buttons; the count is
-        // read from the slides for the same reason it is clamped above.
-        let slide_count = slides.read().len();
-        if slide_count > 0 {
-            running.jump_to(0, position().min(slide_count - 1));
-        }
-        preview_presentation.set(running);
-    });
+    }));
+    // The division the preview uses is the service's own choice, so the
+    // preview shows the slides the presentation would build.
+    let slide_settings = use_memo(move || settings.read().default_song_slide_settings());
+    let has_slides = use_memo(move || !amazing_grace_slides(&slide_settings.read()).is_empty());
 
     rsx! {
         aside { class: "design-preview-pane",
             h4 { {t!("settings.design_preview.title").to_string()} }
 
-            if slide_count == 0 {
+            if has_slides() {
+                DesignPreview { design: design(), slide_settings: slide_settings() }
+            } else {
                 p { class: "design-preview-empty",
                     {t!("settings.design_preview.unavailable").to_string()}
-                }
-            } else {
-                // The slide is drawn at presentation size and scaled down by
-                // the stylesheet, so the preview is a true miniature rather
-                // than a re-flowed layout. The scale lives in CSS because it
-                // has to follow the screen width.
-                // The sideways scrolling sits here rather than on the pane:
-                // the pane is what sticks while the page scrolls past, and an
-                // element cannot both stick and scroll. See
-                // `.design-preview-stage-scroll` in `assets/main.css`.
-                div { class: "design-preview-stage-scroll",
-                    div { class: "design-preview-stage",
-                        div { class: "design-preview-canvas",
-                            // A monitor design does not describe one slide, so
-                            // a preview drawing one slide was showing
-                            // something the design does not do — the layout,
-                            // which is the whole point of it, was invisible.
-                            // The choice is made in one place for every
-                            // preview: see [`DesignedPresentation`].
-                            crate::components::monitor_view::DesignedPresentation {
-                                running_presentation: preview_presentation,
-                                design: design(),
-                                role: crate::components::presentation_components::PresentationRole::Follower,
-                                contained: true,
-                            }
-                        }
-                    }
-                }
-
-                div { class: "design-preview-controls",
-                    button {
-                        r#type: "button",
-                        class: "outline",
-                        disabled: current == 0,
-                        aria_label: t!("settings.design_preview.previous").to_string(),
-                        onclick: move |_| {
-                            let previous = position().min(slide_count - 1).saturating_sub(1);
-                            position.set(previous);
-                        },
-                        "‹"
-                    }
-                    span { class: "design-preview-position", "{current + 1} / {slide_count}" }
-                    button {
-                        r#type: "button",
-                        class: "outline",
-                        disabled: current + 1 >= slide_count,
-                        aria_label: t!("settings.design_preview.next").to_string(),
-                        onclick: move |_| {
-                            let next = (position().min(slide_count - 1) + 1).min(slide_count - 1);
-                            position.set(next);
-                        },
-                        "›"
-                    }
                 }
             }
         }
