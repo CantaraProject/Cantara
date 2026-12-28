@@ -286,6 +286,14 @@ debug = "line-tables-only"
 [profile.dev.package.num-bigint-dig]
 opt-level = 3
 
+# Checking a password is slow on purpose, and unoptimised many times slower
+# than meant. The server's tests log in all the time.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 [profile.wasm-dev]
 inherits = "dev"
 opt-level = 1

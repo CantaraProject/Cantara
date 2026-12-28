@@ -2027,3 +2027,120 @@ async fn an_archive_that_grows_without_measure_is_refused() {
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
 }
+
+/// One attempt to log in, as if from `address`.
+fn attempt(email: &str, password: &str, address: &str) -> Request<Body> {
+    Request::post(format!("{API_PREFIX}/auth/login"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .extension(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+            address.parse().unwrap(),
+            40000,
+        )))
+        .body(Body::from(
+            json!({ "email": email, "password": password }).to_string(),
+        ))
+        .unwrap()
+}
+
+/// How many of `count` attempts sent at the same time were checked at all, and
+/// not turned away.
+async fn checked_at_once(
+    server: &TestServer,
+    count: usize,
+    request: impl Fn(usize) -> Request<Body>,
+) -> usize {
+    let mut sent = tokio::task::JoinSet::new();
+    for number in 0..count {
+        let app = server.app.clone();
+        let request = request(number);
+        sent.spawn(async move { app.oneshot(request).await.unwrap().status() });
+    }
+    sent.join_all()
+        .await
+        .into_iter()
+        .filter(|status| *status != StatusCode::TOO_MANY_REQUESTS)
+        .count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sending_many_passwords_at_once_does_not_get_more_of_them_checked() {
+    let Some(server) = server().await else { return };
+    let checked = checked_at_once(&server, 50, |number| {
+        attempt("admin@example.org", &format!("wrong {number}"), "1.1.1.1")
+    })
+    .await;
+    assert_eq!(checked, 10);
+
+    // The right one is turned away as well, or it would be told apart.
+    let (status, ..) = server
+        .send(attempt("admin@example.org", "admin-password", "1.1.1.1"))
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trying_out_the_current_password_is_braked_just_as_much() {
+    let Some(server) = server().await else { return };
+    let user = server.register("otto@example.org", "Otto").await;
+    let checked = checked_at_once(&server, 30, |number| {
+        server
+            .request("PATCH", &format!("{API_PREFIX}/me"), &user)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "password": "another long one", "current_password": format!("wrong {number}") })
+                    .to_string(),
+            ))
+            .unwrap()
+    })
+    .await;
+    assert_eq!(checked, 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_address_cannot_try_every_account() {
+    let Some(server) = server().await else { return };
+    let stranger = |number: usize| format!("person{number}@example.org");
+    let checked = checked_at_once(&server, 120, |number| {
+        attempt(&stranger(number), "a guess", "1.1.1.1")
+    })
+    .await;
+    assert_eq!(checked, 100);
+
+    let (status, ..) = server
+        .send(attempt("admin@example.org", "admin-password", "1.1.1.1"))
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    // Everybody else gets in, and so does whoever is behind a proxy the server
+    // was not told about.
+    for address in ["1.0.0.1", "172.18.0.1"] {
+        let (status, ..) = server
+            .send(attempt("admin@example.org", "admin-password", address))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{address}");
+    }
+}
+
+/// How long an answer takes must not say whether there is an account.
+#[tokio::test]
+async fn an_unknown_address_takes_as_long_as_a_wrong_password() {
+    let Some(server) = server().await else { return };
+    let mut fastest = [std::time::Duration::MAX; 2];
+    for _ in 0..4 {
+        for (fastest, email) in fastest
+            .iter_mut()
+            .zip(["admin@example.org", "nobody@example.org"])
+        {
+            let start = std::time::Instant::now();
+            let (status, ..) = server.send(attempt(email, "wrong", "1.1.1.1")).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            *fastest = start.elapsed().min(*fastest);
+        }
+    }
+    let [known, unknown] = fastest;
+    // Far apart from the thousandfold it is without the work being done, and
+    // wide enough for a busy machine.
+    assert!(
+        unknown * 3 > known && known * 3 > unknown,
+        "{known:?} with an account, {unknown:?} without"
+    );
+}

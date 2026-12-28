@@ -140,12 +140,16 @@ pub async fn user_of_headers(state: &AppState, headers: &HeaderMap) -> AppResult
 }
 
 /// Logs `user` out everywhere but where the request in `headers` came from.
-pub async fn end_other_logins(state: &AppState, user: Uuid, headers: &HeaderMap) -> AppResult<()> {
+pub async fn end_other_logins(
+    db: impl sqlx::PgExecutor<'_>,
+    user: Uuid,
+    headers: &HeaderMap,
+) -> AppResult<()> {
     let kept = token_of(headers).map(|token| hash_token(&token));
     sqlx::query("DELETE FROM auth_tokens WHERE user_uuid = $1 AND token_hash IS DISTINCT FROM $2")
         .bind(user)
         .bind(kept)
-        .execute(&state.db)
+        .execute(db)
         .await?;
     Ok(())
 }
@@ -207,6 +211,33 @@ pub async fn create_token(
     .execute(&state.db)
     .await?;
     Ok(token)
+}
+
+/// Starts a browser session for somebody whose password was `password_hash`
+/// when it was checked, or `None` if it is another one by now.
+///
+/// Checking takes a moment, and in that moment the password may be changed and
+/// every login ended. The row is locked while it is compared, so that whoever
+/// knew the old one does not get in behind that.
+pub async fn create_session_for_password(
+    state: &AppState,
+    user: Uuid,
+    password_hash: &str,
+) -> AppResult<Option<String>> {
+    let token = random_token()?;
+    let created = sqlx::query(
+        "INSERT INTO auth_tokens (uuid, user_uuid, token_hash, kind, name, expires_at)
+         SELECT $1, uuid, $3, 'session', '', $4 FROM users
+          WHERE uuid = $2 AND password_hash = $5 AND NOT disabled FOR SHARE",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user)
+    .bind(hash_token(&token))
+    .bind(Utc::now() + Duration::days(state.config.session_days))
+    .bind(password_hash)
+    .execute(&state.db)
+    .await?;
+    Ok((created.rows_affected() == 1).then_some(token))
 }
 
 /// The `Set-Cookie` value that keeps a browser logged in.

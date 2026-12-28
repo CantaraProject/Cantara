@@ -571,8 +571,12 @@ even where it is off. Browser sessions are HTTP-only cookies; a request that
 carries the cookie, changes something and comes from another origin is
 refused. A desktop program gets an API token through the authorisation-code
 flow with PKCE to a loopback port. Tokens can be listed and revoked, and a
-user can export their data and delete their account. Repeated failed logins
-are slowed down.
+user can export their data and delete their account. Attempts to log in are
+limited to ten a minute per account and, where the address of the client is
+known (`CANTARA_BEHIND_PROXY` behind a reverse proxy), a hundred per address.
+An attempt is counted before the password is checked, so that sending many at
+once does not get more of them checked, and an unknown address takes as long
+as a wrong password.
 
 **S3 — Libraries.** Items have immutable versions. Content lives in a
 directory addressed by SHA-256, which is the Docker volume. Metadata (title,

@@ -15,8 +15,9 @@ use cantara_api::{DESKTOP_CLIENT_ID, RegisterRequest};
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 
-use crate::api::account::{check_login, create_account};
+use crate::api::account::{create_account, log_in};
 use crate::auth::{MaybeUser, create_token, session_cookie};
+use crate::client_address::ClientAddress;
 use crate::error::AppError;
 use crate::invitations;
 use crate::secrets::{hash_token, random_token};
@@ -208,21 +209,19 @@ pub struct LoginForm {
 pub async fn login_submit(
     State(state): State<AppState>,
     headers: HeaderMap,
+    address: ClientAddress,
     Form(form): Form<LoginForm>,
 ) -> Response {
     let lang = lang(&headers);
     let next = safe_next(form.next.as_deref());
-    match check_login(&state, &form.email, &form.password).await {
-        Ok(user) => match create_token(&state, user.uuid, "session", "").await {
-            Ok(token) => {
-                let mut response = redirect(&next);
-                response
-                    .headers_mut()
-                    .insert(SET_COOKIE, session_cookie(&state, &token));
-                response
-            }
-            Err(error) => error_page(&error.to_string()),
-        },
+    match log_in(&state, &address, &form.email, &form.password).await {
+        Ok((_, token)) => {
+            let mut response = redirect(&next);
+            response
+                .headers_mut()
+                .insert(SET_COOKIE, session_cookie(&state, &token));
+            response
+        }
         Err(AppError::TooManyRequests) => {
             login_form(
                 &state,

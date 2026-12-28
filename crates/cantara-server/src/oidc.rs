@@ -68,7 +68,7 @@ const LARGEST_ANSWER: usize = 1024 * 1024;
 
 /// Whether an address is one of the internet, and not of this machine or the
 /// network around it.
-fn is_public(address: IpAddr) -> bool {
+pub fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => {
             let [a, b, c, _] = v4.octets();

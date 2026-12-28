@@ -77,6 +77,10 @@ pub struct Config {
     /// presentations) start with it, and OpenID Connect redirects come back
     /// to it.
     pub public_url: String,
+    /// Whether a proxy that writes `X-Forwarded-For` is in front of the server.
+    /// Only then is that header believed: without a proxy, whoever sends the
+    /// request writes it.
+    pub behind_proxy: bool,
     pub database_url: String,
     /// Where file content is kept. In the container, a volume.
     pub blob_dir: PathBuf,
@@ -245,6 +249,7 @@ impl Config {
             name: var("CANTARA_SERVER_NAME").unwrap_or_else(|| "Cantara".to_string()),
             listen,
             public_url,
+            behind_proxy: flag("CANTARA_BEHIND_PROXY", false)?,
             database_url: var("DATABASE_URL").ok_or(ConfigError::Missing("DATABASE_URL"))?,
             blob_dir: var("CANTARA_BLOB_DIR")
                 .map(PathBuf::from)
@@ -278,6 +283,7 @@ impl Config {
             name: "Test".to_string(),
             listen: ([127, 0, 0, 1], 0).into(),
             public_url: "http://localhost:8080".to_string(),
+            behind_proxy: false,
             database_url: database_url.to_string(),
             blob_dir,
             web_dir: None,
