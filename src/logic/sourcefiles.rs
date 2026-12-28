@@ -226,6 +226,18 @@ impl SourceFileType {
             .map(|(_, file_type)| *file_type)
     }
 
+    /// The endings of all files Cantara can show, as a file dialog wants them:
+    /// without the dot, and of `.song.yml` only the last part.
+    pub fn extensions() -> Vec<&'static str> {
+        let mut extensions: Vec<&str> = SourceFileType::SUFFIXES
+            .iter()
+            .filter_map(|(suffix, _)| suffix.rsplit('.').next())
+            .collect();
+        extensions.sort_unstable();
+        extensions.dedup();
+        extensions
+    }
+
     /// The name to show for a file: its name without the suffix Cantara
     /// matched.
     ///

@@ -12,13 +12,15 @@
 //!   scrolling it moves the shared position;
 //! - `slides`: the console's "next" reaches the shared presentation and the
 //!   presentation page, and a change made in the presentation page reaches the
-//!   shared presentation and the console.
+//!   shared presentation and the console;
+//! - `timer`: the slides move on by themselves, one at a time, and a change
+//!   that is not one of the slide does not make them wait anew.
 //!
 //! Both pages are drawn in one window. That is not a shortcut: every window
 //! is part of the one `VirtualDom` (see [`crate::components::window_host`]),
 //! and the keeping in step is between components, not between windows.
 //!
-//! Run with `cantara --test-harness scroll` or `… slides`, under a display.
+//! Run with `cantara --test-harness scroll`, `… slides` or `… timer`, under a display.
 
 use dioxus::prelude::*;
 use std::time::Duration;
@@ -60,6 +62,7 @@ fn markdown_service() -> RunningPresentation {
 pub enum Check {
     Scroll,
     Slides,
+    Timer,
 }
 
 impl Check {
@@ -68,6 +71,7 @@ impl Check {
         match name {
             "scroll" => Some(Check::Scroll),
             "slides" => Some(Check::Slides),
+            "timer" => Some(Check::Timer),
             _ => None,
         }
     }
@@ -92,6 +96,7 @@ pub fn run(check: Check) -> ! {
         .launch(match check {
             Check::Scroll => Scrolling,
             Check::Slides => Slides,
+            Check::Timer => Timed,
         });
 
     std::process::exit(0)
@@ -337,6 +342,75 @@ fn Slides() -> Element {
             say("\nthe console and the presentation keep in step");
             std::process::exit(0);
         }
+        std::process::exit(1);
+    });
+
+    rsx! {
+        div { id: "audience", style: "height: 50vh; overflow: hidden;",
+            crate::components::presentation_components::PresentationPage {}
+        }
+        div { id: "console",
+            crate::components::presenter_console_components::PresenterConsolePage {}
+        }
+    }
+}
+
+/// A service whose slides move on every two seconds.
+fn timed_service() -> RunningPresentation {
+    let mut running = crate::logic::fixtures::song_service();
+    for chapter in &mut running.presentation {
+        chapter.timer_settings_option = Some(crate::logic::settings::SlideTimerSettings {
+            timer_seconds: 2,
+            ..Default::default()
+        });
+    }
+    running
+}
+
+/// The presentation page and the console, on a service with a slide timer.
+#[component]
+fn Timed() -> Element {
+    say("checking that the slides move on by themselves");
+    let shared = use_context_provider(|| SharedPresentations(Signal::new(vec![timed_service()]))).0;
+    use_context_provider(|| {
+        crate::logic::settings::SettingsContext(Signal::new(
+            crate::logic::settings::Settings::default(),
+        ))
+    });
+    use_context_provider(|| crate::logic::console_host::ConsoleHost::SeparateWindow);
+
+    use_future(move || async move {
+        let mut shared = shared;
+        let slide = move || {
+            shared
+                .peek()
+                .first()
+                .and_then(|running| running.position.as_ref())
+                .map_or(0, |position| position.slide_total())
+        };
+        let mut seen = vec![slide()];
+        let started = std::time::Instant::now();
+        // Something else about the presentation changes the whole time, as it
+        // does when a window is resized or a video reports where it is.
+        let mut width = 800.0;
+        while started.elapsed() < Duration::from_secs(9) {
+            crate::logic::timer::sleep(Duration::from_millis(300)).await;
+            width += 1.0;
+            if let Some(first) = shared.write().first_mut() {
+                first.presentation_resolution = (width as u32, 450);
+            }
+            let now = slide();
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        if seen.starts_with(&[0, 1, 2, 3]) {
+            say(&format!("  ok    the slides went {seen:?}"));
+            std::process::exit(0);
+        }
+        say(&format!(
+            "  FAIL  the slides should have gone 0, 1, 2, 3 and went {seen:?}"
+        ));
         std::process::exit(1);
     });
 

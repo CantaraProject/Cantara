@@ -11,8 +11,8 @@ settings:
     en: Notes
     de: Noten
   notation_description:
-    en: How notes are shown outside of the presentation, such as in the library, the presenter console, the team view and the PDF of a song. For the slides themselves, this is part of the song slide settings.
-    de: Wie Noten außerhalb der Präsentation gezeigt werden, etwa in der Bibliothek, der Moderatorenkonsole, der Mitarbeiteransicht und im PDF eines Liedes. Für die Folien selbst steht das in den Liedfolieneinstellungen.
+    en: How notes are shown in the library, the presenter console, the team view and the PDF of a song. How they are shown on song slides is configured in the song slide settings.
+    de: Anzeige der Noten in der Bibliothek, der Moderatorenkonsole, der Mitarbeiteransicht und im PDF eines Liedes. Die Darstellung bei Liedfolien wird in den Liedfolieneinstellungen konfiguriert.
   repositories_headline:
     en: Repositories
     de: Quellen
@@ -140,6 +140,12 @@ settings:
   add_github_repository:
     en: Add GitHub Repository
     de: GitHub-Repository hinzufügen
+  refresh_repositories:
+    en: Refresh repositories
+    de: Quellen aktualisieren
+  refreshing_repositories:
+    en: Refreshing …
+    de: Wird aktualisiert …
   github_repository_prompt:
     en: "Enter GitHub repository (owner/repo or https://github.com/owner/repo):"
     de: "GitHub-Repository eingeben (owner/repo oder https://github.com/owner/repo):"

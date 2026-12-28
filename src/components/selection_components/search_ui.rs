@@ -273,6 +273,28 @@ impl ResultPicker {
     }
 }
 
+/// Ctrl+F, or ⌘F, goes to the search field of the page.
+///
+/// A script, because the key has to count wherever the focus is — also when
+/// nothing has it — and has to be taken from the browser there and then, which
+/// opens its own search otherwise. It listens once for the whole page and
+/// finds the field when the key is pressed; a dialog keeps the focus.
+const FIND_KEY_JS: &str = r#"
+    if (!window.__cantaraFindKey) {
+        window.__cantaraFindKey = true;
+        window.addEventListener('keydown', function (event) {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+            if (event.key !== 'f' && event.key !== 'F') return;
+            var field = document.getElementById('searchinput');
+            if (!field || document.querySelector('.modal-overlay')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            field.focus();
+            field.select();
+        }, true);
+    }
+"#;
+
 /// The search field, and the keyboard's way around the hits it produced.
 ///
 /// Walking the result list is handled here rather than in [`SearchResults`],
@@ -293,6 +315,9 @@ pub(crate) fn SearchInput(
     mut active_result: Signal<usize>,
 ) -> Element {
     let result_count = picker.results.read().len();
+    use_effect(|| {
+        let _ = document::eval(FIND_KEY_JS);
+    });
 
     rsx! {
         div {

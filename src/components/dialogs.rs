@@ -41,9 +41,11 @@ enum DialogKind {
     Confirm,
     /// A line of text, with what the field starts out holding.
     Prompt { initial: String },
-    /// A list to tick, everything that can be ticked being so at first.
+    /// A list to tick.
     Choose {
         choices: Vec<Choice>,
+        /// Whether everything that can be ticked is so at first.
+        ticked: bool,
         /// What the confirming button says.
         confirm: String,
     },
@@ -153,12 +155,21 @@ pub async fn prompt_box(question: String, initial: String) -> Option<String> {
 /// Shows a list to tick, and returns the positions of what was — or `None` if
 /// the user thought better of it. Never an empty list: with nothing ticked,
 /// there is nothing to confirm.
+///
+/// `ticked` says what the list starts out as: everything, or, for what cannot
+/// be undone, nothing.
 pub async fn choose_box(
     question: String,
     choices: Vec<Choice>,
+    ticked: bool,
     confirm: String,
 ) -> Option<Vec<usize>> {
-    match ask(DialogKind::Choose { choices, confirm }, question).await {
+    let kind = DialogKind::Choose {
+        choices,
+        ticked,
+        confirm,
+    };
+    match ask(kind, question).await {
         DialogAnswer::Chosen(chosen) if !chosen.is_empty() => Some(chosen),
         _ => None,
     }
@@ -174,9 +185,9 @@ pub fn DialogHost() -> Element {
     // opens, so that a second prompt does not start out holding the answer to
     // the first.
     let mut entered = use_signal(String::new);
-    // What has been *un*ticked in a list, for the same reason: with every
-    // dialog, nothing is.
-    let mut unticked: Signal<Vec<usize>> = use_signal(Vec::new);
+    // What has been ticked or unticked in a list, against what it started out
+    // as. For the same reason: with every dialog, nothing is.
+    let mut changed: Signal<Vec<usize>> = use_signal(Vec::new);
 
     let Some((kind, text)) = OPEN_DIALOG
         .read()
@@ -195,7 +206,7 @@ pub fn DialogHost() -> Element {
             let _ = sender.send(answer);
         }
         entered.set(String::new());
-        unticked.set(Vec::new());
+        changed.set(Vec::new());
     };
 
     let confirming = matches!(kind, DialogKind::Confirm);
@@ -204,12 +215,16 @@ pub fn DialogHost() -> Element {
     // keeps it. Taken once, because each handler below needs its own copy.
     let initial = initial_of(&kind);
     let choosing = match &kind {
-        DialogKind::Choose { choices, confirm } => Some((choices.clone(), confirm.clone())),
+        DialogKind::Choose {
+            choices,
+            ticked,
+            confirm,
+        } => Some((choices.clone(), *ticked, confirm.clone())),
         _ => None,
     };
     let ticked = choosing
         .as_ref()
-        .map(|(choices, _)| ticked_of(choices, &unticked.read()));
+        .map(|(choices, at_first, _)| ticked_of(choices, *at_first, &changed.read()));
     let nothing_ticked = ticked.as_ref().is_some_and(Vec::is_empty);
 
     rsx! {
@@ -258,19 +273,22 @@ pub fn DialogHost() -> Element {
                     }
                 }
 
-                if let Some((choices, _)) = &choosing {
+                if let Some((choices, at_first, _)) = &choosing {
                     fieldset { class: "cantara-dialog-choices",
                         for (index , choice) in choices.iter().enumerate() {
                             label { key: "{index}",
                                 input {
                                     r#type: "checkbox",
                                     disabled: !choice.available,
-                                    checked: choice.available && !unticked.read().contains(&index),
-                                    onchange: move |event| {
-                                        let mut unticked = unticked.write();
-                                        unticked.retain(|other| *other != index);
-                                        if !event.checked() {
-                                            unticked.push(index);
+                                    checked: ticked_of(choices, *at_first, &changed.read()).contains(&index),
+                                    onchange: {
+                                        let at_first = *at_first;
+                                        move |event: Event<FormData>| {
+                                            let mut changed = changed.write();
+                                            changed.retain(|other| *other != index);
+                                            if event.checked() != at_first {
+                                                changed.push(index);
+                                            }
                                         }
                                     },
                                 }
@@ -313,7 +331,7 @@ pub fn DialogHost() -> Element {
                                 }
                             }
                         },
-                        if let Some((_, confirm)) = &choosing {
+                        if let Some((_, _, confirm)) = &choosing {
                             "{confirm}"
                         } else if confirming {
                             { t!("general.yes").to_string() }
@@ -336,12 +354,13 @@ fn initial_of(kind: &DialogKind) -> String {
     }
 }
 
-/// What is ticked in a list, given what the user has unticked.
-fn ticked_of(choices: &[Choice], unticked: &[usize]) -> Vec<usize> {
+/// What is ticked in a list, given whether everything was `at_first` and what
+/// the user has changed about it.
+fn ticked_of(choices: &[Choice], at_first: bool, changed: &[usize]) -> Vec<usize> {
     choices
         .iter()
         .enumerate()
-        .filter(|(index, choice)| choice.available && !unticked.contains(index))
+        .filter(|(index, choice)| choice.available && at_first != changed.contains(index))
         .map(|(index, _)| index)
         .collect()
 }
@@ -350,8 +369,8 @@ fn ticked_of(choices: &[Choice], unticked: &[usize]) -> Vec<usize> {
 mod tests {
     use super::*;
 
-    /// A list starts out with everything ticked that can be, and what cannot
-    /// is never part of the answer.
+    /// What cannot be ticked is never part of the answer, whatever a list
+    /// starts out as.
     #[test]
     fn test_what_is_not_available_is_never_chosen() {
         let choice = |available| Choice {
@@ -361,8 +380,10 @@ mod tests {
         };
         let choices = [choice(true), choice(false), choice(true)];
 
-        assert_eq!(ticked_of(&choices, &[]), vec![0, 2]);
-        assert_eq!(ticked_of(&choices, &[0]), vec![2]);
+        assert_eq!(ticked_of(&choices, true, &[]), vec![0, 2]);
+        assert_eq!(ticked_of(&choices, true, &[0]), vec![2]);
+        assert!(ticked_of(&choices, false, &[]).is_empty());
+        assert_eq!(ticked_of(&choices, false, &[1, 2]), vec![2]);
     }
 
     /// Every question these ask is one where doing nothing is the harmless

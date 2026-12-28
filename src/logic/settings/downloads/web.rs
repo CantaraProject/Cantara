@@ -113,6 +113,24 @@ pub async fn forget(download: &Download) {
     web_database::forget(&time_key).await;
 }
 
+/// Fetches the archive once more and puts its files in the place of those that
+/// are there. They stay where the network cannot be reached.
+pub async fn look_again(download: &Download) {
+    let Some(archive) = fetch_and_keep(download).await else {
+        return;
+    };
+    if ZipArchive::new(std::io::Cursor::new(&archive)).is_err() {
+        return;
+    }
+    let inside = format!("{}/", download.key);
+    WEB_FILES.with(|files| {
+        files
+            .borrow_mut()
+            .retain(|path, _| !path.starts_with(&inside));
+    });
+    extract(&archive, &download.key);
+}
+
 async fn fetch_and_keep(download: &Download) -> Option<Vec<u8>> {
     let archive = match fetch(download).await {
         Ok(archive) => archive,

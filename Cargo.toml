@@ -37,7 +37,7 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 sys-locale = "=0.3"
 
 # Cantara libraries
-cantara-songlib = "0.8.2"
+cantara-songlib = "0.8.3"
 # What a Cantara server and this program say to one another — see
 # `docs/specs/0008-server-version.md`. Plain data, built on every target.
 cantara-api = { path = "crates/cantara-api" }

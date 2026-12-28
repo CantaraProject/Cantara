@@ -31,7 +31,10 @@ async function seedTwice() {
     const [entry] = (await (await api.get(`${base}/${library}/index`)).json()).entries;
     return (await api.get(`/api/v1/tenants/${tenant}/versions/${entry.version}/content`)).text();
   }));
-  return { contents };
+  /// How many songs there are in each.
+  const items = async () => Promise.all(libraries.map(async (library) =>
+    (await (await api.get(`${base}/${library}/index`)).json()).entries.length));
+  return { contents, items };
 }
 
 test('one entry, changed everywhere stays one and changed in one place becomes two', async ({ page }) => {
@@ -92,4 +95,35 @@ test('one entry, changed everywhere stays one and changed in one place becomes t
     shown.push(/(\S+) Fassung/.exec(await editor.inputValue())[1]);
   }
   expect(shown.sort()).toEqual(['Dritte', 'Zweite']);
+});
+
+test('a song is deleted from the libraries it is to go from', async ({ page }) => {
+  const { items } = await seedTwice();
+  await logIn(page);
+  const entries = page.locator('.selection_item', { hasText: NAME });
+  await expect(entries).toHaveCount(1);
+  await entries.click();
+  const dialog = page.getByRole('dialog');
+
+  await page.locator('#delete-element').click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+  // Nothing is deleted that nobody has ticked.
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: /Gemeinde/ }).check();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(items).toEqual([0, 1]);
+  await expect(entries).toHaveCount(1);
+
+  // The one that is left is asked about by itself.
+  await page.locator('#delete-element').click();
+  const question = page.getByRole('alertdialog');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await page.locator('#delete-element').click();
+  await question.getByRole('button', { name: 'Yes' }).click();
+  await expect.poll(items).toEqual([0, 0]);
+  await expect(entries).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#searchinput')).toBeVisible();
+  await expect(entries).toHaveCount(0);
 });

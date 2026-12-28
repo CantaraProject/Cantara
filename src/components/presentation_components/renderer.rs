@@ -37,21 +37,13 @@ pub fn PresentationRendererComponent(
             None => 0,
         });
 
-    // Starts *shown*, and is flipped off and on again to replay the entry
-    // animation — see the timer below and `onmounted`.
+    // The slide is there from the first render on, not once the element has
+    // been mounted: that is a browser event, and a rendering that never gets
+    // one would have no slide in it at all. The network stream renders these
+    // very components to HTML (see [`crate::components::stream_render`]).
     //
-    // Not hidden until the element has mounted: that is a browser event, and
-    // a rendering that never gets one would have no slide in it at all. The
-    // network stream renders these very components to HTML (see
-    // [`crate::components::stream_render`]) and would come out as a
-    // background and nothing else. Content that exists only after a mount is content no
-    // server-side rendering can produce.
-    //
-    // The animation is unaffected: it is a CSS class on the slide container,
-    // and a CSS animation plays when the element is inserted into the document
-    // — which happens on the first render either way.
-    let mut presentation_is_visible = use_signal(|| true);
-
+    // The entry animation needs nothing of the kind: it is a CSS class on the
+    // slide container, and plays when the element is inserted.
     let is_black_screen = use_memo(move || running_presentation.read().is_black_screen);
 
     // Derive the CSS transition class for the current chapter.
@@ -160,72 +152,11 @@ pub fn PresentationRendererComponent(
         });
     });
 
-    // Auto-advance timer: each time the slide changes, a new `spawn`-ed task
-    // is launched via `use_effect`. A generation counter ensures that only the
-    // most-recent timer fires – if the user (or a previous timer) navigated to
-    // a new slide before the sleep completed, the old task detects the changed
-    // generation and exits without advancing again.
-    //
     // Only a view that [`PresentationRole::fires_timer`] does this. Without the
-    // guard every window hosting a `PresentationRendererComponent` would
-    // advance the slide independently, and slides would be skipped as fast as
-    // there are windows.
-    let mut timer_generation: Signal<u64> = use_signal(|| 0);
-
-    use_effect(move || {
-        // Track slide changes by reading current_slide_number (subscribes to it)
-        let _ = current_slide_number();
-
-        // A viewer is moved on by the presenting computer's timer, not its own.
-        if !role.fires_timer() || watch_only {
-            return;
-        }
-
-        // Increment the generation so any in-flight timer task will abort.
-        let generation_id = {
-            let mut g = timer_generation.write();
-            *g += 1;
-            *g
-        };
-
-        let timer_opt = running_presentation.read().get_current_timer_settings();
-        if let Some(timer) = timer_opt {
-            let after_last = timer.after_last_slide;
-            // Read through the setting's own bound rather than used as it
-            // stands: `setTimeout` takes a signed 32-bit count of
-            // milliseconds, and a value past that fires at once rather than
-            // never. See [`SlideTimerSettings::usable_seconds`].
-            let seconds =
-                crate::logic::settings::SlideTimerSettings::usable_seconds(timer.timer_seconds)
-                    as u64;
-            let ms = seconds * 1000;
-
-            spawn(async move {
-                // Sleep via JS setTimeout – works on both desktop (WebView) and web.
-                // A pure Rust sleep (tokio/async_std) does not pump the WebView event loop.
-                // The generation counter (checked below) is sufficient to prevent a stale
-                // sleeping task from advancing the slide after the user navigated away.
-                let js_sleep = format!("await new Promise(r => setTimeout(r, {ms}))");
-                let _ = document::eval(&js_sleep).await;
-
-                // If the slide changed while we were sleeping, abort.
-                if *timer_generation.peek() != generation_id {
-                    return;
-                }
-
-                let is_last = running_presentation.peek().is_last_slide_in_chapter();
-                match (is_last, after_last) {
-                    (true, AfterLastSlide::RestartCurrentChapter) => {
-                        running_presentation.write().restart_current_chapter();
-                    }
-                    _ => {
-                        running_presentation.write().next_slide();
-                    }
-                }
-                presentation_is_visible.set(false);
-                presentation_is_visible.set(true);
-            });
-        }
+    // guard every window that draws the presentation would advance it.
+    // A viewer is moved on by the presenting computer's timer, not its own.
+    use_slide_timer(running_presentation, move || {
+        role.fires_timer() && !watch_only
     });
 
     // Stop rendering if no slide can be rendered.
@@ -360,19 +291,22 @@ pub fn PresentationRendererComponent(
 
             tabindex: 0,
             onkeydown: move |event: Event<KeyboardData>| {
-                let key = event.key();
-                match key {
-                    Key::Named(NamedKey::ArrowRight) | Key::Named(NamedKey::ArrowDown) | Key::Named(NamedKey::PageDown) | Key::Named(NamedKey::Enter) => go_to_next_slide(),
-                    Key::Character(ref c) if c == " " => go_to_next_slide(),
-                    Key::Named(NamedKey::ArrowLeft) | Key::Named(NamedKey::ArrowUp) | Key::Named(NamedKey::PageUp) => go_to_previous_slide(),
-                    _ => {}
+                let Some(step) = SlideStep::of(&event.key()) else {
+                    return;
+                };
+                // Whatever this is drawn in, the presenter console above all,
+                // goes through the slides with the same keys. One that has
+                // done so here would count twice there, and skip every other
+                // effect of a slide.
+                event.prevent_default();
+                event.stop_propagation();
+                match step {
+                    SlideStep::Next => go_to_next_slide(),
+                    SlideStep::Previous => go_to_previous_slide(),
                 }
             },
             onclick: move |_| {
                 go_to_next_slide();
-            },
-            onmounted: move |_| {
-                presentation_is_visible.set(true);
             },
             // Black screen overlay, the same one the static renderer puts
             // over a preview of a blacked-out screen.
@@ -385,24 +319,22 @@ pub fn PresentationRendererComponent(
             // configured effect used to be re-triggered by hand in the click
             // and key handlers, and therefore not at all when the slide was
             // changed from the presenter console.
-            if presentation_is_visible() {
-                for (identity , slide , languages , transition) in stage() {
-                    {
-                        let slide_content = slide.slide_content;
-                        let container_style = slide_container_style(&slide_content);
+            for (identity , slide , languages , transition) in stage() {
+                {
+                    let slide_content = slide.slide_content;
+                    let container_style = slide_container_style(&slide_content);
 
-                        rsx! {
-                            div {
-                                key: "{identity}",
-                                class: "slide-container {transition}",
-                                style: "{container_style}",
-                                SlideContentRenderer {
-                                    slide_content,
-                                    languages,
-                                    pds: current_pds(),
-                                    running_presentation: Some(running_presentation),
-                                    transition: transition_class(),
-                                }
+                    rsx! {
+                        div {
+                            key: "{identity}",
+                            class: "slide-container {transition}",
+                            style: "{container_style}",
+                            SlideContentRenderer {
+                                slide_content,
+                                languages,
+                                pds: current_pds(),
+                                running_presentation: Some(running_presentation),
+                                transition: transition_class(),
                             }
                         }
                     }

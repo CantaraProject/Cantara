@@ -90,6 +90,12 @@ fn SettingsContent() -> Element {
             "settings-repositories",
             t!("settings.repositories_headline"),
         ),
+        JumpTarget::section(
+            "settings-presentation",
+            t!("settings.presentation_headline"),
+        ),
+        JumpTarget::section("settings-screens", t!("settings.screen_headline")),
+        JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
         // A page in a browser cannot listen on a port, neither for viewers nor
         // for the answer of a server's login page. The server's own web build
         // is logged in by being loaded.
@@ -97,12 +103,6 @@ fn SettingsContent() -> Element {
         JumpTarget::section("settings-network", t!("settings.network_headline")),
         #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
         JumpTarget::section("settings-account", t!("admin.account")),
-        JumpTarget::section("settings-screens", t!("settings.screen_headline")),
-        JumpTarget::section(
-            "settings-presentation",
-            t!("settings.presentation_headline"),
-        ),
-        JumpTarget::section("settings-slides", t!("settings.song_slide_headline")),
         JumpTarget::section("settings-notation", t!("settings.notation_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
@@ -149,6 +149,14 @@ fn SettingsContent() -> Element {
             div { class: "jump-layout-content",
                 section { id: "settings-repositories", onclick: move |_| mark("settings-repositories"), RepositorySettings {} }
                 hr {}
+                section { id: "settings-presentation", onclick: move |_| mark("settings-presentation"), PresentationSettings {} }
+                hr {}
+                section { id: "settings-screens", onclick: move |_| mark("settings-screens"), ScreenSettings {} }
+                hr {}
+                section { id: "settings-slides", onclick: move |_| mark("settings-slides"),
+                    SongSlideSettingsSection {}
+                }
+                hr {}
                 if cfg!(not(target_arch = "wasm32")) {
                     section { id: "settings-network", onclick: move |_| mark("settings-network"),
                         super::sharing_components::NetworkSettings {}
@@ -161,14 +169,6 @@ fn SettingsContent() -> Element {
                     }
                     hr {}
                 }
-                section { id: "settings-screens", onclick: move |_| mark("settings-screens"), ScreenSettings {} }
-                hr {}
-                section { id: "settings-presentation", onclick: move |_| mark("settings-presentation"), PresentationSettings {} }
-                hr {}
-                section { id: "settings-slides", onclick: move |_| mark("settings-slides"),
-                    SongSlideSettingsSection {}
-                }
-                hr {}
                 section { id: "settings-notation", onclick: move |_| mark("settings-notation"), NotationSection {} }
                 hr {}
                 section { id: "settings-tag-mapping", onclick: move |_| mark("settings-tag-mapping"), TagMappingSection {} }
@@ -393,8 +393,15 @@ fn RepositorySettings() -> Element {
     let repositories = use_memo(move || settings.read().repositories.clone());
     let mut count_generation: Signal<u64> = use_signal(|| 0);
 
+    let mut library_refresh: crate::logic::states::LibraryRefresh = use_context();
+    let library_loading = crate::logic::contexts::use_library_loading();
+    // While the network is asked, before the library is read again.
+    let mut looking_again = use_signal(|| false);
+    let refreshing = use_memo(move || looking_again() || library_loading());
+
     // The counts are recomputed whenever the list of repositories changes,
-    // which covers adding and removing one; nothing else has to ask for them.
+    // which covers adding and removing one, and whenever the library has been
+    // read, which may have found files that were not there before.
     //
     // A repository that still has to be downloaded takes a while to answer,
     // so a second run can start while the first is going. Each claims a
@@ -402,6 +409,7 @@ fn RepositorySettings() -> Element {
     // the current one — see the same reasoning in `main`.
     use_effect(move || {
         let repositories = repositories();
+        let _ = library_loading();
         let generation = *count_generation.peek() + 1;
         count_generation.set(generation);
 
@@ -629,6 +637,25 @@ fn RepositorySettings() -> Element {
                     }
                 },
                 { t!("settings.add_github_repository").to_string() }
+            }
+            button {
+                id: "refresh-repositories",
+                class: "smaller-buttons",
+                disabled: refreshing(),
+                aria_busy: refreshing().to_string(),
+                onclick: move |_| async move {
+                    looking_again.set(true);
+                    for repository in repositories() {
+                        repository.repository_type.look_again().await;
+                    }
+                    library_refresh.request();
+                    looking_again.set(false);
+                },
+                if refreshing() {
+                    { t!("settings.refreshing_repositories").to_string() }
+                } else {
+                    { t!("settings.refresh_repositories").to_string() }
+                }
             }
         }
     }

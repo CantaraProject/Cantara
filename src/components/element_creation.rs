@@ -28,12 +28,13 @@ use crate::logic::states::LibraryRefresh;
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use rust_i18n::t;
+use std::path::PathBuf;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
 /// Somewhere a file can be put.
 #[derive(Clone, PartialEq)]
-enum Target {
+pub(crate) enum Target {
     /// A repository that is a folder, by its position in the settings.
     Folder(usize, String),
     Server(ServerLibrary),
@@ -53,7 +54,7 @@ impl Target {
 /// A repository that is not a local folder, or one the user has marked
 /// read-only, cannot be a target — see
 /// [`Settings::writable_repositories`](crate::logic::settings::Settings::writable_repositories).
-fn folders(settings: &Settings) -> Vec<Target> {
+pub(crate) fn folders(settings: &Settings) -> Vec<Target> {
     if cfg!(target_arch = "wasm32") {
         return Vec::new();
     }
@@ -64,13 +65,14 @@ fn folders(settings: &Settings) -> Vec<Target> {
         .collect()
 }
 
-/// Puts new content under `name` where it belongs.
+/// Puts new content under `name` where it belongs. Gives back where that is,
+/// if it is a folder.
 async fn store(
     target: &Target,
     name: &str,
     content: Vec<u8>,
     settings: Signal<Settings>,
-) -> Result<(), String> {
+) -> Result<Option<PathBuf>, String> {
     match target {
         #[cfg(not(target_arch = "wasm32"))]
         Target::Folder(index, _) => {
@@ -79,7 +81,7 @@ async fn store(
                 .repository_folder(*index)
                 .ok_or_else(|| t!("detail.new_needs_writable_repository").to_string())?;
             crate::logic::repository_files::create(&folder, name, &content)
-                .map(|_| ())
+                .map(Some)
                 .map_err(|problem| said(problem.message_key()))
         }
         #[cfg(target_arch = "wasm32")]
@@ -89,16 +91,18 @@ async fn store(
         }
         Target::Server(library) => upload(library, name, content)
             .await
+            .map(|_| None)
             .map_err(|problem| said(problem.message_key())),
     }
 }
 
-/// Puts a file the user has picked where it belongs.
-async fn store_picked(
+/// Puts a file the user has picked where it belongs. Gives back where that is,
+/// if it is a folder.
+pub(crate) async fn store_picked(
     target: &Target,
     file: &FileData,
     settings: Signal<Settings>,
-) -> Result<(), String> {
+) -> Result<Option<PathBuf>, String> {
     let name = file.name();
     if SourceFileType::of(&name).is_none() {
         return Err(t!("detail.add_unknown_kind").to_string());
@@ -111,7 +115,7 @@ async fn store_picked(
         && let Some(folder) = settings.peek().repository_folder(*index)
     {
         return crate::logic::repository_files::copy_into(&file.path(), &folder)
-            .map(|_| ())
+            .map(Some)
             .map_err(|problem| said(problem.message_key()));
     }
     let content = file.read_bytes().await.map_err(|error| error.to_string())?;
@@ -124,7 +128,7 @@ fn said((key, parameters): (&'static str, Vec<(&'static str, String)>)) -> Strin
 
 /// Where to put it, out of `targets`.
 #[component]
-fn TargetSelect(targets: Vec<Target>, chosen: Signal<usize>) -> Element {
+pub(crate) fn TargetSelect(targets: Vec<Target>, chosen: Signal<usize>) -> Element {
     rsx! {
         select {
             onchange: move |event| {

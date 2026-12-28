@@ -40,6 +40,15 @@ pub fn FileInput(
     }
 }
 
+/// Files that lie on this computer, as if a field had been given them.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn files_on_disk(paths: Vec<std::path::PathBuf>) -> Vec<FileData> {
+    paths
+        .into_iter()
+        .map(|path| FileData::new(picked::PickedFile(path)))
+        .collect()
+}
+
 /// The way round Dioxus. Built for every platform with a file system, so that
 /// it is checked everywhere, and used on Android.
 #[cfg(not(target_arch = "wasm32"))]
@@ -219,7 +228,7 @@ mod picked {
 
     /// A file that was carried over.
     #[derive(Clone, Debug, PartialEq)]
-    pub(super) struct PickedFile(PathBuf);
+    pub(super) struct PickedFile(pub(super) PathBuf);
 
     impl PickedFile {
         fn about(&self) -> Option<std::fs::Metadata> {

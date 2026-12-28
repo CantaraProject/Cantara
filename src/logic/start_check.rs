@@ -18,26 +18,35 @@ use crate::logic::settings::{Repository, Settings};
 
 const PATIENCE: Duration = Duration::from_secs(15);
 
-fn fail(why: &str) -> ! {
+pub(super) fn fail(why: &str) -> ! {
     println!("  FAIL  {why}");
     std::process::exit(1)
 }
 
 /// The folder of the check's own settings.
-fn home() -> std::path::PathBuf {
+pub(super) fn home() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("cantara-start-check-{}", std::process::id()))
 }
 
 /// Opens the program, makes the check and exits with whether it held.
 pub fn run() -> ! {
-    crate::logic::window_platform::prepare();
-
-    let home = home();
     let library = std::env::current_dir()
         .unwrap_or_default()
         .join("testfiles");
-    if std::fs::create_dir_all(&home).is_err() || !library.is_dir() {
-        fail("there is no folder for the settings, or no testfiles/ here");
+    if !library.is_dir() {
+        fail("there is no testfiles/ here");
+    }
+    launch(&[("Test", &library)], Driven)
+}
+
+/// Opens the program with settings of its own and the folders of `library`,
+/// inside a component that drives it.
+pub(super) fn launch(library: &[(&str, &std::path::Path)], driven: fn() -> Element) -> ! {
+    crate::logic::window_platform::prepare();
+
+    let home = home();
+    if std::fs::create_dir_all(&home).is_err() {
+        fail("there is no folder for the settings");
     }
     // Before anything reads them, and before there is a second thread.
     unsafe {
@@ -49,10 +58,12 @@ pub fn run() -> ! {
     settings.wizard_completed = true;
     settings.show_presenter_console = true;
     settings.presenter_console_in_main_window = true;
-    settings.repositories = vec![Repository::new_local_folder(
-        "Test".to_string(),
-        library.to_string_lossy().into_owned(),
-    )];
+    settings.repositories = library
+        .iter()
+        .map(|(name, folder)| {
+            Repository::new_local_folder(name.to_string(), folder.to_string_lossy().into_owned())
+        })
+        .collect();
     settings.save();
 
     std::thread::spawn(|| {
@@ -64,15 +75,15 @@ pub fn run() -> ! {
         .with_cfg(
             dioxus::desktop::Config::new()
                 .with_custom_head(crate::logic::window_edits::HEAD.to_string())
-                .with_window(tao::window::WindowBuilder::new().with_title("Cantara — start"))
+                .with_window(tao::window::WindowBuilder::new().with_title("Cantara — check"))
                 .with_menu(None),
         )
-        .launch(Driven);
+        .launch(driven);
     std::process::exit(0)
 }
 
 /// Waits until `script` returns true in the main window's page.
-async fn until(what: &str, script: &str) {
+pub(super) async fn until(what: &str, script: &str) {
     let asked = Instant::now();
     loop {
         let answer = document::eval(script).await;

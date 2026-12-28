@@ -6,10 +6,12 @@
 //! - `selected_list`: selected item list and reordering UI
 //! - `sidebar`: source-category sidebar and ordering
 //! - `presentation_options`: per-item presentation option editing
+//! - `import_ui`, `import_elements`: opening a selection, and adding files to it
 //! - `export_ui`: the export menu and where its files go
 
 mod element_menu;
 pub(crate) mod export_ui;
+mod import_elements;
 mod import_ui;
 pub(crate) mod presentation_options;
 pub(crate) mod search_ui;

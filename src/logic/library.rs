@@ -18,11 +18,18 @@
 //! a song that has none. A song in a folder and the same song on a server
 //! differ by that line, and by nothing anybody ever put there. Each copy keeps
 //! its own when a change goes to several — see [`content_for`].
+//!
+//! A classic `.song` that says nothing its `.song.yml` does not say as well is
+//! one more copy of that one, in whichever repository either of them lies. It
+//! is [`LibraryCopy::is_outdated`]: it never stands for the entry, and no
+//! change is written to it. Where the two differ, they are two entries.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::settings::{Repository, RepositoryType};
+use super::song_facts::{self, SongFacts};
 use super::sourcefiles::{SourceFile, SourceFileType, read_source_file};
 use cantara_api::song_identity;
 
@@ -91,6 +98,11 @@ pub struct LibraryCopy {
     /// What its content is compared by, `None` if it is not known. Filled in
     /// by [`identify`].
     pub content: Option<String>,
+    /// Whether it is a song with notes. Filled in by [`identify`].
+    pub has_notes: bool,
+    /// The name and the content of the `.song.yml` that has made this classic
+    /// `.song` redundant. Filled in by [`identify`].
+    replaced_by: Option<(String, String)>,
 }
 
 impl LibraryCopy {
@@ -99,7 +111,15 @@ impl LibraryCopy {
             content: file.md5_hash.clone(),
             file,
             origin,
+            has_notes: false,
+            replaced_by: None,
         }
+    }
+
+    /// Whether it is a classic `.song` there is a `.song.yml` of that says the
+    /// same.
+    pub fn is_outdated(&self) -> bool {
+        self.replaced_by.is_some()
     }
 
     /// Whether `other` is this copy at another time. Not decided by the path:
@@ -145,6 +165,14 @@ impl CopyIndex {
             .get(&entry.path)
             .cloned()
             .unwrap_or_else(|| vec![LibraryCopy::new(entry.clone(), Origin::single_file())])
+    }
+
+    /// Whether an entry is a song with notes.
+    pub fn has_notes(&self, entry: &SourceFile) -> bool {
+        self.by_entry
+            .get(&entry.path)
+            .and_then(|copies| copies.first())
+            .is_some_and(|copy| copy.has_notes)
     }
 
     /// Where an entry lies: on this device, in the cloud, or both.
@@ -241,6 +269,83 @@ pub fn identify(copies: &mut [LibraryCopy]) {
     for (copy, content) in copies.iter_mut().zip(contents) {
         copy.content = content;
     }
+    identify_songs(copies);
+}
+
+/// The two formats a song can lie side by side in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SongFormat {
+    Classic,
+    Yml,
+}
+
+fn song_format(file: &SourceFile) -> Option<SongFormat> {
+    let name = file.file_name().to_lowercase();
+    if name.ends_with(".song.yml") || name.ends_with(".song.yaml") {
+        Some(SongFormat::Yml)
+    } else if name.ends_with(".song") {
+        Some(SongFormat::Classic)
+    } else {
+        None
+    }
+}
+
+/// Finds out which songs have notes, and which classic ones a `.song.yml` of
+/// the same name has made redundant.
+fn identify_songs(copies: &mut [LibraryCopy]) {
+    let names_of_yml: HashSet<String> = copies
+        .iter()
+        .filter(|copy| song_format(&copy.file) == Some(SongFormat::Yml))
+        .map(|copy| SourceFileType::display_name(copy.file.file_name()))
+        .collect();
+    // No other format can hold notes, so a classic song is only read where
+    // there is something to compare it with.
+    let facts_of = |copy: &LibraryCopy| match song_format(&copy.file)? {
+        SongFormat::Yml => song_facts::of_file(&copy.file),
+        SongFormat::Classic => names_of_yml
+            .contains(&SourceFileType::display_name(copy.file.file_name()))
+            .then(|| song_facts::of_file(&copy.file))
+            .flatten(),
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let facts = crate::logic::parallel::map_parallel(copies, facts_of);
+    #[cfg(target_arch = "wasm32")]
+    let facts: Vec<Option<Arc<SongFacts>>> = copies.iter().map(facts_of).collect();
+
+    let mut newer: HashMap<String, Vec<(Arc<SongFacts>, String, String)>> = HashMap::new();
+    for (copy, facts) in copies.iter_mut().zip(&facts) {
+        if song_format(&copy.file) == Some(SongFormat::Yml)
+            && let Some(facts) = facts
+        {
+            // Without a hash, as in a browser, it is known by its place: no
+            // other file is the same one, but a classic song can still be
+            // found to belong to it.
+            let content = copy
+                .content
+                .get_or_insert_with(|| copy.file.path.to_string_lossy().to_string());
+            let name = copy.file.file_name().to_string();
+            newer
+                .entry(SourceFileType::display_name(&name))
+                .or_default()
+                .push((facts.clone(), name, content.clone()));
+        }
+    }
+
+    for (copy, facts) in copies.iter_mut().zip(facts) {
+        copy.has_notes = facts.as_ref().is_some_and(|facts| facts.has_notes);
+        copy.replaced_by = None;
+        if song_format(&copy.file) != Some(SongFormat::Classic) {
+            continue;
+        }
+        if let Some(facts) = facts
+            && let Some(newer) = newer.get(&SourceFileType::display_name(copy.file.file_name()))
+        {
+            copy.replaced_by = newer
+                .iter()
+                .find(|(yml, _, _)| yml.covers(&facts))
+                .map(|(_, name, content)| (name.clone(), content.clone()));
+        }
+    }
 }
 
 /// What to write to `copy` when the element, open as `open`, is to hold
@@ -270,7 +375,8 @@ pub fn content_with_own_uuid(copy: &LibraryCopy, content: &str) -> String {
 /// shows them.
 ///
 /// A copy on this device represents its entry if there is one: it is there
-/// without a network. Otherwise the order of the repositories decides.
+/// without a network. Otherwise the order of the repositories decides. A
+/// classic song that is no longer needed never does.
 pub fn group(copies: Vec<LibraryCopy>) -> (Vec<SourceFile>, CopyIndex) {
     let mut entries: Vec<Vec<LibraryCopy>> = Vec::new();
     let mut known: HashMap<(String, SourceFileType, String), usize> = HashMap::new();
@@ -282,15 +388,15 @@ pub fn group(copies: Vec<LibraryCopy>) -> (Vec<SourceFile>, CopyIndex) {
         if !seen.insert(copy.file.path.clone()) {
             continue;
         }
-        let Some(content) = copy.content.clone() else {
+        let own = copy
+            .content
+            .clone()
+            .map(|content| (copy.file.file_name().to_string(), content));
+        let Some((name, content)) = copy.replaced_by.clone().or(own) else {
             entries.push(vec![copy]);
             continue;
         };
-        let element = (
-            copy.file.file_name().to_string(),
-            copy.file.file_type,
-            content,
-        );
+        let element = (name, copy.file.file_type, content);
         match known.get(&element) {
             Some(&entry) => entries[entry].push(copy),
             None => {
@@ -304,7 +410,7 @@ pub fn group(copies: Vec<LibraryCopy>) -> (Vec<SourceFile>, CopyIndex) {
     let mut by_entry = HashMap::with_capacity(entries.len());
     for mut copies in entries {
         // Stable, so that the repositories keep their order otherwise.
-        copies.sort_by_key(|copy| copy.origin.cloud);
+        copies.sort_by_key(|copy| (copy.is_outdated(), copy.origin.cloud));
         let Some(first) = copies.first() else {
             continue;
         };
@@ -366,6 +472,12 @@ pub fn with_renamed(mut copies: Vec<LibraryCopy>, from: &Path, to: &Path) -> Vec
     copies
 }
 
+/// What `copies` are once the files at `gone` have been deleted.
+pub fn without(mut copies: Vec<LibraryCopy>, gone: &[PathBuf]) -> Vec<LibraryCopy> {
+    copies.retain(|copy| !gone.contains(&copy.file.path));
+    copies
+}
+
 /// Where in `entries` the element is that was open as `open` before the
 /// library changed.
 ///
@@ -404,6 +516,56 @@ mod tests {
                 writable: true,
             },
         )
+    }
+
+    /// A classic song and the same one as YAML count as one as long as the
+    /// newer file says everything the older one does, wherever they lie.
+    #[test]
+    fn a_classic_song_goes_into_its_yml_until_they_differ() {
+        let classic = "#title: Lob\n#author: Somebody\n\nLobe den Herren\n";
+        let song = crate::logic::export::song_from_content("Lob.song", classic).unwrap();
+        let yml = cantara_songlib::exporter::song_yml::song_yml_from_song(&song).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let on_disk = |repository: &str, name: &str, content: &str, cloud| {
+            let path = folder.path().join(repository).join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, content).unwrap();
+            let mut copy = copy(repository, cloud, name, content);
+            copy.file.path = path;
+            copy
+        };
+        let entries_of = |mut copies: Vec<LibraryCopy>| {
+            identify(&mut copies);
+            group(copies)
+        };
+
+        let old = on_disk("local", "Lob.song", classic, false);
+        let new = on_disk("cloud", "Lob.song.yml", &yml, true);
+        let (files, index) = entries_of(vec![old.clone(), new.clone()]);
+        assert_eq!(files, vec![new.file.clone()]);
+        let copies = index.of(&new.file);
+        assert_eq!(copies.len(), 2);
+        assert!(!copies[0].is_outdated() && copies[1].is_outdated());
+
+        // Alone it is an ordinary song.
+        assert_eq!(entries_of(vec![old.clone()]).0, vec![old.file.clone()]);
+
+        // In a browser there are no hashes.
+        let mut unhashed = vec![old.clone(), new.clone()];
+        unhashed
+            .iter_mut()
+            .for_each(|copy| copy.file.md5_hash = None);
+        assert_eq!(entries_of(unhashed).0.len(), 1);
+
+        let changed = on_disk(
+            "other",
+            "Lob.song",
+            &classic.replace("Herren", "Herrn"),
+            false,
+        );
+        let (files, _) = entries_of(vec![old, new, changed.clone()]);
+        assert_eq!(files.len(), 2);
+        assert!(files.contains(&changed.file));
     }
 
     /// Changes copies the way the editor does. The files are not there to be
