@@ -763,6 +763,8 @@ is skipped. Covered:
 - a tenant's own provider opens only accounts that are in that tenant alone,
   and never a server administrator's — who runs the tenant decides what its
   provider vouches for;
+- a provider may change its signing key: what it said about itself is asked for
+  again after an hour, and at once when a signature fits none of its keys;
 - an ID token with somebody else's nonce, and a state the server never handed
   out, are refused;
 - a login is finished only in the browser it was started in;

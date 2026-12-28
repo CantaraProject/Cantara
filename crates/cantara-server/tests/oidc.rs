@@ -60,8 +60,11 @@ struct Grant {
 
 struct Idp {
     base: String,
-    key: RsaPrivateKey,
+    /// The key tokens are signed with, and the name it goes by.
+    signing: Mutex<(RsaPrivateKey, String)>,
     grants: Mutex<HashMap<String, Grant>>,
+    /// Whether the key it shows is not the one it signs with.
+    publishes_another_key: std::sync::atomic::AtomicBool,
 }
 
 /// One RSA key for the whole run: making one is the slow part.
@@ -86,13 +89,23 @@ async fn discovery(State(idp): State<Arc<Idp>>) -> Json<Value> {
 }
 
 async fn jwks(State(idp): State<Arc<Idp>>) -> Json<Value> {
-    let public = idp.key.to_public_key();
+    let (key, name) = idp.signing.lock().unwrap().clone();
+    let other = idp
+        .publishes_another_key
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let public = if other {
+        RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048)
+            .unwrap()
+            .to_public_key()
+    } else {
+        key.to_public_key()
+    };
     Json(json!({
         "keys": [{
             "kty": "RSA",
             "use": "sig",
             "alg": "RS256",
-            "kid": "test",
+            "kid": name,
             "n": URL_SAFE_NO_PAD.encode(public.n().to_bytes_be()),
             "e": URL_SAFE_NO_PAD.encode(public.e().to_bytes_be()),
         }]
@@ -151,13 +164,14 @@ async fn token(
         "email_verified": grant.person.verified,
         "name": grant.person.name,
     });
-    let header = json!({ "alg": "RS256", "typ": "JWT", "kid": "test" });
+    let (key, name) = idp.signing.lock().unwrap().clone();
+    let header = json!({ "alg": "RS256", "typ": "JWT", "kid": name });
     let signed = format!(
         "{}.{}",
         URL_SAFE_NO_PAD.encode(header.to_string()),
         URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    let signature = SigningKey::<Sha256>::new(idp.key.clone())
+    let signature = SigningKey::<Sha256>::new(key)
         .sign(signed.as_bytes())
         .to_bytes();
     let id_token = format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature));
@@ -177,8 +191,9 @@ async fn start_idp() -> Arc<Idp> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let idp = Arc::new(Idp {
         base: format!("http://{}", listener.local_addr().unwrap()),
-        key: key(),
+        signing: Mutex::new((key(), "test".to_string())),
         grants: Mutex::new(HashMap::new()),
+        publishes_another_key: false.into(),
     });
     let app = Router::new()
         .route("/.well-known/openid-configuration", get(discovery))
@@ -730,6 +745,46 @@ impl TestServer {
     async fn status_of_me(&self, cookie: &str) -> StatusCode {
         self.json("GET", "/me", cookie, None).await.0
     }
+}
+
+/// A provider changes its key, under a new name or — as some do — the old one.
+#[tokio::test]
+async fn a_provider_may_change_its_key() {
+    let idp = start_idp().await;
+    let Some(server) = server_with(&idp, |config| config.registration_open = true).await else {
+        return;
+    };
+    let hildegard = person("hildegard@bistum.example");
+    let log_in = || server.log_in(&idp, "/auth/oidc/zentral", &hildegard, None);
+    assert_eq!(log_in().await.status, StatusCode::SEE_OTHER);
+
+    for name in ["another", "another"] {
+        let key = RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
+        *idp.signing.lock().unwrap() = (key, name.to_string());
+        let answer = log_in().await;
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
+    }
+}
+
+/// Asking again does not mean believing anything.
+#[tokio::test]
+async fn a_token_signed_with_an_unpublished_key_is_refused() {
+    let idp = start_idp().await;
+    let Some(server) = server_with(&idp, |config| config.registration_open = true).await else {
+        return;
+    };
+    idp.publishes_another_key
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let answer = server
+        .log_in(
+            &idp,
+            "/auth/oidc/zentral",
+            &person("hildegard@bistum.example"),
+            None,
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    assert!(answer.cookie.is_none());
 }
 
 /// Somebody registers with another's address and waits for them to come.
