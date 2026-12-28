@@ -117,7 +117,7 @@ pub fn Detail(element: Vec<String>) -> Element {
     // which re-mounts this component, and a fresh signal would send the list
     // back to the songs every time a picture or a PDF was opened. See
     // [`crate::logic::states::LibraryFilterState`].
-    let active_selection_filter: Signal<SelectionSidebarType> =
+    let mut active_selection_filter: Signal<SelectionSidebarType> =
         use_context::<crate::logic::states::LibraryFilterState>().active;
 
     // What the URL asks for. Only the first segment means anything, so
@@ -141,6 +141,21 @@ pub fn Detail(element: Vec<String>) -> Element {
     // resolve it against. An identifier that names nothing is left alone; the
     // view then shows no element, which is what a link to a song that has since
     // been removed should do.
+    //
+    // Whoever asks for an element wants to see it. Where the list and the
+    // element do not fit beside each other, that is the panel to begin with.
+    let mut asked_for = use_signal(|| false);
+    let mut element_panel: Signal<Option<std::rc::Rc<MountedData>>> = use_signal(|| None);
+    use_effect(move || {
+        if asked_for()
+            && let Some(panel) = element_panel()
+        {
+            asked_for.set(false);
+            spawn(async move {
+                let _ = panel.scroll_to(ScrollBehavior::Instant).await;
+            });
+        }
+    });
     use_effect(move || {
         let library = source_files.read();
         let copies = library_copies.read();
@@ -177,6 +192,11 @@ pub fn Detail(element: Vec<String>) -> Element {
         }
         if active_detailed_item_id.peek().is_none() {
             active_detailed_item_id.set(resolved);
+            // The list beside it would otherwise show another kind.
+            if let Some(file) = resolved.and_then(|index| library.get(index)) {
+                active_selection_filter.set(SelectionSidebarType::of(file.file_type));
+            }
+            asked_for.set(true);
             return;
         }
         // The address has changed under an open element, which nobody could be
@@ -267,12 +287,23 @@ pub fn Detail(element: Vec<String>) -> Element {
     // from here rather than in the item, because an item only learns about a
     // change if it happens to re-mount — the presenter console scrolls its
     // active slide the same way.
+    //
+    // Only the list is scrolled. `scrollIntoView` would scroll everything
+    // around it as well, and on a narrow screen take the reader back from the
+    // element to the list.
     use_effect(move || {
         if active_detailed_item_id().is_some() {
             let _ = document::eval(
                 "requestAnimationFrame(function () {
                      var el = document.querySelector('.selection_item-active');
-                     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+                     var list = el && el.closest('.scrollable-container');
+                     if (!list) return;
+                     var item = el.getBoundingClientRect(), box = list.getBoundingClientRect();
+                     if (item.top >= box.top && item.bottom <= box.bottom) return;
+                     list.scrollBy({
+                         top: (item.top + item.bottom - box.top - box.bottom) / 2,
+                         behavior: 'smooth',
+                     });
                  });",
             );
         }
@@ -355,6 +386,7 @@ pub fn Detail(element: Vec<String>) -> Element {
                     // then cleared the height of every panel, so one element
                     // carrying both classes came out unsized.)
                     div { class: "swipe-panel",
+                        onmounted: move |event: Event<MountedData>| element_panel.set(Some(event.data())),
                         div { class: "detail-pane scrollable-container",
                             match subject() {
                                 Some(subject) => rsx! { DetailPane { subject } },

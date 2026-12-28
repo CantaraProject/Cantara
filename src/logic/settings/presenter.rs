@@ -26,6 +26,20 @@ pub enum SelectionSidebarType {
     Presentations,
 }
 
+impl SelectionSidebarType {
+    /// The list files of this type are in.
+    pub fn of(file_type: SourceFileType) -> Self {
+        match file_type {
+            SourceFileType::Song => Self::Songs,
+            SourceFileType::Image => Self::Pictures,
+            SourceFileType::Pdf => Self::Pdfs,
+            SourceFileType::Video => Self::Videos,
+            SourceFileType::Markdown => Self::Markdown,
+            SourceFileType::Presentation => Self::Presentations,
+        }
+    }
+}
+
 /// Returns the default sidebar order: Songs → Pictures → Videos → PDFs →
 /// presentations → Markdown.
 ///

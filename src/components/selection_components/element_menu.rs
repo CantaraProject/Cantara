@@ -4,9 +4,7 @@
 use crate::Route;
 use crate::components::context_menu::{ContextMenu, ContextMenuItem, MenuPoint};
 use crate::logic::contexts::use_source_files;
-use crate::logic::settings::SelectionSidebarType;
-use crate::logic::sourcefiles::{SourceFile, SourceFileType};
-use crate::logic::states::LibraryFilterState;
+use crate::logic::sourcefiles::SourceFile;
 use crate::logic::{element_id, library};
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -31,18 +29,6 @@ impl ElementMenu {
     }
 }
 
-/// The list of the detail view an element of this type is in.
-fn list_of(file_type: SourceFileType) -> Option<SelectionSidebarType> {
-    match file_type {
-        SourceFileType::Song => Some(SelectionSidebarType::Songs),
-        SourceFileType::Image => Some(SelectionSidebarType::Pictures),
-        SourceFileType::Pdf => Some(SelectionSidebarType::Pdfs),
-        SourceFileType::Video => Some(SelectionSidebarType::Videos),
-        SourceFileType::Markdown => Some(SelectionSidebarType::Markdown),
-        SourceFileType::Presentation => Some(SelectionSidebarType::Presentations),
-    }
-}
-
 #[component]
 pub(crate) fn ElementMenuHost(
     menu: ElementMenu,
@@ -51,7 +37,6 @@ pub(crate) fn ElementMenuHost(
 ) -> Element {
     let nav = navigator();
     let source_files = use_source_files();
-    let mut filter = use_context::<LibraryFilterState>().active;
     let mut open = menu.0;
 
     let Some((at, file)) = open() else {
@@ -71,13 +56,9 @@ pub(crate) fn ElementMenuHost(
                         let library = source_files.peek();
                         position
                             .and_then(|position| library.get(position))
-                            .map(|file| (element_id::of(file, &library), list_of(file.file_type)))
+                            .map(|file| element_id::of(file, &library))
                     };
-                    if let Some((id, list)) = target {
-                        // The list beside it would otherwise show another kind.
-                        if let Some(list) = list {
-                            filter.set(list);
-                        }
+                    if let Some(id) = target {
                         nav.push(Route::Detail { element: vec![id] });
                     }
                 },
