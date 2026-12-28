@@ -2208,3 +2208,65 @@ async fn a_program_that_is_not_used_is_logged_out_in_time() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+/// Nothing from elsewhere may run on a page people are logged in at, and none
+/// of the server's own can be put into somebody else's frame.
+#[tokio::test]
+async fn every_page_says_what_it_may_load() {
+    let Some(server) = server().await else { return };
+    let (admin, _) = admin_and_tenant(&server).await;
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let mut config = server.state.config.clone();
+    config.web_dir = Some(web.path().to_path_buf());
+    let (db, blobs) = (server.state.db.clone(), server.state.blobs.clone());
+    let app = cantara_server::app(cantara_server::state::AppState::new(config, db, blobs));
+    let get = async |path: &str, who: &As| {
+        let request = server.request("GET", path, who).body(Body::empty());
+        let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+        let policy = response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .unwrap_or_else(|| panic!("{path} has no policy"))
+            .to_str()
+            .unwrap()
+            .to_string();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (policy, String::from_utf8_lossy(&body).into_owned())
+    };
+
+    let authorize = format!(
+        "/authorize?client_id={DESKTOP_CLIENT_ID}&redirect_uri=http%3A%2F%2F127.0.0.1%3A5000%2F&code_challenge={}",
+        "a".repeat(43)
+    );
+    for (path, who) in [
+        ("/login", &As::Nobody),
+        ("/register", &As::Nobody),
+        ("/invite/unknown", &As::Nobody),
+        ("/device", &admin),
+        (&authorize, &admin),
+        ("/api/v1/docs", &As::Nobody),
+    ] {
+        let (policy, page) = get(path, who).await;
+        assert!(policy.contains("default-src 'none'"), "{path}: {policy}");
+        assert!(
+            policy.contains("frame-ancestors 'none'"),
+            "{path}: {policy}"
+        );
+        assert!(!page.contains("<script"), "{path}");
+        // Only here does the form lead on to the program that asked.
+        assert_eq!(
+            policy.contains("http:"),
+            path == authorize,
+            "{path}: {policy}"
+        );
+    }
+
+    let (policy, _) = get("/settings", &As::Nobody).await;
+    assert!(policy.contains("script-src 'self'"), "{policy}");
+    assert!(policy.contains("frame-ancestors 'self'"), "{policy}");
+    // A shared presentation may be shown in a congregation's own page.
+    let (policy, _) = get("/s/a-link", &As::Nobody).await;
+    assert!(policy.contains("script-src 'self'"), "{policy}");
+    assert!(!policy.contains("frame-ancestors"), "{policy}");
+}

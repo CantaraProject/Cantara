@@ -555,7 +555,7 @@ program alone.
 **S1 — Server and deployment.** `crates/cantara-server` (AGPL-3.0-or-later):
 axum, sqlx/PostgreSQL with migrations run on start, configuration from the
 environment, `/healthz` and `/readyz`. The OpenAPI document is generated with
-utoipa (`/api/v1/openapi.json`, rendered at `/api/v1/docs`) and committed as
+utoipa (`/api/v1/openapi.json`, readable at `/api/v1/docs`) and committed as
 `crates/cantara-server/openapi.json`. A test fails when the document no longer
 matches the code. Also built: a `Dockerfile` that builds the server and the
 web build in its server flavour, plus `deploy/docker-compose.yml` (PostgreSQL,
@@ -778,6 +778,13 @@ account, those of programs included. Whoever is connected to a presentation is
 asked again every 30 seconds whether they may be, and at once when its links
 are renewed; a membership, a grant, a login or a link that is gone ends the
 connection, a changed role takes effect without connecting again.
+
+**What a page may load.** Every page of the server says it in its
+Content-Security-Policy (`src/policy.rs`). The pages the server draws itself
+run no script and appear in nobody's frame. The web build runs scripts from the
+server's own address only, so abcjs, pdf.js and PptxGenJS are part of it and no
+longer come from a CDN. A presentation opened by its link may be shown in
+another page. `/api/v1/docs` is drawn by the server, without a script.
 
 ## And finally
 

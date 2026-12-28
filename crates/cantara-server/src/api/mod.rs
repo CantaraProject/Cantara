@@ -5,6 +5,7 @@
 
 use axum::Json;
 use axum::extract::DefaultBodyLimit;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use utoipa::OpenApi;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -17,6 +18,7 @@ pub mod account;
 pub mod grants;
 pub mod libraries;
 pub mod oidc_admin;
+mod reference;
 pub mod selections;
 pub mod sessions;
 pub mod settings;
@@ -148,18 +150,15 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
 /// The API, ready to be nested under `/api/v1`.
 pub fn routes(max_upload_bytes: u64) -> axum::Router<AppState> {
     let (router, document) = router(max_upload_bytes).split_for_parts();
+    let page = reference::page(&serde_json::to_value(&document).unwrap_or_default());
     router
         .route("/openapi.json", get(move || async move { Json(document) }))
-        .route("/docs", get(docs))
+        .route("/docs", get(move || docs(page)))
 }
 
-/// A readable reference, drawn by Scalar from the document above.
-async fn docs() -> axum::response::Html<&'static str> {
-    axum::response::Html(
-        r#"<!doctype html>
-<html><head><meta charset="utf-8"><title>Cantara API</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body><script id="api-reference" data-url="/api/v1/openapi.json"></script>
-<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.0"></script></body></html>"#,
-    )
+/// The document as a page to read.
+async fn docs(page: String) -> Response {
+    let mut response = axum::response::Html(page).into_response();
+    crate::policy::set(response.headers_mut(), crate::policy::OWN_PAGE);
+    response
 }

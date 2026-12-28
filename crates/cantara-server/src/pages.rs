@@ -20,6 +20,7 @@ use crate::auth::{MaybeUser, create_token, session_cookie};
 use crate::client_address::ClientAddress;
 use crate::error::AppError;
 use crate::invitations;
+use crate::policy;
 use crate::secrets::{hash_token, random_token};
 use crate::state::AppState;
 
@@ -66,7 +67,7 @@ pub fn safe_next(next: Option<&str>) -> String {
 }
 
 fn page(title: &str, body: &str) -> Response {
-    Html(format!(
+    let mut response = Html(format!(
         r#"<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Cantara</title>
@@ -90,7 +91,9 @@ hr {{ border: 0; border-top: 1px solid light-dark(#e1e4e8, #33373c); margin: 1.5
 <body><main>{body}</main></body></html>"#,
         title = escape(title),
     ))
-    .into_response()
+    .into_response();
+    policy::set(response.headers_mut(), policy::OWN_PAGE);
+    response
 }
 
 /// A page in the server's own plain look, for the pages other modules draw.
@@ -545,7 +548,9 @@ pub async fn authorize_page(
             ]
         )),
     );
-    page(t(lang, "Cantara verbinden", "Connect Cantara"), &body)
+    let mut response = page(t(lang, "Cantara verbinden", "Connect Cantara"), &body);
+    policy::set(response.headers_mut(), policy::AUTHORIZE_PAGE);
+    response
 }
 
 fn with_query(base: &str, pairs: &[(&str, &str)]) -> String {
