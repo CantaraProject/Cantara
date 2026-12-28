@@ -53,6 +53,7 @@ pub(crate) use office::OfficeScrollView;
 pub use picture::*;
 pub use renderer::*;
 use slide_timer::use_slide_timer;
+pub(crate) use slide_timer::use_timer_without_a_screen;
 pub use text::*;
 pub use video::*;
 

@@ -92,6 +92,14 @@ impl OpenWindows {
         windows.retain(|open| open.target != request.target);
         windows.push(request);
     }
+
+    /// Whether one of them shows the running presentation.
+    pub fn show_the_presentation(self) -> bool {
+        self.0
+            .read()
+            .iter()
+            .any(|open| matches!(open.page, WindowPage::View(_)))
+    }
 }
 
 /// Set by a presentation window that wants the presenter console shown in the
