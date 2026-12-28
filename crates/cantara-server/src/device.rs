@@ -4,9 +4,14 @@
 //!
 //! The device asks for a pair of codes (`POST /api/v1/auth/device`) and shows
 //! the short one with an address. Somebody opens that address anywhere, logs
-//! in, types the code in and says yes (`/device`). The device, which has been
-//! asking all along (`POST /api/v1/auth/device/token`), is then given a token
-//! like any other program.
+//! in, types the code in, is shown which device it belongs to and which account
+//! it will use, and says yes (`/device`). The device, which has been asking all
+//! along (`POST /api/v1/auth/device/token`), is then given a token like any
+//! other program.
+//!
+//! The code can come with the address, and then a stranger can send somebody
+//! the address of *their* device. What is shown before saying yes is all there
+//! is against that.
 
 use axum::Json;
 use axum::extract::{Form, Query, State};
@@ -203,27 +208,78 @@ fn page(body: &str) -> Response {
     crate::pages::plain_page("Gerät verbinden / Connect a device", body)
 }
 
-pub async fn device_page(user: MaybeUser, Query(query): Query<CodeQuery>) -> Response {
-    let code = query.code.unwrap_or_default();
-    if user.0.is_none() {
-        let next = format!("/device?code={code}");
+fn code_form() -> Response {
+    page(
+        r#"<h1>Gerät verbinden</h1>
+<p>Gib den Code ein, den das Gerät anzeigt. / Enter the code the device shows.</p>
+<form method="get" action="/device">
+<label for="code">Code</label>
+<input id="code" name="code" autocomplete="off" autocapitalize="characters" required autofocus>
+<button type="submit">Weiter / Continue</button>
+</form>"#,
+    )
+}
+
+fn unknown_code(code: &str) -> Response {
+    page(&format!(
+        "<h1>Unbekannter Code</h1><p class=\"error\">Den Code {} gibt es nicht (mehr). / That code is not known or has expired.</p>\
+         <a class=\"button\" href=\"/device\">Noch einmal / Again</a>",
+        escape(code)
+    ))
+}
+
+/// Asks for the code and then, once there is one, whether its device may in.
+pub async fn device_page(
+    State(state): State<AppState>,
+    user: MaybeUser,
+    Query(query): Query<CodeQuery>,
+) -> Response {
+    let code = normalise_user_code(&query.code.unwrap_or_default());
+    let Some(user) = user.0 else {
+        let next = if code.is_empty() {
+            "/device".to_string()
+        } else {
+            format!("/device?code={code}")
+        };
         let encoded: String = url::form_urlencoded::byte_serialize(next.as_bytes()).collect();
         return (
             StatusCode::SEE_OTHER,
             [(LOCATION, format!("/login?next={encoded}"))],
         )
             .into_response();
+    };
+    if code.is_empty() {
+        return code_form();
     }
+    let waiting: Result<Option<String>, _> = sqlx::query_scalar(
+        "SELECT device_name FROM device_codes
+          WHERE user_code = $1 AND expires_at > now() AND user_uuid IS NULL AND NOT denied",
+    )
+    .bind(&code)
+    .fetch_optional(&state.db)
+    .await;
+    let device = match waiting {
+        Ok(Some(device)) if device.is_empty() => "Cantara".to_string(),
+        Ok(Some(device)) => device,
+        Ok(None) => return unknown_code(&code),
+        Err(error) => return crate::pages::error_page(&error.to_string()),
+    };
     page(&format!(
         r#"<h1>Gerät verbinden</h1>
-<p>Gib den Code ein, den das Gerät anzeigt. / Enter the code the device shows.</p>
+<p>Dieses Gerät möchte sich mit deinem Konto anmelden. / This device asks to log in with your account.</p>
+<p><strong>{device}</strong></p>
+<p>Code: <strong>{code}</strong></p>
+<p class="muted">Angemeldet als / Logged in as {account}</p>
+<p>Erlaube es nur, wenn das Gerät vor dir steht und genau diesen Code anzeigt. Hat dir jemand diesen Link geschickt, lehne ab. /
+Only allow it if the device is in front of you and shows this very code. If somebody sent you this link, deny it.</p>
 <form method="post" action="/device">
-<label for="user_code">Code</label>
-<input id="user_code" name="user_code" value="{}" autocomplete="off" autocapitalize="characters" required autofocus>
+<input type="hidden" name="user_code" value="{code}">
 <button type="submit" name="decision" value="allow">Erlauben / Allow</button>
 <button type="submit" name="decision" value="deny" class="secondary">Ablehnen / Deny</button>
 </form>"#,
-        escape(&code)
+        device = escape(&device),
+        code = escape(&code),
+        account = escape(&user.email),
     ))
 }
 
@@ -262,11 +318,7 @@ pub async fn device_submit(
         } else {
             "<h1>Abgelehnt</h1><p>Das Gerät wurde nicht angemeldet. / The device was not logged in.</p>"
         }),
-        Ok(_) => page(&format!(
-            "<h1>Unbekannter Code</h1><p class=\"error\">Den Code {} gibt es nicht (mehr). / That code is not known or has expired.</p>\
-             <a class=\"button\" href=\"/device\">Noch einmal / Again</a>",
-            escape(&code)
-        )),
+        Ok(_) => unknown_code(&code),
         Err(error) => crate::pages::error_page(&error.to_string()),
     }
 }

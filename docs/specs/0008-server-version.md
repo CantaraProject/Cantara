@@ -570,7 +570,8 @@ Self-registration can be switched on, and an invitation allows registration
 even where it is off. Browser sessions are HTTP-only cookies; a request that
 carries the cookie, changes something and comes from another origin is
 refused. A desktop program gets an API token through the authorisation-code
-flow with PKCE to a loopback port. Tokens can be listed and revoked, and a
+flow with PKCE to a loopback port. It ends after 180 days without use
+(`CANTARA_PROGRAM_DAYS`). Tokens can be listed and revoked, and a
 user can export their data and delete their account. Attempts to log in are
 limited to ten a minute per account and, where the address of the client is
 known (`CANTARA_BEHIND_PROXY` behind a reverse proxy), a hundred per address.
@@ -678,7 +679,8 @@ it is put into the running order or opened in the detail view
 
 **Device-code login (RFC 8628).** `POST /auth/device` gives a device a code to
 show. The user types it in at `/device` on any device where they are logged
-in, and the device, polling `POST /auth/device/token`, receives a token.
+in, is shown the device's name and the account it will use, and allows it. The
+device, polling `POST /auth/device/token`, receives a token.
 Requests that poll too often are answered with `slow_down`. The program offers
 it as *Log in with a code* next to the browser login.
 

@@ -1182,11 +1182,36 @@ async fn a_device_without_a_browser_is_let_in_by_code() {
     let (_, error) = poll(device.device_code.clone()).await;
     assert_eq!(error.unwrap().code, "slow_down", "asked again at once");
 
-    // Somebody logged in types the code in, the way the page sends it.
+    // Somebody logged in types the code in and is shown what they let in.
+    let page = |path: String, who: As| async move {
+        let request = server.request("GET", &path, &who).body(Body::empty());
+        let (status, body, headers) = server.send(request.unwrap()).await;
+        (status, String::from_utf8(body).unwrap(), headers)
+    };
+    let typed = device.user_code.to_lowercase().replace('-', " ");
+    let (status, asked, _) = page(
+        format!("/device?code={}", typed.replace(' ', "+")),
+        admin.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for shown in ["Notenpult", "admin@example.org", &device.user_code] {
+        assert!(asked.contains(shown), "{shown} is not in {asked}");
+    }
+    // Without a code there is nothing to say yes to, and whoever is not logged
+    // in is not told what is waiting.
+    let (_, asked, _) = page("/device".to_string(), admin.clone()).await;
+    assert!(!asked.contains("Allow"), "{asked}");
+    let (status, _, headers) = page(format!("/device?code={}", device.user_code), As::Nobody).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        headers[header::LOCATION],
+        format!("/login?next=%2Fdevice%3Fcode%3D{}", device.user_code)
+    );
+
     let As::Cookie(cookie) = admin else {
         unreachable!()
     };
-    let typed = device.user_code.to_lowercase().replace('-', " ");
     let request = Request::post("/device")
         .header(header::COOKIE, format!("{SESSION_COOKIE}={cookie}"))
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -2142,5 +2167,44 @@ async fn an_unknown_address_takes_as_long_as_a_wrong_password() {
     assert!(
         unknown * 3 > known && known * 3 > unknown,
         "{known:?} with an account, {unknown:?} without"
+    );
+}
+
+#[tokio::test]
+async fn a_program_that_is_not_used_is_logged_out_in_time() {
+    let Some(server) = server().await else { return };
+    let (admin, _) = admin_and_tenant(&server).await;
+    let me: Me = server.ok("GET", "/me", &admin, None).await;
+    let token = cantara_server::auth::create_token(&server.state, me.user.uuid, "api", "Laptop")
+        .await
+        .unwrap();
+    let program = As::Bearer(token);
+    let days_left = || async {
+        let tokens: Vec<ApiTokenInfo> = server.ok("GET", "/me/tokens", &admin, None).await;
+        let left = tokens[0].expires_at.expect("an end") - chrono::Utc::now();
+        left.num_hours() as f64 / 24.0
+    };
+    let set_end = |days: i32| {
+        sqlx::query(
+            "UPDATE auth_tokens SET last_used_at = NULL, expires_at = now() + make_interval(days => $1)
+              WHERE kind = 'api'",
+        )
+        .bind(days)
+        .execute(&server.state.db)
+    };
+    assert!(days_left().await > 179.0);
+
+    // Used shortly before its end, it has its whole time again.
+    set_end(1).await.unwrap();
+    assert_eq!(
+        server.status("GET", "/me", &program, None).await,
+        StatusCode::OK
+    );
+    assert!(days_left().await > 179.0);
+
+    set_end(-1).await.unwrap();
+    assert_eq!(
+        server.status("GET", "/me", &program, None).await,
+        StatusCode::UNAUTHORIZED
     );
 }

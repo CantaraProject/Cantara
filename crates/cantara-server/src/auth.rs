@@ -16,7 +16,7 @@ use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method};
 use cantara_api::{ResourceKind, Role, SESSION_COOKIE};
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -55,16 +55,27 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
         .map(|token| token.trim().to_string())
 }
 
-/// The user a token belongs to, if it is valid. Keeps a used token alive: a
-/// browser session lasts [`Config::session_days`](crate::config::Config) from
-/// its last use, not from logging in.
+/// When a token that is used now ends. A browser session lasts
+/// [`Config::session_days`](crate::config::Config) from its last use, a
+/// program's token [`Config::program_days`](crate::config::Config).
+fn expiry(state: &AppState, kind: &str) -> DateTime<Utc> {
+    Utc::now()
+        + Duration::days(if kind == "session" {
+            state.config.session_days
+        } else {
+            state.config.program_days
+        })
+}
+
+/// The user a token belongs to, if it is valid. Keeps a used token alive: it
+/// ends some time after its last use, not after logging in.
 pub async fn user_of_token(state: &AppState, token: &str) -> AppResult<Option<CurrentUser>> {
     let row: Option<(Uuid, String, String, bool, Uuid, String)> = sqlx::query_as(
         "SELECT u.uuid, u.email, u.display_name, u.is_server_admin, t.uuid, t.kind
            FROM auth_tokens t JOIN users u ON u.uuid = t.user_uuid
           WHERE t.token_hash = $1
             AND NOT u.disabled
-            AND (t.expires_at IS NULL OR t.expires_at > now())",
+            AND t.expires_at > now()",
     )
     .bind(hash_token(token))
     .fetch_optional(&state.db)
@@ -76,18 +87,13 @@ pub async fn user_of_token(state: &AppState, token: &str) -> AppResult<Option<Cu
 
     // Written at most every few minutes, so that reading does not turn every
     // request into a write.
-    let extend = if kind == "session" {
-        Some(Utc::now() + Duration::days(state.config.session_days))
-    } else {
-        None
-    };
     sqlx::query(
         "UPDATE auth_tokens
-            SET last_used_at = now(), expires_at = COALESCE($2, expires_at)
+            SET last_used_at = now(), expires_at = $2
           WHERE uuid = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '5 minutes')",
     )
     .bind(token_uuid)
-    .bind(extend)
+    .bind(expiry(state, &kind))
     .execute(&state.db)
     .await?;
 
@@ -188,7 +194,8 @@ impl FromRequestParts<AppState> for CurrentUser {
     }
 }
 
-/// Starts a browser session for `user` and returns its token.
+/// Logs `user` in, in a browser (`session`) or a program (`api`), and returns
+/// the token.
 pub async fn create_token(
     state: &AppState,
     user: Uuid,
@@ -196,8 +203,6 @@ pub async fn create_token(
     name: &str,
 ) -> AppResult<String> {
     let token = random_token()?;
-    let expires =
-        (kind == "session").then(|| Utc::now() + Duration::days(state.config.session_days));
     sqlx::query(
         "INSERT INTO auth_tokens (uuid, user_uuid, token_hash, kind, name, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6)",
@@ -207,7 +212,7 @@ pub async fn create_token(
     .bind(hash_token(&token))
     .bind(kind)
     .bind(name)
-    .bind(expires)
+    .bind(expiry(state, kind))
     .execute(&state.db)
     .await?;
     Ok(token)
@@ -233,7 +238,7 @@ pub async fn create_session_for_password(
     .bind(Uuid::now_v7())
     .bind(user)
     .bind(hash_token(&token))
-    .bind(Utc::now() + Duration::days(state.config.session_days))
+    .bind(expiry(state, "session"))
     .bind(password_hash)
     .execute(&state.db)
     .await?;
