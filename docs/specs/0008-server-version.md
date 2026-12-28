@@ -609,7 +609,9 @@ client. It finds out who is logged in (or sends them to `/login`) and turns
 the libraries they may use into repositories. An administration page
 (`/admin`) is shared by the web build and the desktop: libraries with upload,
 ZIP import and sharing; members and the admin role; invitations; groups and
-their members.
+their members. Above them stand the organisations the user administers, to
+rename or to administer one that is not the program's own. A server
+administrator creates organisations there; deleting one is not possible.
 
 **S8 — Presentations through the server.** Sessions with links to watch and to
 control, and the anonymous control switch. The socket sends the whole

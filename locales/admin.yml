@@ -170,3 +170,39 @@ admin:
   logout:
     en: Log out
     de: Abmelden
+  tenants:
+    en: Organisations
+    de: Organisationen
+  tenants_none:
+    en: There is no organisation on this server yet.
+    de: Auf diesem Server gibt es noch keine Organisation.
+  no_tenant:
+    en: Your account belongs to no organisation on this server.
+    de: Dein Konto gehört auf diesem Server zu keiner Organisation.
+  tenant_add:
+    en: New organisation
+    de: Neue Organisation
+  tenant_name:
+    en: Name of the organisation
+    de: Name der Organisation
+  tenant_slug:
+    en: Short name
+    de: Kurzname
+  tenant_slug_hint:
+    en: Lowercase letters, digits and dashes
+    de: Kleinbuchstaben, Ziffern und Bindestriche
+  tenant_slug_taken:
+    en: Another organisation has that short name already.
+    de: Diesen Kurznamen hat schon eine andere Organisation.
+  tenant_create:
+    en: Create organisation
+    de: Organisation anlegen
+  tenant_created:
+    en: "\"%{name}\" was created. Its members, groups and libraries are below."
+    de: "„%{name}“ ist angelegt. Mitglieder, Gruppen und Bibliotheken stehen darunter."
+  tenant_rename:
+    en: Rename
+    de: Umbenennen
+  tenant_single:
+    en: This server is set up for one organisation. Whoever registers without an invitation becomes a member of the oldest one. With CANTARA_SINGLE_TENANT=false they belong to none until they are invited.
+    de: Dieser Server ist für eine einzige Organisation eingerichtet. Wer sich ohne Einladung registriert, wird Mitglied der ältesten. Mit CANTARA_SINGLE_TENANT=false gehören neue Konten zu keiner, bis sie eingeladen werden.
