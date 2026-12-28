@@ -487,11 +487,10 @@ fn SpecificOptions(
                 }
             }
             div {
-                div { role: "group",
+                label {
                     input {
                         r#type: "checkbox",
                         role: "switch",
-                        id: "timer-enabled-{item_index}",
                         checked: timer_enabled,
                         onchange: move |evt| {
                             let checked = evt.checked();
@@ -505,11 +504,7 @@ fn SpecificOptions(
                             }
                         },
                     }
-                    label {
-                        r#for: "timer-enabled-{item_index}",
-                        style: "margin-left: 4px;",
-                        {t!("selection.presentation_options.timer.label").to_string()}
-                    }
+                    {t!("selection.presentation_options.timer.label").to_string()}
                 }
                 if timer_enabled {
                     label {
