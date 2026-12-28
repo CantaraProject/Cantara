@@ -84,8 +84,8 @@ pub async fn run(db: &PgPool, config: &Config) -> AppResult<()> {
 
     let admin = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO users (uuid, email, display_name, password_hash, is_server_admin)
-         VALUES ($1, $2, $3, $4, true)",
+        "INSERT INTO users (uuid, email, display_name, password_hash, is_server_admin, email_verified)
+         VALUES ($1, $2, $3, $4, true, true)",
     )
     .bind(admin)
     .bind(email)

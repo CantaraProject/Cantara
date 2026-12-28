@@ -565,12 +565,7 @@ async fn create_unasked(
         display_name: name.to_string(),
         is_server_admin: false,
     };
-    sqlx::query("INSERT INTO users (uuid, email, display_name) VALUES ($1, $2, $3)")
-        .bind(user.uuid)
-        .bind(&user.email)
-        .bind(&user.display_name)
-        .execute(&state.db)
-        .await?;
+    insert_user(state, &user, state.config.single_tenant).await?;
     sqlx::query(
         "INSERT INTO oidc_identities (uuid, user_uuid, provider, subject) VALUES ($1, $2, $3, $4)",
     )
@@ -624,6 +619,73 @@ fn out_of_reach() -> AppError {
     )
 }
 
+async fn insert_user(state: &AppState, user: &CurrentUser, email_verified: bool) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO users (uuid, email, display_name, email_verified) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(user.uuid)
+    .bind(&user.email)
+    .bind(&user.display_name)
+    .bind(email_verified)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Takes from an account whose address nobody has shown to be theirs whatever
+/// its maker could still get in with, before it is opened to the person the
+/// address belongs to.
+///
+/// Registering asks for an address and does not check it. Somebody could make
+/// an account in another's name, wait for them to log in through their provider
+/// and be in the same account from then on, with every invitation the other
+/// takes up. Whoever did make it themselves loses the password, and can set a
+/// new one.
+///
+/// `proven` says whether the address counts as shown from now on.
+async fn shut_strangers_out(state: &AppState, user: &CurrentUser, proven: bool) -> AppResult<()> {
+    let mut tx = state.db.begin().await?;
+    // The row stays locked to the end, see `auth::create_session_for_password`.
+    let (verified, has_password): (bool, bool) = sqlx::query_as(
+        "SELECT email_verified, password_hash IS NOT NULL FROM users WHERE uuid = $1 FOR UPDATE",
+    )
+    .bind(user.uuid)
+    .fetch_one(&mut *tx)
+    .await?;
+    if verified || !(proven || has_password) {
+        return Ok(());
+    }
+    sqlx::query("UPDATE users SET password_hash = NULL, email_verified = $2 WHERE uuid = $1")
+        .bind(user.uuid)
+        .bind(proven)
+        .execute(&mut *tx)
+        .await?;
+    for ways_in in [
+        "DELETE FROM auth_tokens WHERE user_uuid = $1",
+        // Tokens about to be fetched.
+        "DELETE FROM auth_codes WHERE user_uuid = $1",
+        "DELETE FROM device_codes WHERE user_uuid = $1",
+    ] {
+        sqlx::query(ways_in)
+            .bind(user.uuid)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if proven {
+        // Logins through a provider that vouched for less.
+        sqlx::query("DELETE FROM oidc_identities WHERE user_uuid = $1")
+            .bind(user.uuid)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    tracing::info!(
+        "the account {} was opened by a login provider for the first time; its earlier logins are gone",
+        user.uuid
+    );
+    Ok(())
+}
+
 /// The account behind what a provider said. `tenant` is the organisation whose
 /// own provider it is, and `None` for one of the whole server.
 async fn find_or_create(
@@ -662,6 +724,10 @@ async fn find_or_create(
     }
 
     let email = email.filter(|_| verified).ok_or(AppError::Forbidden)?;
+    // Whose address it is, a provider of the whole server says for everybody.
+    // An organisation's own says it for that organisation, which is everybody
+    // only where there is no other.
+    let proven = tenant.is_none() || state.config.single_tenant;
     let invitation: Option<String> = sqlx::query_scalar(
         "SELECT uuid::text FROM invitations WHERE lower(email) = lower($1) AND accepted_at IS NULL AND expires_at > now()
             AND ($2::uuid IS NULL OR tenant_uuid = $2)
@@ -693,6 +759,7 @@ async fn find_or_create(
             {
                 return Err(out_of_reach());
             }
+            shut_strangers_out(state, &user, proven).await?;
             user
         }
         None => {
@@ -705,12 +772,7 @@ async fn find_or_create(
                 display_name: name.to_string(),
                 is_server_admin: false,
             };
-            sqlx::query("INSERT INTO users (uuid, email, display_name) VALUES ($1, $2, $3)")
-                .bind(user.uuid)
-                .bind(&user.email)
-                .bind(&user.display_name)
-                .execute(&state.db)
-                .await?;
+            insert_user(state, &user, proven).await?;
             crate::api::account::admit(state, &user, None).await?;
             user
         }

@@ -693,3 +693,162 @@ async fn a_provider_inside_the_servers_network_is_not_asked() {
     let sent = server.get("/auth/oidc/zentral", None).await;
     assert_eq!(sent.status, StatusCode::SEE_OTHER, "{}", sent.body);
 }
+
+impl TestServer {
+    /// Sends `body` to an address anybody may ask.
+    async fn post(&self, path: &str, body: Value) -> Answer {
+        self.send(
+            Request::post(format!("{API_PREFIX}{path}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+    }
+
+    async fn register(&self, email: &str, password: &str) -> String {
+        let answer = self
+            .post(
+                "/auth/register",
+                json!({ "email": email, "password": password, "display_name": "Hildegard" }),
+            )
+            .await;
+        answer.cookie.expect("registration is open")
+    }
+
+    /// Whether `password` opens the account of `email`.
+    async fn opens(&self, email: &str, password: &str) -> bool {
+        self.post(
+            "/auth/login",
+            json!({ "email": email, "password": password }),
+        )
+        .await
+        .cookie
+        .is_some()
+    }
+
+    async fn status_of_me(&self, cookie: &str) -> StatusCode {
+        self.json("GET", "/me", cookie, None).await.0
+    }
+}
+
+/// Somebody registers with another's address and waits for them to come.
+#[tokio::test]
+async fn an_account_made_in_somebody_elses_name_does_not_stay_open_to_its_maker() {
+    let idp = start_idp().await;
+    let Some(server) = server_with(&idp, |config| config.registration_open = true).await else {
+        return;
+    };
+    let email = "hildegard@bistum.example";
+    let stranger = server.register(email, "known to a stranger").await;
+
+    // She is to run the organisation.
+    let admin = server.admin().await;
+    let tenant = server.me(&admin).await.tenants[0].tenant.uuid;
+    let (_, groups) = server
+        .json("GET", &format!("/tenants/{tenant}/groups"), &admin, None)
+        .await;
+    let admins = groups[0]["uuid"].clone();
+    let (status, invited) = server
+        .json(
+            "POST",
+            &format!("/tenants/{tenant}/invitations"),
+            &admin,
+            Some(json!({ "email": email, "group": admins, "role": "member" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+
+    let hildegard = person(email);
+    let hers = server
+        .log_in(&idp, "/auth/oidc/zentral", &hildegard, None)
+        .await
+        .cookie
+        .expect("she gets in");
+    assert!(server.me(&hers).await.tenants[0].is_admin);
+
+    assert_eq!(
+        server.status_of_me(&stranger).await,
+        StatusCode::UNAUTHORIZED,
+        "the stranger's session is over"
+    );
+    assert!(!server.opens(email, "known to a stranger").await);
+
+    // A password she sets herself stays, whichever way she comes in next.
+    let (status, _) = server
+        .json(
+            "PATCH",
+            "/me",
+            &hers,
+            Some(json!({ "password": "known to her alone" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    add_provider(&server, &admin, tenant, &idp.base, false).await;
+    let again = Person {
+        subject: "the same, elsewhere".to_string(),
+        ..hildegard
+    };
+    server
+        .log_in(&idp, "/auth/oidc/t/default/bistum", &again, None)
+        .await
+        .cookie
+        .expect("she gets in there too");
+    assert!(server.opens(email, "known to her alone").await);
+    assert_eq!(server.status_of_me(&hers).await, StatusCode::OK);
+}
+
+/// Where there are several organisations, what one's own provider says about
+/// an address proves nothing to the others.
+#[tokio::test]
+async fn an_organisation_cannot_vouch_for_an_address_beyond_itself() {
+    let idp = start_idp().await;
+    let Some(server) = server_with(&idp, |config| {
+        config.registration_open = true;
+        config.single_tenant = false;
+    })
+    .await
+    else {
+        return;
+    };
+    let admin = server.admin().await;
+    let (_, tenant) = server
+        .json(
+            "POST",
+            "/tenants",
+            &admin,
+            Some(json!({ "name": "Default", "slug": "default" })),
+        )
+        .await;
+    let tenant: Uuid = serde_json::from_value(tenant["uuid"].clone()).expect("a tenant");
+    add_provider(&server, &admin, tenant, &idp.base, true).await;
+
+    // Its people log in through it, and one of them claims to be Hildegard
+    // and then sets a password.
+    let email = "hildegard@bistum.example";
+    let claimed = server
+        .log_in(&idp, "/auth/oidc/t/default/bistum", &person(email), None)
+        .await
+        .cookie
+        .expect("the organisation lets its people in");
+    let (status, _) = server
+        .json(
+            "PATCH",
+            "/me",
+            &claimed,
+            Some(json!({ "password": "known to a stranger" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    server
+        .log_in(&idp, "/auth/oidc/zentral", &person(email), None)
+        .await
+        .cookie
+        .expect("she gets in");
+    assert_eq!(
+        server.status_of_me(&claimed).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(!server.opens(email, "known to a stranger").await);
+}
