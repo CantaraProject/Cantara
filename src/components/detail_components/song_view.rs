@@ -583,6 +583,11 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
                 },
             }
         }
+        div {
+            if settings.read().notation_title {
+                h4 { class: "detail-notation-title", "{song.title}" }
+            }
+        }
         // In an element of its own: Dioxus 0.8.0-alpha.4 panics when an `if`
         // comes to be empty and a component right after it changes what it
         // consists of in the same step.
