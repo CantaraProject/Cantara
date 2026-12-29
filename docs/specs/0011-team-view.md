@@ -72,6 +72,16 @@ The notes are written in one of two ways, chosen in the view:
 The words in the compact notes are drawn by abcjs, so they are framed in the
 page, by [`team_follow_inline.js`](../../assets/team_follow_inline.js).
 
+## The controls
+
+The page belongs to the notes, so the controls take two lines at most, on a phone
+as well, and none below the page. The first is the way through the presentation:
+back, the list of elements, where one is, and on. The second is what is shown:
+following, the way of looking and the size.
+
+Where the bar is narrow, the way of looking and the way the notes are written are
+one list ("Notes · Compact"). From 75rem on both are buttons.
+
 ## The overview
 
 Every element can also be looked at as part of the whole: the slides of all

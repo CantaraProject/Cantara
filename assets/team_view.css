@@ -7,7 +7,8 @@
     background-color: var(--pico-background-color);
 }
 
-/* The two bars. Nothing in them may take the room the notes are to have, so
+/* The bar: the way through the presentation, and what is shown of it. Two
+   lines at most, on a phone as well. Nothing in it may take the room the notes are to have, so
    Pico's margins and its full-width controls go. */
 .team-bar {
     display: flex;
@@ -41,8 +42,51 @@
 }
 
 .team-size {
-    /* At the end of the bar, together with the way out. */
+    flex: none;
     margin-left: auto !important;
+}
+
+.team-paging,
+.team-options {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+}
+
+/* The first line together with the way out, whatever is in it. */
+.team-paging {
+    flex: 1 1 0;
+    gap: 0.5rem;
+}
+
+.team-paging > button {
+    flex: none;
+}
+
+.team-position {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.team-options {
+    flex: 1 1 100%;
+}
+
+/* What is there twice: written out, and for a bar without room for that. */
+.team-bar .team-wide {
+    display: none;
+}
+
+.team-bar select {
+    min-width: 0;
+    height: auto;
+    padding-block: 0.35rem;
+    text-overflow: ellipsis;
+}
+
+.team-bar .team-mode-choice {
+    flex: 0 1 auto;
 }
 
 .team-size-now {
@@ -50,11 +94,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.team-bar > .team-elements {
-    flex: 1 1 100%;
-    min-width: 0;
-    height: auto;
-    padding-block: 0.35rem;
+.team-bar .team-elements {
+    flex: 1 1 0;
 }
 
 .team-body {
@@ -77,7 +118,34 @@
 
 /* From here on there is a list beside the page (see `.jump-sidebar`). */
 @media (min-width: 62rem) {
-    .team-bar > .team-elements {
+    .team-bar .team-elements {
+        display: none;
+    }
+
+    /* Without the list of elements all of it goes into one line. */
+    .team-paging {
+        flex: none;
+    }
+
+    .team-options {
+        flex: 1 1 auto;
+    }
+
+    .team-leave {
+        order: 1;
+    }
+}
+
+@media (min-width: 75rem) {
+    .team-bar .team-wide {
+        display: revert;
+    }
+
+    .team-bar [role="group"].team-wide {
+        display: inline-flex;
+    }
+
+    .team-bar .team-narrow {
         display: none;
     }
 }
@@ -197,6 +265,18 @@
         min-width: 3.75rem;
     }
 
+    /* The list beside it says which element it is. */
+    .team-position > strong:not(:only-child),
+    .team-position-dot {
+        display: none;
+    }
+
+    .team-bar select {
+        padding-left: 0.5rem;
+        padding-right: 1.75rem;
+        background-position: center right 0.4rem;
+    }
+
     .team-stage {
         padding: 0.5rem;
     }
@@ -208,11 +288,6 @@
         min(100cqw, 100cqh * var(--slide-width) / var(--slide-height)) * var(--size)
     );
     margin-inline: auto;
-}
-
-.team-paging {
-    justify-content: space-between;
-    border-top: 1px solid var(--pico-border-color);
 }
 
 .team-empty {

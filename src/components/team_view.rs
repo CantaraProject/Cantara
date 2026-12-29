@@ -228,6 +228,15 @@ pub fn TeamView(
     let live_chapter = live().map(|live| live.chapter);
     let sung = part_being_sung(&shown, place.chapter, live());
     let notes = preferences.read().notes;
+    let choices: Vec<(TeamMode, Option<NotesLayout>)> = TeamMode::available_for(chapter)
+        .into_iter()
+        .flat_map(|offered| match offered {
+            TeamMode::Notes => NotesLayout::ALL
+                .map(|layout| (offered, Some(layout)))
+                .to_vec(),
+            _ => vec![(offered, None)],
+        })
+        .collect();
     let live_label = t!("team.live").to_string();
     let page = match mode {
         TeamMode::Overview => "overview".to_string(),
@@ -254,94 +263,155 @@ pub fn TeamView(
             },
 
             header { class: "top-bar team-bar",
-                // The list beside the page, where there is no room for one.
-                select {
-                    class: "team-elements",
-                    aria_label: t!("presenter.chapters").to_string(),
-                    // Its own arrow keys choose an element.
-                    onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
-                    onchange: move |event| {
-                        if let Ok(chapter) = event.value().parse() {
-                            go_to(Place { chapter, slide: 0 });
-                        }
-                    },
-                    for (index , name) in names.iter().enumerate() {
-                        option {
-                            key: "{index}",
-                            value: "{index}",
-                            selected: index == place.chapter,
-                            if live_chapter == Some(index) { "● {name}" } else { "{name}" }
-                        }
+                div { class: "team-paging",
+                    button {
+                        r#type: "button",
+                        class: "secondary",
+                        aria_label: t!("presenter.previous").to_string(),
+                        disabled: place.after(back, &shown).is_none(),
+                        onclick: move |_| step(back),
+                        Icon { icon: FaChevronLeft }
                     }
-                }
-                label { class: "team-sync", title: t!("team.sync_help").to_string(),
-                    input {
-                        r#type: "checkbox",
-                        role: "switch",
-                        checked: reader.read().synced,
-                        onchange: move |event| reader.write().synced = event.checked(),
-                    }
-                    { t!("team.sync").to_string() }
-                }
-                div { role: "group", class: "detail-tabs team-modes",
-                    for offered in TeamMode::available_for(chapter) {
-                        button {
-                            key: "{offered.label_key()}",
-                            r#type: "button",
-                            class: if offered != mode { "outline" },
-                            aria_pressed: if offered == mode { "true" } else { "false" },
-                            onclick: move |_| preferences.write().mode = offered,
-                            { t!(offered.label_key()).to_string() }
+                    // The list beside the page, where there is no room for one.
+                    select {
+                        class: "team-elements",
+                        aria_label: t!("presenter.chapters").to_string(),
+                        // Its own arrow keys choose an element.
+                        onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                        onchange: move |event| {
+                            if let Ok(chapter) = event.value().parse() {
+                                go_to(Place { chapter, slide: 0 });
+                            }
+                        },
+                        for (index , name) in names.iter().enumerate() {
+                            option {
+                                key: "{index}",
+                                value: "{index}",
+                                selected: index == place.chapter,
+                                if live_chapter == Some(index) { "● {name}" } else { "{name}" }
+                            }
                         }
                     }
+                    span { class: "team-position", aria_live: "polite",
+                        strong { "{place.chapter + 1} / {shown.len()}" }
+                        if mode == TeamMode::Slides && chapter.slides.len() > 1 {
+                            span { class: "team-position-dot", " · " }
+                            { t!("team.slide_of", slide = place.slide + 1, count = chapter.slides.len()).to_string() }
+                        }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "secondary",
+                        aria_label: t!("presenter.next").to_string(),
+                        disabled: place.after(forth, &shown).is_none(),
+                        onclick: move |_| step(forth),
+                        Icon { icon: FaChevronRight }
+                    }
                 }
-                if mode == TeamMode::Notes {
-                    div { role: "group", class: "detail-tabs team-notes-layout",
-                        for offered in NotesLayout::ALL {
+                LeaveButton { on_leave }
+                div { class: "team-options",
+                    label { class: "team-sync", title: t!("team.sync_help").to_string(),
+                        input {
+                            r#type: "checkbox",
+                            role: "switch",
+                            aria_label: t!("team.sync").to_string(),
+                            checked: reader.read().synced,
+                            onchange: move |event| reader.write().synced = event.checked(),
+                        }
+                        span { class: "team-wide", { t!("team.sync").to_string() } }
+                        span { class: "team-narrow", { t!("team.sync_short").to_string() } }
+                    }
+                    div { role: "group", class: "detail-tabs team-wide team-modes",
+                        for offered in TeamMode::available_for(chapter) {
                             button {
                                 key: "{offered.label_key()}",
                                 r#type: "button",
-                                class: if offered != notes { "outline" },
-                                aria_pressed: if offered == notes { "true" } else { "false" },
-                                title: t!(offered.help_key()).to_string(),
-                                onclick: move |_| preferences.write().notes = offered,
+                                class: if offered != mode { "outline" },
+                                aria_pressed: if offered == mode { "true" } else { "false" },
+                                onclick: move |_| preferences.write().mode = offered,
                                 { t!(offered.label_key()).to_string() }
                             }
                         }
                     }
-                }
-                div { class: "team-size", role: "group", aria_label: t!("team.size").to_string(),
-                    button {
-                        r#type: "button",
-                        class: "outline secondary",
-                        title: t!("team.smaller").to_string(),
-                        aria_label: t!("team.smaller").to_string(),
-                        disabled: size <= TeamSizes::SMALLEST,
-                        onclick: move |_| resize(false),
-                        "−"
+                    if mode == TeamMode::Notes {
+                        div { role: "group", class: "detail-tabs team-wide team-notes-layout",
+                            for offered in NotesLayout::ALL {
+                                button {
+                                    key: "{offered.label_key()}",
+                                    r#type: "button",
+                                    class: if offered != notes { "outline" },
+                                    aria_pressed: if offered == notes { "true" } else { "false" },
+                                    title: t!(offered.help_key()).to_string(),
+                                    onclick: move |_| preferences.write().notes = offered,
+                                    { t!(offered.label_key()).to_string() }
+                                }
+                            }
+                        }
                     }
-                    // The number in the middle is also the way back.
-                    button {
-                        r#type: "button",
-                        class: "outline secondary team-size-now",
-                        title: t!("team.size_reset").to_string(),
-                        onclick: move |_| {
-                            let normal = TeamSizes::default().of(mode);
-                            preferences.write().sizes.set(mode, normal);
+                    // Both groups of buttons in one list, where they have no
+                    // room beside each other.
+                    select {
+                        class: "team-narrow team-mode-choice",
+                        aria_label: t!("team.view_as").to_string(),
+                        onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                        onchange: {
+                            let choices = choices.clone();
+                            move |event: Event<FormData>| {
+                                let chosen = event.value().parse().ok();
+                                let Some(&(mode, notes)) =
+                                    chosen.and_then(|index: usize| choices.get(index))
+                                else {
+                                    return;
+                                };
+                                let mut preferences = preferences.write();
+                                preferences.mode = mode;
+                                preferences.notes = notes.unwrap_or(preferences.notes);
+                            }
                         },
-                        "{size} %"
+                        for (index , (offered , written)) in choices.iter().copied().enumerate() {
+                            option {
+                                key: "{offered.label_key()}-{written:?}",
+                                value: "{index}",
+                                selected: offered == mode && written.is_none_or(|written| written == notes),
+                                { t!(offered.label_key()).to_string() }
+                                if let Some(written) = written {
+                                    { format!(" · {}", t!(written.label_key())) }
+                                }
+                            }
+                        }
                     }
-                    button {
-                        r#type: "button",
-                        class: "outline secondary",
-                        title: t!("team.larger").to_string(),
-                        aria_label: t!("team.larger").to_string(),
-                        disabled: size >= TeamSizes::LARGEST,
-                        onclick: move |_| resize(true),
-                        "+"
+                    div { class: "team-size", role: "group", aria_label: t!("team.size").to_string(),
+                        button {
+                            r#type: "button",
+                            class: "outline secondary",
+                            title: t!("team.smaller").to_string(),
+                            aria_label: t!("team.smaller").to_string(),
+                            disabled: size <= TeamSizes::SMALLEST,
+                            onclick: move |_| resize(false),
+                            "−"
+                        }
+                        // The number in the middle is also the way back.
+                        button {
+                            r#type: "button",
+                            class: "outline secondary team-size-now",
+                            title: t!("team.size_reset").to_string(),
+                            onclick: move |_| {
+                                let normal = TeamSizes::default().of(mode);
+                                preferences.write().sizes.set(mode, normal);
+                            },
+                            "{size} %"
+                        }
+                        button {
+                            r#type: "button",
+                            class: "outline secondary",
+                            title: t!("team.larger").to_string(),
+                            aria_label: t!("team.larger").to_string(),
+                            disabled: size >= TeamSizes::LARGEST,
+                            onclick: move |_| resize(true),
+                            "+"
+                        }
                     }
                 }
-                LeaveButton { on_leave }
             }
 
             div { class: "team-body",
@@ -415,31 +485,6 @@ pub fn TeamView(
                             }
                         }
                     }
-                }
-            }
-
-            footer { class: "bottom-bar team-bar team-paging",
-                button {
-                    r#type: "button",
-                    class: "secondary",
-                    aria_label: t!("presenter.previous").to_string(),
-                    disabled: place.after(back, &shown).is_none(),
-                    onclick: move |_| step(back),
-                    Icon { icon: FaChevronLeft }
-                }
-                span { aria_live: "polite",
-                    strong { "{place.chapter + 1} / {shown.len()}" }
-                    if mode == TeamMode::Slides && chapter.slides.len() > 1 {
-                        { format!(" · {}", t!("team.slide_of", slide = place.slide + 1, count = chapter.slides.len())) }
-                    }
-                }
-                button {
-                    r#type: "button",
-                    class: "secondary",
-                    aria_label: t!("presenter.next").to_string(),
-                    disabled: place.after(forth, &shown).is_none(),
-                    onclick: move |_| step(forth),
-                    Icon { icon: FaChevronRight }
                 }
             }
         }

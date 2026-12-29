@@ -9,7 +9,16 @@ const PASSWORD = 'band';
 const list = (page) => page.locator('.jump-sidebar-list');
 const current = (page) => list(page).locator('[aria-current="true"]');
 const sync = (page) => page.locator('.team-sync input');
-const mode = (page, name) => page.locator('.team-modes').getByRole('button', { name });
+
+/// Chooses what is shown: with a button, or from the list a narrow bar has.
+async function showAs(page, name) {
+  const list = page.locator('.team-mode-choice');
+  if (await list.isVisible()) {
+    await list.selectOption(await list.locator('option', { hasText: name }).first().getAttribute('value'));
+  } else {
+    await page.locator('.team-modes, .team-notes-layout').getByRole('button', { name }).click();
+  }
+}
 
 /// Opens the view and gives the password it asks for.
 async function openTeam(page) {
@@ -50,7 +59,7 @@ test('a song is shown with its notes and the verses that are sung', async ({ pag
   await expect(staff).toContainText('3.');
   await expect(staff).not.toContainText('2.');
 
-  await mode(page, /Text/).click();
+  await showAs(page, /Text/);
   const text = page.locator('.team-stage .detail-song-text');
   await expect(text).toContainText('Through many dangers');
   await expect(text).not.toContainText('taught my heart to fear');
@@ -122,7 +131,7 @@ test('the size is chosen on the device and stays there', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.team-size-now')).toHaveText('150 %');
   // Each way of looking has its own.
-  await mode(page, /Folien|Slides/).click();
+  await showAs(page, /Folien|Slides/);
   await expect(page.locator('.team-size-now')).toHaveText('100 %');
 });
 
@@ -153,7 +162,7 @@ test('larger notes are larger on a phone too', async ({ page }) => {
 
 test('a slide fits the page', async ({ page }) => {
   await openTeam(page);
-  await mode(page, /Folien|Slides/).click();
+  await showAs(page, /Folien|Slides/);
   const slide = page.locator('.team-slide');
   await expect(slide).toBeVisible();
   for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
@@ -190,7 +199,6 @@ test('switching it off closes it', async ({ page, request }) => {
   await expect(page.locator('.team-view')).toHaveCount(0);
 });
 
-const layout = (page, name) => page.locator('.team-notes-layout').getByRole('button', { name });
 const RED = 'rgb(198, 40, 40)';
 
 /// How far the marked verse is from the top of the page it is read on.
@@ -220,7 +228,7 @@ test('the verse being sung is marked in the text and scrolled to', async ({ page
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 800, height: 400 });
   await openTeam(page);
-  await mode(page, /Text/).click();
+  await showAs(page, /Text/);
   // The title belongs to no verse.
   await expect(page.locator('.team-stage .detail-song-part')).toHaveCount(2);
   await expect(page.locator('.team-stage [data-current]')).toHaveCount(0);
@@ -297,7 +305,7 @@ test('verses are spaced in numbers, which WebKit does not shrink with the zoom',
 test('the overview shows every slide and leads to it', async ({ page, request }) => {
   await page.setViewportSize({ width: 900, height: 420 });
   await openTeam(page);
-  await mode(page, /Übersicht|Overview/).click();
+  await showAs(page, /Übersicht|Overview/);
   const tiles = page.locator('.team-stage .presenter-grid-slide');
   await expect(page.locator('.team-stage .presenter-grid-chapter')).toHaveCount(3);
   expect(await tiles.count()).toBeGreaterThan(5);
@@ -325,7 +333,7 @@ test('the notes can be written out as they are sung', async ({ page, request }) 
   await page.setViewportSize({ width: 900, height: 420 });
   await openTeam(page);
   await expect(page.locator('.team-stage svg')).toHaveCount(1);
-  await layout(page, /Wie gesungen|As sung/).click();
+  await showAs(page, /Wie gesungen|As sung/);
   await expect(page.locator('.team-part svg')).toHaveCount(2);
 
   await next(request);
@@ -344,7 +352,7 @@ test('the notes can be written out as they are sung', async ({ page, request }) 
 
 test('the slide in the room is marked', async ({ page, request }) => {
   await openTeam(page);
-  await mode(page, /Folien|Slides/).click();
+  await showAs(page, /Folien|Slides/);
   await expect(page.locator('.team-slide[data-current="true"]')).toBeVisible();
   // Another one, looked at in the meantime.
   await page.locator('.team-paging button').last().click();
@@ -358,7 +366,7 @@ test('another element is read from its beginning', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 300 });
   await openTeam(page);
   await sync(page).click();
-  await mode(page, /Text/).click();
+  await showAs(page, /Text/);
   const stage = page.locator('.team-stage');
   await expect(stage.locator('.detail-song-text')).toContainText('Through many dangers');
   await stage.evaluate((stage) => stage.scrollTo({ top: 120, behavior: 'instant' }));
@@ -367,4 +375,53 @@ test('another element is read from its beginning', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expect(stage).toContainText('Weiß ich den Weg auch nicht');
   await expect.poll(() => stage.evaluate((stage) => stage.scrollTop)).toBe(0);
+});
+
+for (const width of [360, 414, 600, 768, 1000, 1280]) {
+  test(`the controls take two lines at most at a width of ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openTeam(page);
+    for (const shown of [/As sung|Wie gesungen/, /Slides|Folien/]) {
+      await showAs(page, shown);
+      const bar = await page.locator('.team-bar').evaluate((bar) => {
+        const controls = [...bar.querySelectorAll('button, select, input')]
+          .map((control) => control.getBoundingClientRect())
+          .filter((box) => box.width > 0);
+        const middles = controls.map((box) => box.top + box.height / 2).sort((a, b) => a - b);
+        return {
+          lines: middles.filter((middle, index) => index === 0 || middle - middles[index - 1] > 10).length,
+          right: Math.max(...controls.map((box) => box.right)),
+          narrowest: Math.min(...[...bar.querySelectorAll('select')]
+            .map((select) => select.getBoundingClientRect().width).filter((width) => width > 0)),
+        };
+      });
+      expect(bar.lines).toBeLessThanOrEqual(2);
+      expect(bar.right).toBeLessThanOrEqual(width);
+      expect(bar.narrowest).toBeGreaterThan(90);
+      // Nothing below the page.
+      const stage = await page.locator('.team-stage').boundingBox();
+      expect(stage.y + stage.height).toBeGreaterThan(799);
+    }
+  });
+}
+
+test('a narrow bar has one list for what is shown', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await openTeam(page);
+  const list = page.locator('.team-mode-choice');
+  await expect(list.locator('option:checked')).toHaveText(/Compact|Kompakt/);
+  await showAs(page, /As sung|Wie gesungen/);
+  await expect(page.locator('.team-part svg')).toHaveCount(2);
+  await showAs(page, /Text/);
+  await expect(page.locator('.team-stage .detail-song-text')).toBeVisible();
+
+  // A song without notes has fewer choices, and the right one is marked.
+  await page.locator('.team-paging button').last().click();
+  await expect(page.locator('.team-elements option:checked')).toContainText('Weiß ich den Weg');
+  await expect(list.locator('option:checked')).toHaveText('Text');
+  await page.locator('.team-paging button').first().click();
+  await expect(list.locator('option:checked')).toHaveText('Text');
+  await showAs(page, /Compact|Kompakt/);
+  await expect(page.locator('.team-stage .abc-notation-container svg')).toHaveCount(1);
+  await expect(list.locator('option:checked')).toHaveText(/Compact|Kompakt/);
 });
