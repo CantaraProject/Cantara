@@ -387,10 +387,8 @@ fn stage_style(pds: &PresentationDesignTemplate) -> String {
     // for beats anything a stylesheet has to say about a `div`.
     css.set_important(true);
     css.background_color(pds.background_color);
-    css.padding_left(pds.padding.left.clone());
-    css.padding_right(pds.padding.right.clone());
-    css.padding_top(pds.padding.top.clone());
-    css.padding_bottom(pds.padding.bottom.clone());
+    css.stage_padding(&pds.padding);
+    css.stage_type_size(&font.font_size);
     css.text_align(font.horizontal_alignment);
     css.color(font.color);
     css.place_items(match pds.vertical_alignment {
@@ -636,7 +634,7 @@ fn content_box_of(
         .map(|staff| format!(" min-width: min(100%, {}px);", staff + 2.0 * padding))
         .unwrap_or_default();
     let style = format!(
-        "{place}{room} background-color: {}; border-radius: {}px; padding: {padding}px;",
+        "{place}{room} background-color: {}; border-radius: {}px; padding: calc({padding}px * {TYPE_SCALE});",
         CssValue::Rgba(content_box.color),
         content_box.corner_radius.max(0.0),
     );

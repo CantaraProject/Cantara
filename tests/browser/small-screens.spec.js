@@ -5,12 +5,15 @@
 // does not fit scrolls — without a scrollbar. So the tests are one set of
 // tests, run over all of them.
 //
-// The slides are `logic::fixtures::crowded_slides`.
+// Before that, type and margins are made smaller on a small screen. Those tests
+// come last, with a design of large type and wide margins.
+//
+// The slides are `logic::fixtures::crowded_slides` and `typeset_slides`.
 
 import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
 import { openSelection } from './library.js';
-import { ADDRESSES, open, show } from './service.js';
+import { ADDRESSES, next, open, show } from './service.js';
 
 const WITH_SPOILER = ['crowded words', 'crowded languages', 'crowded notation'];
 const EVERY_KIND = [...WITH_SPOILER, 'crowded title', 'crowded markdown'];
@@ -191,17 +194,129 @@ test.describe('the presentation page of Cantara itself', () => {
     await expect(presentation.locator('.spoiler-text')).toBeVisible();
 
     const body = presentation.locator('body');
-    const seen = [];
-    let last;
-    for (let height = 1200; height >= 160; height -= 20) {
-      await presentation.setViewportSize({ width: 360, height });
-      last = await measure(body);
-      if (seen.at(-1) !== last.state) seen.push(last.state);
-      expect(last.scrollbar).toBe('none');
-      expect(last.startReached && last.endReached).toBe(true);
-      if (last.state !== 'none') expect(last.tooTall).toBe(false);
-    }
+    const shrink = async (width) => {
+      const seen = [];
+      let last;
+      for (let height = 1200; height >= 160; height -= 20) {
+        await presentation.setViewportSize({ width, height });
+        last = await measure(body);
+        if (seen.at(-1) !== last.state) seen.push(last.state);
+        expect(last.scrollbar).toBe('none');
+        expect(last.startReached && last.endReached).toBe(true);
+        if (last.state !== 'none') expect(last.tooTall).toBe(false);
+      }
+      return { seen, last };
+    };
+
+    // On a phone the type becomes smaller as well, which can make room for the
+    // spoiler again. The order is that of a screen too wide to be a small one.
+    expect((await shrink(360)).seen[0]).toBe('full');
+    const { seen, last } = await shrink(1100);
     expect(seen).toEqual(['full', 'line', 'none']);
     expect(last.hidden).toBeGreaterThan(0);
+  });
+});
+
+test.describe('large type and wide margins', () => {
+  // As the design has them, in pixels.
+  const DESIGNED = { words: 64, spoiler: 40, meta: 20, x: 96, y: 48 };
+
+  const sizes = (stage) =>
+    stage.locator('.presentation').first().evaluate(async (presentation) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      for (let i = 0; i < 4; i++) await frame();
+      const type = (selector) =>
+        parseFloat(getComputedStyle(presentation.querySelector(selector)).fontSize);
+      const own = getComputedStyle(presentation);
+      return {
+        words: type('.main-content p'),
+        spoiler: type('.spoiler-text'),
+        meta: type('.slide-meta-corner'),
+        x: parseFloat(own.paddingLeft),
+        y: parseFloat(own.paddingTop),
+      };
+    });
+
+  for (const [screen, size, words] of [
+    ['a phone held upright', { width: 412, height: 780 }, 412 / 16],
+    ['a small phone', { width: 320, height: 568 }, 20],
+    ['a phone on its side', { width: 844, height: 390 }, 390 / 11],
+    ['a narrow window', { width: 360, height: 1200 }, 360 / 16],
+  ]) {
+    test(`are smaller on ${screen}`, async ({ page, request }) => {
+      await page.setViewportSize(size);
+      await show(request, 'large verse');
+      const seen = await sizes(await open(page, ADDRESSES.congregation));
+
+      expect(seen.words).toBeCloseTo(words, 0);
+      expect(seen.spoiler / seen.words).toBeCloseTo(DESIGNED.spoiler / DESIGNED.words, 1);
+      // In proportion, unless that would be too small to read.
+      const meta = (seen.words * DESIGNED.meta) / DESIGNED.words;
+      expect(seen.meta).toBeCloseTo(Math.max(12, meta), 0);
+      expect(seen.x).toBeLessThanOrEqual(size.width * 0.05 + 1);
+      expect(seen.y).toBeLessThanOrEqual(size.height * 0.05 + 1);
+    });
+  }
+
+  for (const [screen, size] of [
+    ['a tablet', { width: 768, height: 1024 }],
+    ['an old projector', { width: 800, height: 600 }],
+    ['a projector', { width: 1920, height: 1080 }],
+    ['a strip of LEDs', { width: 1920, height: 300 }],
+  ]) {
+    test(`are as designed on ${screen}`, async ({ page, request }) => {
+      await page.setViewportSize(size);
+      await show(request, 'large verse');
+      const seen = await sizes(await open(page, ADDRESSES.congregation));
+      for (const [what, designed] of Object.entries(DESIGNED)) {
+        expect(seen[what], what).toBeCloseTo(designed, 1);
+      }
+    });
+  }
+
+  test('leave the lines of a song whole on a phone', async ({ page, request }) => {
+    await page.setViewportSize({ width: 412, height: 780 });
+    await show(request, 'large verse');
+    const stage = await open(page, ADDRESSES.congregation);
+    await sizes(stage);
+    const lines = await stage.locator('.main-content p').evaluate((verse) =>
+      Math.round(verse.offsetHeight / parseFloat(getComputedStyle(verse).lineHeight)));
+    expect(lines).toBe(4);
+  });
+
+  test('do not change between slides, and follow the phone when it is turned', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 780 });
+    await show(request, 'large verse');
+    const stage = await open(page, ADDRESSES.congregation);
+    const upright = await sizes(stage);
+
+    await page.setViewportSize({ width: 780, height: 412 });
+    expect((await sizes(stage)).words).toBeGreaterThan(upright.words);
+    await page.setViewportSize({ width: 412, height: 780 });
+    expect(await sizes(stage)).toEqual(upright);
+
+    await next(request);
+    const title = stage.locator('.headline p').first();
+    await expect(title).toBeVisible();
+    // This title is as large as the words.
+    await expect
+      .poll(() => title.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)))
+      .toBeCloseTo(upright.words, 1);
+  });
+
+  test('stay as they are on a monitor, which shows the slide as a picture', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 412, height: 780 });
+    await show(request, 'large verse');
+    const stage = await open(page, ADDRESSES.speaker);
+    // The design of this address is the default one: 32 points, 20 pixels.
+    const seen = await sizes(stage);
+    expect(seen.words).toBeCloseTo((32 * 4) / 3, 1);
+    expect(seen.x).toBeCloseTo(20, 1);
   });
 });

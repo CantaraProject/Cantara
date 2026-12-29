@@ -15,6 +15,9 @@ html, body {
 
 .presentation {
     all: unset;
+    /* For every size and distance a design gives in `em`. Those in points and
+       pixels are scaled where they are written; see `slide_fit.js`. */
+    font-size: calc(1em * var(--slide-type-scale, 1));
     outline: none;
     margin: 0;
     top: 0;

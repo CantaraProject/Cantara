@@ -106,6 +106,15 @@ impl CssSize {
         }
     }
 
+    /// The size in CSS pixels, unless it depends on what is around it.
+    pub fn absolute_pixels(&self) -> Option<f32> {
+        match self {
+            CssSize::Px(x) => Some(*x),
+            CssSize::Pt(x) => Some(*x * 4.0 / 3.0),
+            _ => None,
+        }
+    }
+
     /// Sets a float and keeps the unit
     /// If the enum is [`CssSize::Null`], it will turn into a [`CssSize::Px`].
     pub fn set_float(&mut self, value: f32) {

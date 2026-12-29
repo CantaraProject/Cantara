@@ -77,9 +77,9 @@ use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow}
 use uuid::Uuid;
 
 use crate::logic::settings::{
-    ContentBox, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget, PresentationDesign,
-    PresentationDesignSettings, PresentationDesignTemplate, SpeakerNextPosition, WidgetKind,
-    WidgetPlacement,
+    ContentBox, CssSize, HorizontalAlign, MonitorDesign, MonitorLayout, MonitorWidget,
+    PresentationDesign, PresentationDesignSettings, PresentationDesignTemplate,
+    SpeakerNextPosition, TopBottomLeftRight, WidgetKind, WidgetPlacement,
 };
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SlideChapter};
@@ -410,8 +410,36 @@ pub fn typeset_slides() -> Vec<(&'static str, RunningPresentation)> {
         .collect::<Vec<_>>()
         .join("\n\n");
 
+    let hymn = || {
+        vec![
+            Slide::new_content_slide(
+                "Abba, Vater! Dir wir nahen\nin dem Namen unsers Herrn.\n\
+                 Deiner Kinder Lob und Ehre\nbringen wir von Herzen gern."
+                    .to_string(),
+                Some("Halleluja, Amen".to_string()),
+                Some("A. Author".to_string()),
+            ),
+            Slide::new_title_slide("Abba, Vater!".to_string(), Some("A. Author".to_string())),
+        ]
+    };
+
     vec![
         ("plain verse", set(words(), &|_| {})),
+        (
+            // As the designs that come with Cantara: large type, wide margins.
+            "large verse",
+            set(hymn(), &|template| {
+                for (font, size) in template.fonts.iter_mut().zip([48.0, 30.0, 15.0]) {
+                    font.font_size = CssSize::Pt(size);
+                }
+                template.padding = TopBottomLeftRight {
+                    top: CssSize::Px(48.0),
+                    bottom: CssSize::Px(48.0),
+                    left: CssSize::Px(96.0),
+                    right: CssSize::Px(96.0),
+                };
+            }),
+        ),
         (
             "boxed verse",
             set(words(), &|template| {
@@ -507,7 +535,7 @@ pub fn crowded_slides() -> Vec<(&'static str, RunningPresentation)> {
         (
             "crowded title",
             song(Slide::new_title_slide(
-                "A title of very many words ".repeat(12),
+                "A title of very many words ".repeat(40),
                 Some("John Newton".to_string()),
             )),
         ),
