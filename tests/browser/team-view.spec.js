@@ -142,13 +142,20 @@ test('larger notes are larger on a phone too', async ({ page }) => {
   const staff = page.locator('.team-stage .abc-notation-container svg');
   await expect(staff).toBeVisible();
   // Without a size for the moment in which it is drawn anew.
-  const width = async () => (await staff.boundingBox())?.width ?? 0;
-  const before = await width();
-  expect(before).toBeLessThanOrEqual(390);
+  const height = async () =>
+    (await page.locator('.team-stage .abcjs-staff').first().boundingBox({ timeout: 1000 }).catch(() => null))?.height ?? 0;
+  const lines = () => page.locator('.team-stage .abcjs-staff-wrapper').count();
+  const words = async () => (await page.locator('.team-stage .abcjs-lyric tspan').allTextContents())
+    .map((word) => word.trim()).filter(Boolean).sort();
+  const [before, few, sung] = [await height(), await lines(), await words()];
+  expect((await staff.boundingBox()).width).toBeLessThanOrEqual(390);
   for (let press = 0; press < 10; press += 1) {
     await page.locator('.team-size button').last().click();
   }
-  await expect.poll(width).toBeGreaterThan(before * 1.9);
+  await expect.poll(height).toBeGreaterThan(before * 1.8);
+  // In more lines, and with every word.
+  expect(await lines()).toBeGreaterThan(few);
+  expect(await words()).toEqual(sung);
   // And none of it is cut off at the bottom.
   const missing = () => page.locator('.team-stage .abc-notation-container').evaluate((sheet) => {
     const drawing = sheet.querySelector('svg').viewBox.baseVal;
@@ -424,4 +431,35 @@ test('a narrow bar has one list for what is shown', async ({ page }) => {
   await showAs(page, /Compact|Kompakt/);
   await expect(page.locator('.team-stage .abc-notation-container svg')).toHaveCount(1);
   await expect(list.locator('option:checked')).toHaveText(/Compact|Kompakt/);
+});
+
+test('the verse is marked in every part of a broken line', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openTeam(page);
+  await expect(page.locator('.team-stage svg')).toBeVisible();
+  const lines = () => page.locator('.team-stage .abcjs-staff-wrapper').count();
+  const written = await lines();
+  for (let press = 0; press < 5; press += 1) await page.locator('.team-size button').last().click();
+  await expect.poll(lines).toBeGreaterThan(written);
+
+  // To the third verse, of which every system has a line.
+  await next(request);
+  await next(request);
+  const marked = () => page.locator('.team-stage .abcjs-staff-wrapper').evaluateAll((systems) => systems.map(
+    (system) => [...system.querySelectorAll('.team-sung')].map((word) => word.textContent.trim()).join(' ')));
+  await expect.poll(async () => (await marked())[0]).toContain('Through');
+  expect((await marked()).filter((words) => !words)).toEqual([]);
+  expect((await marked()).join(' ')).not.toContain('zing');
+  await expect(page.locator('.team-sung-frame')).toHaveCount(await lines());
+});
+
+test('the lines are broken anew when the page becomes narrower', async ({ page }) => {
+  await openTeam(page);
+  const lines = () => page.locator('.team-stage .abcjs-staff-wrapper').count();
+  await expect.poll(lines).toBeGreaterThan(0);
+  const wide = await lines();
+  await page.setViewportSize({ width: 300, height: 844 });
+  await expect.poll(lines).toBeGreaterThan(wide);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect.poll(lines).toBe(wide);
 });

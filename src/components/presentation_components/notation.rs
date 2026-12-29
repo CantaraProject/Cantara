@@ -150,10 +150,11 @@ pub(crate) fn AbcNotationRenderer(
     #[props(default = 1.0)]
     zoom: f64,
 
-    /// Whether the staff may become wider than its box to be as large as
-    /// asked for. For a page that can be scrolled; a slide cannot.
+    /// Whether this is on a page that can be scrolled, and not on a slide. The
+    /// notes then keep their size: a system that is too long is broken, and a
+    /// bar that is too long makes the staff wider than its box.
     #[props(default)]
-    may_overflow: bool,
+    is_page: bool,
 
     /// Take the surrounding text colour instead of the font's own.
     ///
@@ -252,8 +253,8 @@ pub(crate) fn AbcNotationRenderer(
             &serde_json::to_string(&zoom).unwrap_or_default(),
         )
         .replace(
-            "__MAY_OVERFLOW__",
-            &serde_json::to_string(&may_overflow).unwrap_or_default(),
+            "__IS_PAGE__",
+            &serde_json::to_string(&is_page).unwrap_or_default(),
         );
 
     // Drawn once the container is there, and again whenever there is something

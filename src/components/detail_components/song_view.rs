@@ -602,12 +602,11 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
 pub(crate) fn SongStaff(
     song: Song,
     #[props(default)] semitones: i8,
-    /// How large the notes and the words under them are drawn. The systems
-    /// stay as they are, and the page may have to be moved sideways.
+    /// How large the notes and the words under them are drawn. Where a single
+    /// bar needs more than the page, it has to be moved sideways.
     #[props(default = 1.0)]
     size: f32,
-    /// The same, but the systems are broken again, so that all of it stays on
-    /// the page.
+    /// The same, but nothing becomes wider than the page.
     #[props(default = 1.0)]
     zoom: f64,
 ) -> Element {
@@ -642,7 +641,7 @@ pub(crate) fn Staff(
                         staff_line_height: 1.0,
                         scale: f64::from(size),
                         zoom,
-                        may_overflow: true,
+                        is_page: true,
                         // This is a page, not a slide: the staff takes the
                         // page's text colour so it stays legible in both the
                         // light and the dark theme.
