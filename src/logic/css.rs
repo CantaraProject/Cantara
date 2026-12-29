@@ -1,11 +1,45 @@
 //! This module contains structures for building CSS rules which can be used to build a CSS string.
 
 use crate::logic::settings::{
-    CssSize, FontOutline, FontRepresentation, FontShadow, HorizontalAlign,
+    CssSize, FontOutline, FontRepresentation, FontShadow, HorizontalAlign, TopBottomLeftRight,
 };
 use rgb::{RGB8, RGBA8};
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
+
+/// How much smaller than designed the type of a slide is drawn. `slide_fit.js`
+/// sets it on the stage of a small screen; everywhere else it is missing.
+pub const TYPE_SCALE: &str = "var(--slide-type-scale, 1)";
+
+/// No type is made smaller than this many pixels to suit a small screen. The
+/// meta line is a third of the size of the words in some designs, and could
+/// not be read on a phone if it stayed so.
+const SMALLEST_TYPE: f32 = 12.0;
+
+/// A length that is multiplied by a factor from the page.
+///
+/// Only an absolute one. An `em` or a percentage follows the type it stands in,
+/// which `presentation.css` has scaled already.
+fn scaled_length(size: &CssSize, factor: &str) -> String {
+    match size {
+        CssSize::Px(_) | CssSize::Pt(_) => {
+            format!("calc({} * {factor})", size.to_css_string())
+        }
+        _ => size.to_css_string(),
+    }
+}
+
+/// The size of a font on a slide, smaller on a small screen.
+fn scaled_type(size: &CssSize) -> String {
+    let Some(pixels) = size.absolute_pixels() else {
+        return size.to_css_string();
+    };
+    format!(
+        "max({}, {}px)",
+        scaled_length(size, TYPE_SCALE),
+        pixels.min(SMALLEST_TYPE)
+    )
+}
 
 /// A handler representing a CSS declaration of an object
 #[derive(Debug, Clone, PartialEq)]
@@ -47,20 +81,36 @@ impl CssHandler {
         self.push("background-color".to_string(), CssValue::Rgb(color))
     }
 
-    pub fn padding_left(&mut self, size: CssSize) {
-        self.push("padding-left".to_string(), CssValue::CssSize(size))
+    /// The margins of a stage, which `slide_fit.js` narrows on a small screen.
+    pub fn stage_padding(&mut self, padding: &TopBottomLeftRight) {
+        for (side, size, factor) in [
+            ("left", &padding.left, "var(--slide-margin-x, 1)"),
+            ("right", &padding.right, "var(--slide-margin-x, 1)"),
+            ("top", &padding.top, "var(--slide-margin-y, 1)"),
+            ("bottom", &padding.bottom, "var(--slide-margin-y, 1)"),
+        ] {
+            let length = match size {
+                CssSize::Null => size.to_css_string(),
+                // Percentages too: nothing else has scaled those.
+                _ => format!("calc({} * {factor})", size.to_css_string()),
+            };
+            self.push(format!("padding-{side}"), CssValue::String(length));
+        }
     }
 
-    pub fn padding_right(&mut self, size: CssSize) {
-        self.push("padding-right".to_string(), CssValue::CssSize(size))
-    }
-
-    pub fn padding_top(&mut self, size: CssSize) {
-        self.push("padding-top".to_string(), CssValue::CssSize(size))
-    }
-
-    pub fn padding_bottom(&mut self, size: CssSize) {
-        self.push("padding-bottom".to_string(), CssValue::CssSize(size))
+    /// The size of the words of a design, for `slide_fit.js` to work from.
+    pub fn stage_type_size(&mut self, size: &CssSize) {
+        // Relative to the page, whose type is 16 pixels unless somebody has
+        // set it otherwise.
+        let pixels = size.absolute_pixels().unwrap_or(match size {
+            CssSize::Em(value) => value * 16.0,
+            CssSize::Percentage(value) => value * 0.16,
+            _ => 0.0,
+        });
+        self.push(
+            "--slide-type-size".to_string(),
+            CssValue::String(format!("{pixels}")),
+        );
     }
 
     pub fn color(&mut self, color: RGBA8) {
@@ -68,7 +118,10 @@ impl CssHandler {
     }
 
     pub fn font_size(&mut self, size: CssSize) {
-        self.push("font-size".to_string(), CssValue::CssSize(size))
+        self.push(
+            "font-size".to_string(),
+            CssValue::String(scaled_type(&size)),
+        )
     }
 
     pub fn text_align(&mut self, align: HorizontalAlign) {
@@ -133,11 +186,17 @@ impl CssHandler {
     }
 
     pub fn margin_top(&mut self, size: CssSize) {
-        self.push("margin-top".to_string(), CssValue::CssSize(size))
+        self.push(
+            "margin-top".to_string(),
+            CssValue::String(scaled_length(&size, TYPE_SCALE)),
+        )
     }
 
     pub fn min_height(&mut self, min_height: CssSize) {
-        self.push("min-height".to_string(), CssValue::CssSize(min_height))
+        self.push(
+            "min-height".to_string(),
+            CssValue::String(scaled_length(&min_height, TYPE_SCALE)),
+        )
     }
 
     pub fn hyphens(&mut self, value: &str) {
@@ -297,7 +356,6 @@ pub enum CssValue {
     Url(String),
     Int(i32),
     Float(f32),
-    CssSize(CssSize),
     HorizontalAlign(HorizontalAlign),
     PlaceItems(PlaceItems),
     FontFamily(CssFontFamily),
@@ -316,7 +374,6 @@ impl Display for CssValue {
             CssValue::Url(s) => write!(f, "url('{s}')"),
             CssValue::Int(i) => write!(f, "{i}"),
             CssValue::Float(float) => write!(f, "{float}"),
-            CssValue::CssSize(css_size) => write!(f, "{}", css_size.to_css_string()),
             CssValue::HorizontalAlign(align) => write!(f, "{}", align.to_css_string()),
             CssValue::PlaceItems(place_items) => write!(f, "{place_items}"),
             CssValue::FontFamily(font_family) => write!(f, "{}", font_family.to_css_string()),
@@ -497,14 +554,11 @@ mod tests {
         handler.set_important(true);
         handler.color(RGBA8::new(255, 255, 255, 255));
         handler.set_important(false);
-        handler.padding_left(CssSize::Px(20.0));
-        handler.padding_right(CssSize::Px(20.0));
-        handler.padding_top(CssSize::Px(20.0));
-        handler.padding_bottom(CssSize::Px(20.0));
+        handler.stage_padding(&TopBottomLeftRight::default());
 
         assert_eq!(
             handler.to_string().as_str(),
-            "background-color:rgb(100, 100, 100);color:rgba(255, 255, 255, 1)!important;padding-left:20px;padding-right:20px;padding-top:20px;padding-bottom:20px;"
+            "background-color:rgb(100, 100, 100);color:rgba(255, 255, 255, 1)!important;padding-left:0;padding-right:0;padding-top:0;padding-bottom:0;"
         );
     }
 
@@ -545,6 +599,32 @@ mod tests {
         assert!(css.contains("-webkit-text-stroke:1px"), "got: {css}");
         assert!(css.contains("paint-order:stroke fill"), "got: {css}");
         assert!(!css.contains("text-shadow"), "got: {css}");
+    }
+
+    /// Type and margins follow the screen; what the page has no say in stays.
+    #[test]
+    fn absolute_lengths_follow_the_screen() {
+        assert_eq!(
+            scaled_type(&CssSize::Pt(42.0)),
+            "max(calc(42pt * var(--slide-type-scale, 1)), 12px)"
+        );
+        // Small already, and not made larger.
+        assert!(scaled_type(&CssSize::Px(8.0)).ends_with(", 8px)"));
+        assert_eq!(scaled_type(&CssSize::Em(2.0)), "2em");
+        // `calc(0 * 1)` is a number and no length.
+        assert_eq!(scaled_length(&CssSize::Null, TYPE_SCALE), "0");
+
+        let mut stage = CssHandler::new();
+        stage.stage_padding(&TopBottomLeftRight {
+            left: CssSize::Px(96.0),
+            top: CssSize::Percentage(5.0),
+            ..TopBottomLeftRight::default()
+        });
+        assert_eq!(
+            stage.to_string(),
+            "padding-left:calc(96px * var(--slide-margin-x, 1));padding-right:0;\
+             padding-top:calc(5% * var(--slide-margin-y, 1));padding-bottom:0;"
+        );
     }
 
     #[test]

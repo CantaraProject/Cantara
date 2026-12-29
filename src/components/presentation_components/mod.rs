@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 use uuid::Uuid;
 
-use crate::logic::css::{CssHandler, CssValue, PlaceItems};
+use crate::logic::css::{CssHandler, CssValue, PlaceItems, TYPE_SCALE};
 use crate::logic::language::SlideLanguages;
 use crate::logic::presentation::{get_markdown_html, get_picture_path};
 use crate::logic::settings::{CssSize, HorizontalAlign, VerticalAlign};

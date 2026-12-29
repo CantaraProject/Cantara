@@ -1,5 +1,10 @@
-// Makes room on a slide that is taller than its screen, by giving up the
-// spoiler: first down to a single line ending in "…", then altogether.
+// Fits a slide to the screen it is on, in two steps.
+//
+// On a small screen, such as a phone, its type and its margins are made
+// smaller; see `scale` below.
+//
+// Then, on a slide that is still taller than its screen, the spoiler is given
+// up: first down to a single line ending in "…", then altogether.
 //
 // What does not fit after that scrolls — `.slide-container` in
 // `presentation.css`. The spoiler goes first because it is a courtesy: the
@@ -21,6 +26,66 @@
     // How the spoiler is shown, from the most to the least room it takes.
     var STEPS = ['full', 'line', 'none'];
 
+    // Up to which size a screen is a small one, by its shorter side in CSS
+    // pixels. Phones have 320 to 480. Up to NOT_SMALL the effect fades out, so
+    // that nothing jumps while a window is being resized. A projector with 800
+    // by 600 is beyond that and keeps the sizes of the design, and so does
+    // a wide and low screen, such as a strip of LEDs.
+    var SMALL = 480;
+    var NOT_SMALL = 600;
+    var WIDEST = 1024;
+
+    // On a small screen, a line has room for about 32 letters, which are half
+    // as wide as high on average, and a phone on its side for about 8 lines.
+    var WIDTH_IN_TYPE = 16;
+    var HEIGHT_IN_TYPE = 11;
+    // The words are not made smaller than this for it.
+    var SMALLEST_WORDS = 18;
+    // How much of a small screen a margin may take on either side.
+    var WIDEST_MARGIN = 0.05;
+
+    // How much the type and the margins of a stage are scaled.
+    //
+    // One factor for all the type, worked out from the size of the words. So a
+    // title, a spoiler and the meta line stay as much larger or smaller than
+    // the words as the design has them, and no slide has another size than the
+    // one before it. The margins have their own, one for each direction.
+    //
+    // The size is that of the stage and not of the window: the console on a
+    // phone shows a projection as it is on the wall, laid out at full size.
+    function scale(stage) {
+        var width = stage.clientWidth;
+        var height = stage.clientHeight;
+        if (!width || !height) return;
+
+        var small = width > WIDEST ? 0 : Math.min(1, Math.max(0,
+            (NOT_SMALL - Math.min(width, height)) / (NOT_SMALL - SMALL)));
+
+        function set(name, size, most) {
+            var factor = size > most ? 1 - small * (1 - most / size) : 1;
+            var now = parseFloat(stage.style.getPropertyValue(name)) || 1;
+            // Every write is a change that is observed and leads back here.
+            if (Math.abs(factor - now) > 0.004) {
+                stage.style.setProperty(name, factor.toFixed(3));
+            }
+        }
+
+        var words = parseFloat(stage.style.getPropertyValue('--slide-type-size')) || 0;
+        set('--slide-type-scale', words, Math.max(SMALLEST_WORDS,
+            Math.min(width / WIDTH_IN_TYPE, height / HEIGHT_IN_TYPE)));
+
+        // The margins as designed: as they are, without the factor in them.
+        var style = getComputedStyle(stage);
+        function margin(name, one, other) {
+            var now = parseFloat(stage.style.getPropertyValue(name)) || 1;
+            return Math.max(parseFloat(style[one]), parseFloat(style[other])) / now;
+        }
+        set('--slide-margin-x', margin('--slide-margin-x', 'paddingLeft', 'paddingRight'),
+            width * WIDEST_MARGIN);
+        set('--slide-margin-y', margin('--slide-margin-y', 'paddingTop', 'paddingBottom'),
+            height * WIDEST_MARGIN);
+    }
+
     // The container stops growing at the height of the stage, so a slide
     // taller than its container is a slide taller than the stage.
     //
@@ -34,6 +99,8 @@
 
     function fit(container) {
         watch(container);
+        var stage = container.closest('.presentation');
+        if (stage) scale(stage);
         if (!container.querySelector('.slide-spoiler')) {
             delete container.dataset.spoiler;
             return;
@@ -95,7 +162,15 @@
             var target = record.target;
             var element = target.nodeType === 1 ? target : target.parentElement;
             var own = element && element.closest(CONTAINER);
-            if (own) changed.add(own);
+            if (own) {
+                changed.add(own);
+            } else if (record.type === 'attributes' && element.matches('.presentation')) {
+                // Drawing the stage again with another design replaces its
+                // style, and the factors in it.
+                element.querySelectorAll(CONTAINER).forEach(function (each) {
+                    changed.add(each);
+                });
+            }
             record.addedNodes.forEach(function (node) {
                 if (node.nodeType !== 1) return;
                 if (node.matches(CONTAINER)) changed.add(node);

@@ -7,7 +7,12 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale, zoom) {
     // The size of the words, in the units abcjs draws in.
     var words = (parseFloat(String(vocalFont).split(' ').pop()) || 14) * 4 / 3;
 
-    var width = (element.clientWidth > 0 ? element.clientWidth : 700) / scale;
+    // On a small screen the words of a slide are smaller than designed. A wider
+    // page, shown in the same place, makes the staff smaller by as much. Not
+    // `zoom`: that also shrinks a staff the screen has already made small.
+    var smaller = parseFloat(
+        getComputedStyle(element).getPropertyValue('--slide-type-scale')) || 1;
+    var width = (element.clientWidth > 0 ? element.clientWidth : 700) / scale / smaller;
     if (isJianpu(abc)) {
         // A digit is read like a letter, so it is a little larger than the
         // words are, and grows with the scale while they do not.

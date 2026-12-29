@@ -200,7 +200,7 @@ pub(super) fn MarkdownSlideComponent(
             class: "markdown-slide",
             lang: crate::logic::language::as_html_lang(language.as_deref()),
             style: format!(
-                "overflow-y: auto; max-height: 100%; padding: 1em 2em; box-sizing: border-box; {font_css}",
+                "overflow-y: auto; max-height: 100%; padding: 1em calc(2em * {TYPE_SCALE}); box-sizing: border-box; {font_css}",
             )
                 ,
             dangerous_inner_html: html_content,
