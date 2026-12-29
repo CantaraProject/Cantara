@@ -388,6 +388,10 @@ fn App() -> Element {
     #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
     use_future(move || logic::server::web::connect_to_origin(settings));
 
+    // Which public song repositories and hymnals there are. What was known the
+    // last time is used until the network has answered.
+    use_future(logic::song_directory::refresh);
+
     // The installed fonts are read on a thread of their own, started here so
     // that they are usually there by the time anyone opens a design — the
     // settings show what is available without ever waiting for them. See

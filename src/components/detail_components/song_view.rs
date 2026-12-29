@@ -8,7 +8,9 @@ use crate::components::presentation_components::AbcNotationRenderer;
 use crate::components::transposition::{TransposeControl, look_at, looked_at};
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
+use crate::logic::hymnals;
 use crate::logic::settings::use_settings;
+use crate::logic::song_directory;
 use crate::logic::song_notation::staff_of;
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use cantara_songlib::exporter::slides::lyrics_for_reading;
@@ -133,11 +135,12 @@ pub(crate) fn SongText(
 ) -> Element {
     let default_language = song.default_language.clone();
 
-    let tags: Vec<(String, String)> = song
+    // Which hymnals the song is in stands apart from what else is known of it.
+    let (hymnals, tags): (Vec<_>, Vec<_>) = song
         .tags()
         .iter()
         .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
+        .partition(|(key, _)| hymnals::hymnary_key(key).is_some());
 
     rsx! {
         div { class: "detail-song-text",
@@ -171,6 +174,27 @@ pub(crate) fn SongText(
                                 move |new_value: String| {
                                     let mut updated = song.clone();
                                     updated.set_tag(&key, &new_value);
+                                    on_changed.call(updated);
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+
+            if !hymnals.is_empty() {
+                ul { class: "detail-song-hymnals", aria_label: t!("detail.hymnals").to_string(),
+                    for (tag , number) in hymnals {
+                        HymnalPlace {
+                            key: "{tag}",
+                            hymnary: hymnals::hymnary_key(&tag).unwrap_or_default().to_string(),
+                            number,
+                            editable,
+                            on_commit: {
+                                let song = song.clone();
+                                move |number: String| {
+                                    let mut updated = song.clone();
+                                    updated.set_tag(&tag, &number);
                                     on_changed.call(updated);
                                 }
                             },
@@ -263,6 +287,37 @@ pub(crate) fn SongText(
                 OrderList {
                     song: song,
                     on_changed,
+                }
+            }
+        }
+    }
+}
+
+/// The number of a song in one hymnal, and which hymnal that is.
+#[component]
+fn HymnalPlace(
+    /// The key of the hymnal.
+    hymnary: String,
+    number: String,
+    editable: bool,
+    on_commit: EventHandler<String>,
+) -> Element {
+    let directory = song_directory::current();
+    let known = hymnals::hymnary(&directory.hymnaries, &hymnary);
+    let short = hymnals::short_name(&directory.hymnaries, &hymnary);
+
+    rsx! {
+        li { title: known.map(|known| known.description.clone()),
+            span { class: "hymnal-badge", "{short}" }
+            strong {
+                InlineEditable { value: number, editable, on_commit }
+            }
+            if let Some(known) = known {
+                span { class: "detail-song-hymnal-name",
+                    "{known.name}"
+                    if let Some(year) = known.year {
+                        " ({year})"
+                    }
                 }
             }
         }
@@ -527,6 +582,10 @@ fn AddPartButton(song: Song, on_changed: EventHandler<Song>) -> Element {
 /// used, because a song may carry tags Cantara knows nothing about and dropping
 /// them would lose information the author put there on purpose.
 pub fn tag_label(key: &str) -> String {
+    if let Some(hymnary) = hymnals::hymnary_key(key) {
+        return hymnals::hymnary(&song_directory::current().hymnaries, hymnary)
+            .map_or_else(|| hymnary.to_string(), |known| known.name.clone());
+    }
     let translated = match key.to_lowercase().as_str() {
         "author" => Some("detail.tag_author"),
         "composer" => Some("detail.tag_composer"),
@@ -747,6 +806,46 @@ mod tests {
         assert_eq!(tag_label("CCLI"), "CCLI number");
         // Unknown to Cantara, so the author's own wording stands.
         assert_eq!(tag_label("arrangement_note"), "arrangement_note");
+        assert_eq!(tag_label("reference.de-eg"), "Evangelisches Gesangbuch");
+        assert_eq!(tag_label("reference.de-xy"), "de-xy");
+    }
+
+    /// A number means something once it says of which hymnal.
+    #[test]
+    fn test_the_hymnals_of_a_song_are_named() {
+        #[component]
+        fn Root(song: Song) -> Element {
+            rsx! { SongText { song, editable: false } }
+        }
+        let drawn = |tags: &[(&str, &str)]| {
+            let mut song = Song::new("Ein Lied");
+            for (tag, value) in tags {
+                song.set_tag(tag, value);
+            }
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { song });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        };
+
+        let html = drawn(&[
+            ("author", "Somebody"),
+            ("reference.de-eg", "258"),
+            ("reference.de-xy", "7"),
+        ]);
+        for expected in [
+            r#"<span class="hymnal-badge">EG</span>"#,
+            "258",
+            "Evangelisches Gesangbuch",
+            "(1993)",
+            "Ohne Regionalteile",
+            // Not in the list, and shown all the same.
+            r#"<span class="hymnal-badge">de-xy</span>"#,
+            "Somebody",
+        ] {
+            assert!(html.contains(expected), "no {expected} in {html}");
+        }
+        assert!(!html.contains("reference."), "a raw tag in {html}");
+        assert!(!drawn(&[("author", "Somebody")]).contains("detail-song-hymnals"));
     }
 
     /// A part tagged with a language shows that code; one left at the song's

@@ -29,6 +29,9 @@ COPY packaging/scripts/bundle-office.mjs packaging/scripts/
 RUN npm ci
 COPY . .
 
+# The current public song repositories and hymnals, compiled into the web app.
+RUN node packaging/scripts/fetch-song-directory.mjs
+
 RUN cargo build --release --locked -p cantara-server
 
 # The browser build, in its server flavour: it talks to the server it was

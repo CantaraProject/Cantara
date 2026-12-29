@@ -1498,3 +1498,27 @@ fn test_migrate_github_zip_repos() {
         other => panic!("Expected RemoteZip repository type, got {other:?}"),
     }
 }
+
+#[test]
+fn public_repositories_become_github_repositories_once() {
+    let public = crate::logic::song_directory::tests::directory().repositories;
+    let mut settings = Settings::default();
+    settings.repositories.clear();
+    settings.add_github_repository("Example".into(), "HYMNS-DE".into(), None);
+
+    settings.add_public_repositories(&public);
+    settings.add_public_repositories(&public);
+
+    assert_eq!(settings.repositories.len(), 2, "the first was there before");
+    let added = &settings.repositories[1];
+    assert_eq!(added.name, "Hymns");
+    assert!(added.removable && !added.writing_permissions);
+    assert_eq!(
+        added.repository_type,
+        RepositoryType::GitHub {
+            owner: "example".into(),
+            repo: "hymns-en".into(),
+            token: None,
+        }
+    );
+}

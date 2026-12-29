@@ -101,6 +101,8 @@ jobs:
           node-version: 22
       - name: Install the npm packages the build embeds
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-windows
@@ -184,6 +186,8 @@ jobs:
           node-version: 22
       - name: Install the npm packages the build embeds
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-linux
@@ -296,6 +300,8 @@ jobs:
           node-version: 22
       - name: Install the npm packages the build embeds
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Add the Rust target
         run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
@@ -433,6 +439,8 @@ jobs:
           node-version: 22
       - name: Install the npm packages the build embeds
         run: npm ci --omit=dev --no-audit --no-fund
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Add the Rust targets
         run: rustup target add aarch64-linux-android x86_64-linux-android
       - uses: Swatinem/rust-cache@v2

@@ -661,6 +661,32 @@ impl Settings {
             .push(Repository::new_github(owner, repo, token));
     }
 
+    /// Whether this GitHub repository is one of the user's. GitHub does not
+    /// tell capitals from small letters.
+    pub fn has_github_repository(&self, owner: &str, repo: &str) -> bool {
+        self.repositories.iter().any(|repository| {
+            matches!(&repository.repository_type, RepositoryType::GitHub { owner: o, repo: r, .. }
+                if o.eq_ignore_ascii_case(owner) && r.eq_ignore_ascii_case(repo))
+        })
+    }
+
+    /// Adds public song repositories, under the names they go by. One that is
+    /// there already is not added again.
+    pub fn add_public_repositories(
+        &mut self,
+        chosen: &[crate::logic::song_directory::PublicRepository],
+    ) {
+        for public in chosen {
+            if let Some((owner, repo)) = public.github()
+                && !self.has_github_repository(&owner, &repo)
+            {
+                let mut repository = Repository::new_github(owner, repo, None);
+                repository.name = public.name.clone();
+                self.repositories.push(repository);
+            }
+        }
+    }
+
     /// The files of the given repositories, each with where it is from. What
     /// is the same element in several of them is put together by
     /// [`crate::logic::library::group`].

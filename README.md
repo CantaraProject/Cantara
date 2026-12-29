@@ -119,6 +119,31 @@ CANTARA_BOOTSTRAP_ADMIN_PASSWORD=change-me-too \
 cargo run -p cantara-server
 ```
 
+## Public song repositories and hymnals
+
+The public song repositories Cantara offers, and the hymnals it knows, are
+listed in
+[song-repository-directory](https://github.com/CantaraProject/song-repository-directory).
+Cantara fetches both lists when it starts and keeps them for the time without a
+network. Until then it uses the ones it was built with, from
+`assets/song-directory/`. CI brings those up to date before each build; to do
+the same by hand:
+
+```bash
+node packaging/scripts/fetch-song-directory.mjs
+```
+
+A song names its place in a hymnal with a tag, `reference.<key>`, where the key
+is one from `hymnaries.yml`:
+
+```yaml
+tags:
+  reference.de-eg: "258"
+```
+
+The detail view then shows the hymnal by name, and a search for `EG 258` finds
+the song.
+
 ## Development
 
 To develop the app locally, run the following command in the root of your project:

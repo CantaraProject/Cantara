@@ -1,0 +1,10 @@
+- name: Christian hymns in English language
+  languages:
+  - en
+  description: Contains Christian hymns in English language which are under public domain.
+  url: https://github.com/CantaraProject/hymns-en
+- name: Geistliches Liedgut in deutscher Sprache
+  languages:
+  - de
+  description: Enthält gemeinfreie geistliche Lieder in deutscher Sprache, hauptsächlich aus dem Evangelischen Gesangbuch und den Glaubensliedern.
+  url: https://github.com/CantaraProject/hymns-de

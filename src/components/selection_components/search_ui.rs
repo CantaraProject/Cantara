@@ -161,6 +161,9 @@ pub(crate) fn SearchResults(
                                     text: source_file.name.clone(),
                                     positions: title_highlights,
                                 }
+                                if let Some(hymnal) = &result.hymnal {
+                                    span { class: "hymnal-badge", "{hymnal}" }
+                                }
                             }
 
                             if let Some(excerpt) = excerpt {

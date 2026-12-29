@@ -24,6 +24,7 @@ on:
       - .github/workflows/flatpak.yml
       - packaging/flatpak/**
       - packaging/linux/**
+      - packaging/scripts/fetch-song-directory.mjs
       - packaging/scripts/prepare-flatpak-sources.sh
       - packaging/scripts/smoke-test-linux.sh
       - Cargo.toml
@@ -68,6 +69,9 @@ jobs:
       - name: Stamp the version
         if: inputs.tag != ''
         run: packaging/scripts/set-version.sh "$TAG"
+      # Here, because the build itself has no network. It copies the checkout.
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Put the build's downloads next to the sources
         run: packaging/scripts/prepare-flatpak-sources.sh
       - uses: actions/cache@v5

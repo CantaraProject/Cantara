@@ -617,6 +617,7 @@ fn RepositorySettings() -> Element {
                 },
                 { t!("settings.add_remote_repository").to_string() }
             }
+            crate::components::public_repositories::PublicRepositoriesButton { class: "smaller-buttons" }
             button {
                 class: "smaller-buttons",
                 onclick: move |_| {

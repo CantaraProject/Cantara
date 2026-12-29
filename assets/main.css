@@ -1544,6 +1544,44 @@ body {
 
 .detail-song-tags dd { margin: 0; }
 
+/* The hymnals a song is in: which, and the number it has there. */
+.detail-song-hymnals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    font-size: 0.9em;
+}
+
+.detail-song-hymnals li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+    list-style: none;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-card-sectioning-background-color);
+}
+
+.detail-song-hymnal-name { color: var(--pico-muted-color); }
+
+.hymnal-badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-primary-background);
+    color: var(--pico-primary-inverse);
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.search-result-title .hymnal-badge {
+    margin-left: 0.5rem;
+    font-size: 0.8em;
+}
+
 /* Holds a picture's place in the list while its thumbnail is being made. */
 .picture-placeholder {
     height: 300px;
@@ -3188,4 +3226,91 @@ body {
     .splitter {
         display: flex;
     }
+}
+
+/* Choosing public song repositories — `components::public_repositories`. */
+.public-repositories-filter {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    flex: 0 0 auto;
+}
+
+.public-repositories-filter :is(input, select) { margin: 0; }
+
+@media (min-width: 48rem) {
+    .public-repositories-filter { grid-template-columns: 2fr 1fr; }
+}
+
+.public-repositories-count {
+    flex: 0 0 auto;
+    margin: 0.5rem 0;
+    color: var(--pico-muted-color);
+    font-size: 0.85em;
+}
+
+/* As many columns as fit, and only this part scrolls. The height does not
+   depend on how many are found, so that the dialog does not jump while
+   somebody is typing. */
+.public-repositories-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    align-content: start;
+    gap: 0.75rem;
+    flex: 1 1 auto;
+    height: 50vh;
+    min-height: 0;
+    margin: 0;
+    padding: 2px;
+    overflow-y: auto;
+}
+
+.public-repositories-list li {
+    margin: 0;
+    list-style: none;
+    /* What is out of sight costs nothing, however long the list gets. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 8rem;
+}
+
+.public-repository {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    height: 100%;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-card-sectioning-background-color);
+    cursor: pointer;
+}
+
+.public-repository:has(:checked) { border-color: var(--pico-primary); }
+.public-repository:has(:focus-visible) { outline: 2px solid var(--pico-primary-focus); }
+.public-repository:has(:disabled) { cursor: default; opacity: 0.65; }
+
+.public-repository input { flex: none; margin: 0.2rem 0 0; }
+
+.public-repository-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.public-repository-description { font-size: 0.9em; }
+
+.public-repository-languages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    font-size: 0.8em;
+}
+
+.public-repository-languages span {
+    padding: 0 0.5rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 1rem;
 }

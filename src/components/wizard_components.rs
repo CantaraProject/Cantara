@@ -5,13 +5,14 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 
 use super::directory_browser::DirectoryBrowserModal;
+use super::public_repositories::PublicRepositoriesButton;
 use crate::logic::file_dialogs;
 
 use crate::{LOGO_SVG, Route};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-const MAX_STEPS: u8 = 3;
+const MAX_STEPS: u8 = 4;
 
 /// This is a struct representing the step status of the wizard.
 #[derive(Debug, Clone, Copy)]
@@ -102,7 +103,8 @@ fn WizardPage(step: Signal<u8>) -> Element {
     match step() {
         1 => rsx! { FirstStep {} },
         2 => rsx! { SecondStep {} },
-        3 => rsx! { ThirdStep {} },
+        3 => rsx! { PublicRepositoriesStep {} },
+        4 => rsx! { FinalStep {} },
 
         _ => {
             nav.replace(Route::Selection {});
@@ -247,8 +249,44 @@ fn SecondStep() -> Element {
     }
 }
 
+/// Offers the public song repositories, besides the folder chosen before.
+/// Nothing has to be added here.
 #[component]
-fn ThirdStep() -> Element {
+fn PublicRepositoriesStep() -> Element {
+    let mut wizard_status: WizardStatus = use_context::<WizardStatus>();
+    use_effect(move || {
+        wizard_status.is_done.set(true);
+    });
+    let settings = use_settings();
+    let added = settings
+        .read()
+        .repositories
+        .iter()
+        .filter(|repository| matches!(repository.repository_type, RepositoryType::GitHub { .. }))
+        .map(|repository| repository.name.clone())
+        .collect::<Vec<String>>()
+        .join(", ");
+
+    rsx! {
+        div {
+            class: "wizard-step",
+            h3 { { t!("wizard.public_step.title").to_string() } }
+            div {
+                class: "grid",
+                p { { t!("public_repositories.explanation").to_string() } }
+                div {
+                    PublicRepositoriesButton {}
+                    if !added.is_empty() {
+                        p { { t!("public_repositories.added", names = added).to_string() } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn FinalStep() -> Element {
     let mut wizard_status: WizardStatus = use_context::<WizardStatus>();
     use_effect(move || {
         wizard_status.is_done.set(true);
