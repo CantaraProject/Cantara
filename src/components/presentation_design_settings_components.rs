@@ -23,8 +23,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use std::path::PathBuf;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// This page contains the general settings for Cantara
 #[component]
 pub fn PresentationDesignSettingsPage(

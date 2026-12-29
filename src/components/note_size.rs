@@ -4,8 +4,6 @@ use crate::logic::paper::{NORMAL, resized};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// How large the notes are.
 #[component]
 pub fn NoteSizeControl(size: u16, onchange: EventHandler<u16>) -> Element {

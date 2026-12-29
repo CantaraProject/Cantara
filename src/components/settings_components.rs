@@ -15,12 +15,11 @@ use crate::logic::reorder::index_after_move;
 use crate::logic::screens::{MonitorInfo, screen_key, upgrade_screen_key};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::tag_mapping::TagMapping;
+use crate::logic::translations;
 use crate::{Route, logic::settings::*};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 /// The component representing the settings page in Cantara. It loads settings from persistence
 /// and provides the structure of the settings page.
@@ -105,6 +104,7 @@ fn SettingsContent() -> Element {
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-notation", t!("settings.notation_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
+        JumpTarget::section("settings-interface", t!("settings.interface_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
         // in this list because the list is what the page is read through — a
         // section the sidebar does not name is one a reader scrolls past
@@ -176,7 +176,50 @@ fn SettingsContent() -> Element {
                 TranspositionSection {}
 
                 hr {}
+                section { id: "settings-interface", onclick: move |_| mark("settings-interface"), InterfaceSection {} }
+
+                hr {}
                 section { id: "settings-about", onclick: move |_| mark("settings-about"), AboutSection {} }
+            }
+        }
+    }
+}
+
+/// What the program itself looks like, as against what it presents.
+#[component]
+fn InterfaceSection() -> Element {
+    let mut settings = use_settings();
+    let chosen = settings.read().language.clone().unwrap_or_default();
+
+    rsx! {
+        hgroup {
+            h3 { { t!("settings.interface_headline").to_string() } }
+            p { { t!("settings.interface_description").to_string() } }
+        }
+        label {
+            { t!("settings.interface_language").to_string() }
+            select {
+                id: "settings-language",
+                onchange: move |event| {
+                    let language = Some(event.value()).filter(|code| !code.is_empty());
+                    translations::speak(language.as_deref());
+                    settings.write().language = language;
+                    settings.peek().save();
+                },
+                option { value: "", selected: chosen.is_empty(),
+                    { t!("settings.interface_language_automatic").to_string() }
+                }
+                // Every language by its own name, so that whoever ended up in
+                // one they cannot read finds the way out.
+                for (code, name) in translations::languages() {
+                    option {
+                        key: "{code}",
+                        value: code,
+                        lang: code,
+                        selected: chosen == code,
+                        {name}
+                    }
+                }
             }
         }
     }

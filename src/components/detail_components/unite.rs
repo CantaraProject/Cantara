@@ -12,8 +12,6 @@ use cantara_api::song_identity;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The buttons that lay an entry beside the others of its name.
 #[component]
 pub(super) fn UniteButtons(file: SourceFile) -> Element {

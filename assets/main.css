@@ -775,7 +775,36 @@ body {
     background-color: var(--pico-card-sectioning-background-color);
 }
 
+/* What a hit is, its name, and at the right where it lies. */
+.search-result-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.search-result-type {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1lh;
+    color: var(--pico-muted-color);
+}
+
+/* As in the lists, where these float: the clef to the left of the source. */
+.search-result-header .notes-mark { order: 1; }
+.search-result-header .source-mark { order: 2; }
+
+.search-result-header :is(.notes-mark, .source-mark) {
+    flex: none;
+    margin-left: 0;
+}
+
 .search-result-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: bold;
     cursor: pointer;
 }
@@ -847,7 +876,8 @@ body {
 
 /* The keyboard shortcut in front of the first ten hits. */
 .search-result-shortcut {
-    margin-right: 0.5rem;
+    flex: none;
+    line-height: calc(1lh / 0.85);
     font-size: 0.85em;
     color: var(--pico-muted-color);
 }

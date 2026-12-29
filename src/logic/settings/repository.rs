@@ -110,7 +110,8 @@ pub enum RepositoryType {
 
     /// A repository that is a GitHub repository, accessed via the GitHub API.
     /// The zipball of the default branch (main/master) is downloaded and kept
-    /// on this device, like a [`RemoteZip`](Self::RemoteZip).
+    /// on this device, like a [`RemoteZip`](Self::RemoteZip). A browser gets
+    /// no zipball from GitHub and fetches the files instead.
     GitHub {
         /// The owner of the GitHub repository (user or organization)
         owner: String,
@@ -137,8 +138,9 @@ fn normalize_git_ref(ref_part: &str) -> &str {
         .unwrap_or(ref_part)
 }
 
-/// On WASM, transforms GitHub archive URLs to GitHub API zipball URLs
-/// which support CORS headers required by browser fetch.
+/// On WASM, transforms GitHub archive URLs to GitHub API zipball URLs, which
+/// are the ones `downloads::github` recognises a GitHub repository by: a page
+/// cannot read an archive from GitHub, only the files one by one.
 /// Non-GitHub URLs are returned unchanged.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(super) fn cors_friendly_url(url: &str) -> String {

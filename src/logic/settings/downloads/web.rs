@@ -8,12 +8,19 @@
 //! than [`FRESH`], a newer one is fetched on the side, for the visit after
 //! that: a library that is there straight away is worth more than one that is
 //! up to the minute.
+//!
+//! GitHub's own archives are out of a page's reach. What is kept of a GitHub
+//! repository is put together here, see [`github`](super::github).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::Duration;
 
+use futures_channel::oneshot;
 use reqwest::Client;
 use zip::ZipArchive;
 
+use super::github::{FetchError, Source};
 use super::{Download, unpack};
 use crate::logic::settings::WEB_FILES;
 use crate::logic::sourcefiles::SourceFile;
@@ -27,16 +34,79 @@ fn keys(key: &str) -> (String, String) {
     (format!("archive/{key}"), format!("archive-time/{key}"))
 }
 
+thread_local! {
+    /// The repositories that are just being fetched, each with those who wait
+    /// for it.
+    static FETCHING: RefCell<HashMap<String, Vec<oneshot::Sender<()>>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Says that a repository is being fetched, for as long as it is held.
+///
+/// The library and the settings page ask for the same repository at the same
+/// time, and that is hundreds of requests for one from GitHub.
+struct Turn(String);
+
+impl Turn {
+    /// The turn to fetch a repository, or what to wait for if somebody else
+    /// has it.
+    fn take(key: &str) -> Result<Turn, oneshot::Receiver<()>> {
+        FETCHING.with(|fetching| {
+            let mut fetching = fetching.borrow_mut();
+            if let Some(waiting) = fetching.get_mut(key) {
+                let (sender, receiver) = oneshot::channel();
+                waiting.push(sender);
+                return Err(receiver);
+            }
+            fetching.insert(key.to_string(), Vec::new());
+            Ok(Turn(key.to_string()))
+        })
+    }
+
+    fn end(&self) -> Vec<oneshot::Sender<()>> {
+        FETCHING
+            .with(|fetching| fetching.borrow_mut().remove(&self.0))
+            .unwrap_or_default()
+    }
+
+    /// Tells those who wait that the outcome is there, good or bad.
+    fn done(self) {
+        for waiting in self.end() {
+            let _ = waiting.send(());
+        }
+    }
+}
+
+impl Drop for Turn {
+    /// Without [`done`](Turn::done) the page that fetched was left before it
+    /// was through. Those who wait learn that too, and one of them takes over.
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
 /// The files of a downloaded repository, unpacked into the VFS.
 pub async fn files_of(download: &Download) -> Vec<SourceFile> {
-    let held = held_files(&download.key);
-    if !held.is_empty() {
-        return held;
+    loop {
+        let held = held_files(&download.key);
+        if !held.is_empty() {
+            return held;
+        }
+        match Turn::take(&download.key) {
+            Ok(turn) => {
+                if let Some(archive) = archive(download).await {
+                    extract(&archive, &download.key);
+                }
+                turn.done();
+                return held_files(&download.key);
+            }
+            Err(outcome) => {
+                if outcome.await.is_ok() {
+                    return held_files(&download.key);
+                }
+            }
+        }
     }
-    if let Some(archive) = archive(download).await {
-        extract(&archive, &download.key);
-    }
-    held_files(&download.key)
 }
 
 /// The files of a repository that lie in the VFS.
@@ -135,7 +205,7 @@ async fn fetch_and_keep(download: &Download) -> Option<Vec<u8>> {
     let archive = match fetch(download).await {
         Ok(archive) => archive,
         Err(error) => {
-            log::error!("Failed to download ZIP: {error}");
+            log::error!("{}: {error}", download.key);
             return None;
         }
     };
@@ -150,7 +220,12 @@ async fn fetch_and_keep(download: &Download) -> Option<Vec<u8>> {
     Some(archive)
 }
 
-async fn fetch(download: &Download) -> Result<Vec<u8>, reqwest::Error> {
-    let response = download.request(&Client::new()).send().await?;
+async fn fetch(download: &Download) -> Result<Vec<u8>, FetchError> {
+    let client = Client::new();
+    if let Some(repository) = Source::of(download) {
+        let kept = web_database::get(&keys(&download.key).0).await;
+        return repository.archive(&client, kept).await;
+    }
+    let response = download.request(&client).send().await?;
     Ok(response.error_for_status()?.bytes().await?.to_vec())
 }

@@ -15,6 +15,10 @@ use crate::logic::archive::{Limits, Refused, read_entries};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod cache;
+// The other builds fetch the archive GitHub makes. They compile this for its
+// tests, which need a server to fetch from.
+#[cfg(any(target_arch = "wasm32", test))]
+mod github;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -38,7 +42,12 @@ pub(super) struct Download {
 impl Download {
     /// The request that fetches the archive.
     fn request(&self, client: &reqwest::Client) -> reqwest::RequestBuilder {
-        let request = client.get(&self.url).header("User-Agent", "Cantara");
+        let request = client.get(&self.url);
+        // GitHub answers no program that does not say who it is. A browser
+        // says so itself, and asks a server for permission first where a page
+        // wants to say something else, which not every server grants.
+        #[cfg(not(target_arch = "wasm32"))]
+        let request = request.header("User-Agent", "Cantara");
         match &self.token {
             Some(token) => request.bearer_auth(token),
             None => request,

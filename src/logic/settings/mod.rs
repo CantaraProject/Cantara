@@ -288,6 +288,11 @@ pub struct Settings {
     /// instance by its uuid. See [`crate::logic::server`].
     #[serde(default)]
     pub server_instances: Vec<crate::logic::server::ServerInstance>,
+
+    /// The code of the language the user interface speaks, or `None` for that
+    /// of the system. See [`crate::logic::translations`].
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 /// The design preview starts docked: seeing the effect of a setting is the
@@ -343,6 +348,7 @@ impl Default for Settings {
             views: Vec::new(),
             reference_view_index: 0,
             server_instances: Vec::new(),
+            language: None,
         }
     }
 }

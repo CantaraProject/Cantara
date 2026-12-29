@@ -52,8 +52,6 @@ use text_editor::{EditorKind, TextEditor};
 use unite::UniteButtons;
 use viewers::{ImageViewer, MarkdownViewer, PdfViewer, VideoViewer};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Puts the identifier of the open element into the address bar.
 ///
 /// Deliberately not a navigation, which is what this used to be. The whole

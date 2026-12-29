@@ -18,8 +18,6 @@ use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Puts the open element at the end of the running order.
 ///
 /// The running order is not on screen here, so the button says how often the

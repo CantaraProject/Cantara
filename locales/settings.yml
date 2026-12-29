@@ -784,3 +784,15 @@ settings:
   network_unencrypted:
     en: "Data in the local network is transferred unencrypted (HTTP)."
     de: "Die Übertragung im lokalen Netzwerk ist unverschlüsselt (HTTP)."
+  interface_headline:
+    en: User interface
+    de: Benutzeroberfläche
+  interface_description:
+    en: The language Cantara itself is shown in. The songs are not affected.
+    de: Die Sprache, in der Cantara selbst angezeigt wird. Die Lieder sind davon nicht betroffen.
+  interface_language:
+    en: Language
+    de: Sprache
+  interface_language_automatic:
+    en: Automatic (use system setting)
+    de: Automatisch (Systemeinstellung verwenden)

@@ -67,9 +67,11 @@ pub fn copyright() -> String {
 ///
 /// English is always there: `build.rs` refuses to build without it.
 pub fn text_for(locale: &str) -> &'static str {
-    let language = primary_subtag(locale);
-
-    find(&language).or_else(|| find("en")).unwrap_or("")
+    // The whole tag first: Chinese has two texts, `zh-hans` and `zh-hant`.
+    find(&locale.to_lowercase())
+        .or_else(|| find(&primary_subtag(locale)))
+        .or_else(|| find("en"))
+        .unwrap_or("")
 }
 
 /// The language part of a locale tag, lower-cased.
@@ -103,7 +105,7 @@ mod tests {
     /// that looks like a rendering failure.
     #[test]
     fn a_language_nobody_has_written_for_reads_english() {
-        assert_eq!(text_for("pt-BR"), text_for("en"));
+        assert_eq!(text_for("cy-GB"), text_for("en"));
     }
 
     /// Regions share a language. `de-DE` and `de-AT` are the same text, and

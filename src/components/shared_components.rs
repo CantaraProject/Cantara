@@ -15,12 +15,11 @@ use crate::logic::presentation::{
 use crate::logic::reorder::Layout;
 use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
+use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::{Division, RunningPresentation, SelectedItemRepresentation};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 /// Whether the page has been drawn once already.
 ///
@@ -111,6 +110,19 @@ pub fn MarkdownIcon(width: Option<u32>) -> Element {
 #[component]
 pub fn VideoIcon(width: Option<u32>) -> Element {
     rsx! { Icon { icon: FaFilm, width: width.unwrap_or(20) } }
+}
+
+/// The icon of what kind of element something is.
+#[component]
+pub fn SourceTypeIcon(file_type: SourceFileType) -> Element {
+    match file_type {
+        SourceFileType::Song => rsx! { MusicIcon {} },
+        SourceFileType::Image => rsx! { ImageIcon {} },
+        SourceFileType::Pdf => rsx! { PdfIcon {} },
+        SourceFileType::Presentation => rsx! { PresentationIcon {} },
+        SourceFileType::Markdown => rsx! { MarkdownIcon {} },
+        SourceFileType::Video => rsx! { VideoIcon {} },
+    }
 }
 
 /// A component displaying multiple presentation designs in an "Amazing Grace" presentation.

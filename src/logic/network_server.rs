@@ -279,6 +279,8 @@ pub struct Configuration {
     pub port: u16,
     /// What is on offer to begin with.
     pub offer: Offer,
+    /// The language the program speaks.
+    pub language: String,
 }
 
 /// Which of the services are being offered, and what each asks for.
@@ -429,12 +431,6 @@ pub enum ToParent {
 /// Called from `main` before anything else has a chance to start a window, and
 /// never returns to it.
 pub fn run(ipc_port: u16, token: &str) -> Result<(), String> {
-    // The helper never runs `App`, which is where Cantara picks its language,
-    // so it would otherwise serve an English console to a German operator.
-    if let Some(locale) = sys_locale::get_locale() {
-        rust_i18n::set_locale(&locale);
-    }
-
     let mut socket = TcpStream::connect(("127.0.0.1", ipc_port))
         .map_err(|error| format!("the console helper could not reach Cantara: {error}"))?;
 
@@ -450,6 +446,10 @@ pub fn run(ipc_port: u16, token: &str) -> Result<(), String> {
     let configuration: Configuration = serde_json::from_str(line.trim()).map_err(|error| {
         format!("the console helper was told something it cannot read: {error}")
     })?;
+
+    // The helper never runs `App`, which is where Cantara picks its language,
+    // so it would otherwise serve an English console to a German operator.
+    rust_i18n::set_locale(&configuration.language);
 
     serve(configuration, socket)
 }

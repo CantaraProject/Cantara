@@ -12,8 +12,6 @@ use crate::logic::language::name_of;
 use crate::logic::settings::use_settings;
 use crate::logic::song_directory::{self, PublicRepository};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The button that opens the dialog, and the dialog.
 #[component]
 pub fn PublicRepositoriesButton(#[props(default)] class: String) -> Element {

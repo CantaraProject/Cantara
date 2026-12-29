@@ -10,8 +10,6 @@ use crate::logic::file_dialogs;
 
 use crate::{LOGO_SVG, Route};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 const MAX_STEPS: u8 = 4;
 
 /// This is a struct representing the step status of the wizard.

@@ -61,9 +61,14 @@ use dioxus::prelude::*;
 use logic::settings::*;
 use logic::sourcefiles::SourceFile;
 use logic::states::{self, RunningPresentation, SelectedItemRepresentation};
-use sys_locale::get_locale;
 
-rust_i18n::i18n!("locales", fallback = "en");
+// Once for the whole program: `t!` asks what this makes at the root of the
+// crate, whichever module it stands in.
+rust_i18n::i18n!(
+    "locales",
+    fallback = "en",
+    backend = crate::logic::translations::Translations
+);
 
 /// The CSS file provided by PicoCSS
 const PICO_CSS: Asset = asset!("/node_modules/@picocss/pico/css/pico.min.css");
@@ -357,17 +362,8 @@ fn App() -> Element {
     #[cfg(all(feature = "network", not(feature = "desktop")))]
     use_hook(logic::console_events::share_with_the_window);
 
-    let locale = get_locale().unwrap_or_else(|| String::from("en-US"));
-
-    rust_i18n::set_locale(&locale);
-
     app_hooks::use_system_theme();
     app_hooks::use_main_window_size_memory();
-
-    let cloned_locale = locale.clone();
-    use_context_provider(|| states::RuntimeInformation {
-        language: cloned_locale,
-    });
 
     // On a phone the stress test cannot start the program with settings of its
     // own, and leaves a note for it instead.
@@ -379,8 +375,21 @@ fn App() -> Element {
     use_hook(logic::stress::begin_on_a_phone);
 
     // Initialize settings and provide them as a context to all components
-    let settings: Signal<Settings> = use_signal(Settings::load);
+    let settings: Signal<Settings> = use_signal(|| {
+        // Before the settings are read, because the names of the first designs
+        // are written in the language spoken then.
+        rust_i18n::set_locale(logic::translations::language_to_speak(None));
+        let settings = Settings::load();
+        rust_i18n::set_locale(logic::translations::language_to_speak(
+            settings.language.as_deref(),
+        ));
+        settings
+    });
     use_context_provider(|| logic::settings::SettingsContext(settings));
+    logic::translations::use_page_language();
+    use_context_provider(|| states::RuntimeInformation {
+        language: rust_i18n::locale().to_string(),
+    });
 
     // The web build a Cantara server serves is that server's client: it finds
     // out who is logged in there (or sends them to log in) and offers the
@@ -523,7 +532,6 @@ fn App() -> Element {
 
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1" }
         document::Meta { name: "color-scheme", content: "light dark" }
-        document::Meta { name: "content-language", content: locale }
 
         Router::<Route> {}
 

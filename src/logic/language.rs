@@ -36,13 +36,18 @@ pub fn name_of(code: &str) -> String {
     name_in(code, &rust_i18n::locale()).unwrap_or_else(|| code.to_string())
 }
 
-/// What the language is called in every language the program speaks, for
+/// What the language is called by the user, by itself and in English, for
 /// finding it by name.
 pub fn names_of(code: &str) -> Vec<String> {
-    rust_i18n::available_locales!()
-        .iter()
+    let spoken = rust_i18n::locale();
+    // Not in every language there is, which would read all of their texts.
+    let mut names: Vec<String> = [&*spoken, code, "en"]
+        .into_iter()
         .filter_map(|locale| name_in(code, locale))
-        .collect()
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// The languages of the texts on one slide, in the order the slide has them.
@@ -345,9 +350,7 @@ mod tests {
         assert_eq!(name_in("xx", "en"), None);
         assert_eq!(name_in("", "en"), None);
         assert_eq!(name_of("xx"), "xx");
-        let mut names = names_of("de");
-        names.sort();
-        assert_eq!(names, ["Deutsch", "German"]);
+        assert_eq!(names_of("de"), ["Deutsch", "German"]);
     }
 
     #[test]

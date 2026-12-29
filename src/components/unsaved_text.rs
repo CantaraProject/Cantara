@@ -10,8 +10,6 @@ use rust_i18n::t;
 use crate::components::dialogs::confirm_box;
 use crate::logic::unsaved::UNSAVED;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Whether the editor may be left: because nothing in it is unsaved, or
 /// because the user says that what is can go.
 pub async fn may_leave() -> bool {

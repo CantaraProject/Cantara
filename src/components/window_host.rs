@@ -34,8 +34,6 @@ use dioxus::desktop::{Window, WindowConfig};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a requested window shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum WindowPage {
@@ -365,6 +363,7 @@ pub fn sets_the_layout(view: uuid::Uuid) -> bool {
 
 #[component]
 fn ConsoleWindow(target: WindowTarget, on: Option<String>, takes_the_keys: bool) -> Element {
+    crate::logic::translations::use_page_language();
     // Which console this is. Without it the console would take itself for the
     // routed one and navigate a router that is not there. See
     // [`crate::logic::console_host`].
@@ -396,6 +395,7 @@ pub fn open_team_window() {
 
 #[component]
 fn TeamWindow(target: WindowTarget, on: Option<String>) -> Element {
+    crate::logic::translations::use_page_language();
     head_for_this_window(true);
     remember_this_window(target, on);
     crate::app_hooks::use_system_theme();

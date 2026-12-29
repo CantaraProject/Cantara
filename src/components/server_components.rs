@@ -15,8 +15,6 @@ use super::dialogs::{confirm_box, message_box, prompt_box};
 use crate::logic::server::{ServerInstance, client_for};
 use crate::logic::settings::use_settings;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a server says about an instance when asked.
 #[derive(Clone, PartialEq)]
 struct Offered {

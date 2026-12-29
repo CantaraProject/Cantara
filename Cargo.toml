@@ -230,6 +230,9 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 js-sys = "0.3"
 # Fetches what a shared presentation shows side by side. Already in the tree.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# What Git names the content of a file by, to fetch from GitHub only the files
+# that have changed. Already in the tree under zip. MIT OR Apache-2.0.
+sha1 = "0.11"
 # The callbacks of the browser's `WebSocket`, for a presentation shared through
 # a server. Already in the tree under web-sys.
 wasm-bindgen = "0.2"
@@ -322,6 +325,10 @@ incremental = false
 # a dependency of the program itself, so this costs no extra crate.
 [build-dependencies]
 chrono = "0.4"
+# Reads `translations/` and writes it out as JSON, which is quicker to read
+# when the program starts. Both are dependencies of the program itself.
+serde_yaml = "0.9"
+serde_json = "1"
 # Compresses the notation library the network stream serves. Already in the
 # tree under zip. MIT OR Apache-2.0.
 flate2 = "1"
@@ -335,6 +342,8 @@ flate2 = "1"
 # alone — see the note beside it above. The tests need it in every build.
 [dev-dependencies]
 dioxus-ssr = { version = "=0.8.0-alpha.4" }
+# For the tests of `downloads::github`, which only the browser build uses.
+sha1 = "0.11"
 
 # Lints beyond Clippy's defaults, for every build of this crate. CI denies
 # warnings, so each of these fails a build that breaks it. See

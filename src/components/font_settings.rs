@@ -14,8 +14,6 @@ use std::sync::Arc;
 
 use crate::logic::conversions::*;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// A component which renders and provides the manipulation features for [FontRepresentation]s
 #[component]
 pub fn FontRepresentationsComponent(

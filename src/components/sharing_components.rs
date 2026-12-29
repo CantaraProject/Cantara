@@ -21,8 +21,6 @@ use crate::logic::server::{ServerInstance, client_for, session};
 use crate::logic::settings::StreamSettings;
 use crate::logic::settings::{Settings, use_settings};
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Whether this build can log in to servers. The page on the web without a
 /// server cannot, and the one a server delivers is logged in there.
 const HAS_SERVERS: bool = cfg!(any(not(target_arch = "wasm32"), feature = "server-client"));

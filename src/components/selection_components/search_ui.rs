@@ -7,6 +7,7 @@
 use crate::components::selection_components::source_items::{
     ItemClickAction, SourceMark, open_in_detail,
 };
+use crate::components::shared_components::SourceTypeIcon;
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
@@ -97,6 +98,19 @@ fn ResultContext(excerpt: Excerpt, file_type: SourceFileType) -> Element {
     }
 }
 
+/// What an element of a kind is called.
+fn type_name(file_type: SourceFileType) -> String {
+    match file_type {
+        SourceFileType::Song => t!("general.song"),
+        SourceFileType::Image => t!("general.picture"),
+        SourceFileType::Pdf => t!("general.pdf"),
+        SourceFileType::Presentation => t!("general.presentation"),
+        SourceFileType::Markdown => t!("general.markdown"),
+        SourceFileType::Video => t!("general.video"),
+    }
+    .to_string()
+}
+
 /// Component to display search results
 #[component]
 pub(crate) fn SearchResults(
@@ -141,29 +155,39 @@ pub(crate) fn SearchResults(
                     let source_file = result.source_file.clone();
                     let excerpt = result.excerpt.clone();
                     let title_highlights = result.title_highlights.clone();
+                    let type_name = type_name(source_file.file_type);
 
                     rsx! {
                         div {
                             class: if index == active_result() { "search-result search-result-active" } else { "search-result" },
-                            if index < 10 {
-                                span { class: "search-result-shortcut",
-                                    {
-                                        let number = if index == 9 { "0".to_string() } else { (index + 1).to_string() };
-                                        t!("search.result_number", number => number).to_string()
+                            div { class: "search-result-header",
+                                if index < 10 {
+                                    span { class: "search-result-shortcut",
+                                        {
+                                            let number = if index == 9 { "0".to_string() } else { (index + 1).to_string() };
+                                            t!("search.result_number", number => number).to_string()
+                                        }
                                     }
                                 }
-                            }
-                            SourceMark { file: source_file.clone() }
-                            div {
-                                class: "search-result-title",
-                                onclick: move |_| picker.take(index),
-                                Highlighted {
-                                    text: source_file.name.clone(),
-                                    positions: title_highlights,
+                                span {
+                                    class: "search-result-type",
+                                    role: "img",
+                                    title: "{type_name}",
+                                    aria_label: "{type_name}",
+                                    SourceTypeIcon { file_type: source_file.file_type }
                                 }
-                                if let Some(hymnal) = &result.hymnal {
-                                    span { class: "hymnal-badge", "{hymnal}" }
+                                div {
+                                    class: "search-result-title",
+                                    onclick: move |_| picker.take(index),
+                                    Highlighted {
+                                        text: source_file.name.clone(),
+                                        positions: title_highlights,
+                                    }
+                                    if let Some(hymnal) = &result.hymnal {
+                                        span { class: "hymnal-badge", "{hymnal}" }
+                                    }
                                 }
+                                SourceMark { file: source_file.clone() }
                             }
 
                             if let Some(excerpt) = excerpt {

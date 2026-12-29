@@ -4,12 +4,10 @@
 // The two lists come from GitHub; here they come from the test, so that it
 // does not depend on what they say today.
 
-import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
+import { answerForRepositories } from './github.js';
 import { hits, openLibrary, search } from './library.js';
-
-const JSZip = createRequire(createRequire(__filename).resolve('pptxgenjs'))('jszip');
 
 test.use({ baseURL: WEB, locale: 'de-DE' });
 
@@ -50,16 +48,13 @@ parts:
 
 /// Answers for GitHub, for as long as `network.online` says so.
 async function answerForGitHub(page, network = { online: true }) {
-  const archive = await new JSZip()
-    .file('wrapper-4f2ab9c/Ein neues Lied.song.yml', SONG)
-    .generateAsync({ type: 'nodebuffer' });
-  const answer = (body, contentType) => (route) =>
+  const answer = (body) => (route) =>
     network.online
-      ? route.fulfill({ body, contentType, headers })
+      ? route.fulfill({ body, contentType: 'text/plain', headers })
       : route.abort('internetdisconnected');
-  await page.route(`${DIRECTORY}/repositories.yml`, answer(REPOSITORIES, 'text/plain'));
-  await page.route(`${DIRECTORY}/hymnaries.yml`, answer(HYMNARIES, 'text/plain'));
-  await page.route('https://api.github.com/repos/church/**', answer(archive, 'application/zip'));
+  await page.route(`${DIRECTORY}/repositories.yml`, answer(REPOSITORIES));
+  await page.route(`${DIRECTORY}/hymnaries.yml`, answer(HYMNARIES));
+  await answerForRepositories(page, () => ({ 'Ein neues Lied.song.yml': SONG }), network);
 }
 
 const dialog = (page) => page.getByRole('dialog', { name: 'Öffentliche Liederverzeichnisse' });
@@ -170,6 +165,9 @@ test('a song is found by its number in a hymnal, also without a network', async 
     await search(page, 'TGB 258');
     await expect(hits(page).first()).toContainText('Ein neues Lied');
     await expect(hits(page).first().locator('.hymnal-badge')).toHaveText('TGB 258');
+    // It comes from the network, also when that is not there.
+    const hit = page.locator('.search-result').first();
+    await expect(hit.locator('.source-mark')).toHaveAttribute('title', 'In der Cloud');
     await page.keyboard.press('Enter');
     const hymnals = page.locator('.detail-song-hymnals');
     await expect(hymnals).toContainText('TGB');

@@ -30,8 +30,6 @@ use dioxus::prelude::*;
 use rust_i18n::t;
 use std::path::PathBuf;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Somewhere a file can be put.
 #[derive(Clone, PartialEq)]
 pub(crate) enum Target {
