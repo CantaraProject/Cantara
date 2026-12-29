@@ -262,7 +262,11 @@ fn PublicRepositoriesStep() -> Element {
         .read()
         .repositories
         .iter()
-        .filter(|repository| matches!(repository.repository_type, RepositoryType::GitHub { .. }))
+        // What cannot be removed came with this build.
+        .filter(|repository| {
+            repository.removable
+                && matches!(repository.repository_type, RepositoryType::GitHub { .. })
+        })
         .map(|repository| repository.name.clone())
         .collect::<Vec<String>>()
         .join(", ");

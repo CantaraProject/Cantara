@@ -81,6 +81,11 @@ test('the button is to the left of the one for GitHub', async ({ page }) => {
     .boundingBox();
   expect(publicButton.x + publicButton.width).toBeLessThanOrEqual(github.x);
   expect(Math.abs(publicButton.y - github.y)).toBeLessThan(2);
+  // No label is cut off.
+  const cut = await page
+    .locator('.repository-actions > button')
+    .evaluateAll((all) => all.filter((it) => it.scrollHeight > it.clientHeight + 1).length);
+  expect(cut).toBe(0);
 });
 
 test('a long list is searched, narrowed by language, and chosen from', async ({ page }) => {
@@ -140,10 +145,11 @@ test('the wizard offers them after the folder', async ({ page }) => {
     'Es besteht zusätzlich die Möglichkeit, öffentliche Liederverzeichnisse mit gemeinfreien ' +
       'Liedern und Werken hinzuzufügen und diese in Cantara zu verwenden.',
   );
+  await expect(page.locator('.wizard-step')).not.toContainText('Hinzugefügt');
   await addButton(page).click();
   await choices(page).first().click();
   await dialog(page).getByRole('button', { name: 'Ausgewählte hinzufügen' }).click();
-  await expect(page.locator('.wizard-step')).toContainText('Sammlung 1');
+  await expect(page.locator('.wizard-step')).toContainText('Hinzugefügt: Sammlung 1');
   await next.click();
   await expect(page.locator('.wizard-step')).toContainText('Einrichtung ist nun abgeschlossen');
 });

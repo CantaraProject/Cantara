@@ -570,7 +570,7 @@ fn RepositorySettings() -> Element {
             }
         }
         div {
-            class: "grid",
+            class: "grid repository-actions",
             if cfg!(feature = "desktop") {
                 button {
                     class: "smaller-buttons",

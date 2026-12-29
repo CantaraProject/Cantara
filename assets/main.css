@@ -3314,3 +3314,16 @@ body {
     border: 1px solid var(--pico-muted-border-color);
     border-radius: 1rem;
 }
+
+/* The ways to add a repository, side by side while their labels fit, and as
+   high as the longest of them needs. */
+.grid.repository-actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.repository-actions > button {
+    height: auto;
+    min-height: 2.5em;
+    padding: 0.25rem 0.5rem;
+    margin: 0;
+}
