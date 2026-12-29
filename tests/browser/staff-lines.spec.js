@@ -18,23 +18,32 @@ d2 c B | A2 G2 |]
 w: ohn En- de! A- men.
 `;
 
-async function engraved(page, width, size) {
+async function engraved(page, width, size, { tune = TUNE, breaks = false } = {}) {
   await page.setContent(`<div style="width:${width}px"><div id="tune"></div></div>`);
   await page.addStyleTag({ content: 'body { margin: 0 } svg { display: block; width: 100%; overflow: visible }' });
   await page.addScriptTag({ path: 'node_modules/abcjs/dist/abcjs-basic-min.js' });
   await page.addScriptTag({ content: readFileSync('assets/engrave.js', 'utf8') });
-  return page.evaluate(([tune, size]) => {
+  return page.evaluate(([tune, size, breaks]) => {
     const element = document.getElementById('tune');
-    window.engraveAbc(window.ABCJS, element, tune, `sans-serif ${size}`, 1);
+    window.engraveAbc(window.ABCJS, element, tune, `sans-serif ${size}`, 1, 1, breaks);
     const box = (node) => node.getBoundingClientRect();
     return {
+      height: box(element.querySelector('.abcjs-staff')).height,
+      systems: [...element.querySelectorAll('.abcjs-staff-wrapper')].map((system) => {
+        const words = [...system.querySelectorAll('.abcjs-lyric')];
+        return {
+          text: words.map((word) => word.textContent.trim()).join(' '),
+          // The system they were written in.
+          from: [...new Set(words.map((word) => /abcjs-l(\d+)/.exec(word.getAttribute('class'))[1]))].join(),
+        };
+      }),
       ends: [...element.querySelectorAll('.abcjs-staff')].map((staff) => box(staff).right),
       words: [...element.querySelectorAll('.abcjs-lyric')].map((word) => {
         const { left, right, top } = box(word);
         return { left, right, top, text: word.textContent };
       }),
     };
-  }, [TUNE, size]);
+  }, [tune, size, breaks]);
 }
 
 for (const [width, size] of [[360, 14], [360, 24], [900, 30], [1800, 14]]) {
@@ -56,6 +65,58 @@ for (const [width, size] of [[360, 14], [360, 24], [900, 30], [1800, 14]]) {
     }
   });
 }
+
+/// Short lines, each begun before its first bar.
+const SHORT = `X:1
+L:1/4
+M:4/4
+K:D
+D2 | F E F G | A2 F
+w: Ach nein, das ist kein Ster- ben,
+B | A G F E | F3 |]
+w: wenn Chris- ten heim- wärts geh’n.
+`;
+
+test('on a page long systems are broken and the notes keep their size', async ({ page }) => {
+  const short = await engraved(page, 450, 14, { tune: SHORT, breaks: true });
+  expect(short.systems).toHaveLength(2);
+  const long = await engraved(page, 450, 14, { breaks: true });
+  expect(long.height / short.height).toBeGreaterThan(0.94);
+  expect(long.height / short.height).toBeLessThan(1.06);
+
+  // What fits is left alone, and every line of words begins a system.
+  expect(long.systems.map(({ from }) => from)).toEqual(['0', '0', '1', '1', '2']);
+  expect(long.systems[0].text).toMatch(/^Hör/);
+  expect(long.systems[2].text).toMatch(/^wie/);
+  expect(long.systems[4].text).toMatch(/^ohn/);
+  expect(Math.max(...long.ends) - Math.min(...long.ends)).toBeLessThan(0.2);
+
+  // Not a syllable is lost, and a slide has its three systems still.
+  const slide = await engraved(page, 450, 14);
+  expect(slide.systems).toHaveLength(3);
+  expect(slide.height / short.height).toBeLessThan(0.94);
+  expect(long.words.map(({ text }) => text)).toEqual(slide.words.map(({ text }) => text));
+});
+
+test('a bar that is wider than the page is drawn smaller', async ({ page }) => {
+  const { ends, systems } = await engraved(page, 150, 24, { breaks: true });
+  expect(systems.length).toBeGreaterThan(5);
+  expect(Math.max(...ends)).toBeLessThan(152);
+});
+
+test('a key that changes in a system goes on in its next part', async ({ page }) => {
+  const tune = `X:1
+L:1/4
+M:4/4
+K:D
+D E F G | [K:Bb] A B c d | d c B A | G F E D |]
+w: Un- ter- wegs sind wir und wan- dern im- mer wei- ter durch das Land hier.
+`;
+  const { systems } = await engraved(page, 260, 14, { tune, breaks: true });
+  expect(systems.length).toBeGreaterThan(1);
+  const last = page.locator('.abcjs-staff-wrapper').last();
+  expect(await last.locator('.abcjs-key-signature path').count()).toBe(2);
+});
 
 test('a phone in the network is shown the same staff', async ({ page, request }) => {
   await show(request, 'plain staff');

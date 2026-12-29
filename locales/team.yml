@@ -39,6 +39,12 @@ team:
   sync:
     en: "Follow the presentation"
     de: "Mit Präsentation synchronisieren"
+  sync_short:
+    en: "Sync"
+    de: "Sync"
+  view_as:
+    en: "Shown as"
+    de: "Ansicht"
   sync_help:
     en: "Goes to the current element and verse by itself. Paging by hand switches it off."
     de: "Blättert von selbst zum aktuellen Element und scrollt zur aktuellen Strophe. Eigenes Blättern schaltet es aus."

@@ -69,8 +69,24 @@ The notes are written in one of two ways, chosen in the view:
 - **As sung**: every verse and refrain with its own staff, as often and in the
   order it is sung.
 
+The notes have one size, whatever the length of the lines: a system that needs more
+than the page goes on in another one, from a bar on (`renderBroken` in
+[`engrave.js`](../../assets/engrave.js)). So it is wherever notes are read on a page,
+in the detail view and the presenter console too. A slide cannot be scrolled, so
+there a tune is drawn smaller until it fits.
+
 The words in the compact notes are drawn by abcjs, so they are framed in the
 page, by [`team_follow_inline.js`](../../assets/team_follow_inline.js).
+
+## The controls
+
+The page belongs to the notes, so the controls take two lines at most, on a phone
+as well, and none below the page. The first is the way through the presentation:
+back, the list of elements, where one is, and on. The second is what is shown:
+following, the way of looking and the size.
+
+Where the bar is narrow, the way of looking and the way the notes are written are
+one list ("Notes · Compact"). From 75rem on both are buttons.
 
 ## The overview
 

@@ -453,7 +453,9 @@ function dot(x, y, radius) {
 //
 // `options`: `width` in the units that are drawn in; `words`, the size of the
 // words, and `family`, their font; `size`, that of the digits; `zoom`, how many
-// times larger than they would be; `apart`, for a drawing of each system.
+// times larger than they would be; `apart`, for a drawing of each system;
+// `breaks`, to go on in another system where one does not fit, rather than to
+// draw all of them smaller.
 function drawJianpu(element, abc, options) {
     var tune = spellTune(readTune(abc));
     var words = options.words;
@@ -566,9 +568,10 @@ function drawJianpu(element, abc, options) {
     var zoom = options.zoom || 1;
     var systems = tune.systems.filter(function (system) { return system.items.length; });
     if (!systems.length) throw new Error('there are no notes to draw');
-    var width = Math.max(options.width, widest(systems)) / zoom;
-    if (zoom > 1) {
+    var width = (options.breaks ? options.width : Math.max(options.width, widest(systems))) / zoom;
+    if (zoom > 1 || options.breaks) {
         systems = systems.reduce(function (all, system) {
+            if (options.breaks && place(system.items, 0) <= width) return all.concat([system]);
             var line = [];
             var bar = [];
             function part(items) {
