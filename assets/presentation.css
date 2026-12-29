@@ -15,6 +15,9 @@ html, body {
 
 .presentation {
     all: unset;
+    /* `all` leaves it out: a slide is laid out the same whatever language the
+       user interface has around it. */
+    direction: ltr;
     /* For every size and distance a design gives in `em`. Those in points and
        pixels are scaled where they are written; see `slide_fit.js`. */
     font-size: calc(1em * var(--slide-type-scale, 1));

@@ -83,7 +83,10 @@ async fn scrolls_on(at: (f64, f64), step: SlideStep) -> bool {
         r#"for (let element = document.elementFromPoint({}, {}); element; element = element.parentElement) {{
                const room = element.scrollWidth - element.clientWidth;
                if (room <= 1 || !/auto|scroll/.test(getComputedStyle(element).overflowX)) continue;
-               if ({} ? element.scrollLeft < room - 1 : element.scrollLeft > 1) return true;
+               // From right to left it is counted down from nought.
+               const left = getComputedStyle(element).direction === 'rtl'
+                   ? room + element.scrollLeft : element.scrollLeft;
+               if ({} ? left < room - 1 : left > 1) return true;
            }}
            return false;"#,
         at.0,

@@ -47,7 +47,11 @@ const FALLBACK: &str = "en";
 pub fn languages() -> Vec<(&'static str, &'static str)> {
     let mut languages: Vec<_> = WRITTEN_SIDE_BY_SIDE
         .into_iter()
-        .chain(TRANSLATIONS.iter().map(|language| (language.code, language.name)))
+        .chain(
+            TRANSLATIONS
+                .iter()
+                .map(|language| (language.code, language.name)),
+        )
         .collect();
     languages.sort_by_key(|(_, name)| name.to_lowercase());
     languages
@@ -69,7 +73,9 @@ pub fn language_for(locale: &str) -> &'static str {
             let rest: Vec<&str> = subtags.collect();
             let traditional = rest.contains(&"hant")
                 || !rest.contains(&"hans")
-                    && rest.iter().any(|region| ["tw", "hk", "mo"].contains(region));
+                    && rest
+                        .iter()
+                        .any(|region| ["tw", "hk", "mo"].contains(region));
             if traditional { "zh-Hant" } else { "zh-Hans" }
         }
         "no" | "nn" => "nb",
@@ -103,6 +109,12 @@ pub fn is_right_to_left(code: &str) -> bool {
     matches!(code, "ar" | "fa" | "he" | "ur")
 }
 
+/// Whether the language that is spoken runs from right to left, and the page
+/// with it. For whatever reads a place on the screen itself.
+pub fn reads_right_to_left() -> bool {
+    is_right_to_left(&rust_i18n::locale())
+}
+
 /// Counts the changes of the language. Everything that shows a text reads it,
 /// see [`Translations::translate`].
 static CHANGES: GlobalSignal<u32> = Signal::global(|| 0);
@@ -126,7 +138,11 @@ pub fn use_page_language() {
     use_effect(|| {
         follow_the_language();
         let code = rust_i18n::locale().to_string();
-        let direction = if is_right_to_left(&code) { "rtl" } else { "ltr" };
+        let direction = if is_right_to_left(&code) {
+            "rtl"
+        } else {
+            "ltr"
+        };
         let _ = document::eval(&format!(
             "document.documentElement.lang = {}; document.documentElement.dir = {};",
             serde_json::json!(code),

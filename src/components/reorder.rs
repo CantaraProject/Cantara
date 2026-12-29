@@ -19,7 +19,10 @@
 //! keyboard.
 
 use crate::components::drag::{Aim, PointerDrag, use_pointer_drag};
-use crate::logic::reorder::{DropTarget, Layout, drop_target, gap_for_step, landing_position};
+use crate::logic::reorder::{
+    DropTarget, ItemExtent, Layout, drop_target, gap_for_step, landing_position,
+};
+use crate::logic::translations::reads_right_to_left;
 use dioxus::prelude::*;
 
 pub use crate::components::drag::{GRIP_STYLE, refuse_native_drag};
@@ -61,7 +64,16 @@ pub fn use_reorder_drag(
     let drag = use_pointer_drag(
         container_id,
         len,
-        move |aim: Aim| drop_target(layout, &aim.zones, aim.x, aim.y),
+        move |aim: Aim| {
+            if reads_right_to_left() {
+                // Measured from the other side, the tiles run the way the
+                // arithmetic expects them to.
+                let zones: Vec<_> = aim.zones.iter().map(ItemExtent::mirrored).collect();
+                drop_target(layout, &zones, -aim.x, aim.y)
+            } else {
+                drop_target(layout, &aim.zones, aim.x, aim.y)
+            }
+        },
         move |(from, target): (usize, DropTarget)| {
             let len = *stored_len.peek();
             if let Some(position) = landing_position(len, from, target.gap) {
@@ -173,9 +185,12 @@ impl ReorderDrag {
         if !on_grip && !event.modifiers().alt() {
             return false;
         }
+        let left = if reads_right_to_left() { 1 } else { -1 };
         let offset = match event.key() {
-            Key::Named(NamedKey::ArrowUp) | Key::Named(NamedKey::ArrowLeft) => -1,
-            Key::Named(NamedKey::ArrowDown) | Key::Named(NamedKey::ArrowRight) => 1,
+            Key::Named(NamedKey::ArrowUp) => -1,
+            Key::Named(NamedKey::ArrowDown) => 1,
+            Key::Named(NamedKey::ArrowLeft) => left,
+            Key::Named(NamedKey::ArrowRight) => -left,
             _ => return false,
         };
         self.step(index, offset);
@@ -228,8 +243,8 @@ impl ReorderDrag {
             class.push_str(match (target.column, target.after) {
                 (true, false) => " reorder-marker-above",
                 (true, true) => " reorder-marker-below",
-                (false, false) => " reorder-marker-left",
-                (false, true) => " reorder-marker-right",
+                (false, false) => " reorder-marker-before",
+                (false, true) => " reorder-marker-after",
             });
         }
         class

@@ -36,12 +36,12 @@ pub fn name_of(code: &str) -> String {
     name_in(code, &rust_i18n::locale()).unwrap_or_else(|| code.to_string())
 }
 
-/// What the language is called by the user, by itself and in English, for
-/// finding it by name.
+/// What the language is called by the user, by itself, in English and in
+/// German, for finding it by name.
 pub fn names_of(code: &str) -> Vec<String> {
     let spoken = rust_i18n::locale();
     // Not in every language there is, which would read all of their texts.
-    let mut names: Vec<String> = [&*spoken, code, "en"]
+    let mut names: Vec<String> = [&*spoken, code, "en", "de"]
         .into_iter()
         .filter_map(|locale| name_in(code, locale))
         .collect();

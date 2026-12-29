@@ -114,7 +114,7 @@ test.describe('the language the reader gets', () => {
   });
 
   test.describe('a browser in a language nobody has written for', () => {
-    test.use({ locale: 'pt-BR' });
+    test.use({ locale: 'cy-GB' });
 
     test('is given English rather than an empty page', async ({ page }) => {
       await page.goto('/Cantara/about');

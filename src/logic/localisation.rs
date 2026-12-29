@@ -1,6 +1,7 @@
 //! Where the translations live, and what keeps every one of them findable.
 //!
-//! The texts sit in `locales/`, split by the part of the program they belong
+//! The English and German texts sit in `locales/` (for the other languages see
+//! [`crate::logic::translations`]), split by the part of the program they belong
 //! to — `selection.yml`, `settings.yml`, `display.yml` and so on.  Nothing has
 //! to be registered anywhere: `rust_i18n::i18n!("locales", …)` reads
 //! **every** file under that folder and merges them, section by section, at

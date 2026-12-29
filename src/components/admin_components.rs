@@ -316,7 +316,7 @@ fn Organisations(
                                 br {}
                                 small { class: "muted", { tenant.slug.clone() } }
                             }
-                            td { style: "text-align: right",
+                            td { style: "text-align: end",
                                 if administered != Some(tenant.uuid) {
                                     button {
                                         class: "smaller-buttons",

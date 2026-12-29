@@ -503,7 +503,7 @@ fn RepositorySettings() -> Element {
                 h6 {
                     { repository.name.clone() }
                     div {
-                        style: "float:right",
+                        class: "right-justified",
                         span {
                             onclick: {
                                 // The field starts out holding the name the
@@ -532,7 +532,7 @@ fn RepositorySettings() -> Element {
                         }
                         if settings.read().repositories.len() > 1 && settings.read().repositories[index].removable {
                             span {
-                                style: "float:right",
+                                class: "right-justified",
                                 onclick: move |_| {
                                     let removed = settings.write().repositories.remove(index);
                                     spawn(async move { removed.repository_type.forget_download().await });
@@ -591,7 +591,7 @@ fn RepositorySettings() -> Element {
                                 }
                                 if token.is_some() {
                                     span {
-                                        style: "margin-left: 8px; font-style: italic;",
+                                        style: "margin-inline-start: 8px; font-style: italic;",
                                         { format!("({})", t!("settings.repositories_github_authenticated")) }
                                     }
                                 }
@@ -1121,8 +1121,8 @@ fn ScreenSettings() -> Element {
             h6 {
                 { t!("settings.detected_monitors").to_string() }
                 button {
-                    class: "outline secondary smaller-buttons",
-                    style: "float: right; margin: 0; padding: 4px 12px;",
+                    class: "outline secondary smaller-buttons right-justified",
+                    style: "margin: 0; padding: 4px 12px;",
                     onclick: refresh_monitors,
                     { t!("settings.refresh_monitors").to_string() }
                 }

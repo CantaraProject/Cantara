@@ -279,8 +279,9 @@ pub fn Selection() -> Element {
                         if width <= 0 {
                             return;
                         }
-                        let panel =
-                            (event.data().scroll_left() / width as f64).round().max(0.0) as usize;
+                        // Negative where the page runs from right to left.
+                        let scrolled = event.data().scroll_left().abs();
+                        let panel = (scrolled / width as f64).round() as usize;
                         if active_panel() != panel {
                             active_panel.set(panel.min(PANEL_COUNT - 1));
                         }
