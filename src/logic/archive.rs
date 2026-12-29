@@ -263,11 +263,15 @@ where
         // `no_entry_can_be_written_outside_the_folder_it_is_unpacked_into`,
         // which asserts that and not which of the two happened.
         //
-        // The raw name is only used to say which entry was refused.
-        let Some(path): Option<PathBuf> = entry.enclosed_name() else {
-            return Err(Refused::EscapesTheFolder {
-                name: entry.name().map(|n| n.into_owned()).unwrap_or_default(),
-            });
+        // On Windows it is `None` as well for a name that system cannot write,
+        // such as `Wohin?.song`. That is no attack, and no reason to do without
+        // all the other songs.
+        let name = entry.name().map(|n| n.into_owned()).unwrap_or_default();
+        let path = entry
+            .enclosed_name()
+            .or_else(|| cfg!(windows).then(|| name_for_windows(&name)).flatten());
+        let Some(path) = path else {
+            return Err(Refused::EscapesTheFolder { name });
         };
 
         let declared = entry.size();
@@ -334,6 +338,63 @@ where
     }
 
     Ok(())
+}
+
+/// The path of an entry with everything replaced that Windows does not allow
+/// in a name. `None` if it leads out of the folder, or to no file at all.
+fn name_for_windows(name: &str) -> Option<PathBuf> {
+    let mut parts: Vec<String> = Vec::new();
+    for part in name.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part_for_windows(part)),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.iter().collect())
+}
+
+fn part_for_windows(part: &str) -> String {
+    let allowed: String = part
+        .chars()
+        .map(|character| match character {
+            // Their wide forms look the same, so a title taken from the name
+            // of the file can still be read.
+            '<' => '＜',
+            '>' => '＞',
+            ':' => '：',
+            '"' => '＂',
+            '|' => '｜',
+            '?' => '？',
+            '*' => '＊',
+            other if other.is_control() => '_',
+            other => other,
+        })
+        .collect();
+    // Windows leaves these out at the end by itself, which would make `.. `
+    // the folder above.
+    let allowed = allowed.trim_end_matches(['.', ' ']);
+
+    // The names of devices, whatever comes after a dot.
+    let stem = allowed.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.to_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|device| {
+        stem.strip_prefix(device)
+            .is_some_and(|number| number.chars().count() == 1)
+    });
+    let device = numbered
+        || [
+            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$", "CONFIG$",
+        ]
+        .contains(&stem.as_str());
+
+    if device || allowed.is_empty() {
+        format!("_{allowed}")
+    } else {
+        allowed.to_string()
+    }
 }
 
 /// A reader that remembers how much came through it.
@@ -648,6 +709,44 @@ mod tests {
         let taken = unpack(&mut zip, Limits::default()).expect("this stays inside");
 
         assert_eq!(taken.len(), 1);
+    }
+
+    /// A song may be called what Windows does not let a file be called. The
+    /// archive is unpacked there all the same.
+    #[test]
+    fn a_name_windows_does_not_allow_turns_no_archive_away() {
+        let mut zip = archive(&[
+            ("songs/Wohin?.song", b"Wohin"),
+            ("songs/Amazing Grace.song", b"Amazing grace"),
+        ]);
+
+        let taken = unpack(&mut zip, Limits::default()).expect("it is an ordinary archive");
+
+        assert_eq!(taken.len(), 2);
+    }
+
+    #[test]
+    fn a_name_is_made_one_windows_can_write() {
+        for (name, expected) in [
+            ("songs/Wohin? #1.song", "songs/Wohin？ #1.song"),
+            ("Psalm 1:2 \"a*b\".song", "Psalm 1：2 ＂a＊b＂.song"),
+            ("Lieder usw./a.song", "Lieder usw/a.song"),
+            ("con.song", "_con.song"),
+            ("Lpt1 .song", "_Lpt1 .song"),
+            ("Comfort.song", "Comfort.song"),
+            ("a/../b?.song", "b？.song"),
+            // Nothing here leads anywhere else.
+            ("/etc/a?", "etc/a？"),
+            ("C:\\Windows\\a?", "C：/Windows/a？"),
+            (".. /a?", "_/a？"),
+            ("a\0b", "a_b"),
+        ] {
+            let expected: PathBuf = expected.split('/').collect();
+            assert_eq!(name_for_windows(name), Some(expected), "{name}");
+        }
+        for name in ["../a?", "a/../../b?", "..\\a?", "", ".."] {
+            assert_eq!(name_for_windows(name), None, "{name}");
+        }
     }
 
     // ── Being larger than it looks ───────────────────────────────────────

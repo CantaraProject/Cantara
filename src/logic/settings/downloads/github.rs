@@ -594,7 +594,15 @@ mod tests {
         ];
         let (github, hosts) = FakeGitHub::start(&files).await;
         let archive = songs(None).archive_from(&hosts, &Client::new(), None).await;
-        let expected = files.map(|(path, content)| (path.to_string(), content.to_string()));
+        let expected = files.map(|(path, content)| {
+            // No file can have that in its name there.
+            let path = if cfg!(windows) {
+                path.replace('?', "？")
+            } else {
+                path.to_string()
+            };
+            (path, content.to_string())
+        });
         assert_eq!(unpacked(archive.unwrap()), expected);
         assert_eq!(github.asked().len(), 3);
     }
