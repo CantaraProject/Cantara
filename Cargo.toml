@@ -108,22 +108,19 @@ lopdf = "0.44"
 # keyring (mobile, a Linux without a Secret Service) the token goes into the
 # settings file instead; see `logic::server::secrets`. MIT OR Apache-2.0.
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+keyring = "4.2"
 # The ones tao has. For the menu bar and the Dock during a presentation, see
 # `src/logic/whole_screen.rs`.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
-
-[target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies.keyring]
-version = "3"
-features = ["async-secret-service", "async-io", "crypto-rust"]
+keyring = "4.2"
 
 # Linux desktop dependencies (same libraries, with xdg-portal support for rfd)
 [target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies]
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+keyring = "4.2"
 dark-light = "2"
 lopdf = "0.44"
 # The one wry has. For letting go of the web view of a closed window, see

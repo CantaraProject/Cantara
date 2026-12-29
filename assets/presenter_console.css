@@ -814,11 +814,15 @@
    page stops playing: switching to the overview used to stop the video the
    room was watching, and switching back started it again from the beginning.
    Off the page it keeps playing and keeps the sound, which is what the console
-   is for. See `PresenterContent`. */
+   is for. See `PresenterContent`.
+
+   Upwards, not sideways: in a right-to-left language the page scrolls to the
+   left, so a panel far out on that side made it 20000 pixels wide and the
+   overview came up blank. Nothing scrolls above the top in any language. */
 .presenter-preview-hidden {
     position: absolute;
-    top: 0;
-    left: -20000px;
+    top: -20000px;
+    left: 0;
     width: 520px;
     height: 420px;
     overflow: hidden;

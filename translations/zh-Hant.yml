@@ -104,7 +104,7 @@ general:
   ok: "OK"
   "yes": "是"
   meta_information: "中繼資訊"
-  name: "姓名"
+  name: "名稱"
   description: "描述"
   duplicate: "建立副本"
 dialogs:
