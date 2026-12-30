@@ -234,7 +234,7 @@ detail:
   tag_author: "مصنف"
   tag_composer: "موسیقار"
   tag_copyright: "حقِ اشاعت"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI نمبر"
   tag_publisher: "ناشر"
   tag_year: "سال"
   tag_melody: "دھن"
@@ -263,7 +263,7 @@ detail:
   to_selection: "انتخاب"
 song_part:
   verse: "بند"
-  chorus: "Chorus"
+  chorus: "ٹیک"
   refrain: "ٹیک"
   bridge: "برج"
   intro: "آغاز"
@@ -484,7 +484,9 @@ selection:
   detail_view: "تفصیلی منظر..."
   library_loading: "لائبریری لوڈ ہو رہی ہے …"
   song_options:
-    parts: "بند"
+    order: "ترتیب"
+    order_custom: "حسب ضرورت ترتیب"
+    left_out: "ترتیب میں شامل نہیں"
     languages: "زبانیں"
     languages_order: "اس ترتیب سے دکھائی جاتی ہیں: %{languages}۔ بعد میں منتخب کی گئی زبان آخر میں آتی ہے۔"
     content: "متن اور سُر لکھائی"

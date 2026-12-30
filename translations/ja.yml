@@ -234,7 +234,7 @@ detail:
   tag_author: "作詞"
   tag_composer: "作曲"
   tag_copyright: "著作権"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI番号"
   tag_publisher: "出版社"
   tag_year: "年"
   tag_melody: "旋律"
@@ -263,7 +263,7 @@ detail:
   to_selection: "選択"
 song_part:
   verse: "節"
-  chorus: "Chorus"
+  chorus: "コーラス"
   refrain: "繰り返し"
   bridge: "ブリッジ"
   intro: "前奏"
@@ -484,7 +484,9 @@ selection:
   detail_view: "詳細表示..."
   library_loading: "ライブラリを読み込み中 …"
   song_options:
-    parts: "節"
+    order: "順序"
+    order_custom: "カスタムの順序"
+    left_out: "順序に含まれない部分"
     languages: "言語"
     languages_order: "この順に表示: %{languages}。後から選んだ言語は最後に加わります。"
     content: "テキストと楽譜"

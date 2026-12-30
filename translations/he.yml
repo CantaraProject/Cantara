@@ -234,7 +234,7 @@ detail:
   tag_author: "מחבר"
   tag_composer: "מלחין"
   tag_copyright: "זכויות יוצרים"
-  tag_ccli: "CCLI number"
+  tag_ccli: "מספר CCLI"
   tag_publisher: "מוציא לאור"
   tag_year: "שנה"
   tag_melody: "לחן"
@@ -263,7 +263,7 @@ detail:
   to_selection: "בחירה"
 song_part:
   verse: "בית"
-  chorus: "Chorus"
+  chorus: "פזמון"
   refrain: "פזמון"
   bridge: "גשר"
   intro: "פתיחה"
@@ -484,7 +484,9 @@ selection:
   detail_view: "תצוגה מפורטת..."
   library_loading: "בטעינת הספרייה …"
   song_options:
-    parts: "בתים"
+    order: "סדר"
+    order_custom: "סדר מותאם אישית"
+    left_out: "לא בסדר הנוכחי"
     languages: "שפות"
     languages_order: "מוצג בסדר הזה: %{languages}. שפה שמסומנת מאוחר יותר מופיעה בסוף."
     content: "טקסט ותווים"

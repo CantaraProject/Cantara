@@ -234,7 +234,7 @@ detail:
   tag_author: "نویسنده"
   tag_composer: "آهنگساز"
   tag_copyright: "حق نشر"
-  tag_ccli: "CCLI number"
+  tag_ccli: "شمارهٔ CCLI"
   tag_publisher: "ناشر"
   tag_year: "سال"
   tag_melody: "ملودی"
@@ -263,7 +263,7 @@ detail:
   to_selection: "گزیده"
 song_part:
   verse: "بند"
-  chorus: "Chorus"
+  chorus: "ترجیع‌بند"
   refrain: "ترجیع‌بند"
   bridge: "پل"
   intro: "مقدمه"
@@ -484,7 +484,9 @@ selection:
   detail_view: "نمای جزئیات..."
   library_loading: "در حال بارگیری کتابخانه …"
   song_options:
-    parts: "بندها"
+    order: "ترتیب"
+    order_custom: "ترتیب سفارشی"
+    left_out: "خارج از ترتیب"
     languages: "زبان‌ها"
     languages_order: "به این ترتیب نمایش داده می‌شود: %{languages}. زبانی که بعداً علامت بخورد در پایان می‌آید."
     content: "متن و نت"

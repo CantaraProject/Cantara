@@ -234,7 +234,7 @@ detail:
   tag_author: "Autor"
   tag_composer: "Skladatel"
   tag_copyright: "Autorská práva"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Číslo CCLI"
   tag_publisher: "Vydavatel"
   tag_year: "Rok"
   tag_melody: "Melodie"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Výběr"
 song_part:
   verse: "Sloka"
-  chorus: "Chorus"
+  chorus: "Refrén"
   refrain: "Refrén"
   bridge: "Bridge"
   intro: "Předehra"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Podrobné zobrazení..."
   library_loading: "Načítání knihovny …"
   song_options:
-    parts: "Sloky"
+    order: "Pořadí"
+    order_custom: "Vlastní pořadí"
+    left_out: "Mimo pořadí"
     languages: "Jazyky"
     languages_order: "Zobrazuje se v tomto pořadí: %{languages}. Později zaškrtnutý jazyk se zařadí na konec."
     content: "Text a noty"

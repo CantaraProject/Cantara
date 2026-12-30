@@ -263,7 +263,7 @@ detail:
   to_selection: "Valik"
 song_part:
   verse: "Salm"
-  chorus: "Chorus"
+  chorus: "Refrään"
   refrain: "Refrään"
   bridge: "Sild"
   intro: "Eelmäng"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Üksikasjad..."
   library_loading: "Teegi laadimine …"
   song_options:
-    parts: "Salmid"
+    order: "Järjestus"
+    order_custom: "Kohandatud järjestus"
+    left_out: "Järjestusest väljas"
     languages: "Keeled"
     languages_order: "Näidatakse selles järjekorras: %{languages}. Hiljem märgitud keel läheb lõppu."
     content: "Tekst ja noodid"

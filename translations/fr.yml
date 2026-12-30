@@ -234,7 +234,7 @@ detail:
   tag_author: "Auteur"
   tag_composer: "Compositeur"
   tag_copyright: "Copyright"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Numéro CCLI"
   tag_publisher: "Éditeur"
   tag_year: "Année"
   tag_melody: "Mélodie"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Sélection"
 song_part:
   verse: "Strophe"
-  chorus: "Chorus"
+  chorus: "Refrain"
   refrain: "Refrain"
   bridge: "Pont"
   intro: "Introduction"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Vue détaillée..."
   library_loading: "Chargement de la bibliothèque …"
   song_options:
-    parts: "Strophes"
+    order: "Ordre"
+    order_custom: "Ordre personnalisé"
+    left_out: "Hors de l'ordre"
     languages: "Langues"
     languages_order: "Ordre d'affichage : %{languages}. Une langue cochée plus tard est placée à la fin."
     content: "Texte et notes"

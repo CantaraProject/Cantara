@@ -234,7 +234,7 @@ detail:
   tag_author: "Autorius"
   tag_composer: "Kompozitorius"
   tag_copyright: "Autorių teisės"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI numeris"
   tag_publisher: "Leidėjas"
   tag_year: "Metai"
   tag_melody: "Melodija"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Atranka"
 song_part:
   verse: "Posmas"
-  chorus: "Chorus"
+  chorus: "Priedainis"
   refrain: "Priedainis"
   bridge: "Jungtis"
   intro: "Įžanga"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Išsamus rodinys..."
   library_loading: "Įkeliama biblioteka …"
   song_options:
-    parts: "Posmai"
+    order: "Tvarka"
+    order_custom: "Pasirinktinė tvarka"
+    left_out: "Neįtraukta į tvarką"
     languages: "Kalbos"
     languages_order: "Rodoma šia tvarka: %{languages}. Vėliau pažymėta kalba atsiduria pabaigoje."
     content: "Tekstas ir natos"

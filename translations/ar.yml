@@ -234,7 +234,7 @@ detail:
   tag_author: "المؤلف"
   tag_composer: "الملحّن"
   tag_copyright: "حقوق النشر"
-  tag_ccli: "CCLI number"
+  tag_ccli: "رقم CCLI"
   tag_publisher: "الناشر"
   tag_year: "السنة"
   tag_melody: "اللحن"
@@ -263,7 +263,7 @@ detail:
   to_selection: "الاختيار"
 song_part:
   verse: "مقطع"
-  chorus: "Chorus"
+  chorus: "لازمة"
   refrain: "لازمة"
   bridge: "جسر"
   intro: "مقدمة"
@@ -484,7 +484,9 @@ selection:
   detail_view: "العرض المفصّل..."
   library_loading: "جارٍ تحميل المكتبة …"
   song_options:
-    parts: "المقاطع"
+    order: "الترتيب"
+    order_custom: "ترتيب مخصص"
+    left_out: "خارج الترتيب"
     languages: "اللغات"
     languages_order: "تُعرض بهذا الترتيب: %{languages}. اللغة التي تُحدَّد لاحقًا تأتي في الآخر."
     content: "النص والنوتة"

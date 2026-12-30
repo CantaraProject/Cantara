@@ -234,7 +234,7 @@ detail:
   tag_author: "Forfatter"
   tag_composer: "Komponist"
   tag_copyright: "Ophavsret"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-nummer"
   tag_publisher: "Forlag"
   tag_year: "År"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Udvalg"
 song_part:
   verse: "Vers"
-  chorus: "Chorus"
+  chorus: "Omkvæd"
   refrain: "Omkvæd"
   bridge: "Bro"
   intro: "Forspil"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Detaljevisning..."
   library_loading: "Indlæser biblioteket …"
   song_options:
-    parts: "Vers"
+    order: "Rækkefølge"
+    order_custom: "Egen rækkefølge"
+    left_out: "Ikke i rækkefølgen"
     languages: "Sprog"
     languages_order: "Vises i denne rækkefølge: %{languages}. Et sprog, der vælges senere, kommer til sidst."
     content: "Tekst og noder"

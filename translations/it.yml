@@ -234,7 +234,7 @@ detail:
   tag_author: "Autore"
   tag_composer: "Compositore"
   tag_copyright: "Copyright"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Numero CCLI"
   tag_publisher: "Editore"
   tag_year: "Anno"
   tag_melody: "Melodia"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Selezione"
 song_part:
   verse: "Strofa"
-  chorus: "Chorus"
+  chorus: "Ritornello"
   refrain: "Ritornello"
   bridge: "Bridge"
   intro: "Introduzione"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Vista dettagliata..."
   library_loading: "Caricamento della raccolta …"
   song_options:
-    parts: "Strofe"
+    order: "Ordine"
+    order_custom: "Ordine personalizzato"
+    left_out: "Non nell'ordine"
     languages: "Lingue"
     languages_order: "Mostrate in questo ordine: %{languages}. Una lingua spuntata in seguito va alla fine."
     content: "Testo e note"

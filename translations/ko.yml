@@ -234,7 +234,7 @@ detail:
   tag_author: "작사"
   tag_composer: "작곡"
   tag_copyright: "저작권"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI 번호"
   tag_publisher: "출판사"
   tag_year: "연도"
   tag_melody: "멜로디"
@@ -263,7 +263,7 @@ detail:
   to_selection: "선택 목록"
 song_part:
   verse: "절"
-  chorus: "Chorus"
+  chorus: "코러스"
   refrain: "후렴"
   bridge: "브리지"
   intro: "전주"
@@ -484,7 +484,9 @@ selection:
   detail_view: "상세 보기..."
   library_loading: "라이브러리를 불러오는 중 …"
   song_options:
-    parts: "절"
+    order: "순서"
+    order_custom: "사용자 지정 순서"
+    left_out: "순서에 없음"
     languages: "언어"
     languages_order: "이 순서로 표시: %{languages}. 나중에 선택한 언어는 맨 뒤로 갑니다."
     content: "텍스트와 악보"

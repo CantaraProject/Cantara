@@ -2,11 +2,15 @@
 
 import { test, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
+import { middleOf, mouseDrag } from './gestures.js';
 import { openSelection } from './library.js';
 
 test.use({ baseURL: WEB, locale: 'en-US' });
 
 const panel = (page) => page.locator('.song-options');
+const rows = (page) => page.locator('#song-order-list > .song-order-row');
+const labels = (page) => rows(page).locator('.song-options-part');
+const press = (row, title) => row.getByTitle(title, { exact: true }).click();
 const slide = (page) => page.locator('.presentation-preview');
 
 /// Two verses in two languages with notes and chords, which no song of the
@@ -45,6 +49,23 @@ async function drop(page, name, content) {
   );
 }
 
+/// A refrain that comes back, and a short order beside the usual one.
+const WITH_ORDERS = `version: 0.1
+title: Mit Refrain
+default_language: de
+orders:
+- verse-refrain-verse
+- {name: Kurz, parts: [verse.1, refrain.1]}
+parts:
+- type: verse
+  contents:
+  - {type: lyrics, number: 1, language: de, content: "Erste Strophe"}
+  - {type: lyrics, number: 2, language: de, content: "Zweite Strophe"}
+- type: refrain
+  contents:
+  - {type: lyrics, language: de, content: "Der Refrain"}
+`;
+
 /// Opens the options of the only element in the running order. The preview
 /// starts on the title; `turn` goes on to the next slide, where it stays
 /// whatever is chosen.
@@ -56,15 +77,14 @@ async function openOptions(page) {
 
 const turn = (page) => slide(page).click();
 
-test('a verse that is unticked is not shown', async ({ page }) => {
+test('a verse that is taken out is not shown', async ({ page }) => {
   await openSelection(page);
   await page.locator('.selection_item', { hasText: 'Alas' }).first().click();
   await openOptions(page);
 
-  const verses = panel(page).locator('.song-options-parts input');
-  await expect(verses.first()).toBeChecked();
-  const count = await verses.count();
-  expect(count).toBeGreaterThan(1);
+  await expect(rows(page).first()).toContainText('Alas! and did my Savior bleed');
+  const all = await labels(page).allTextContents();
+  expect(all.length).toBeGreaterThan(1);
   // This song has nothing else to choose.
   await expect(panel(page).locator('.song-options-languages')).toHaveCount(0);
   await expect(panel(page).locator('select')).toHaveCount(0);
@@ -72,16 +92,67 @@ test('a verse that is unticked is not shown', async ({ page }) => {
 
   await turn(page);
   await expect(slide(page)).toContainText('Alas! and did my Savior bleed');
-  await verses.first().uncheck();
+  await press(rows(page).first(), 'Delete');
+  await expect(rows(page)).toHaveCount(all.length - 1);
   await expect(slide(page)).not.toContainText('Alas! and did my Savior bleed');
 
   // The last one stays.
-  for (let index = 1; index < count - 1; index += 1) await verses.nth(index).uncheck();
-  await expect(verses.last()).toBeChecked();
-  await expect(verses.last()).toBeDisabled();
+  for (let left = all.length - 1; left > 1; left -= 1) {
+    await press(rows(page).first(), 'Delete');
+    await expect(rows(page)).toHaveCount(left - 1);
+  }
+  await expect(rows(page).getByTitle('Delete', { exact: true })).toHaveCount(0);
 
   await panel(page).getByRole('button', { name: 'Reset' }).click();
-  for (let index = 0; index < count; index += 1) await expect(verses.nth(index)).toBeChecked();
+  await expect(labels(page)).toHaveText(all);
+  await expect(panel(page).getByRole('button', { name: 'Reset' })).toHaveCount(0);
+});
+
+test('the parts are listed as they are sung and put in any order', async ({ page }) => {
+  await openSelection(page);
+  await drop(page, 'Mit Refrain.song.yml', WITH_ORDERS);
+  await openOptions(page);
+
+  const order = panel(page).locator('.song-options-order select');
+  const usual = ['Verse 1', 'Refrain', 'Verse 2', 'Refrain'];
+  await expect(labels(page)).toHaveText(usual);
+  await expect(order.locator('option')).toHaveText(['Default order', 'Kurz']);
+
+  // One of the orders of the song. What it leaves out can be put back.
+  await order.selectOption('Kurz');
+  await expect(labels(page)).toHaveText(['Verse 1', 'Refrain']);
+  await panel(page).locator('.song-options-left-out button', { hasText: 'Verse 2' }).click();
+  await expect(labels(page)).toHaveText(['Verse 1', 'Refrain', 'Verse 2']);
+  await expect(panel(page).locator('.song-options-left-out')).toHaveCount(0);
+  await expect(order.locator('option:checked')).toHaveText('Custom order');
+
+  // The arrows, and a copy.
+  await press(rows(page).nth(2), 'Move up');
+  await expect(labels(page)).toHaveText(['Verse 1', 'Verse 2', 'Refrain']);
+  await press(rows(page).nth(2), 'Duplicate');
+  await expect(labels(page)).toHaveText(['Verse 1', 'Verse 2', 'Refrain', 'Refrain']);
+
+  // Dragged with the mouse, to the very top.
+  const top = await rows(page).first().boundingBox();
+  await mouseDrag(page, await middleOf(rows(page).nth(1)), {
+    x: top.x + top.width / 2,
+    y: top.y + 2,
+  });
+  await expect(labels(page)).toHaveText(['Verse 2', 'Verse 1', 'Refrain', 'Refrain']);
+  await turn(page);
+  await expect(slide(page)).toContainText('Zweite Strophe');
+
+  // And with the keyboard.
+  await rows(page).first().focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(labels(page)).toHaveText(['Verse 1', 'Verse 2', 'Refrain', 'Refrain']);
+  await rows(page).nth(3).getByTitle('Delete', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(labels(page)).toHaveText(['Verse 1', 'Verse 2', 'Refrain']);
+
+  await order.selectOption('Default order');
+  await expect(labels(page)).toHaveText(usual);
+  await expect(order.locator('option')).toHaveText(['Default order', 'Kurz']);
   await expect(panel(page).getByRole('button', { name: 'Reset' })).toHaveCount(0);
 });
 
@@ -112,7 +183,7 @@ test('languages, notes and chords are chosen for the song', async ({ page }) => 
   // The verses are recognised in the language that is shown.
   await expect(panel(page).locator('.song-options-line').first()).toHaveText('One little line');
 
-  const content = panel(page).locator('select');
+  const content = panel(page).locator('.song-options-content select');
   const chords = slide(page).locator('svg text', { hasText: /^C$/ });
   await content.selectOption('notes');
   await expect(slide(page).locator('svg').first()).toBeVisible();
@@ -128,7 +199,7 @@ test('the team view shows the verses that are chosen', async ({ page }) => {
   await openSelection(page);
   await drop(page, 'Zwei Sprachen.song.yml', BILINGUAL);
   await openOptions(page);
-  await panel(page).locator('.song-options-parts input').first().uncheck();
+  await press(rows(page).first(), 'Delete');
 
   await page.getByRole('button', { name: 'General' }).click();
   await page.getByRole('button', { name: 'Open the team view' }).click();

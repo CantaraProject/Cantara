@@ -1,8 +1,8 @@
 //! Where a dragged item would land, and what moving it does to a list.
 //!
-//! Cantara has four lists the user can put in order by dragging: the running
-//! order, the source icons in the selection's sidebar, the presentation designs
-//! and the slide settings. They used to be three implementations of dragging,
+//! Cantara has five lists the user can put in order by dragging: the running
+//! order, the parts of a song in it, the source icons in the selection's sidebar,
+//! the presentation designs and the slide settings. They used to be three implementations of dragging,
 //! and only one of them worked with a finger. What they have in common is
 //! here — the arithmetic, with no page in it, so that it can be tested without
 //! a browser. What a drag looks like on screen is

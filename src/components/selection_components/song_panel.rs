@@ -1,16 +1,21 @@
-//! The choices for one song in the running order: its verses, its languages,
-//! and whether it is shown as text or as notes.
+//! The choices for one song in the running order: the order of its parts, its
+//! languages, and whether it is shown as text or as notes.
 
-use cantara_songlib::song::Song;
+use cantara_songlib::song::{PartOrder, PartOrderName, PartOrderRule, Song, SongPart, SongPartId};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
+use super::source_items::keep_key_press;
+use crate::components::icons::{FaPlus, Icon};
+use crate::components::reorder::use_reorder_drag;
+use crate::components::reorder_list::{ReorderList, ReorderRow};
 use crate::components::transposition::{TransposeControl, look_at};
-use crate::logic::detail::part_label;
+use crate::logic::detail::{order_label, part_label};
+use crate::logic::reorder::{Layout, move_into_gap};
 use crate::logic::settings::use_settings;
 use crate::logic::song_options::{
     SongContent, SongOptions, content_of_settings, first_line_of, has_chords, languages_of,
-    parts_of,
+    orders_of,
 };
 use crate::logic::sourcefiles::read_source_file;
 use crate::logic::states::SelectedItemRepresentation;
@@ -57,19 +62,6 @@ pub(super) fn SongPanel(
     let languages = languages_of(&song);
     let shown_languages = options.shown_languages(&song, &slide_settings);
 
-    let parts: Vec<(String, String, String, bool)> = parts_of(&song)
-        .into_iter()
-        .map(|part| {
-            (
-                part.id().to_string(),
-                part_label(&song, part),
-                first_line_of(&song, part, shown_languages.first().map(String::as_str)),
-                options.shows(part.id()),
-            )
-        })
-        .collect();
-    let shown_parts = parts.iter().filter(|(.., shown)| *shown).count();
-
     let file = item.source_file.clone();
     let has_notes = song.has_voice_content();
     let mut contents = vec![SongContent::Text, SongContent::Notes];
@@ -79,39 +71,16 @@ pub(super) fn SongPanel(
         contents.push(SongContent::NotesAndChords);
     }
 
-    // A single verse in a single language, without notes.
-    if parts.len() < 2 && languages.len() < 2 && !has_notes {
-        return rsx! {};
-    }
-
     rsx! {
         section { class: "song-options",
-            if parts.len() > 1 {
-                fieldset { class: "song-options-parts",
-                    legend { {t!("selection.song_options.parts").to_string()} }
-                    for (id , label , line , shown) in parts {
-                        label { key: "{id}",
-                            input {
-                                r#type: "checkbox",
-                                checked: shown,
-                                // One has to stay: a song without any part is
-                                // taken out of the running order instead.
-                                disabled: shown && shown_parts == 1,
-                                onchange: move |event: Event<FormData>| {
-                                    let shown = event.checked();
-                                    change(&|options: &mut SongOptions| {
-                                        if shown {
-                                            options.hidden_parts.remove(&id);
-                                        } else {
-                                            options.hidden_parts.insert(id.clone());
-                                        }
-                                    });
-                                },
-                            }
-                            span { class: "song-options-part", "{label}" }
-                            span { class: "song-options-line", "{line}" }
-                        }
-                    }
+            if !song.parts().is_empty() {
+                SongOrderEditor {
+                    song: song.clone(),
+                    options: options.clone(),
+                    language: shown_languages.first().cloned(),
+                    onchange: move |next: SongOptions| {
+                        change(&|options: &mut SongOptions| *options = next.clone());
+                    },
                 }
             }
 
@@ -212,6 +181,178 @@ pub(super) fn SongPanel(
                         change(&|options: &mut SongOptions| *options = SongOptions::default());
                     },
                     {t!("selection.song_options.reset").to_string()}
+                }
+            }
+        }
+    }
+}
+
+/// The `id` of the list of parts, which the drag finds its scrolling area from.
+const ORDER_LIST_ID: &str = "song-order-list";
+
+/// The value of the entry that stands for an order put together by hand. The
+/// orders of the song are numbered, because they may have any name.
+const CUSTOM: &str = "custom";
+
+/// What an order is called among the others of the song.
+fn order_choice_label(index: usize, order: &PartOrder) -> String {
+    match (&order.name, order.rule()) {
+        // The song's own order is the default, whichever it is. Another one
+        // without a name is told apart by what it does.
+        (PartOrderName::Default, PartOrderRule::VerseRefrainBridgeRefrain) if index > 0 => {
+            t!("detail.order_verse_first").to_string()
+        }
+        (PartOrderName::Default, PartOrderRule::RefrainVerseBridgeRefrain) if index > 0 => {
+            t!("detail.order_refrain_first").to_string()
+        }
+        _ => order_label(order),
+    }
+}
+
+/// The parts of the song exactly as they are sung, to put in any order, to
+/// repeat and to leave out — starting from one of the orders the song has.
+#[component]
+fn SongOrderEditor(
+    song: Song,
+    options: SongOptions,
+    /// The language the first lines are shown in.
+    language: Option<String>,
+    onchange: EventHandler<SongOptions>,
+) -> Element {
+    let parts = options.sung_parts(&song);
+    let len = parts.len();
+    let orders: Vec<(String, String)> = orders_of(&song)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (key, order))| (key, order_choice_label(index, order)))
+        .collect();
+    let chosen = options.chosen_order(&song);
+
+    let row_of = |part: &SongPart| {
+        (
+            part.id(),
+            part_label(&song, part),
+            first_line_of(&song, part, language.as_deref()),
+        )
+    };
+    let rows: Vec<(SongPartId, String, String)> = parts
+        .iter()
+        .filter_map(|id| song.part(id))
+        .map(row_of)
+        .collect();
+    let left_out: Vec<(SongPartId, String, String)> = song
+        .parts()
+        .iter()
+        .filter(|part| !parts.contains(&part.id()))
+        .map(row_of)
+        .collect();
+
+    // Changes the list of parts, whatever order it came from.
+    let rearrange = use_callback({
+        let song = song.clone();
+        let options = options.clone();
+        move |parts: Vec<SongPartId>| {
+            let mut next = options.clone();
+            next.arrange(&song, &parts);
+            onchange.call(next);
+        }
+    });
+    let edited = move |edit: &dyn Fn(&mut Vec<SongPartId>)| {
+        let mut parts = parts.clone();
+        edit(&mut parts);
+        rearrange.call(parts);
+    };
+    let drag = use_reorder_drag(Layout::Column, ORDER_LIST_ID, len, {
+        let edited = edited.clone();
+        move |(from, to)| {
+            edited(&|parts| {
+                move_into_gap(parts, from, to);
+            })
+        }
+    });
+
+    rsx! {
+        fieldset { class: "song-options-order",
+            legend { {t!("selection.song_options.order").to_string()} }
+
+            if orders.len() > 1 || chosen.is_none() {
+                select {
+                    aria_label: t!("selection.song_options.order").to_string(),
+                    onchange: {
+                        let song = song.clone();
+                        let options = options.clone();
+                        let orders = orders.clone();
+                        move |event: Event<FormData>| {
+                            let picked = event.value().parse().ok();
+                            if let Some((key, _)) = picked.and_then(|index: usize| orders.get(index)) {
+                                let mut next = options.clone();
+                                next.choose_order(&song, key);
+                                onchange.call(next);
+                            }
+                        }
+                    },
+                    for (index , (key , label)) in orders.iter().enumerate() {
+                        option {
+                            key: "{index}",
+                            value: "{index}",
+                            selected: chosen.as_ref() == Some(key),
+                            "{label}"
+                        }
+                    }
+                    if chosen.is_none() {
+                        option { value: CUSTOM, selected: true,
+                            {t!("selection.song_options.order_custom").to_string()}
+                        }
+                    }
+                }
+            }
+
+            ReorderList { id: ORDER_LIST_ID, drag,
+                for (index , (_ , label , line)) in rows.into_iter().enumerate() {
+                    ReorderRow {
+                        key: "{index}",
+                        drag,
+                        index,
+                        len,
+                        class: "song-order-row",
+                        onduplicate: {
+                            let edited = edited.clone();
+                            move |()| edited(&|parts| parts.insert(index + 1, parts[index]))
+                        },
+                        // One has to stay: a song without any part is taken out
+                        // of the running order instead.
+                        ondelete: (len > 1).then(|| {
+                            let edited = edited.clone();
+                            EventHandler::new(move |()| {
+                                edited(&|parts| {
+                                    parts.remove(index);
+                                })
+                            })
+                        }),
+                        span { class: "song-options-part", "{label}" }
+                        span { class: "song-options-line", "{line}" }
+                    }
+                }
+            }
+
+            if !left_out.is_empty() {
+                div { class: "song-options-left-out",
+                    small { {t!("selection.song_options.left_out").to_string()} }
+                    for (id , label , line) in left_out {
+                        button {
+                            key: "{id}",
+                            r#type: "button",
+                            class: "smaller-buttons secondary outline",
+                            title: "{line}",
+                            onkeydown: keep_key_press,
+                            onclick: {
+                                let edited = edited.clone();
+                                move |_| edited(&|parts| parts.push(id))
+                            },
+                            Icon { icon: FaPlus, width: 12, height: 12 }
+                            " {label}"
+                        }
+                    }
                 }
             }
         }

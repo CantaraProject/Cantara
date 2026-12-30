@@ -234,7 +234,7 @@ detail:
   tag_author: "Författare"
   tag_composer: "Kompositör"
   tag_copyright: "Upphovsrätt"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-nummer"
   tag_publisher: "Förlag"
   tag_year: "År"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Urval"
 song_part:
   verse: "Vers"
-  chorus: "Chorus"
+  chorus: "Refräng"
   refrain: "Refräng"
   bridge: "Stick"
   intro: "Förspel"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Detaljvy..."
   library_loading: "Läser in biblioteket …"
   song_options:
-    parts: "Verser"
+    order: "Ordning"
+    order_custom: "Egen ordning"
+    left_out: "Inte i ordningen"
     languages: "Språk"
     languages_order: "Visas i den här ordningen: %{languages}. Ett språk som bockas för senare hamnar sist."
     content: "Text och noter"

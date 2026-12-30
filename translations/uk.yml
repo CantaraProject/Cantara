@@ -234,7 +234,7 @@ detail:
   tag_author: "Автор"
   tag_composer: "Композитор"
   tag_copyright: "Авторські права"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Номер CCLI"
   tag_publisher: "Видавець"
   tag_year: "Рік"
   tag_melody: "Мелодія"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Вибране"
 song_part:
   verse: "Куплет"
-  chorus: "Chorus"
+  chorus: "Приспів"
   refrain: "Приспів"
   bridge: "Бридж"
   intro: "Вступ"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Детальний перегляд..."
   library_loading: "Завантаження бібліотеки …"
   song_options:
-    parts: "Куплети"
+    order: "Порядок"
+    order_custom: "Власний порядок"
+    left_out: "Не входить до порядку"
     languages: "Мови"
     languages_order: "Показується в цьому порядку: %{languages}. Мова, позначена пізніше, стає в кінець."
     content: "Текст і ноти"

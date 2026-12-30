@@ -234,7 +234,7 @@ detail:
   tag_author: "Autori"
   tag_composer: "Kompozitori"
   tag_copyright: "E drejta e autorit"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Numri CCLI"
   tag_publisher: "Botuesi"
   tag_year: "Viti"
   tag_melody: "Melodia"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Përzgjedhja"
 song_part:
   verse: "Strofë"
-  chorus: "Chorus"
+  chorus: "Refren"
   refrain: "Refren"
   bridge: "Urë"
   intro: "Hyrje"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Pamja e hollësishme..."
   library_loading: "Po ngarkohet biblioteka …"
   song_options:
-    parts: "Strofat"
+    order: "Renditja"
+    order_custom: "Renditje e personalizuar"
+    left_out: "Jashtë renditjes"
     languages: "Gjuhët"
     languages_order: "Shfaqen në këtë renditje: %{languages}. Një gjuhë e shënuar më vonë shkon në fund."
     content: "Teksti dhe notat"

@@ -234,7 +234,7 @@ detail:
   tag_author: "Forfatter"
   tag_composer: "Komponist"
   tag_copyright: "Opphavsrett"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-nummer"
   tag_publisher: "Forlag"
   tag_year: "År"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Utvalg"
 song_part:
   verse: "Vers"
-  chorus: "Chorus"
+  chorus: "Refreng"
   refrain: "Refreng"
   bridge: "Bro"
   intro: "Forspill"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Detaljvisning..."
   library_loading: "Laster biblioteket …"
   song_options:
-    parts: "Vers"
+    order: "Rekkefølge"
+    order_custom: "Egendefinert rekkefølge"
+    left_out: "Ikke i rekkefølgen"
     languages: "Språk"
     languages_order: "Vises i denne rekkefølgen: %{languages}. Et språk som krysses av senere, kommer sist."
     content: "Tekst og noter"

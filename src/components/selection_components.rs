@@ -26,10 +26,10 @@ use self::presentation_options::PresentationOptions;
 use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
 use self::sidebar::SelectionFilterSideBar;
-pub(crate) use self::source_items::keep_key_press;
 use self::source_items::{
     ItemClickAction, LibraryLoadingNotice, SourceDetailView, SourceItems, process_dropped_files,
 };
+pub(crate) use self::source_items::{keep_key_press, presses};
 use crate::Route;
 use crate::components::presentation_start::PresentationStart;
 use crate::logic::contexts::use_selected_items;

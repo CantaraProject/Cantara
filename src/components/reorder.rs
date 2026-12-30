@@ -1,8 +1,8 @@
 //! Putting a list in order by dragging, with a mouse, a pen or a finger.
 //!
-//! Four lists in Cantara are put in order this way: the running order, the
-//! source icons in the selection's sidebar, the presentation designs and the
-//! slide settings. They share this one implementation, which grew out of the
+//! Five lists in Cantara are put in order this way: the running order, the
+//! parts of a song in it, the source icons in the selection's sidebar, the
+//! presentation designs and the slide settings. They share this one implementation, which grew out of the
 //! running order's — see `docs/specs/0006-reorder-designs-and-slide-settings.md`.
 //! The arithmetic (where a drop lands, what a move does to the positions) is in
 //! [`crate::logic::reorder`], where it is tested without a page.

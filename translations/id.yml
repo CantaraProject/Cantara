@@ -234,7 +234,7 @@ detail:
   tag_author: "Penulis"
   tag_composer: "Komponis"
   tag_copyright: "Hak cipta"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Nomor CCLI"
   tag_publisher: "Penerbit"
   tag_year: "Tahun"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Pilihan"
 song_part:
   verse: "Bait"
-  chorus: "Chorus"
+  chorus: "Refrein"
   refrain: "Refrein"
   bridge: "Bridge"
   intro: "Intro"
@@ -484,7 +484,9 @@ selection:
   detail_view: "Tampilan rinci..."
   library_loading: "Memuat pustaka …"
   song_options:
-    parts: "Bait"
+    order: "Urutan"
+    order_custom: "Urutan khusus"
+    left_out: "Tidak dalam urutan"
     languages: "Bahasa"
     languages_order: "Ditampilkan dalam urutan ini: %{languages}. Bahasa yang dicentang belakangan berada di akhir."
     content: "Teks dan not"
