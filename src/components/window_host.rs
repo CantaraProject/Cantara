@@ -29,13 +29,14 @@ use crate::components::team_view::TeamViewPage;
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::live_windows::WindowTarget;
+use crate::logic::remote::{Kind, Offer};
 use dioxus::desktop::tao::window::WindowBuilder;
 use dioxus::desktop::{Window, WindowConfig};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
 /// What a requested window shows.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum WindowPage {
     /// One of the settings' views, by its id — see [`ShownView`].
     View(uuid::Uuid),
@@ -43,6 +44,18 @@ pub enum WindowPage {
     Console,
     /// The team view.
     Team,
+    /// A presentation that runs on another computer.
+    Remote(Box<Offer>),
+}
+
+impl WindowPage {
+    /// Whether it opens with the presentation of this computer.
+    fn belongs_to_the_service(&self) -> bool {
+        match self {
+            WindowPage::View(_) | WindowPage::Console => true,
+            WindowPage::Team | WindowPage::Remote(_) => false,
+        }
+    }
 }
 
 /// A window that has been asked for and not yet closed.
@@ -169,7 +182,7 @@ pub fn WindowHost() -> Element {
                         // said that it is there. Nobody would take the notice
                         // of the start away then, and until it gives up by
                         // itself the start button does nothing.
-                        if windows.peek().iter().all(|open| open.page == WindowPage::Team) {
+                        if !windows.peek().iter().any(|open| open.page.belongs_to_the_service()) {
                             start.opened();
                         }
                         if ends_the_service {
@@ -200,6 +213,9 @@ pub fn WindowHost() -> Element {
                     },
                     WindowPage::Team => rsx! {
                         TeamWindow { target: request.target, on: request.on }
+                    },
+                    WindowPage::Remote(offer) => rsx! {
+                        RemoteWindow { offer: *offer, target: request.target }
                     },
                 }
             }
@@ -326,13 +342,17 @@ fn say_that_it_is_there(takes_the_keys: bool) {
         crate::logic::window_edits::ask("return true;").await;
         start.opened();
         if takes_the_keys {
-            let window = dioxus::desktop::window();
-            window.set_focus();
-            if let Err(error) = window.webview.focus() {
-                log::warn!("the keys do not arrive in the new window: {error}");
-            }
+            take_the_keys();
         }
     });
+}
+
+fn take_the_keys() {
+    let window = dioxus::desktop::window();
+    window.set_focus();
+    if let Err(error) = window.webview.focus() {
+        log::warn!("the keys do not arrive in the new window: {error}");
+    }
 }
 
 /// Whether the presentation in the window of `view` is the one whose size the
@@ -400,4 +420,37 @@ fn TeamWindow(target: WindowTarget, on: Option<String>) -> Element {
     remember_this_window(target, on);
     crate::app_hooks::use_system_theme();
     rsx! { TeamViewPage {} }
+}
+
+/// Opens a window for a presentation of another computer, or brings the one
+/// that is open to the front.
+pub fn open_remote_window(offer: Offer) {
+    let target = WindowTarget::Remote(offer.id());
+    if crate::logic::live_windows::focus(target) {
+        return;
+    }
+    let builder = WindowBuilder::new()
+        .with_title(crate::components::remote_window::title_of(&offer))
+        .with_inner_size(dioxus::desktop::tao::dpi::LogicalSize::new(1280.0, 800.0));
+    consume_context::<OpenWindows>().open(WindowRequest::new(
+        target,
+        WindowPage::Remote(Box::new(offer)),
+        builder,
+        None,
+    ));
+}
+
+#[component]
+fn RemoteWindow(offer: Offer, target: WindowTarget) -> Element {
+    crate::logic::translations::use_page_language();
+    // As in the windows of this program's own presentation: the slides look the
+    // way they do on the other computer, without a stylesheet for buttons.
+    head_for_this_window(!matches!(offer.kind, Kind::Presentation(_)));
+    remember_this_window(target, None);
+    crate::app_hooks::use_system_theme();
+    use_future(|| async {
+        crate::logic::window_edits::ask("return true;").await;
+        take_the_keys();
+    });
+    rsx! { crate::components::remote_window::RemotePresentation { offer } }
 }

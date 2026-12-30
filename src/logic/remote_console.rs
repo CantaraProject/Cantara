@@ -385,6 +385,11 @@ pub fn connected() -> usize {
     CONNECTED.load(Ordering::Relaxed)
 }
 
+/// For the tests that send commands: there is one queue for the whole process,
+/// and whoever drains it gets everybody's.
+#[cfg(test)]
+pub(crate) static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,6 +492,7 @@ mod tests {
     /// helper's side of the socket.
     #[test]
     fn a_burst_of_commands_is_drained_into_one_change() {
+        let _alone = ONE_AT_A_TIME.blocking_lock();
         let mut presentations = vec![presentation_of(4)];
 
         let mut moved = presentations[0].clone();

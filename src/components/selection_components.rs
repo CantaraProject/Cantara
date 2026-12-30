@@ -96,9 +96,10 @@ pub fn Selection() -> Element {
     let LibrarySearch {
         query: filter_string,
         results: search_results,
-        visible: mut search_visible,
+        open: mut search_open,
         active: active_result,
     } = use_library_search(source_files);
+    let remote = crate::components::remote_offers::use_remote_search(filter_string);
     let active_selected_item_id: Signal<Option<usize>> = use_signal(|| None);
     let active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Shared with the detail view and kept across mounts — see
@@ -126,12 +127,15 @@ pub fn Selection() -> Element {
     // named by its shortcut.
     let picker = ResultPicker {
         results: search_results,
+        remote,
         query: filter_string,
         action: ItemClickAction::AddToSelection,
         selected_items,
         source_files,
         active_detailed_item_id,
     };
+
+    let search_visible = move || search_open() && picker.is_open();
 
     let start = use_context::<PresentationStart>();
     // What is still being prepared belongs to this page.
@@ -193,7 +197,7 @@ pub fn Selection() -> Element {
                     return;
                 };
                 let index = if digit == 0 { 9 } else { (digit as usize) - 1 };
-                if index >= search_results.read().len() {
+                if index >= picker.count() {
                     return;
                 }
                 picker.take(index);
@@ -234,12 +238,14 @@ pub fn Selection() -> Element {
                 }
             }
 
+            crate::components::server_components::RunningOnServer { selected_items }
+
             main {
                 id: "selection-content",
                 class: "content content-background height-100",
                 onclick: move |_| {
-                    if search_visible() {
-                        search_visible.set(false);
+                    if search_open() {
+                        search_open.set(false);
                     }
                 },
                 // Typing anywhere in the library goes to the search field, so
@@ -466,13 +472,14 @@ pub fn Selection() -> Element {
     }
 }
 
-/// The library search: what is typed, what it finds, whether the list of hits
-/// is open, and which hit the keyboard is on, so that Enter takes one without
+/// The library search: what is typed, what it finds, and which hit the keyboard is on, so that Enter takes one without
 /// a click.
 struct LibrarySearch {
     query: Signal<String>,
     results: Signal<Vec<SearchResult>>,
-    visible: Signal<bool>,
+    /// Whether what is found is shown, which it is until somebody clicks
+    /// beside it, and again when the search changes.
+    open: Signal<bool>,
     active: Signal<usize>,
 }
 
@@ -480,7 +487,7 @@ struct LibrarySearch {
 fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
     let filter_string: Signal<String> = use_signal(|| "".to_string());
     let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
-    let mut search_visible: Signal<bool> = use_signal(|| false);
+    let mut search_open: Signal<bool> = use_signal(|| false);
     let mut active_result: Signal<usize> = use_signal(|| 0);
 
     use_effect(move || {
@@ -489,21 +496,18 @@ fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
         // best hit again — which is what lets a search just typed be taken with
         // Enter alone.
         active_result.set(0);
+        search_open.set(!query.is_empty());
         if !query.is_empty() {
-            let results = search_source_files(&source_files.read(), &query);
-            let has_results = !results.is_empty();
-            search_results.set(results);
-            search_visible.set(has_results);
+            search_results.set(search_source_files(&source_files.read(), &query));
         } else {
             search_results.set(Vec::new());
-            search_visible.set(false);
         }
     });
 
     LibrarySearch {
         query: filter_string,
         results: search_results,
-        visible: search_visible,
+        open: search_open,
         active: active_result,
     }
 }

@@ -268,6 +268,11 @@ pub mod hidden_window_check;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod start_check;
 
+// Checking, in the whole program, that it shows and controls the presentation
+// of another one.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod remote_check;
+
 // Checking, in the whole program, what the detail view does to the files.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod library_check;
@@ -338,6 +343,13 @@ pub mod console_events;
 pub mod network_host;
 #[cfg(feature = "network")]
 pub mod network_server;
+// The same for another Cantara, which draws the presentation itself.
+#[cfg(feature = "network")]
+mod network_session;
+
+// Presentations that run on another computer or on a server, found by their
+// address and shown here.
+pub mod remote;
 
 // The browser's local storage. Only the web build has one.
 #[cfg(target_arch = "wasm32")]

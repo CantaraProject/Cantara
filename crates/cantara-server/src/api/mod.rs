@@ -21,6 +21,7 @@ pub mod libraries;
 pub mod oidc_admin;
 mod reference;
 pub mod selections;
+pub mod session_permissions;
 pub mod sessions;
 pub mod settings;
 pub mod tenants;
@@ -140,7 +141,12 @@ fn router(max_upload_bytes: u64) -> OpenApiRouter<AppState> {
             selections::delete
         ))
         .routes(routes!(sessions::list, sessions::create))
-        .routes(routes!(sessions::get, sessions::end))
+        .routes(routes!(sessions::get, sessions::update, sessions::end))
+        .routes(routes!(sessions::permissions, sessions::save_permissions))
+        .routes(routes!(
+            session_permissions::defaults,
+            session_permissions::save_defaults
+        ))
         .routes(routes!(sessions::renew_links))
         .routes(routes!(sessions::link_info))
         .routes(routes!(sessions::socket))

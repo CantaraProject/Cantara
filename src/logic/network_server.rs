@@ -127,7 +127,7 @@ pub enum RemotePage {
 }
 
 impl RemotePage {
-    const ALL: [RemotePage; 2] = [RemotePage::Console, RemotePage::Team];
+    pub(super) const ALL: [RemotePage; 2] = [RemotePage::Console, RemotePage::Team];
 
     /// Where a browser finds it. The constants the view settings validate
     /// against, so that "which paths are taken" is stated once.
@@ -339,6 +339,9 @@ pub struct ServedView {
     pub path: String,
     /// Which view's slides it shows, as the running order names it.
     pub id: uuid::Uuid,
+    /// What it is called, for another Cantara that offers it to somebody.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// What travels from the parent to the child.
@@ -580,6 +583,9 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
         let _ = say.send(ToParent::Serving {
             port: server.port(),
         });
+        // The viewers' password is the stream's to ask for, and the programs
+        // that show a view themselves are asked for the same one.
+        let _ = shared.viewer.set(server.door());
 
         // The same address Cantara shows beside the switch, worked out from
         // the port that was actually taken — the console served from here
@@ -658,6 +664,7 @@ fn serve(configuration: Configuration, socket: TcpStream) -> Result<(), String> 
             // — see `page_at` — so they have to be set before the first
             // request, not only when a presentation first arrives.
             shown.publish(&mut server);
+            shared.set_views(&shown.offer.views);
             let mut reader = tokio::io::BufReader::new(from_parent);
             let mut line = String::new();
 
@@ -733,6 +740,7 @@ impl Shown {
                 // handler because the handler is on another task and this is
                 // the one place the presentation changes.
                 shared.set_videos(video_paths(self.presentation.as_ref()));
+                shared.set_files(super::network_session::files_of(self.presentation.as_ref()));
                 self.register_videos(server);
                 self.publish(server);
             }
@@ -784,6 +792,7 @@ impl Shown {
                 // view renamed mid-service would keep answering at its old
                 // address and not at its new one.
                 self.publish(server);
+                shared.set_views(&offer.views);
                 shared.take_passwords(&offer);
             }
         }
@@ -878,7 +887,7 @@ impl Shown {
 }
 
 /// What the routes of the program's pages share.
-struct Shared {
+pub(super) struct Shared {
     /// Watched by every open page: a socket is only asked for its session
     /// when it opens, so without this a console stayed in control after the
     /// operator had switched it off or set a password.
@@ -902,21 +911,32 @@ struct Shared {
     /// Rebuilt whenever the presentation changes, from the presentation
     /// itself. Between services it is empty and nothing is served.
     videos: RwLock<std::collections::HashSet<String>>,
+    /// Who is let in to the views, which are the stream's. Nobody has to be
+    /// before there is a stream.
+    pub(super) viewer: std::sync::OnceLock<tokio::sync::watch::Receiver<Door>>,
+    /// The views the stream serves, and their addresses.
+    pub(super) views: RwLock<Vec<ServedView>>,
+    /// The files another Cantara needs to draw the presentation itself, and
+    /// the only ones it is given — for the reason `videos` states.
+    pub(super) files: RwLock<std::collections::HashSet<String>>,
 }
 
 impl Shared {
     /// Nothing is running yet, so there is no video to serve.
-    fn offering(offer: &Offer) -> Self {
+    pub(super) fn offering(offer: &Offer) -> Self {
         let door = |page| tokio::sync::watch::Sender::new(Door::with(offer.page(page).cloned()));
         Shared {
             console: door(RemotePage::Console),
             team: door(RemotePage::Team),
             attempts: Attempts::default(),
             videos: RwLock::new(std::collections::HashSet::new()),
+            viewer: std::sync::OnceLock::new(),
+            views: RwLock::new(offer.views.clone()),
+            files: RwLock::new(std::collections::HashSet::new()),
         }
     }
 
-    fn door(&self, page: RemotePage) -> &tokio::sync::watch::Sender<Door> {
+    pub(super) fn door(&self, page: RemotePage) -> &tokio::sync::watch::Sender<Door> {
         match page {
             RemotePage::Console => &self.console,
             RemotePage::Team => &self.team,
@@ -925,14 +945,14 @@ impl Shared {
 
     /// Takes what is asked for from now on. The same password again changes
     /// nothing: the offer also arrives when only the stream was switched.
-    fn take_passwords(&self, offer: &Offer) {
+    pub(super) fn take_passwords(&self, offer: &Offer) {
         for page in RemotePage::ALL {
             Door::take(self.door(page), offer.page(page).cloned());
         }
     }
 
     /// Whether the page is on offer at all.
-    fn is_offered(&self, page: RemotePage) -> bool {
+    pub(super) fn is_offered(&self, page: RemotePage) -> bool {
         self.door(page).borrow().password.is_some()
     }
 
@@ -944,7 +964,7 @@ impl Shared {
     }
 
     /// Whether a request may open the page.
-    fn may_open(&self, page: RemotePage, headers: &HeaderMap) -> bool {
+    pub(super) fn may_open(&self, page: RemotePage, headers: &HeaderMap) -> bool {
         let door = self.door(page).borrow();
         match door.password.as_deref() {
             // Switched off: there is nothing here to open.
@@ -980,6 +1000,18 @@ impl Shared {
             .read()
             .map(|videos| videos.contains(path))
             .unwrap_or(false)
+    }
+
+    pub(super) fn set_files(&self, paths: std::collections::HashSet<String>) {
+        if let Ok(mut files) = self.files.write() {
+            *files = paths;
+        }
+    }
+
+    pub(super) fn set_views(&self, views: &[ServedView]) {
+        if let Ok(mut held) = self.views.write() {
+            *held = views.to_vec();
+        }
     }
 
     /// Takes the videos of the presentation as the ones that may be read.
@@ -1045,7 +1077,7 @@ fn video_paths(presentation: Option<&RunningPresentation>) -> std::collections::
 ///
 /// The same on a phone, where this runs as a thread of the app — see
 /// [`crate::logic::console_events`] for how the two share a process.
-fn router(shared: Arc<Shared>) -> Router {
+pub(super) fn router(shared: Arc<Shared>) -> Router {
     #[cfg(feature = "desktop")]
     let pool = Arc::new(dioxus_liveview::LiveViewPool::new());
     #[cfg(not(feature = "desktop"))]
@@ -1103,6 +1135,7 @@ fn router(shared: Arc<Shared>) -> Router {
             &format!("/{}/{{*path}}", crate::logic::video::VIDEO_HANDLER),
             get(video),
         )
+        .merge(super::network_session::routes())
         .with_state(shared)
 }
 
@@ -1113,7 +1146,7 @@ fn router(shared: Arc<Shared>) -> Router {
 /// some browser of this network, could drive the presentation: the console is
 /// often left without a password. Something that is not a browser says nothing
 /// and is no way around anything, for it could say whatever it likes.
-fn opened_by_a_page_of_ours(headers: &HeaderMap) -> bool {
+pub(super) fn opened_by_a_page_of_ours(headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
     };
@@ -1453,7 +1486,7 @@ async fn video(
     }
 }
 
-fn locked() -> Response {
+pub(super) fn locked() -> Response {
     (StatusCode::UNAUTHORIZED, "a password is needed").into_response()
 }
 
@@ -1848,6 +1881,7 @@ mod tests {
             crate::logic::settings::CONSOLE_PATH,
             crate::logic::settings::TEAM_PATH,
             crate::logic::settings::ASSETS_PREFIX,
+            crate::logic::remote::LOCAL_PREFIX,
             &format!("/{}", crate::logic::video::VIDEO_HANDLER),
         ] {
             assert_eq!(

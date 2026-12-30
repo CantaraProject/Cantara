@@ -1,0 +1,97 @@
+# Presentations of other computers: found by their address, joined from a
+# running order, and who may do what with them.
+#
+# Every file under `locales/` is read and merged, so this one is reached
+# without being registered anywhere.
+_version: 2
+remote:
+  headline:
+    en: "At this address"
+    de: "Unter dieser Adresse"
+  looking:
+    en: "Looking for a presentation …"
+    de: "Suche nach einer Präsentation …"
+  nothing_here:
+    en: "No presentation is shared at this address."
+    de: "Unter dieser Adresse ist keine Präsentation freigegeben."
+  unreachable:
+    en: "This address cannot be reached."
+    de: "Diese Adresse ist nicht erreichbar."
+  join:
+    en: "Join"
+    de: "Beitreten"
+  control:
+    en: "Control"
+    de: "Steuern"
+  password_needed:
+    en: "A password is needed"
+    de: "Passwort erforderlich"
+  login_needed:
+    en: "A login at the server is needed"
+    de: "Anmeldung am Server erforderlich"
+  connect:
+    en: "Connect"
+    de: "Verbinden"
+  wrong_password:
+    en: "That is not the password."
+    de: "Das Passwort stimmt nicht."
+  too_many_attempts:
+    en: "Too many attempts. Please wait a moment."
+    de: "Zu viele Versuche. Bitte einen Moment warten."
+  connecting:
+    en: "Connecting …"
+    de: "Verbindung wird hergestellt …"
+  interrupted:
+    en: "The connection was interrupted and is being restored …"
+    de: "Die Verbindung ist unterbrochen und wird wiederhergestellt …"
+  ended:
+    en: "The presentation has ended or is no longer shared."
+    de: "Die Präsentation ist beendet oder nicht mehr freigegeben."
+  not_allowed:
+    en: "You do not have permission for this."
+    de: "Dafür fehlt dir die Berechtigung."
+  unreadable:
+    en: "This version of Cantara cannot show the presentation. It may still open in the browser."
+    de: "Diese Version von Cantara kann die Präsentation nicht anzeigen. Im Browser lässt sie sich möglicherweise öffnen."
+  retry:
+    en: "Try again"
+    de: "Erneut versuchen"
+  open_in_browser:
+    en: "Open in browser"
+    de: "Im Browser öffnen"
+  running_by:
+    en: "Being presented by %{name}"
+    de: "Wird gerade präsentiert von %{name}"
+  no_access:
+    en: "not shared with you"
+    de: "nicht für dich freigegeben"
+  all_members:
+    en: "All members"
+    de: "Alle Mitglieder"
+  name_somebody:
+    en: "Add a group or a member …"
+    de: "Gruppe oder Mitglied hinzufügen …"
+  always_allowed:
+    en: "Whoever shares the presentation and the administrators may always control it."
+    de: "Wer die Präsentation teilt, darf sie immer steuern, ebenso die Administratoren."
+  may_nothing:
+    en: "No access"
+    de: "Kein Zugriff"
+  may_watch:
+    en: "Watch"
+    de: "Ansehen"
+  may_team:
+    en: "Watch and team view"
+    de: "Ansehen und Mitarbeiteransicht"
+  member_address:
+    en: "For members, according to their permissions"
+    de: "Für Mitglieder, je nach Berechtigung"
+  belongs_to:
+    en: "Belongs to the running order"
+    de: "Gehört zum Ablauf"
+  belongs_to_none:
+    en: "None"
+    de: "Keiner"
+  permissions:
+    en: "Permissions for members"
+    de: "Berechtigungen für Mitglieder"

@@ -907,6 +907,7 @@ mod tests {
             vec![crate::logic::network_server::ServedView {
                 path: "/test".to_string(),
                 id: stage,
+                name: String::new(),
             }],
         ) {
             Ok(address) => address,
@@ -1044,10 +1045,12 @@ mod tests {
                 crate::logic::network_server::ServedView {
                     path: "/".to_string(),
                     id: uuid::Uuid::nil(),
+                    name: String::new(),
                 },
                 crate::logic::network_server::ServedView {
                     path: "/test".to_string(),
                     id: stage,
+                    name: String::new(),
                 },
             ],
         ) {
@@ -1184,10 +1187,12 @@ mod tests {
                 crate::logic::network_server::ServedView {
                     path: "/".to_string(),
                     id: plain,
+                    name: String::new(),
                 },
                 crate::logic::network_server::ServedView {
                     path: "/test".to_string(),
                     id: monitor,
+                    name: String::new(),
                 },
             ],
         )
@@ -1355,10 +1360,12 @@ mod tests {
             crate::logic::network_server::ServedView {
                 path: "/".to_string(),
                 id: plain,
+                name: String::new(),
             },
             crate::logic::network_server::ServedView {
                 path: "/stage".to_string(),
                 id: ticking,
+                name: String::new(),
             },
         ];
 

@@ -3,12 +3,17 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use cantara_api::{ResourceKind, Role, SaveSelection, SelectionDetail, SelectionSummary, UserRef};
+use cantara_api::{
+    ResourceKind, Role, RunningSession, SaveSelection, SelectionDetail, SelectionSummary, UserRef,
+};
 use chrono::{DateTime, NaiveDate, Utc};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::api::grants::{require, resource_role};
-use crate::auth::{CurrentUser, member};
+use crate::api::session_permissions::rights;
+use crate::api::sessions::member_link;
+use crate::auth::{CurrentUser, Member, member};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -28,7 +33,7 @@ const SELECTION_QUERY: &str =
        FROM selections s LEFT JOIN users u ON u.uuid = s.owner_uuid
       WHERE s.tenant_uuid = $1";
 
-fn summary(row: &SelectionRow, role: Role) -> SelectionSummary {
+fn summary(row: &SelectionRow, role: Role, running: Vec<RunningSession>) -> SelectionSummary {
     let (uuid, name, date, note, owner, owner_name, updated_at, manifest) = row;
     SelectionSummary {
         uuid: *uuid,
@@ -46,7 +51,44 @@ fn summary(row: &SelectionRow, role: Role) -> SelectionSummary {
             .map(Vec::len)
             .unwrap_or(0),
         role,
+        running,
     }
+}
+
+/// The presentations running in the member's tenant, by the running order they
+/// belong to. Also the ones the member may not join: that a service has begun
+/// is worth knowing to whoever opens its running order.
+async fn running_in(
+    state: &AppState,
+    member: &Member,
+) -> AppResult<HashMap<Uuid, Vec<RunningSession>>> {
+    let rows: Vec<(Uuid, Uuid, String, Option<Uuid>, Option<String>)> = sqlx::query_as(
+        "SELECT s.selection_uuid, s.uuid, s.name, u.uuid, u.display_name
+           FROM sessions s LEFT JOIN users u ON u.uuid = s.owner_uuid
+          WHERE s.tenant_uuid = $1 AND s.selection_uuid IS NOT NULL
+            AND s.ended_at IS NULL AND s.state IS NOT NULL
+          ORDER BY s.created_at DESC",
+    )
+    .bind(member.tenant)
+    .fetch_all(&state.db)
+    .await?;
+    let mut running: HashMap<Uuid, Vec<RunningSession>> = HashMap::new();
+    for (selection, session, name, owner, owner_name) in rows {
+        let access = rights(state, member, session)
+            .await?
+            .map(|rights| rights.access);
+        running.entry(selection).or_default().push(RunningSession {
+            session,
+            name,
+            owner: UserRef {
+                uuid: owner.unwrap_or_default(),
+                display_name: owner_name.unwrap_or_default(),
+            },
+            access,
+            member_link: access.map(|_| member_link(state, session)),
+        });
+    }
+    Ok(running)
 }
 
 /// The manifest has to say what it is; anything else is not a running order.
@@ -76,10 +118,12 @@ pub async fn list(
     .bind(tenant)
     .fetch_all(&state.db)
     .await?;
+    let mut running = running_in(&state, &member).await?;
     let mut selections = Vec::new();
     for row in rows {
         if let Some(role) = resource_role(&state, &member, ResourceKind::Selection, row.0).await? {
-            selections.push(summary(&row, role));
+            let running = running.remove(&row.0).unwrap_or_default();
+            selections.push(summary(&row, role, running));
         }
     }
     Ok(Json(selections))
@@ -87,19 +131,23 @@ pub async fn list(
 
 async fn detail(
     state: &AppState,
-    tenant: Uuid,
+    member: &Member,
     selection: Uuid,
     role: Role,
 ) -> AppResult<SelectionDetail> {
     let row: SelectionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECTION_QUERY} AND s.uuid = $2"
     )))
-    .bind(tenant)
+    .bind(member.tenant)
     .bind(selection)
     .fetch_one(&state.db)
     .await?;
+    let running = running_in(state, member)
+        .await?
+        .remove(&selection)
+        .unwrap_or_default();
     Ok(SelectionDetail {
-        summary: summary(&row, role),
+        summary: summary(&row, role, running),
         manifest: row.7,
     })
 }
@@ -113,7 +161,7 @@ pub async fn create(
     Path(tenant): Path<Uuid>,
     Json(request): Json<SaveSelection>,
 ) -> AppResult<Json<SelectionDetail>> {
-    member(&state, &user, tenant).await?;
+    let member = member(&state, &user, tenant).await?;
     check_manifest(&request.manifest)?;
     if request.name.trim().is_empty() {
         return Err(AppError::BadRequest(
@@ -134,7 +182,7 @@ pub async fn create(
     .bind(&request.manifest)
     .execute(&state.db)
     .await?;
-    Ok(Json(detail(&state, tenant, uuid, Role::Manage).await?))
+    Ok(Json(detail(&state, &member, uuid, Role::Manage).await?))
 }
 
 /// One running order, with everything in it.
@@ -154,7 +202,7 @@ pub async fn get(
         Role::Read,
     )
     .await?;
-    Ok(Json(detail(&state, tenant, selection, role).await?))
+    Ok(Json(detail(&state, &member, selection, role).await?))
 }
 
 /// Saves changes to a running order.
@@ -193,7 +241,7 @@ pub async fn save(
     .bind(&request.manifest)
     .execute(&state.db)
     .await?;
-    Ok(Json(detail(&state, tenant, selection, role).await?))
+    Ok(Json(detail(&state, &member, selection, role).await?))
 }
 
 /// Deletes a running order.

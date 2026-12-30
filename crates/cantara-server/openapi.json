@@ -421,7 +421,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "What a session link leads to. Needs no login.",
+        "summary": "What a session link leads to. Needs no login, except for the address\nmembers use.",
         "operationId": "link_info",
         "parameters": [
           {
@@ -2408,6 +2408,85 @@
         }
       }
     },
+    "/tenants/{tenant}/session-permissions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "What members may do with a presentation whose owner said nothing else.",
+        "operationId": "defaults",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionPermission"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Replaces the tenant's defaults. Presentations already opened keep theirs.",
+        "operationId": "save_defaults",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SessionPermission"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionPermission"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tenants/{tenant}/sessions": {
       "get": {
         "tags": [
@@ -2549,6 +2628,54 @@
         "responses": {
           "204": {}
         }
+      },
+      "patch": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Assigns a session to a running order, or to none.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/tenants/{tenant}/sessions/{session}/links": {
@@ -2584,6 +2711,103 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenant}/sessions/{session}/permissions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "What the tenant's members may do with a session.",
+        "operationId": "permissions",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionPermission"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Replaces what the tenant's members may do with a session. Whoever is\nconnected and may no longer be is disconnected.",
+        "operationId": "save_permissions",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SessionPermission"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionPermission"
+                  }
                 }
               }
             }
@@ -3157,6 +3381,24 @@
           },
           "name": {
             "type": "string"
+          },
+          "permissions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SessionPermission"
+            },
+            "description": "Which members may do what. The tenant's defaults where nothing is said."
+          },
+          "selection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The running order that is presented, where it is one of the tenant's."
           }
         }
       },
@@ -3817,6 +4059,45 @@
           "manage"
         ]
       },
+      "RunningSession": {
+        "type": "object",
+        "description": "A presentation that is running, as a running order names it.",
+        "required": [
+          "session",
+          "name",
+          "owner"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SessionAccess",
+                "description": "What the asking user may do with it, and nothing where they may not\neven watch."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member_link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address for members, where the asking user may use it. See\n[`SessionInfo::member_link`]."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "session": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "SaveGroup": {
         "type": "object",
         "required": [
@@ -4011,6 +4292,13 @@
             "$ref": "#/components/schemas/Role",
             "description": "What the asking user may do with it."
           },
+          "running": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningSession"
+            },
+            "description": "The presentations of it that are running, the newest first — also the\nones the asking user may not join, so that they see it has begun."
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -4068,11 +4356,70 @@
       },
       "SessionAccess": {
         "type": "string",
-        "description": "What a link to a session lets its holder do.",
+        "description": "What somebody may do with a session, each including what is before it.\n\nThe team view shows more of the presentation than the room sees, but the\nserver does not look into what it passes on: a watcher's program is sent\nthe same. `Team` decides what is offered to somebody, not what a program\nwritten for the purpose could find out.",
         "enum": [
           "watch",
+          "team",
           "control"
         ]
+      },
+      "SessionGrantee": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every member of the tenant.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "everyone"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "uuid",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user"
+                ]
+              },
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "uuid",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              },
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "Whom a [`SessionPermission`] is for."
       },
       "SessionInfo": {
         "type": "object",
@@ -4088,6 +4435,10 @@
           "role"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/SessionAccess",
+            "description": "What the asking user may do."
+          },
           "anonymous_control": {
             "type": "boolean"
           },
@@ -4100,6 +4451,13 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "member_link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address for members. It opens the session to whoever is logged in\nand may join, and lets them do what their permission says; to anybody\nelse it leads nowhere."
           },
           "name": {
             "type": "string"
@@ -4118,6 +4476,14 @@
           "running": {
             "type": "boolean",
             "description": "Whether anybody has put a presentation into it yet."
+          },
+          "selection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The running order it belongs to."
           },
           "uuid": {
             "type": "string",
@@ -4159,6 +4525,26 @@
           "session": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SessionPermission": {
+        "type": "object",
+        "description": "What somebody may do with a session. Whoever is named more than once — as\na member, in a group, as one of everybody — may do the most of it.",
+        "required": [
+          "grantee",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/SessionAccess"
+          },
+          "grantee": {
+            "$ref": "#/components/schemas/SessionGrantee"
+          },
+          "grantee_name": {
+            "type": "string",
+            "description": "The member's or group's name, for showing the list. Not read by the\nserver."
           }
         }
       },
@@ -4427,6 +4813,20 @@
         "properties": {
           "is_admin": {
             "type": "boolean"
+          }
+        }
+      },
+      "UpdateSession": {
+        "type": "object",
+        "description": "What can be changed about a session that is open.",
+        "properties": {
+          "selection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The running order it belongs to; `null` for none."
           }
         }
       },

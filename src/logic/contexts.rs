@@ -71,6 +71,27 @@ pub fn use_selected_items() -> Signal<Vec<SelectedItemRepresentation>> {
     use_context::<SelectedItems>().0
 }
 
+/// The running order of a server that the one on screen was opened from or
+/// saved to. A presentation shared from here is one of it, and whether another
+/// one is running already is worth knowing.
+#[derive(Clone, PartialEq, Debug)]
+pub struct OpenedOrder {
+    /// The server, as the settings name it.
+    pub instance: uuid::Uuid,
+    pub tenant: uuid::Uuid,
+    pub selection: uuid::Uuid,
+    pub name: String,
+}
+
+/// The [`OpenedOrder`], if there is one.
+#[derive(Clone, Copy)]
+pub struct OpenedFromServer(pub Signal<Option<OpenedOrder>>);
+
+/// See [`OpenedOrder`].
+pub fn use_opened_order() -> Signal<Option<OpenedOrder>> {
+    use_context::<OpenedFromServer>().0
+}
+
 /// Counts up when streaming is switched on or off.
 ///
 /// Turning the switch is not a change to the presentation, so the publisher of

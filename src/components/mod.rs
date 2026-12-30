@@ -132,11 +132,17 @@ pub mod presentation_design_settings_components;
 pub mod settings_components;
 // The servers this program is logged in to, as a section of the settings.
 pub mod server_components;
+// Presentations of other computers: offered everywhere, drawn in a window of
+// this one on the desktop.
+pub mod remote_offers;
+#[cfg(feature = "desktop")]
+pub mod remote_window;
 
 // Sharing the presentation, in the local network and through a server.
 pub mod sharing_components;
 // Administering an organisation on a server.
 pub mod admin_components;
+pub mod session_permissions;
 
 // What the program says about itself. Reached from the bottom of the settings.
 pub mod about_components;

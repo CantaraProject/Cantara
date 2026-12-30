@@ -58,6 +58,9 @@ pub enum WindowTarget {
     /// it in a window.
     #[cfg(feature = "desktop")]
     TeamView,
+    /// A presentation of another computer, by [`Offer::id`](crate::logic::remote::Offer::id).
+    #[cfg(feature = "desktop")]
+    Remote(uuid::Uuid),
 }
 
 /// A window and the screen it is on, as a [`screen_key`]. `None` is a window
@@ -276,9 +279,9 @@ mod live {
 
                 match live.target {
                     WindowTarget::View(_) => whole_screen::fill(&window, monitor),
-                    WindowTarget::PresenterConsole | WindowTarget::TeamView => {
-                        put_maximised_on(&window, monitor)
-                    }
+                    WindowTarget::PresenterConsole
+                    | WindowTarget::TeamView
+                    | WindowTarget::Remote(_) => put_maximised_on(&window, monitor),
                 }
                 live.on = should_be.clone();
                 live.put = Instant::now();

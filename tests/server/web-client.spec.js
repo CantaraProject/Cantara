@@ -96,8 +96,8 @@ test('a presentation that runs already is shared from its console', async ({ pag
   await dialog.locator('input[type=checkbox]:not([role=switch])').check();
   await dialog.getByRole('switch').click();
   const links = dialog.locator('.stream-address');
-  await expect(links).toHaveCount(3);
-  const [watch, , control] = await links.allTextContents();
+  await expect(links).toHaveCount(4);
+  const [watch, , , control] = await links.allTextContents();
   await dialog.getByRole('button').last().click();
   await expect(dialog).toHaveCount(0);
 

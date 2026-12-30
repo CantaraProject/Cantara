@@ -46,6 +46,11 @@ pub enum ConsoleHost {
     /// means saying so on the page: there is no window to close and no route
     /// to go back to.
     Remote,
+
+    /// A window of this computer, for a presentation that runs on another one
+    /// — see [`crate::logic::remote`]. Leaving it closes the window, and the
+    /// presentation goes on.
+    RemoteWindow,
 }
 
 impl ConsoleHost {
@@ -63,9 +68,10 @@ impl ConsoleHost {
     /// A remote console is not where the machine's speakers are. Someone
     /// opening one from the back of the hall would otherwise silence the room
     /// — the projection would mute for a console whose sound comes out of a
-    /// tablet nobody can hear.
+    /// tablet nobody can hear. The same goes for a window that controls a
+    /// presentation on another computer.
     pub fn claims_audio(self) -> bool {
-        !matches!(self, ConsoleHost::Remote)
+        !matches!(self, ConsoleHost::Remote | ConsoleHost::RemoteWindow)
     }
 
     /// Whether what this console changes about itself — the view mode, the
