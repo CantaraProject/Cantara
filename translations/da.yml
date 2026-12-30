@@ -234,7 +234,7 @@ detail:
   tag_author: "Forfatter"
   tag_composer: "Komponist"
   tag_copyright: "Ophavsret"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-nummer"
   tag_publisher: "Forlag"
   tag_year: "År"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Udvalg"
 song_part:
   verse: "Vers"
-  chorus: "Chorus"
+  chorus: "Omkvæd"
   refrain: "Omkvæd"
   bridge: "Bro"
   intro: "Forspil"

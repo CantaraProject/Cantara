@@ -234,7 +234,7 @@ detail:
   tag_author: "Autor"
   tag_composer: "Compositor"
   tag_copyright: "Copyright"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Número CCLI"
   tag_publisher: "Editorial"
   tag_year: "Año"
   tag_melody: "Melodía"

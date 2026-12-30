@@ -234,7 +234,7 @@ detail:
   tag_author: "نویسنده"
   tag_composer: "آهنگساز"
   tag_copyright: "حق نشر"
-  tag_ccli: "CCLI number"
+  tag_ccli: "شمارهٔ CCLI"
   tag_publisher: "ناشر"
   tag_year: "سال"
   tag_melody: "ملودی"
@@ -263,7 +263,7 @@ detail:
   to_selection: "گزیده"
 song_part:
   verse: "بند"
-  chorus: "Chorus"
+  chorus: "ترجیع‌بند"
   refrain: "ترجیع‌بند"
   bridge: "پل"
   intro: "مقدمه"

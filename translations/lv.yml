@@ -234,7 +234,7 @@ detail:
   tag_author: "Autors"
   tag_composer: "Komponists"
   tag_copyright: "Autortiesības"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI numurs"
   tag_publisher: "Izdevējs"
   tag_year: "Gads"
   tag_melody: "Melodija"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Izlase"
 song_part:
   verse: "Pants"
-  chorus: "Chorus"
+  chorus: "Refrēns"
   refrain: "Refrēns"
   bridge: "Tilts"
   intro: "Ievads"

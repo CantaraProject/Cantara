@@ -234,7 +234,7 @@ detail:
   tag_author: "作詞"
   tag_composer: "作曲"
   tag_copyright: "版權"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI 編號"
   tag_publisher: "出版者"
   tag_year: "年份"
   tag_melody: "旋律"
@@ -263,7 +263,7 @@ detail:
   to_selection: "選集"
 song_part:
   verse: "主歌"
-  chorus: "Chorus"
+  chorus: "副歌"
   refrain: "副歌"
   bridge: "橋段"
   intro: "前奏"

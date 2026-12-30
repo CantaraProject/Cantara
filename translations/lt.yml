@@ -234,7 +234,7 @@ detail:
   tag_author: "Autorius"
   tag_composer: "Kompozitorius"
   tag_copyright: "Autorių teisės"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI numeris"
   tag_publisher: "Leidėjas"
   tag_year: "Metai"
   tag_melody: "Melodija"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Atranka"
 song_part:
   verse: "Posmas"
-  chorus: "Chorus"
+  chorus: "Priedainis"
   refrain: "Priedainis"
   bridge: "Jungtis"
   intro: "Įžanga"

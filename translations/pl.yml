@@ -234,7 +234,7 @@ detail:
   tag_author: "Autor"
   tag_composer: "Kompozytor"
   tag_copyright: "Prawa autorskie"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Numer CCLI"
   tag_publisher: "Wydawca"
   tag_year: "Rok"
   tag_melody: "Melodia"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Wybór"
 song_part:
   verse: "Zwrotka"
-  chorus: "Chorus"
+  chorus: "Refren"
   refrain: "Refren"
   bridge: "Bridge"
   intro: "Wstęp"

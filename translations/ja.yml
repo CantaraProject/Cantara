@@ -234,7 +234,7 @@ detail:
   tag_author: "作詞"
   tag_composer: "作曲"
   tag_copyright: "著作権"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI番号"
   tag_publisher: "出版社"
   tag_year: "年"
   tag_melody: "旋律"
@@ -263,7 +263,7 @@ detail:
   to_selection: "選択"
 song_part:
   verse: "節"
-  chorus: "Chorus"
+  chorus: "コーラス"
   refrain: "繰り返し"
   bridge: "ブリッジ"
   intro: "前奏"

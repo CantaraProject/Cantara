@@ -234,7 +234,7 @@ detail:
   tag_author: "Автор"
   tag_composer: "Композитор"
   tag_copyright: "Авторські права"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Номер CCLI"
   tag_publisher: "Видавець"
   tag_year: "Рік"
   tag_melody: "Мелодія"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Вибране"
 song_part:
   verse: "Куплет"
-  chorus: "Chorus"
+  chorus: "Приспів"
   refrain: "Приспів"
   bridge: "Бридж"
   intro: "Вступ"

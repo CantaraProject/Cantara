@@ -234,7 +234,7 @@ detail:
   tag_author: "Författare"
   tag_composer: "Kompositör"
   tag_copyright: "Upphovsrätt"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-nummer"
   tag_publisher: "Förlag"
   tag_year: "År"
   tag_melody: "Melodi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Urval"
 song_part:
   verse: "Vers"
-  chorus: "Chorus"
+  chorus: "Refräng"
   refrain: "Refräng"
   bridge: "Stick"
   intro: "Förspel"

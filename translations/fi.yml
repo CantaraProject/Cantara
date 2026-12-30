@@ -234,7 +234,7 @@ detail:
   tag_author: "Sanoittaja"
   tag_composer: "Säveltäjä"
   tag_copyright: "Tekijänoikeus"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI-numero"
   tag_publisher: "Kustantaja"
   tag_year: "Vuosi"
   tag_melody: "Sävelmä"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Valinta"
 song_part:
   verse: "Säkeistö"
-  chorus: "Chorus"
+  chorus: "Kertosäe"
   refrain: "Kertosäe"
   bridge: "Väliosa"
   intro: "Alkusoitto"

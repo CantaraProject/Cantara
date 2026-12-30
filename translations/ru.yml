@@ -234,7 +234,7 @@ detail:
   tag_author: "Автор"
   tag_composer: "Композитор"
   tag_copyright: "Авторские права"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Номер CCLI"
   tag_publisher: "Издатель"
   tag_year: "Год"
   tag_melody: "Мелодия"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Выбранное"
 song_part:
   verse: "Куплет"
-  chorus: "Chorus"
+  chorus: "Припев"
   refrain: "Припев"
   bridge: "Бридж"
   intro: "Вступление"

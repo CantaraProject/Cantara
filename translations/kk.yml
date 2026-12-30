@@ -234,7 +234,7 @@ detail:
   tag_author: "Авторы"
   tag_composer: "Композиторы"
   tag_copyright: "Авторлық құқық"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI нөмірі"
   tag_publisher: "Баспасы"
   tag_year: "Жылы"
   tag_melody: "Әуені"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Таңдама"
 song_part:
   verse: "Шумақ"
-  chorus: "Chorus"
+  chorus: "Қайырма"
   refrain: "Қайырма"
   bridge: "Көпір"
   intro: "Кіріспе"

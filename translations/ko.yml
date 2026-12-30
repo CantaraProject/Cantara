@@ -234,7 +234,7 @@ detail:
   tag_author: "작사"
   tag_composer: "작곡"
   tag_copyright: "저작권"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI 번호"
   tag_publisher: "출판사"
   tag_year: "연도"
   tag_melody: "멜로디"
@@ -263,7 +263,7 @@ detail:
   to_selection: "선택 목록"
 song_part:
   verse: "절"
-  chorus: "Chorus"
+  chorus: "코러스"
   refrain: "후렴"
   bridge: "브리지"
   intro: "전주"

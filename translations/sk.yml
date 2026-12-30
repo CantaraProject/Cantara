@@ -234,7 +234,7 @@ detail:
   tag_author: "Autor"
   tag_composer: "Skladateľ"
   tag_copyright: "Autorské práva"
-  tag_ccli: "CCLI number"
+  tag_ccli: "Číslo CCLI"
   tag_publisher: "Vydavateľ"
   tag_year: "Rok"
   tag_melody: "Melódia"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Výber"
 song_part:
   verse: "Sloha"
-  chorus: "Chorus"
+  chorus: "Refrén"
   refrain: "Refrén"
   bridge: "Bridge"
   intro: "Predohra"

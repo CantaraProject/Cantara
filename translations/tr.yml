@@ -234,7 +234,7 @@ detail:
   tag_author: "Söz yazarı"
   tag_composer: "Besteci"
   tag_copyright: "Telif hakkı"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI numarası"
   tag_publisher: "Yayımcı"
   tag_year: "Yıl"
   tag_melody: "Ezgi"
@@ -263,7 +263,7 @@ detail:
   to_selection: "Seçim"
 song_part:
   verse: "Kıta"
-  chorus: "Chorus"
+  chorus: "Nakarat"
   refrain: "Nakarat"
   bridge: "Köprü"
   intro: "Giriş"

@@ -234,7 +234,7 @@ detail:
   tag_author: "කතුවරයා"
   tag_composer: "සංගීත නිර්මාපක"
   tag_copyright: "ප්‍රකාශන හිමිකම"
-  tag_ccli: "CCLI number"
+  tag_ccli: "CCLI අංකය"
   tag_publisher: "ප්‍රකාශක"
   tag_year: "වසර"
   tag_melody: "තනුව"
@@ -263,7 +263,7 @@ detail:
   to_selection: "තේරීම"
 song_part:
   verse: "පදය"
-  chorus: "Chorus"
+  chorus: "ගායන පදය"
   refrain: "ගායන පදය"
   bridge: "පාලම"
   intro: "හැඳින්වීම"

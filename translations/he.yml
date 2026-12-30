@@ -234,7 +234,7 @@ detail:
   tag_author: "מחבר"
   tag_composer: "מלחין"
   tag_copyright: "זכויות יוצרים"
-  tag_ccli: "CCLI number"
+  tag_ccli: "מספר CCLI"
   tag_publisher: "מוציא לאור"
   tag_year: "שנה"
   tag_melody: "לחן"
@@ -263,7 +263,7 @@ detail:
   to_selection: "בחירה"
 song_part:
   verse: "בית"
-  chorus: "Chorus"
+  chorus: "פזמון"
   refrain: "פזמון"
   bridge: "גשר"
   intro: "פתיחה"
