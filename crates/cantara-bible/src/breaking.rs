@@ -12,13 +12,34 @@
 use crate::passage::{Layout, Passage, PassageVerse};
 use crate::slide::{Slide, SlideVerse, SlideVersion, empty_versions, slide_verse};
 
-/// The room for the text on a slide, in the size of its letters.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The room for the text on a slide, in the size of the main type.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stage {
     /// How wide, in em.
     pub width: f64,
     /// How many lines high.
     pub lines: f64,
+    /// The type of each translation. Where there is none, it is the main one.
+    pub types: Vec<Type>,
+    /// The type of the heading.
+    pub heading: Type,
+}
+
+/// How large a type is, as a part of the main one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Type {
+    pub size: f64,
+    /// The height of its lines.
+    pub line: f64,
+}
+
+impl Default for Type {
+    fn default() -> Self {
+        Type {
+            size: 1.0,
+            line: 1.0,
+        }
+    }
 }
 
 /// The part of an em between two columns, and that of a line between two
@@ -27,12 +48,21 @@ const COLUMN_GAP: f64 = 1.6;
 const STACK_GAP: f64 = 0.6;
 /// How high a caption is with the space above it, in lines.
 const CAPTION: f64 = 1.0;
-/// How large the text is with one, two and more translations.
+/// How large the text is in one, two and more columns.
 const SCALE: [f64; 3] = [1.0, 0.85, 0.72];
 
+/// Columns are narrow, so their text is smaller than the design says. Below
+/// each other, translations have the sizes that were chosen for them.
+fn scale_of(passage: &Passage) -> f64 {
+    match passage.display.layout {
+        Layout::SideBySide => SCALE[passage.versions.len().clamp(1, SCALE.len()) - 1],
+        Layout::Stacked => 1.0,
+    }
+}
+
 /// The slides of a passage.
-pub fn slides(passage: &Passage, stage: Stage) -> Vec<Slide> {
-    let scale = SCALE[passage.versions.len().clamp(1, SCALE.len()) - 1];
+pub fn slides(passage: &Passage, stage: &Stage) -> Vec<Slide> {
+    let scale = scale_of(passage);
     let room = Room::new(passage, stage, scale);
     let units: Vec<Unit> = rows(passage)
         .into_iter()
@@ -48,8 +78,8 @@ pub fn slides(passage: &Passage, stage: Stage) -> Vec<Slide> {
 /// The slides another view shows for the ones of the projection: whole ones
 /// joined, as many as there is room for there. With them, for each slide of
 /// the projection the one it is on.
-pub fn joined(passage: &Passage, projection: &[Slide], stage: Stage) -> (Vec<Slide>, Vec<usize>) {
-    let scale = SCALE[passage.versions.len().clamp(1, SCALE.len()) - 1];
+pub fn joined(passage: &Passage, projection: &[Slide], stage: &Stage) -> (Vec<Slide>, Vec<usize>) {
+    let scale = scale_of(passage);
     let room = Room::new(passage, stage, scale);
     let units: Vec<Unit> = projection
         .iter()
@@ -119,34 +149,51 @@ fn slide_of(passage: &Passage, units: &[Unit], scale: f64) -> Slide {
     // that the others stay where they are.
     Slide {
         layout: passage.display.layout,
+        heading: passage.heading.trim().to_string(),
         versions,
         scale,
     }
 }
 
 struct Room {
-    /// How wide a line of each version is, in em of the text as shown.
-    width: f64,
+    /// How wide a line of each version is, in em of its own type, and how
+    /// high it is, in lines of the main one.
+    columns: Vec<(f64, f64)>,
     lines: f64,
     stacked: bool,
 }
 
 impl Room {
-    fn new(passage: &Passage, stage: Stage, scale: f64) -> Room {
+    fn new(passage: &Passage, stage: &Stage, scale: f64) -> Room {
         let count = passage.versions.len().max(1) as f64;
         let captions = passage.display.reference || passage.display.translation;
         let stacked = passage.display.layout == Layout::Stacked || count < 2.0;
         let (width, lines) = (stage.width / scale, stage.lines / scale);
         let caption = if captions { CAPTION } else { 0.0 };
+        let heading = match passage.heading.trim() {
+            "" => 0.0,
+            heading => {
+                let mut line = Line::new((width / stage.heading.size).max(4.0));
+                line.text(heading);
+                line.lines * stage.heading.line + STACK_GAP
+            }
+        };
         let (width, taken) = if stacked {
             (width, caption * count + STACK_GAP * (count - 1.0))
         } else {
             ((width - COLUMN_GAP * (count - 1.0)) / count, caption)
         };
+        let columns: Vec<(f64, f64)> = (0..passage.versions.len())
+            .map(|version| {
+                let of = stage.types.get(version).copied().unwrap_or_default();
+                ((width / of.size).max(4.0), of.line)
+            })
+            .collect();
+        // A line has to be possible, however little room there is.
+        let least: f64 = columns.iter().map(|(_, line)| line).sum();
         Room {
-            width: width.max(4.0),
-            // A line has to be possible, however little room there is.
-            lines: (lines - taken).max(count).max(1.0),
+            columns,
+            lines: (lines - taken - heading).max(least).max(1.0),
             stacked,
         }
     }
@@ -155,13 +202,14 @@ impl Room {
     fn lines_of(&self, units: &[Unit]) -> f64 {
         let versions = units.first().map_or(0, Vec::len);
         let lines = (0..versions).map(|version| {
-            let mut line = Line::new(self.width);
+            let (width, height) = self.columns.get(version).copied().unwrap_or((4.0, 1.0));
+            let mut line = Line::new(width);
             for verse in units.iter().flat_map(|unit| &unit[version]) {
                 // A number takes the width of small digits and a gap.
                 line.word(verse.label.chars().count() as f64 * 0.34);
                 line.text(&verse.text);
             }
-            line.lines
+            line.lines * height
         });
         if self.stacked {
             lines.sum()
@@ -498,6 +546,11 @@ mod tests {
     const STAGE: Stage = Stage {
         width: 26.0,
         lines: 9.0,
+        types: Vec::new(),
+        heading: Type {
+            size: 1.0,
+            line: 1.0,
+        },
     };
 
     fn passage(versions: &[&[&str]]) -> Passage {
@@ -536,6 +589,7 @@ mod tests {
                 })
                 .collect(),
             display: Display::default(),
+            ..Passage::default()
         }
     }
 
@@ -552,7 +606,7 @@ mod tests {
 
     #[test]
     fn what_fits_stays_together() {
-        let slides = slides(&passage(&[&[VERSE]]), STAGE);
+        let slides = slides(&passage(&[&[VERSE]]), &STAGE);
         assert_eq!(slides.len(), 1);
         let version = &slides[0].versions[0];
         assert_eq!(version.verses[0].label, "1");
@@ -565,9 +619,9 @@ mod tests {
         for display in [Layout::SideBySide, Layout::Stacked] {
             let mut passage = passage(&[&verses, &verses]);
             passage.display.layout = display;
-            let slides = slides(&passage, STAGE);
+            let slides = slides(&passage, &STAGE);
             assert!(slides.len() > 1);
-            let room = Room::new(&passage, STAGE, SCALE[1]);
+            let room = Room::new(&passage, &STAGE, scale_of(&passage));
             for version in 0..2 {
                 assert_eq!(words(&slides, version), words_of(&verses));
             }
@@ -589,7 +643,7 @@ mod tests {
     #[test]
     fn a_long_verse_is_divided_where_a_sentence_ends() {
         let long = "Der erste Satz ist hier zu Ende und hat einige Worte. ".repeat(12);
-        let slides = slides(&passage(&[&[long.trim()]]), STAGE);
+        let slides = slides(&passage(&[&[long.trim()]]), &STAGE);
         assert!(slides.len() > 1);
         for slide in &slides {
             let verses = &slide.versions[0].verses;
@@ -605,7 +659,7 @@ mod tests {
     fn chinese_is_divided_without_spaces() {
         let long =
             "神爱世人，甚至将他的独生子赐给他们，叫一切信他的，不至灭亡，反得永生。".repeat(9);
-        let slides = slides(&passage(&[&[&long]]), STAGE);
+        let slides = slides(&passage(&[&[&long]]), &STAGE);
         assert!(slides.len() > 1);
         let all: String = slides
             .iter()
@@ -621,35 +675,60 @@ mod tests {
     fn slides_are_about_equally_full() {
         // Five that take a third each: not four and one.
         let verses = vec!["Kurzer Vers mit wenigen Worten, der doch zwei Zeilen lang ist."; 5];
-        let slides = slides(&passage(&[&verses]), STAGE);
+        let slides = slides(&passage(&[&verses]), &STAGE);
         let counts: Vec<usize> = slides.iter().map(|s| s.versions[0].verses.len()).collect();
         let (least, most) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
         assert!(most - least <= 1, "{counts:?}");
     }
 
     #[test]
+    fn a_larger_type_and_a_heading_take_room() {
+        let verses = vec![VERSE; 8];
+        let mut passage = passage(&[&verses, &verses]);
+        passage.display.layout = Layout::Stacked;
+        let plain = slides(&passage, &STAGE);
+        let large = Stage {
+            types: vec![
+                Type::default(),
+                Type {
+                    size: 1.6,
+                    line: 1.6,
+                },
+            ],
+            ..STAGE
+        };
+        assert!(slides(&passage, &large).len() > plain.len());
+
+        passage.heading = " Gottes Liebe ".into();
+        let headed = slides(&passage, &STAGE);
+        assert!(headed.len() > plain.len());
+        assert!(headed.iter().all(|slide| slide.heading == "Gottes Liebe"));
+    }
+
+    #[test]
     fn no_more_verses_than_wanted() {
         let mut passage = passage(&[&["A.", "B.", "C.", "D.", "E."]]);
         passage.display.max_verses = Some(2);
-        assert_eq!(slides(&passage, STAGE).len(), 3);
+        assert_eq!(slides(&passage, &STAGE).len(), 3);
     }
 
     #[test]
     fn another_view_joins_whole_slides() {
         let long = "Der erste Satz ist hier zu Ende und hat einige Worte. ".repeat(12);
         let passage = passage(&[&[long.trim(), VERSE, VERSE]]);
-        let projection = slides(&passage, STAGE);
+        let projection = slides(&passage, &STAGE);
         let large = Stage {
             width: 60.0,
             lines: 60.0,
+            ..Stage::default()
         };
-        let (view, map) = joined(&passage, &projection, large);
+        let (view, map) = joined(&passage, &projection, &large);
         assert_eq!(view.len(), 1);
         assert_eq!(map, vec![0; projection.len()]);
         assert_eq!(view[0].versions[0].verses.len(), 3);
         assert_eq!(view[0].versions[0].verses[0].text, long.trim());
 
-        let (same, map) = joined(&passage, &projection, STAGE);
+        let (same, map) = joined(&passage, &projection, &STAGE);
         assert_eq!(map.len(), projection.len());
         assert_eq!(map.last().map(|last| last + 1), Some(same.len()));
     }
@@ -659,10 +738,11 @@ mod tests {
         let tiny = Stage {
             width: 0.0,
             lines: 0.0,
+            ..Stage::default()
         };
         let slides = slides(
             &passage(&[&[VERSE, "Donaudampfschifffahrtsgesellschaft"]]),
-            tiny,
+            &tiny,
         );
         assert_eq!(
             words(&slides, 0).len(),

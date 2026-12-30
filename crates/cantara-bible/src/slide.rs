@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Slide {
     pub layout: Layout,
+    /// What stands above the text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub heading: String,
     pub versions: Vec<SlideVersion>,
     /// How large the text is, as a part of the size the design gives it.
     pub scale: f64,
@@ -43,19 +46,18 @@ pub struct SlideVerse {
 }
 
 impl Slide {
-    /// Everything on the slide as plain text, a paragraph for each
-    /// translation, its caption below.
+    /// Everything on the slide as plain text: the heading, and a paragraph for
+    /// each translation, its caption below.
     pub fn plain(&self) -> String {
-        self.versions
-            .iter()
-            .map(|version| {
+        std::iter::once(self.heading.clone())
+            .chain(self.versions.iter().map(|version| {
                 let text = version.plain();
                 [text.as_str(), version.caption.as_str()]
                     .into_iter()
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
                     .join("\n")
-            })
+            }))
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join("\n\n")

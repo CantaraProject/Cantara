@@ -12,7 +12,7 @@ use bibleref::bible::{
 use bibleref::referencing::language::{ReferenceLanguage, get_language_by_code};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::LazyLock;
 
 /// The codes of `bibleref`'s languages, by the primary BCP 47 subtag.
 const LANGUAGES: &[(&str, &str)] = &[
@@ -305,13 +305,6 @@ fn ends(range: &BibleRange) -> (BibleReference, BibleReference) {
     (range.start(), range.end())
 }
 
-/// The names of all the books in a language, for a list to choose from where
-/// there is no text yet. Kept, because it is asked for with every drawing.
-pub fn english_names() -> &'static [String] {
-    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    NAMES.get_or_init(|| (1..=66).map(|book| book_name("en", book, None)).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -396,6 +389,5 @@ mod tests {
                 assert!(!book_name(code, book, None).is_empty(), "{code} {book}");
             }
         }
-        assert_eq!(english_names().len(), 66);
     }
 }

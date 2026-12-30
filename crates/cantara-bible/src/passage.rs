@@ -85,6 +85,12 @@ pub struct Passage {
     pub rows: Vec<Row>,
     #[serde(default)]
     pub display: Display,
+    /// What a slide of its own before the passage says. Empty, there is none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// What stands above the text on every slide.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub heading: String,
 }
 
 impl Passage {
@@ -169,12 +175,13 @@ impl Passage {
             versions,
             rows: rows.into_iter().map(|(_, row)| row).collect(),
             display,
+            ..Passage::default()
         })
     }
 
     /// The reference as the first translation has it: what the passage is
     /// called.
-    pub fn title(&self) -> &str {
+    pub fn name(&self) -> &str {
         self.versions
             .first()
             .map_or("", |version| version.reference.as_str())
