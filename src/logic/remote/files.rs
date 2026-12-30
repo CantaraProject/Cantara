@@ -185,7 +185,7 @@ mod tests {
         assert!(!written.contains("them") && !written.contains("Texte"));
         let slides = &here["presentation"][0]["slides"];
         let picture = slides[1]["picture_path"].as_str().unwrap();
-        assert!(picture.starts_with("/cache/"), "{picture}");
+        assert!(Path::new(picture).starts_with("/cache"), "{picture}");
         assert!(picture.ends_with(".pptx#page=2&step=1"), "{picture}");
         assert!(slides[0]["pdf_path"].as_str().unwrap().ends_with(".PDF"));
         assert_eq!(slides[2]["picture_path"], "");
