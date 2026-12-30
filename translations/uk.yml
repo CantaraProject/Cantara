@@ -484,7 +484,9 @@ selection:
   detail_view: "Детальний перегляд..."
   library_loading: "Завантаження бібліотеки …"
   song_options:
-    parts: "Куплети"
+    order: "Порядок"
+    order_custom: "Власний порядок"
+    left_out: "Не входить до порядку"
     languages: "Мови"
     languages_order: "Показується в цьому порядку: %{languages}. Мова, позначена пізніше, стає в кінець."
     content: "Текст і ноти"

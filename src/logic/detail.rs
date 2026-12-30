@@ -385,6 +385,7 @@ parts:
 /// How an order is named on screen.
 ///
 /// The song's own order has no name of its own, so it is called what it is.
+/// See [`crate::logic::song_options::orders_of`] for a list to choose from.
 pub fn order_label(order: &cantara_songlib::song::PartOrder) -> String {
     match &order.name {
         cantara_songlib::song::PartOrderName::Default => t!("detail.order_default").to_string(),

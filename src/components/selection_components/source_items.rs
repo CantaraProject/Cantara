@@ -171,7 +171,7 @@ pub(crate) fn keep_key_press(event: Event<KeyboardData>) {
 }
 
 /// Whether a key does to a focused element what a click does.
-fn presses(key: &Key) -> bool {
+pub(crate) fn presses(key: &Key) -> bool {
     match key {
         Key::Named(NamedKey::Enter) => true,
         Key::Character(character) => character == " ",

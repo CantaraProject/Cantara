@@ -10,8 +10,9 @@
 //! released there — belongs to whoever is doing the dragging:
 //!
 //! * [`crate::components::reorder`] reads the pointer as a *gap between two
-//!   rows* and drops by moving an item into it. Four lists use it: the running
-//!   order, the sidebar, the presentation designs and the slide settings.
+//!   rows* and drops by moving an item into it. Five lists use it: the running
+//!   order, the parts of a song, the sidebar, the presentation designs and the
+//!   slide settings.
 //! * The screen map (`docs/specs/0007-screen-map.md`) reads it as *which
 //!   monitor rectangle the pointer is inside* and drops by assigning a window
 //!   to that screen.

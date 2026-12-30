@@ -484,7 +484,9 @@ selection:
   detail_view: "Pamja e hollësishme..."
   library_loading: "Po ngarkohet biblioteka …"
   song_options:
-    parts: "Strofat"
+    order: "Renditja"
+    order_custom: "Renditje e personalizuar"
+    left_out: "Jashtë renditjes"
     languages: "Gjuhët"
     languages_order: "Shfaqen në këtë renditje: %{languages}. Një gjuhë e shënuar më vonë shkon në fund."
     content: "Teksti dhe notat"

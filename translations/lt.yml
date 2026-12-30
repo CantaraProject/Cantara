@@ -484,7 +484,9 @@ selection:
   detail_view: "Išsamus rodinys..."
   library_loading: "Įkeliama biblioteka …"
   song_options:
-    parts: "Posmai"
+    order: "Tvarka"
+    order_custom: "Pasirinktinė tvarka"
+    left_out: "Neįtraukta į tvarką"
     languages: "Kalbos"
     languages_order: "Rodoma šia tvarka: %{languages}. Vėliau pažymėta kalba atsiduria pabaigoje."
     content: "Tekstas ir natos"

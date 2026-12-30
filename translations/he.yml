@@ -484,7 +484,9 @@ selection:
   detail_view: "תצוגה מפורטת..."
   library_loading: "בטעינת הספרייה …"
   song_options:
-    parts: "בתים"
+    order: "סדר"
+    order_custom: "סדר מותאם אישית"
+    left_out: "לא בסדר הנוכחי"
     languages: "שפות"
     languages_order: "מוצג בסדר הזה: %{languages}. שפה שמסומנת מאוחר יותר מופיעה בסוף."
     content: "טקסט ותווים"

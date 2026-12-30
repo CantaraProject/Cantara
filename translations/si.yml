@@ -484,7 +484,9 @@ selection:
   detail_view: "විස්තරාත්මක දසුන..."
   library_loading: "පුස්තකාලය පූරණය වෙමින් …"
   song_options:
-    parts: "පද"
+    order: "පිළිවෙළ"
+    order_custom: "අභිරුචි පිළිවෙළ"
+    left_out: "පිළිවෙළේ නැත"
     languages: "භාෂා"
     languages_order: "මෙම පිළිවෙළට පෙන්වයි: %{languages}. පසුව තෝරන භාෂාවක් අවසානයට යයි."
     content: "පෙළ සහ ස්වර ප්‍රස්තාර"

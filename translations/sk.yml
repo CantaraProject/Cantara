@@ -484,7 +484,9 @@ selection:
   detail_view: "Podrobné zobrazenie..."
   library_loading: "Načítava sa knižnica …"
   song_options:
-    parts: "Slohy"
+    order: "Poradie"
+    order_custom: "Vlastné poradie"
+    left_out: "Mimo poradia"
     languages: "Jazyky"
     languages_order: "Zobrazuje sa v tomto poradí: %{languages}. Neskôr označený jazyk sa zaradí na koniec."
     content: "Text a noty"

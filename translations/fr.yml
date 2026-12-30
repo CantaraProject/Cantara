@@ -484,7 +484,9 @@ selection:
   detail_view: "Vue détaillée..."
   library_loading: "Chargement de la bibliothèque …"
   song_options:
-    parts: "Strophes"
+    order: "Ordre"
+    order_custom: "Ordre personnalisé"
+    left_out: "Hors de l'ordre"
     languages: "Langues"
     languages_order: "Ordre d'affichage : %{languages}. Une langue cochée plus tard est placée à la fin."
     content: "Texte et notes"

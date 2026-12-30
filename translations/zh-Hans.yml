@@ -484,7 +484,9 @@ selection:
   detail_view: "详细视图..."
   library_loading: "正在加载资料库 …"
   song_options:
-    parts: "各节"
+    order: "顺序"
+    order_custom: "自定义顺序"
+    left_out: "未列入顺序"
     languages: "语言"
     languages_order: "按此顺序显示：%{languages}。之后勾选的语言排在末尾。"
     content: "文本与乐谱"

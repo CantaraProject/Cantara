@@ -484,7 +484,9 @@ selection:
   detail_view: "نمای جزئیات..."
   library_loading: "در حال بارگیری کتابخانه …"
   song_options:
-    parts: "بندها"
+    order: "ترتیب"
+    order_custom: "ترتیب سفارشی"
+    left_out: "خارج از ترتیب"
     languages: "زبان‌ها"
     languages_order: "به این ترتیب نمایش داده می‌شود: %{languages}. زبانی که بعداً علامت بخورد در پایان می‌آید."
     content: "متن و نت"

@@ -484,7 +484,9 @@ selection:
   detail_view: "Detaljevisning..."
   library_loading: "Indlæser biblioteket …"
   song_options:
-    parts: "Vers"
+    order: "Rækkefølge"
+    order_custom: "Egen rækkefølge"
+    left_out: "Ikke i rækkefølgen"
     languages: "Sprog"
     languages_order: "Vises i denne rækkefølge: %{languages}. Et sprog, der vælges senere, kommer til sidst."
     content: "Tekst og noder"

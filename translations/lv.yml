@@ -484,7 +484,9 @@ selection:
   detail_view: "Detalizēts skats..."
   library_loading: "Ielādē bibliotēku …"
   song_options:
-    parts: "Panti"
+    order: "Secība"
+    order_custom: "Pielāgota secība"
+    left_out: "Nav secībā"
     languages: "Valodas"
     languages_order: "Rāda šādā secībā: %{languages}. Vēlāk atzīmēta valoda nonāk beigās."
     content: "Teksts un notis"

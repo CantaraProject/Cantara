@@ -484,7 +484,9 @@ selection:
   detail_view: "Widok szczegółowy..."
   library_loading: "Wczytywanie biblioteki …"
   song_options:
-    parts: "Zwrotki"
+    order: "Kolejność"
+    order_custom: "Własna kolejność"
+    left_out: "Poza kolejnością"
     languages: "Języki"
     languages_order: "Pokazywane w tej kolejności: %{languages}. Język zaznaczony później trafia na koniec."
     content: "Tekst i nuty"

@@ -2053,6 +2053,48 @@ parts:
         assert_eq!(german.view_slides[&phones()].slides, shortened.slides);
     }
 
+    /// Both ways a song is made into slides follow the order chosen for it, and
+    /// know which part each slide shows.
+    #[test]
+    fn a_song_is_shown_in_the_order_put_together_for_it() {
+        for name in ["Amazing Grace.song", "Amazing Grace.song.yml"] {
+            let mut item = SelectedItemRepresentation::for_test(
+                "Amazing Grace",
+                &format!("testfiles/{name}"),
+                SourceFileType::Song,
+            );
+            let order = ["verse.2", "verse.1", "verse.2"].map(String::from);
+            item.song_options.order =
+                Some(crate::logic::song_options::SongOrder::Custom(order.into()));
+            let chapter = build_presentation(
+                &[item],
+                &PresentationDesign::default(),
+                &SlideSettings::default(),
+                &[],
+                &[],
+            )
+            .expect("a presentation")
+            .presentation
+            .remove(0);
+
+            let slides_of = |part: usize| -> Vec<SlideContent> {
+                chapter
+                    .slides
+                    .iter()
+                    .zip(&chapter.sung_parts)
+                    .filter(|(_, sung)| **sung == Some(part))
+                    .map(|(slide, _)| slide.slide_content.clone())
+                    .collect()
+            };
+            assert_eq!(chapter.sung_parts.len(), chapter.slides.len(), "{name}");
+            assert!(!slides_of(0).is_empty(), "{name}");
+            assert!(!slides_of(1).is_empty(), "{name}");
+            assert_eq!(slides_of(0).len(), slides_of(2).len(), "{name}");
+            assert_ne!(slides_of(0), slides_of(1), "{name}");
+            assert!(slides_of(3).is_empty(), "{name}");
+        }
+    }
+
     /// The wrap the service asked for is reconciled against the projection's on
     /// the way in, and where the reconciled wrap still does not line up — the
     /// song library balances the parts of a verse, so the arithmetic alone

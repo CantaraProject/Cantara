@@ -484,7 +484,9 @@ selection:
   detail_view: "Vista dettagliata..."
   library_loading: "Caricamento della raccolta …"
   song_options:
-    parts: "Strofe"
+    order: "Ordine"
+    order_custom: "Ordine personalizzato"
+    left_out: "Non nell'ordine"
     languages: "Lingue"
     languages_order: "Mostrate in questo ordine: %{languages}. Una lingua spuntata in seguito va alla fine."
     content: "Testo e note"

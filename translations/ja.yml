@@ -484,7 +484,9 @@ selection:
   detail_view: "詳細表示..."
   library_loading: "ライブラリを読み込み中 …"
   song_options:
-    parts: "節"
+    order: "順序"
+    order_custom: "カスタムの順序"
+    left_out: "順序に含まれない部分"
     languages: "言語"
     languages_order: "この順に表示: %{languages}。後から選んだ言語は最後に加わります。"
     content: "テキストと楽譜"

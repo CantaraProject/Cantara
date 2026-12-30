@@ -484,7 +484,9 @@ selection:
   detail_view: "Podrobné zobrazení..."
   library_loading: "Načítání knihovny …"
   song_options:
-    parts: "Sloky"
+    order: "Pořadí"
+    order_custom: "Vlastní pořadí"
+    left_out: "Mimo pořadí"
     languages: "Jazyky"
     languages_order: "Zobrazuje se v tomto pořadí: %{languages}. Později zaškrtnutý jazyk se zařadí na konec."
     content: "Text a noty"

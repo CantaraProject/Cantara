@@ -1,11 +1,11 @@
-//! What one song of the running order shows: which of its parts, in which
-//! languages, and whether as text or as notes.
+//! What one song of the running order shows: which of its parts in which
+//! order, in which languages, and whether as text or as notes.
 //!
 //! The slide settings answer the last two for every song at once, and by name:
 //! a layout "notes, German, English" is the same whatever song it meets. Here
 //! the song is known, so what is offered is what it has, and the choice holds
-//! for this one element. Which verses are sung is a question only a single
-//! song has at all.
+//! for this one element. Which parts are sung, and how often, is a question
+//! only a single song has at all.
 
 use std::collections::BTreeSet;
 
@@ -23,10 +23,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 #[serde(default)]
 pub struct SongOptions {
-    /// The parts that are left out, as `verse.2`.
+    /// The order the parts are sung in. [`None`] follows the song.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<SongOrder>,
+
+    /// Parts that are left out of the order wherever they come, as `verse.2`.
     ///
-    /// Those left out rather than those shown, so that a verse added to the
-    /// song later is sung like the others.
+    /// Only read: selections saved before the order could be changed have it.
+    /// [`Self::arrange`] turns it into an order.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_parts: BTreeSet<String>,
 
@@ -42,6 +46,17 @@ pub struct SongOptions {
     /// settings keep for it — see [`crate::logic::transposition`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transpose: Option<i8>,
+}
+
+/// The order chosen for one song.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum SongOrder {
+    /// One of the orders the song has, by its key — see [`orders_of`]. By key
+    /// and not as a list, so that it follows the song when that is changed.
+    Named(String),
+    /// Every part to sing, as `verse.2`, as often as it is sung.
+    Custom(Vec<String>),
 }
 
 /// What of a song is put on the slides.
@@ -68,24 +83,97 @@ impl SongOptions {
     /// The same parts in the same key, laid out as the slide settings say.
     pub fn parts_only(&self) -> SongOptions {
         SongOptions {
+            order: self.order.clone(),
             hidden_parts: self.hidden_parts.clone(),
             transpose: self.transpose,
             ..SongOptions::default()
         }
     }
 
-    pub fn shows(&self, part: SongPartId) -> bool {
-        !self.hidden_parts.contains(&part.to_string())
+    fn changes_order(&self) -> bool {
+        self.order.is_some() || !self.hidden_parts.is_empty()
     }
 
-    /// The parts to sing, in order.
+    /// The parts to sing, in order and as often as they are sung.
     ///
-    /// All of them where the choice would leave none: the song was changed
-    /// since, and a song that is in the running order is there to be seen.
-    fn sung_parts(&self, song: &Song) -> Vec<SongPartId> {
-        let order: Vec<SongPartId> = song.ordered_parts().iter().map(|part| part.id()).collect();
-        let shown: Vec<SongPartId> = order.iter().copied().filter(|id| self.shows(*id)).collect();
+    /// The song's own order where the choice would leave none: the song was
+    /// changed since, and a song that is in the running order is there to be
+    /// seen.
+    pub fn sung_parts(&self, song: &Song) -> Vec<SongPartId> {
+        let chosen = match &self.order {
+            None => Vec::new(),
+            Some(SongOrder::Named(_)) => self
+                .named_order(song)
+                .map(|order| order.to_part_ids(song))
+                .unwrap_or_default(),
+            Some(SongOrder::Custom(parts)) => parts
+                .iter()
+                .filter_map(|part| part.parse::<SongPartId>().ok())
+                .filter(|id| song.part(id).is_some())
+                .collect(),
+        };
+        let order = if chosen.is_empty() {
+            own_order(song)
+        } else {
+            chosen
+        };
+        let shown: Vec<SongPartId> = order
+            .iter()
+            .copied()
+            .filter(|id| !self.hidden_parts.contains(&id.to_string()))
+            .collect();
         if shown.is_empty() { order } else { shown }
+    }
+
+    fn named_order<'song>(&self, song: &'song Song) -> Option<&'song PartOrder> {
+        let Some(SongOrder::Named(key)) = &self.order else {
+            return None;
+        };
+        orders_of(song)
+            .into_iter()
+            .find(|(known, _)| known == key)
+            .map(|(_, order)| order)
+    }
+
+    /// The key of the song's order that is sung, as in [`orders_of`]. [`None`]
+    /// if it is not one of them.
+    pub fn chosen_order(&self, song: &Song) -> Option<String> {
+        if !self.hidden_parts.is_empty() || matches!(self.order, Some(SongOrder::Custom(_))) {
+            return None;
+        }
+        let orders = orders_of(song);
+        match &self.order {
+            Some(SongOrder::Named(key)) if orders.iter().any(|(known, _)| known == key) => {
+                Some(key.clone())
+            }
+            _ => orders.into_iter().next().map(|(key, _)| key),
+        }
+    }
+
+    /// Sings the song in the order with this key.
+    pub fn choose_order(&mut self, song: &Song, key: &str) {
+        let is_own = orders_of(song)
+            .first()
+            .is_none_or(|(first, _)| first == key);
+        self.hidden_parts.clear();
+        self.order = (!is_own).then(|| SongOrder::Named(key.to_string()));
+    }
+
+    /// Sings exactly these parts. Where that is what one of the song's orders
+    /// says, that order is chosen.
+    pub fn arrange(&mut self, song: &Song, parts: &[SongPartId]) {
+        self.hidden_parts.clear();
+        if parts == own_order(song) {
+            self.order = None;
+            return;
+        }
+        let named = orders_of(song)
+            .into_iter()
+            .find(|(_, order)| order.to_part_ids(song) == parts);
+        self.order = Some(match named {
+            Some((key, _)) => SongOrder::Named(key),
+            None => SongOrder::Custom(parts.iter().map(|part| part.to_string()).collect()),
+        });
     }
 
     /// The song as it is to be shown.
@@ -93,12 +181,17 @@ impl SongOptions {
     /// A part left out is taken from the order and not from the song: another
     /// verse may be sung to its melody.
     pub fn apply_to_song(&self, song: &mut Song) {
-        if !self.hidden_parts.is_empty() {
-            let shown = self.sung_parts(song);
-            song.part_orders = vec![PartOrder::new(
-                PartOrderName::Default,
-                PartOrderRule::Custom(shown),
-            )];
+        if self.changes_order() {
+            // As it is, where it is one of the song's: its rule says more than
+            // the list, and the notes of a song begin with the refrain by it.
+            let order = match self.named_order(song) {
+                Some(order) if self.hidden_parts.is_empty() => order.clone(),
+                _ => PartOrder::new(
+                    PartOrderName::Default,
+                    PartOrderRule::Custom(self.sung_parts(song)),
+                ),
+            };
+            song.part_orders = vec![order];
         }
         if self.changes_layout() {
             name_unlabelled_lyrics(song);
@@ -229,27 +322,36 @@ impl SongOptions {
             .unwrap_or_else(|| content_of_settings(settings))
     }
 
-    /// The text of a classic `.song` file without the parts left out.
+    /// The text of a classic `.song` file in the order chosen.
     ///
     /// That format is made into slides from its own text, because its `---`
     /// blocks do not survive in a [`Song`]. So the blocks are taken out of the
     /// text: each part of the song is one or more blocks, in the order sung.
+    /// The tags come first.
     pub fn apply_to_classic_text(&self, song: &Song, text: &str) -> String {
-        if self.hidden_parts.is_empty() {
+        if !self.changes_order() {
             return text.to_string();
         }
-        let shown = self.sung_parts(song);
         // Read differently than the library read it. Showing a verse too many
         // is better than losing the wrong one.
         let Some(blocks) = parts_of_blocks(song, text) else {
             return text.to_string();
         };
-        let parts = song.ordered_parts();
-        blocks
-            .into_iter()
-            .filter(|(_, part)| part.is_none_or(|part| shown.contains(&parts[part].id())))
-            .map(|(block, _)| block)
-            .collect::<Vec<String>>()
+        let blocks_at = |place: Option<usize>| {
+            blocks
+                .iter()
+                .filter(move |(_, part)| *part == place)
+                .map(|(block, _)| block.as_str())
+        };
+        let own = own_order(song);
+        let sung = self.sung_parts(song);
+        blocks_at(None)
+            .chain(
+                sung.iter()
+                    .filter_map(|id| own.iter().position(|known| known == id))
+                    .flat_map(|place| blocks_at(Some(place))),
+            )
+            .collect::<Vec<&str>>()
             .join("\n\n")
     }
 }
@@ -333,6 +435,29 @@ pub fn has_chords(song: &Song) -> bool {
     song.parts()
         .iter()
         .any(|part| song.voice_for_part(part).is_some() && song.chords_for_part(part).is_some())
+}
+
+fn own_order(song: &Song) -> Vec<SongPartId> {
+    song.ordered_parts().iter().map(|part| part.id()).collect()
+}
+
+/// The orders a song has, each with the key it is chosen by. The first is the
+/// song's own. Of two with the same key only the first can be chosen.
+pub fn orders_of(song: &Song) -> Vec<(String, &PartOrder)> {
+    let mut orders: Vec<(String, &PartOrder)> = Vec::new();
+    for order in &song.part_orders {
+        let key = match (&order.name, order.rule()) {
+            (PartOrderName::Custom(name), _) => name.as_str(),
+            // As `.song.yml` calls them, which can have both without a name.
+            (_, PartOrderRule::VerseRefrainBridgeRefrain) => "verse-refrain-verse",
+            (_, PartOrderRule::RefrainVerseBridgeRefrain) => "refrain-verse-refrain",
+            (_, PartOrderRule::Custom(_)) => "default",
+        };
+        if !orders.iter().any(|(known, _)| known == key) {
+            orders.push((key.to_string(), order));
+        }
+    }
+    orders
 }
 
 /// Every part that is sung, once, in the order it first comes.
@@ -644,6 +769,123 @@ mod tests {
         );
     }
 
+    fn singing(parts: &[&str]) -> SongOptions {
+        SongOptions {
+            order: Some(SongOrder::Custom(
+                parts.iter().map(|part| part.to_string()).collect(),
+            )),
+            ..SongOptions::default()
+        }
+    }
+
+    #[test]
+    fn a_classic_song_is_put_in_any_order() {
+        let song = song_from_content("Lied.song", CLASSIC).unwrap();
+        assert_eq!(
+            singing(&["chorus.1", "verse.2", "verse.1", "verse.1"])
+                .apply_to_classic_text(&song, CLASSIC),
+            "#title: Lied\n\nRefrain\n\nVers zwei a\n\nVers zwei b\n\n\
+             Vers eins\n---\nfirst\n\nVers eins\n---\nfirst"
+        );
+    }
+
+    #[test]
+    fn a_part_is_shown_as_often_as_it_is_sung() {
+        let options = singing(&["verse.2", "verse.1", "verse.2", "bridge.7"]);
+        let shown: Vec<Vec<String>> = slides(&bilingual(), &options, &bare())
+            .iter()
+            .map(rows)
+            .collect();
+        assert_eq!(
+            shown,
+            [["Deutsch zwei"], ["Deutsch eins"], ["Deutsch zwei"]]
+        );
+
+        // Nothing of it is in the song any more.
+        let slides = slides(&bilingual(), &singing(&["bridge.7"]), &bare());
+        assert_eq!(slides.len(), 2);
+    }
+
+    /// The song's own order, one with a name, and one that is a rule.
+    fn with_orders() -> Song {
+        let mut song = bilingual();
+        let id = song.add_part_of_type(SongPartType::Refrain, None);
+        song.part_mut(&id)
+            .unwrap()
+            .add_content(cantara_songlib::song::SongPartContent::lyrics(
+                LyricLanguage::Default,
+                "Refrain",
+            ));
+        let first: SongPartId = "verse.1".parse().unwrap();
+        song.part_orders = vec![
+            PartOrder::new(
+                PartOrderName::Default,
+                PartOrderRule::VerseRefrainBridgeRefrain,
+            ),
+            PartOrder::new(
+                PartOrderName::Custom("Kurz".to_string()),
+                PartOrderRule::Custom(vec![first, id]),
+            ),
+            PartOrder::new(
+                PartOrderName::Default,
+                PartOrderRule::RefrainVerseBridgeRefrain,
+            ),
+        ];
+        song
+    }
+
+    #[test]
+    fn an_order_of_the_song_is_chosen_by_its_key() {
+        let song = with_orders();
+        let keys: Vec<String> = orders_of(&song).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(
+            keys,
+            ["verse-refrain-verse", "Kurz", "refrain-verse-refrain"]
+        );
+
+        let mut options = SongOptions::default();
+        assert_eq!(options.chosen_order(&song).as_ref(), Some(&keys[0]));
+        assert_eq!(options.sung_parts(&song).len(), 4);
+
+        options.choose_order(&song, "Kurz");
+        assert_eq!(options.chosen_order(&song).as_deref(), Some("Kurz"));
+        assert_eq!(options.sung_parts(&song).len(), 2);
+
+        options.choose_order(&song, "refrain-verse-refrain");
+        let mut sung = song.clone();
+        options.apply_to_song(&mut sung);
+        assert!(sung.part_orders[0].is_refrain_first());
+
+        options.choose_order(&song, &keys[0]);
+        assert!(options.is_default());
+
+        // The song has lost the order since.
+        options.order = Some(SongOrder::Named("Lang".to_string()));
+        assert_eq!(options.chosen_order(&song).as_ref(), Some(&keys[0]));
+        assert_eq!(options.sung_parts(&song), own_order(&song));
+    }
+
+    #[test]
+    fn an_arrangement_the_song_has_is_that_order() {
+        let song = with_orders();
+        let mut options = hiding(&["verse.2"]);
+        assert_eq!(options.chosen_order(&song), None);
+
+        let mut parts = options.sung_parts(&song);
+        parts.push(parts[0]);
+        options.arrange(&song, &parts);
+        assert!(options.hidden_parts.is_empty());
+        assert_eq!(options.chosen_order(&song), None);
+        assert_eq!(options.sung_parts(&song), parts);
+
+        options.arrange(&song, &own_order(&song));
+        assert!(options.is_default());
+
+        let short = orders_of(&song)[1].1.to_part_ids(&song);
+        options.arrange(&song, &short);
+        assert_eq!(options.order, Some(SongOrder::Named("Kurz".to_string())));
+    }
+
     #[test]
     fn a_choice_is_written_only_where_it_was_made() {
         assert_eq!(
@@ -662,6 +904,10 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<SongOptions>(&written).unwrap(),
             options
+        );
+        assert_eq!(
+            serde_json::to_string(&singing(&["verse.2", "verse.2"])).unwrap(),
+            r#"{"order":{"custom":["verse.2","verse.2"]}}"#
         );
     }
 

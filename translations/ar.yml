@@ -484,7 +484,9 @@ selection:
   detail_view: "العرض المفصّل..."
   library_loading: "جارٍ تحميل المكتبة …"
   song_options:
-    parts: "المقاطع"
+    order: "الترتيب"
+    order_custom: "ترتيب مخصص"
+    left_out: "خارج الترتيب"
     languages: "اللغات"
     languages_order: "تُعرض بهذا الترتيب: %{languages}. اللغة التي تُحدَّد لاحقًا تأتي في الآخر."
     content: "النص والنوتة"

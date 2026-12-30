@@ -90,6 +90,9 @@ pub mod drag;
 // Putting a list in order by dragging it, the same way everywhere.
 pub mod reorder;
 
+// The rows of such a list, with their arrows and buttons.
+pub mod reorder_list;
+
 // The screens drawn as they are arranged, with the windows that go on them.
 // A desktop build has screens to draw; a browser build has them only when the
 // browser tests fabricate a set — see [`crate::logic::screens`].

@@ -484,7 +484,9 @@ selection:
   detail_view: "詳細檢視..."
   library_loading: "正在載入資料庫 …"
   song_options:
-    parts: "各節"
+    order: "順序"
+    order_custom: "自訂順序"
+    left_out: "未列入順序"
     languages: "語言"
     languages_order: "按此順序顯示：%{languages}。之後勾選的語言排在最後。"
     content: "文字與樂譜"

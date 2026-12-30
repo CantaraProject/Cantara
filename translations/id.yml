@@ -484,7 +484,9 @@ selection:
   detail_view: "Tampilan rinci..."
   library_loading: "Memuat pustaka …"
   song_options:
-    parts: "Bait"
+    order: "Urutan"
+    order_custom: "Urutan khusus"
+    left_out: "Tidak dalam urutan"
     languages: "Bahasa"
     languages_order: "Ditampilkan dalam urutan ini: %{languages}. Bahasa yang dicentang belakangan berada di akhir."
     content: "Teks dan not"

@@ -157,9 +157,15 @@ selection:
     en: Loading the library …
     de: Bibliothek wird geladen …
   song_options:
-    parts:
-      en: Verses
-      de: Strophen
+    order:
+      en: Order
+      de: Ablauf
+    order_custom:
+      en: Custom order
+      de: Benutzerdefinierter Ablauf
+    left_out:
+      en: Not in the order
+      de: Nicht im Ablauf
     languages:
       en: Languages
       de: Sprachen

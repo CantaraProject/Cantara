@@ -484,7 +484,9 @@ selection:
   detail_view: "Detaljvy..."
   library_loading: "Läser in biblioteket …"
   song_options:
-    parts: "Verser"
+    order: "Ordning"
+    order_custom: "Egen ordning"
+    left_out: "Inte i ordningen"
     languages: "Språk"
     languages_order: "Visas i den här ordningen: %{languages}. Ett språk som bockas för senare hamnar sist."
     content: "Text och noter"

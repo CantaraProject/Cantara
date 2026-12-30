@@ -484,7 +484,9 @@ selection:
   detail_view: "Yksityiskohdat..."
   library_loading: "Ladataan kirjastoa …"
   song_options:
-    parts: "Säkeistöt"
+    order: "Järjestys"
+    order_custom: "Oma järjestys"
+    left_out: "Ei järjestyksessä"
     languages: "Kielet"
     languages_order: "Näytetään tässä järjestyksessä: %{languages}. Myöhemmin valittu kieli siirtyy loppuun."
     content: "Teksti ja nuotit"

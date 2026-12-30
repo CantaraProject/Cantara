@@ -484,7 +484,9 @@ selection:
   detail_view: "تفصیلی منظر..."
   library_loading: "لائبریری لوڈ ہو رہی ہے …"
   song_options:
-    parts: "بند"
+    order: "ترتیب"
+    order_custom: "حسب ضرورت ترتیب"
+    left_out: "ترتیب میں شامل نہیں"
     languages: "زبانیں"
     languages_order: "اس ترتیب سے دکھائی جاتی ہیں: %{languages}۔ بعد میں منتخب کی گئی زبان آخر میں آتی ہے۔"
     content: "متن اور سُر لکھائی"
