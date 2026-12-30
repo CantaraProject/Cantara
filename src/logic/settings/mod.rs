@@ -1101,6 +1101,7 @@ impl Settings {
             .map(|(view, path)| crate::logic::network_server::ServedView {
                 path: path.to_string(),
                 id: view.id,
+                name: view.name.clone(),
             })
             .collect()
     }

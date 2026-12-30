@@ -3415,3 +3415,119 @@ body {
 [dir="rtl"] [role="group"] > :last-child:not(:first-child) {
     border-radius: var(--pico-border-radius) 0 0 var(--pico-border-radius);
 }
+
+/* What the search found at an address that was typed, above the library's
+ * hits. See `components::remote_offers`. */
+.search-remote-status {
+    margin-bottom: 0.75rem;
+}
+
+.search-result-title.search-remote-title {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    font-size: inherit;
+}
+
+.search-remote-name {
+    margin-inline-start: 0.5rem;
+    font-weight: normal;
+}
+
+.search-remote-lock {
+    display: block;
+}
+
+/* The ways to look at a presentation that runs elsewhere, next to it. */
+.offer-buttons[role="group"] {
+    width: auto;
+    margin: 0;
+    flex-wrap: wrap;
+}
+
+.offer-buttons button {
+    white-space: nowrap;
+}
+
+.running-on-server .running-now {
+    flex: 1;
+}
+
+.running-on-server .offer-buttons button {
+    color: inherit;
+    border-color: currentColor;
+}
+
+.server-selection-running {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+}
+
+/* Who may do what with a shared presentation. */
+.session-permission {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.4rem;
+}
+
+.session-permission > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.session-permission > select,
+.session-permission-add {
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+}
+
+.session-permissions > small {
+    display: block;
+    margin-top: 0.5rem;
+}
+
+/* A presentation of another computer in a window of this one. */
+.remote-page {
+    display: contents;
+}
+
+.remote-notice {
+    max-width: 34rem;
+    padding: 2rem 1rem;
+}
+
+/* The window of a presentation has no Pico, and asks for a password as well. */
+.remote-notice input {
+    font: inherit;
+    padding: 0.5rem;
+}
+
+.remote-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.remote-interrupted {
+    position: fixed;
+    inset-block-end: 0.5rem;
+    inset-inline: 0;
+    z-index: 100;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.3rem 0.9rem;
+    border-radius: var(--pico-border-radius, 0.25rem);
+    background-color: var(--pico-primary-background, #0172ad);
+    color: var(--pico-primary-inverse, #fff);
+    font-size: 0.85rem;
+}

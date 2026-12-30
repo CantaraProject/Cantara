@@ -8,13 +8,15 @@
 
 use cantara_api::{
     CreateGrant, CreateInvitation, CreateTenant, GrantInfo, Grantee, GroupInfo, GroupMemberInfo,
-    GroupRole, LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary, TenantInfo,
+    GroupRole, LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary, SessionPermission,
+    TenantInfo,
 };
 use dioxus::prelude::*;
 use rust_i18n::t;
 use uuid::Uuid;
 
 use super::dialogs::{confirm_box, prompt_box};
+use super::session_permissions::{SessionPermissions, Whom};
 use crate::Route;
 use crate::logic::server::{Client, ClientError, client_for};
 use crate::logic::settings::use_settings;
@@ -643,8 +645,60 @@ fn AdminContent(target: Target, name: String) -> Element {
                     button { class: "smaller-buttons", onclick: add_group, { t!("admin.group_add").to_string() } }
                 }
                 hr {}
+                DefaultPermissions {
+                    target,
+                    whom: Whom { members: overview.members.clone(), groups: overview.groups.clone() },
+                }
+                hr {}
                 OidcProviders { target }
             },
+        }
+    }
+}
+
+/// What members may do with a presentation where whoever shares it says
+/// nothing else.
+#[component]
+fn DefaultPermissions(target: Target, whom: Whom) -> Element {
+    let mut permissions: Signal<Option<Vec<SessionPermission>>> = use_signal(|| None);
+    let mut problem: Signal<Option<String>> = use_signal(|| None);
+    use_future(move || async move {
+        let Some(client) = target.client() else {
+            return;
+        };
+        match client.session_permissions(target.tenant, None).await {
+            Ok(now) => permissions.set(Some(now)),
+            Err(error) => problem.set(Some(error.to_string())),
+        }
+    });
+    let save = move |wanted: Vec<SessionPermission>| {
+        permissions.set(Some(wanted.clone()));
+        spawn(async move {
+            let Some(client) = target.client() else {
+                return;
+            };
+            match client
+                .save_session_permissions(target.tenant, None, &wanted)
+                .await
+            {
+                Ok(now) => {
+                    problem.set(None);
+                    permissions.set(Some(now));
+                }
+                Err(error) => problem.set(Some(error.to_string())),
+            }
+        });
+    };
+    rsx! {
+        section { id: "default-permissions",
+            h4 { { t!("admin.presentations").to_string() } }
+            p { class: "muted", { t!("admin.presentations_help").to_string() } }
+            if let Some(permissions) = permissions() {
+                SessionPermissions { permissions, whom, onchange: save }
+            }
+            if let Some(problem) = problem() {
+                p { role: "alert", { problem } }
+            }
         }
     }
 }

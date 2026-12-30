@@ -185,6 +185,15 @@ pub fn stop(end: bool) {
     }
 }
 
+/// Notes that the presentation now belongs to another running order.
+pub fn assigned_to(selection: Option<Uuid>) {
+    if let Ok(mut guard) = SHARED.lock()
+        && let Some(shared) = guard.as_mut()
+    {
+        shared.status.session.selection = selection;
+    }
+}
+
 /// Tells the server about the presentation as it is now, if it changed.
 pub fn publish(now: Option<&RunningPresentation>) {
     let Ok(mut guard) = SHARED.lock() else { return };
@@ -361,7 +370,7 @@ fn take_up(shared: &mut Shared) -> Option<RunningPresentation> {
 }
 
 /// The fields of a presentation that name a file on this computer.
-const FILE_FIELDS: [&str; 5] = [
+pub(crate) const FILE_FIELDS: [&str; 5] = [
     "picture_path",
     "pdf_path",
     "video_path",
@@ -371,12 +380,12 @@ const FILE_FIELDS: [&str; 5] = [
 ];
 
 /// The file a field names, without the page a picture of a document carries.
-fn file_of(path: &str) -> &str {
+pub(crate) fn file_of(path: &str) -> &str {
     path.rsplit_once("#page=").map_or(path, |(file, _)| file)
 }
 
 /// Adds every file `value` names to `found`.
-fn files_named_by(value: &Value, found: &mut std::collections::HashSet<String>) {
+pub(crate) fn files_named_by(value: &Value, found: &mut std::collections::HashSet<String>) {
     match value {
         Value::Object(map) => {
             for (key, value) in map {
@@ -402,7 +411,10 @@ fn files_named_by(value: &Value, found: &mut std::collections::HashSet<String>) 
 /// to control a presentation could read any file the person presenting can.
 /// The name of a file that is not on offer is emptied rather than the change
 /// refused, so that everything else in it still happens.
-fn leave_out_files_not_ours(value: &mut Value, ours: &std::collections::HashSet<String>) -> bool {
+pub(crate) fn leave_out_files_not_ours(
+    value: &mut Value,
+    ours: &std::collections::HashSet<String>,
+) -> bool {
     match value {
         Value::Object(map) => {
             let mut left_out = false;

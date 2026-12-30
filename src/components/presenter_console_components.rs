@@ -64,6 +64,8 @@ fn leave(host: ConsoleHost, nav: Option<&dioxus::router::Navigator>) {
         // Nothing to close and nowhere to go: the page says the presentation
         // has ended and waits for the next one.
         ConsoleHost::Remote => {}
+        // The window says so itself, and waits likewise.
+        ConsoleHost::RemoteWindow => {}
     }
 }
 
@@ -231,6 +233,12 @@ fn PresenterConsoleRunning() -> Element {
     );
 
     let mut quit_presentation = move || {
+        // The presentation is somebody else's to end.
+        #[cfg(feature = "desktop")]
+        if host == ConsoleHost::RemoteWindow {
+            dioxus::desktop::window().close();
+            return;
+        }
         // Clean up sync state on web
         #[cfg(target_arch = "wasm32")]
         {
@@ -1530,7 +1538,10 @@ fn is_shared_through_server() -> bool {
 /// process entirely.
 #[cfg(feature = "network")]
 fn stream_address(host: ConsoleHost) -> Option<String> {
-    if host.is_remote() {
+    if host == ConsoleHost::RemoteWindow {
+        // What this computer streams is another presentation.
+        None
+    } else if host.is_remote() {
         crate::logic::network_server::served_viewer_address()
     } else {
         crate::logic::network_host::viewer_address()

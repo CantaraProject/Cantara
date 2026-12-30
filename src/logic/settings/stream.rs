@@ -249,6 +249,7 @@ const RESERVED_PATHS: &[&str] = &[
     "/media",
     "/video",
     "/login",
+    crate::logic::remote::LOCAL_PREFIX,
 ];
 
 /// Why a network path cannot be used.

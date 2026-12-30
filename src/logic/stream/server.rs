@@ -233,20 +233,24 @@ impl Shared {
     /// With no password there is nothing to prove, which is the ordinary case
     /// in a hall: a congregation should not have to log in to read the words.
     fn may_watch(&self, headers: &HeaderMap) -> bool {
-        let door = self.door.borrow();
-        match door.password.as_deref() {
-            None => return false,
-            Some("") => return true,
-            Some(_) => {}
-        }
-        headers
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(';'))
-            .filter_map(|cookie| cookie.trim().split_once('='))
-            .any(|(name, value)| name == SESSION_COOKIE && value == door.session)
+        may_watch(&self.door.borrow(), headers)
     }
+}
+
+/// Whether a request may see what the stream shows, going by its `door`.
+pub(crate) fn may_watch(door: &Door, headers: &HeaderMap) -> bool {
+    match door.password.as_deref() {
+        None => return false,
+        Some("") => return true,
+        Some(_) => {}
+    }
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .any(|(name, value)| name == SESSION_COOKIE && value == door.session)
 }
 
 /// A running server. Dropping it stops it.
@@ -401,6 +405,11 @@ impl StreamServer {
     /// the console may still be being served from the same socket.
     pub fn set_viewer(&self, password: Option<String>) {
         Door::take(&self.shared.door, password);
+    }
+
+    /// Who is let in to the stream, for whoever offers the same to programs.
+    pub(crate) fn door(&self) -> watch::Receiver<Door> {
+        self.shared.door.subscribe()
     }
 
     /// The port the server actually took, which is not the one that was asked

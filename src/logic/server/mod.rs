@@ -983,7 +983,59 @@ impl Client {
         .await
     }
 
-    #[cfg(target_arch = "wasm32")]
+    /// The presentations running in the organisation.
+    pub async fn sessions(&self, tenant: Uuid) -> Result<Vec<SessionInfo>, ClientError> {
+        self.get(&format!("/tenants/{tenant}/sessions")).await
+    }
+
+    /// Assigns a presentation to a running order, or to none.
+    pub async fn update_session(
+        &self,
+        tenant: Uuid,
+        session: Uuid,
+        request: &UpdateSession,
+    ) -> Result<SessionInfo, ClientError> {
+        self.send(
+            reqwest::Method::PATCH,
+            &format!("/tenants/{tenant}/sessions/{session}"),
+            request,
+        )
+        .await
+    }
+
+    /// Where the permissions of a presentation are kept, or the
+    /// organisation's defaults.
+    fn permissions_path(tenant: Uuid, session: Option<Uuid>) -> String {
+        match session {
+            Some(session) => format!("/tenants/{tenant}/sessions/{session}/permissions"),
+            None => format!("/tenants/{tenant}/session-permissions"),
+        }
+    }
+
+    /// What members may do with a presentation, or with one nobody said
+    /// anything about.
+    pub async fn session_permissions(
+        &self,
+        tenant: Uuid,
+        session: Option<Uuid>,
+    ) -> Result<Vec<SessionPermission>, ClientError> {
+        self.get(&Self::permissions_path(tenant, session)).await
+    }
+
+    pub async fn save_session_permissions(
+        &self,
+        tenant: Uuid,
+        session: Option<Uuid>,
+        permissions: &[SessionPermission],
+    ) -> Result<Vec<SessionPermission>, ClientError> {
+        self.send(
+            reqwest::Method::PUT,
+            &Self::permissions_path(tenant, session),
+            &permissions,
+        )
+        .await
+    }
+
     pub async fn link(&self, token: &str) -> Result<SessionLink, ClientError> {
         self.get(&format!("/links/{token}")).await
     }

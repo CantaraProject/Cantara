@@ -232,6 +232,11 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("start") {
                 logic::start_check::run();
             }
+            // With `remote`, it shows and controls the presentation of another
+            // one — see [`logic::remote_check`].
+            if arguments.get(2).map(String::as_str) == Some("remote") {
+                logic::remote_check::run();
+            }
             // With `library`, songs are converted and deleted in it — see
             // [`logic::library_check`].
             if arguments.get(2).map(String::as_str) == Some("library") {
@@ -438,6 +443,7 @@ fn App() -> Element {
     // The running presentations given as a global signal
     let shared_presentations: Signal<Vec<RunningPresentation>> =
         use_context_provider(|| logic::contexts::SharedPresentations(Signal::new(vec![]))).0;
+    use_context_provider(|| logic::contexts::OpenedFromServer(Signal::new(None)));
 
     use_context_provider(components::presentation_start::PresentationStart::new);
 

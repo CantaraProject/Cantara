@@ -8,12 +8,14 @@
 //! see [`NetworkSettings`]. Whether *this* presentation is shared is decided
 //! here and forgotten afterwards.
 
+use cantara_api::SessionPermission;
 use dioxus::prelude::*;
 use rust_i18n::t;
 use std::time::Duration;
 use uuid::Uuid;
 
 use crate::components::icons::{FaCloud, FaLaptop, Icon};
+use crate::components::session_permissions::{SessionPermissions, Whom};
 #[cfg(feature = "network")]
 use crate::logic::network_server::RemotePage;
 use crate::logic::server::{ServerInstance, client_for, session};
@@ -618,6 +620,18 @@ fn ServerShareCard() -> Element {
         .or_else(|| usable.first())
         .cloned();
 
+    let target = sharing()
+        .map(|current| (current.instance, current.tenant))
+        .or_else(|| {
+            let instance = instance.as_ref()?;
+            Some((instance.uuid, instance.tenant?))
+        });
+    let shared = sharing().map(|current| current.session.uuid);
+    let choices = use_context_provider(|| ShareChoices {
+        order: Signal::new(None),
+        permissions: Signal::new(None),
+    });
+
     let share = move |wanted: bool| {
         failure.set(None);
         if !wanted {
@@ -634,7 +648,7 @@ fn ServerShareCard() -> Element {
         ensure_network_view(settings);
         starting.set(true);
         spawn(async move {
-            let started = start_session(instance, tenant, anonymous_control()).await;
+            let started = start_session(instance, tenant, anonymous_control(), choices).await;
             failure.set(started.err());
             sharing.set(session::status());
             starting.set(false);
@@ -661,7 +675,11 @@ fn ServerShareCard() -> Element {
                 if usable.len() > 1 && sharing().is_none() {
                     select {
                         aria_label: t!("settings.network_server").to_string(),
-                        onchange: move |event| chosen.set(Uuid::parse_str(&event.value()).ok()),
+                        onchange: move |event: FormEvent| {
+                            chosen.set(Uuid::parse_str(&event.value()).ok());
+                            // Its running orders and groups are others.
+                            choices.forget();
+                        },
                         for option in usable.clone() {
                             option { value: "{option.uuid}", "{option.name} – {option.tenant_name}" }
                         }
@@ -694,6 +712,9 @@ fn ServerShareCard() -> Element {
                                 address: session::team_address(&link),
                             }
                         }
+                        if let Some(address) = current.session.member_link.clone() {
+                            ShareAddress { label: t!("remote.member_address").to_string(), address }
+                        }
                         if let Some(address) = current.session.control_link.clone() {
                             ShareAddress { label: t!("selection.share_control_address").to_string(), address }
                         }
@@ -720,8 +741,160 @@ fn ServerShareCard() -> Element {
                         }
                     },
                 }
+                if let Some((instance, tenant)) = target {
+                    // Anew for another organisation, and once it is shared:
+                    // from then on what is chosen here applies at once.
+                    ForMembers {
+                        key: "{tenant}{shared:?}",
+                        instance,
+                        tenant,
+                        shared,
+                    }
+                }
             }
             ShareFailure { reason: failure() }
+        }
+    }
+}
+
+/// What was chosen for a presentation before it is shared.
+#[derive(Clone, Copy)]
+struct ShareChoices {
+    /// The running order it is one of. `None` until that is known.
+    order: Signal<Option<Option<Uuid>>>,
+    /// What members may do, where that is not the organisation's default.
+    permissions: Signal<Option<Vec<SessionPermission>>>,
+}
+
+impl ShareChoices {
+    fn forget(mut self) {
+        self.order.set(None);
+        self.permissions.set(None);
+    }
+}
+
+/// For the members of the organisation: which running order the presentation
+/// belongs to, where they find it, and what they may do with it.
+#[component]
+fn ForMembers(
+    instance: Uuid,
+    tenant: Uuid,
+    /// The presentation, if it is shared already.
+    shared: Option<Uuid>,
+) -> Element {
+    let mut choices = use_context::<ShareChoices>();
+    let opened = crate::logic::contexts::use_opened_order();
+    let mut problem: Signal<Option<String>> = use_signal(|| None);
+    let mut permissions: Signal<Option<Vec<SessionPermission>>> = use_signal(|| None);
+    let about = use_resource(move || async move {
+        // Saving the running order on screen adds one to the list.
+        let _ = opened.read();
+        let client = client_for(instance)?;
+        let orders = client.selections(tenant).await.unwrap_or_default();
+        let whom = Whom::of(&client, tenant).await;
+        // The permissions of this presentation, or what they would be.
+        let now = match choices
+            .permissions
+            .peek()
+            .clone()
+            .filter(|_| shared.is_none())
+        {
+            Some(chosen) => Ok(chosen),
+            None => client.session_permissions(tenant, shared).await,
+        };
+        match now {
+            Ok(now) => permissions.set(Some(now)),
+            Err(error) => problem.set(Some(error.to_string())),
+        }
+        Some((orders, whom))
+    });
+
+    // The running order on screen, unless something else was chosen.
+    let order = use_memo(move || {
+        let of_this_one = opened
+            .read()
+            .as_ref()
+            .filter(|opened| (opened.instance, opened.tenant) == (instance, tenant))
+            .map(|opened| opened.selection);
+        match shared {
+            Some(_) => choices
+                .order
+                .read()
+                .unwrap_or_else(|| session::status().and_then(|current| current.session.selection)),
+            None => choices.order.read().unwrap_or(of_this_one),
+        }
+    });
+
+    let assign = move |event: FormEvent| {
+        let chosen = Uuid::parse_str(&event.value()).ok();
+        choices.order.set(Some(chosen));
+        let Some(session) = shared else {
+            return;
+        };
+        spawn(async move {
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            let request = cantara_api::UpdateSession { selection: chosen };
+            match client.update_session(tenant, session, &request).await {
+                Ok(_) => {
+                    session::assigned_to(chosen);
+                    problem.set(None);
+                }
+                Err(error) => problem.set(Some(error.to_string())),
+            }
+        });
+    };
+    let allow = move |wanted: Vec<SessionPermission>| {
+        permissions.set(Some(wanted.clone()));
+        if shared.is_none() {
+            choices.permissions.set(Some(wanted));
+            return;
+        }
+        spawn(async move {
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            let answer = client
+                .save_session_permissions(tenant, shared, &wanted)
+                .await;
+            problem.set(answer.err().map(|error| error.to_string()));
+        });
+    };
+
+    let Some(Some((orders, whom))) = about.read().clone() else {
+        return rsx! {};
+    };
+    rsx! {
+        label { class: "share-order",
+            { t!("remote.belongs_to").to_string() }
+            select {
+                onkeydown: |event: Event<KeyboardData>| event.stop_propagation(),
+                onchange: assign,
+                option { value: "", selected: order().is_none(), { t!("remote.belongs_to_none").to_string() } }
+                for listed in orders {
+                    option {
+                        key: "{listed.uuid}",
+                        value: "{listed.uuid}",
+                        selected: order() == Some(listed.uuid),
+                        {
+                            match listed.date {
+                                Some(date) => format!("{} ({})", listed.name, date.format("%d.%m.%Y")),
+                                None => listed.name.clone(),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(permissions) = permissions() {
+            details { class: "share-permissions",
+                summary { { t!("remote.permissions").to_string() } }
+                SessionPermissions { permissions, whom, onchange: allow }
+            }
+        }
+        if let Some(problem) = problem() {
+            p { class: "stream-copy-failed", role: "alert", { problem } }
         }
     }
 }
@@ -730,7 +903,18 @@ async fn start_session(
     instance: Uuid,
     tenant: Uuid,
     anonymous_control: bool,
+    choices: ShareChoices,
 ) -> Result<(), String> {
+    let opened = consume_context::<crate::logic::contexts::OpenedFromServer>()
+        .0
+        .peek()
+        .clone()
+        .filter(|opened| (opened.instance, opened.tenant) == (instance, tenant));
+    let selection = match *choices.order.peek() {
+        Some(chosen) => chosen,
+        None => opened.as_ref().map(|opened| opened.selection),
+    };
+    let permissions = choices.permissions.peek().clone();
     let client = client_for(instance).ok_or_else(|| t!("settings.server_unknown").to_string())?;
     let name = format!(
         "{} {}",
@@ -743,12 +927,13 @@ async fn start_session(
             &cantara_api::CreateSession {
                 name,
                 anonymous_control,
-                selection: None,
-                permissions: None,
+                selection,
+                permissions,
             },
         )
         .await
         .map_err(|error| error.to_string())?;
+    choices.forget();
     session::start(instance, tenant, created)
 }
 

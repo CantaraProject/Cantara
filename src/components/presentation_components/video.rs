@@ -12,6 +12,26 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct MirrorsTheVideo;
 
+/// Marks a window that shows a presentation of another computer — see
+/// [`crate::logic::remote`].
+///
+/// Which window makes the sound, and where the video is, are this computer's
+/// own business everywhere else in this file, and a presentation of its own may
+/// be running at the same time. Such a window keeps out of all of that: it goes
+/// by what the other computer says about its video.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct VideoElsewhere {
+    /// Whether it is heard here.
+    pub audible: bool,
+}
+
+/// Where the video of a presentation elsewhere is, as last heard.
+fn position_elsewhere(presentations: Signal<Vec<RunningPresentation>>) -> Option<(f64, bool)> {
+    let presentations = presentations.try_peek().ok()?;
+    let video = &presentations.first()?.video;
+    Some((video.position, video.playing))
+}
+
 /// Plays the video of a video slide.
 ///
 /// The playing is the web view's own: a `<video>` element, fed by the handler
@@ -44,8 +64,17 @@ pub(super) fn VideoSlideComponent(
     // The projection asks for the sound each time it draws a video. It does not
     // get it while a console is open; see [`crate::logic::video::claim_audio`],
     // where that rule lives.
+    let elsewhere = use_hook(try_consume_context::<VideoElsewhere>);
+    let shared = use_hook(|| {
+        try_consume_context::<crate::logic::contexts::SharedPresentations>().map(|shared| shared.0)
+    })
+    .filter(|_| elsewhere.is_some());
+
     let mut audio_changed: Signal<u64> = use_signal(audio_generation);
     use_effect(move || {
+        if elsewhere.is_some() {
+            return;
+        }
         if role == PresentationRole::Audience {
             claim_audio(AudioOwner::Projection);
         }
@@ -65,12 +94,15 @@ pub(super) fn VideoSlideComponent(
     // Read while rendering: that is what subscribes this element to it.
     let _ = audio_changed();
 
-    let makes_the_sound = match role {
-        PresentationRole::Audience => owns_audio(AudioOwner::Projection),
-        PresentationRole::Follower => owns_audio(AudioOwner::Console),
-        // A preview running by itself is an illustration of a setting, not the
-        // service. It is never the thing the room hears.
-        PresentationRole::SelfRunning => false,
+    let makes_the_sound = match (elsewhere, role) {
+        (Some(elsewhere), _) => elsewhere.audible,
+        (None, role) => match role {
+            PresentationRole::Audience => owns_audio(AudioOwner::Projection),
+            PresentationRole::Follower => owns_audio(AudioOwner::Console),
+            // A preview running by itself is an illustration of a setting, not the
+            // service. It is never the thing the room hears.
+            PresentationRole::SelfRunning => false,
+        },
     };
 
     // Whether this is the slide the service is on, or a picture of one.
@@ -103,8 +135,12 @@ pub(super) fn VideoSlideComponent(
                     crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
                     // Nobody is playing anything, so there is nothing to
                     // follow — the thumbnail keeps the frame it is on.
-                    let Some((position, _, playing)) = crate::logic::video::published_position()
-                    else {
+                    let at = match shared {
+                        Some(shared) => position_elsewhere(shared),
+                        None => crate::logic::video::published_position()
+                            .map(|(position, _, playing)| (position, playing)),
+                    };
+                    let Some((position, playing)) = at else {
                         continue;
                     };
                     let script = crate::logic::video::mirror_script(position, playing);
@@ -124,6 +160,10 @@ pub(super) fn VideoSlideComponent(
         // built. The component is created when the presentation reaches this
         // slide and dropped when it leaves, so those are the two moments.
         use_hook(move || {
+            // Elsewhere it may have been playing for a while.
+            if elsewhere.is_some() {
+                return;
+            }
             spawn(async move {
                 let mut state = running_presentation.write();
                 state.video.playing = autostart;
@@ -139,6 +179,9 @@ pub(super) fn VideoSlideComponent(
         // next slide would still be heard in the room, and would still be
         // holding the file open.
         use_drop(move || {
+            if elsewhere.is_some() {
+                return;
+            }
             if let Ok(mut state) = running_presentation.try_write() {
                 state.video.playing = false;
                 state.video.position = 0.0;
@@ -205,7 +248,7 @@ pub(super) fn VideoSlideComponent(
         // the console showing a different moment than the wall is the one thing
         // the console must not do.
         use_effect(move || {
-            if makes_the_sound {
+            if makes_the_sound || elsewhere.is_some() {
                 return;
             }
             spawn(async move {
@@ -237,7 +280,7 @@ pub(super) fn VideoSlideComponent(
         // the sound reports: it is the one actually playing, and two windows
         // writing the position would fight over it several times a second.
         use_effect(move || {
-            if !makes_the_sound {
+            if !makes_the_sound || elsewhere.is_some() {
                 return;
             }
             spawn(async move {
@@ -280,6 +323,47 @@ pub(super) fn VideoSlideComponent(
                         && position >= duration - 0.25;
                     if ran_out {
                         state.video.playing = false;
+                    }
+                }
+            });
+        });
+    }
+
+    // A video elsewhere is heard of only now and then, and a little late. So it
+    // plays on here by itself, and is only put right when there is news that
+    // it is somewhere else.
+    if let (Some(shared), Some(mut running_presentation)) = (shared, running_presentation) {
+        use_effect(move || {
+            spawn(async move {
+                let mut heard = f64::NAN;
+                loop {
+                    crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
+                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
+                    else {
+                        continue;
+                    };
+                    let Some(report) = value.as_array() else {
+                        return;
+                    };
+                    let number = |at: usize| report.get(at).and_then(|v| v.as_f64());
+                    let own = number(0).unwrap_or(0.0);
+                    let duration = number(1).unwrap_or(0.0);
+                    {
+                        let Ok(mut state) = running_presentation.try_write() else {
+                            return;
+                        };
+                        state.video.position = own;
+                        state.video.duration = duration;
+                    }
+                    let Some((theirs, _)) = position_elsewhere(shared) else {
+                        continue;
+                    };
+                    let is_news = theirs != heard;
+                    heard = theirs;
+                    if is_news && duration > 0.0 && crate::logic::video::should_correct(own, theirs)
+                    {
+                        let script = crate::logic::video::seek_script(theirs);
+                        let _ = document::eval(&script).await;
                     }
                 }
             });

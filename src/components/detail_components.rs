@@ -247,7 +247,7 @@ pub fn Detail(element: Vec<String>) -> Element {
     // whichever view the user is in.
     let filter_string: Signal<String> = use_signal(String::new);
     let mut search_results: Signal<Vec<crate::logic::search::SearchResult>> = use_signal(Vec::new);
-    let mut search_visible: Signal<bool> = use_signal(|| false);
+    let remote = crate::components::remote_offers::use_remote_search(filter_string);
     let input_element_signal: Signal<Option<std::rc::Rc<MountedData>>> = use_signal(|| None);
     // Which hit the keyboard is on, so that Enter opens one without a click.
     let mut active_result: Signal<usize> = use_signal(|| 0);
@@ -257,6 +257,7 @@ pub fn Detail(element: Vec<String>) -> Element {
     // selection view's, only what a hit means differs.
     let picker = crate::components::selection_components::search_ui::ResultPicker {
         results: search_results,
+        remote,
         query: filter_string,
         action: ItemClickAction::OpenDetail,
         selected_items,
@@ -271,12 +272,11 @@ pub fn Detail(element: Vec<String>) -> Element {
         active_result.set(0);
         if query.is_empty() {
             search_results.set(Vec::new());
-            search_visible.set(false);
         } else {
-            let results = crate::logic::search::search_source_files(&source_files.read(), &query);
-            let has_results = !results.is_empty();
-            search_results.set(results);
-            search_visible.set(has_results);
+            search_results.set(crate::logic::search::search_source_files(
+                &source_files.read(),
+                &query,
+            ));
         }
     });
 
@@ -339,7 +339,7 @@ pub fn Detail(element: Vec<String>) -> Element {
 
                 // Inside the bar, so that the list can be hung off its bottom
                 // edge rather than off a guess at how tall it is.
-                if search_visible() {
+                if picker.is_open() {
                     SearchResults { picker, active_result }
                 }
             }

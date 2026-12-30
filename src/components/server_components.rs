@@ -5,7 +5,7 @@
 //! settings, with the organisation it acts in and the libraries it offers.
 //! A library ticked here is a repository like any other from then on.
 
-use crate::logic::contexts::use_source_files;
+use crate::logic::contexts::{OpenedOrder, use_opened_order, use_source_files};
 use cantara_api::{LibraryInfo, TenantMembership};
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -422,6 +422,9 @@ fn shared_session_web(token: String, view: String) -> Element {
 
     // Reads along whatever the link would allow.
     let is_team = view == TEAM_VIEW;
+    // So does a view, and whoever may control but said they only want to
+    // watch. Only the address as it is leads to the console.
+    let watches = !view.is_empty();
 
     use_future(move || {
         let token = token.clone();
@@ -431,22 +434,32 @@ fn shared_session_web(token: String, view: String) -> Element {
         // Encoded, so that the view stays part of where to go next.
         let next = match (is_team, division) {
             (true, _) => format!("/s/{token}%3Fview%3D{TEAM_VIEW}"),
-            (false, Division::Projection) => format!("/s/{token}"),
             (false, Division::View(id)) => format!("/s/{token}%3Fview%3D{id}"),
+            (false, Division::Projection) if watches => {
+                format!("/s/{token}%3Fview%3D{}", crate::logic::remote::WATCH_VIEW)
+            }
+            (false, Division::Projection) => format!("/s/{token}"),
         };
         async move {
             let Some(client) = client_for(SAME_ORIGIN) else {
                 return;
             };
-            let Ok(link) = client.link(&token).await else {
-                problem.set(Some(t!("selection.server_share_link_invalid").to_string()));
-                return;
-            };
-            if link.login_required && client.me().await.is_err() {
+            let log_in = || {
                 if let Some(window) = web_sys::window() {
                     let _ = window.location().set_href(&format!("/login?next={next}"));
                 }
-                return;
+            };
+            let link = match client.link(&token).await {
+                Ok(link) => link,
+                // The address for members, which says nothing to others.
+                Err(crate::logic::server::ClientError::Unauthorized) => return log_in(),
+                Err(_) => {
+                    problem.set(Some(t!("selection.server_share_link_invalid").to_string()));
+                    return;
+                }
+            };
+            if link.login_required && client.me().await.is_err() {
+                return log_in();
             }
             let url = client.socket_url(link.session, Some(&token));
             match crate::logic::server::session::open_socket(
@@ -494,7 +507,7 @@ fn shared_session_web(token: String, view: String) -> Element {
                     }
                 }
                 crate::logic::timer::sleep(std::time::Duration::from_millis(50)).await;
-                let (incoming, now_access, finished, error) = VIEWER.with(|viewer| {
+                let (incoming, allowed, finished, error) = VIEWER.with(|viewer| {
                     let mut viewer = viewer.borrow_mut();
                     let incoming = if viewer.changed {
                         viewer.changed = false;
@@ -509,6 +522,10 @@ fn shared_session_web(token: String, view: String) -> Element {
                         viewer.error.clone(),
                     )
                 });
+                let now_access = match allowed {
+                    Some(SessionAccess::Control) if watches => Some(SessionAccess::Watch),
+                    other => other,
+                };
                 if *access.peek() != now_access {
                     access.set(now_access);
                 }
@@ -681,6 +698,126 @@ struct ListedSelection {
     summary: cantara_api::SelectionSummary,
 }
 
+impl ListedSelection {
+    fn opened(&self) -> OpenedOrder {
+        OpenedOrder {
+            instance: self.instance.uuid,
+            tenant: self.tenant,
+            selection: self.summary.uuid,
+            name: self.summary.name.clone(),
+        }
+    }
+}
+
+/// Says that a presentation of a running order is running, and offers what
+/// the user may do with it.
+#[component]
+fn RunningNow(
+    instance: ServerInstance,
+    running: cantara_api::RunningSession,
+    #[props(default)] onopen: Option<EventHandler<()>>,
+) -> Element {
+    let offers = running
+        .access
+        .filter(|_| running.member_link.is_some())
+        .map(|access| {
+            crate::logic::remote::discover::offers_for_member(
+                &instance,
+                running.session,
+                &running.name,
+                access,
+            )
+        })
+        .unwrap_or_default();
+    rsx! {
+        span { class: "running-now",
+            { t!("remote.running_by", name = running.owner.display_name).to_string() }
+            if offers.is_empty() {
+                small { { format!(" – {}", t!("remote.no_access")) } }
+            }
+        }
+        if !offers.is_empty() {
+            crate::components::remote_offers::OfferButtons { offers, onopen }
+        }
+    }
+}
+
+/// How often it is asked whether a presentation of the running order on
+/// screen has begun.
+const ASK_WHAT_IS_RUNNING: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Above the running order, while somebody presents it: that they do, and the
+/// way to it. For one that was opened from a server or saved to one.
+#[component]
+pub fn RunningOnServer(
+    selected_items: Signal<Vec<crate::logic::states::SelectedItemRepresentation>>,
+) -> Element {
+    let settings = use_settings();
+    let mut opened = use_opened_order();
+    let mut running: Signal<Vec<cantara_api::RunningSession>> = use_signal(Vec::new);
+
+    // An emptied running order is the beginning of another one.
+    let is_empty = use_memo(move || selected_items.read().is_empty());
+    use_effect(move || {
+        if is_empty() && opened.peek().is_some() {
+            opened.set(None);
+        }
+    });
+
+    let mut asking = use_future(move || async move {
+        let Some(order) = opened.peek().clone() else {
+            return;
+        };
+        loop {
+            if let Some(client) = client_for(order.instance) {
+                match client.selection(order.tenant, order.selection).await {
+                    Ok(detail) => {
+                        let ours = crate::logic::server::session::status()
+                            .map(|sharing| sharing.session.uuid);
+                        let now: Vec<_> = detail
+                            .summary
+                            .running
+                            .into_iter()
+                            .filter(|running| Some(running.session) != ours)
+                            .collect();
+                        if *running.peek() != now {
+                            running.set(now);
+                        }
+                    }
+                    // Out of reach for a moment is not over.
+                    Err(crate::logic::server::ClientError::Unreachable(_)) => {}
+                    Err(_) => running.set(Vec::new()),
+                }
+            }
+            crate::logic::timer::sleep(ASK_WHAT_IS_RUNNING).await;
+        }
+    });
+    use_effect(move || {
+        let _ = opened.read();
+        running.set(Vec::new());
+        asking.restart();
+    });
+
+    let instance = opened.read().as_ref().and_then(|order| {
+        settings
+            .read()
+            .server_instances
+            .iter()
+            .find(|instance| instance.uuid == order.instance)
+            .cloned()
+    });
+    let Some(instance) = instance else {
+        return rsx! {};
+    };
+    rsx! {
+        for session in running() {
+            div { key: "{session.session}", class: "running-presentation-bar running-on-server", role: "status",
+                RunningNow { instance: instance.clone(), running: session }
+            }
+        }
+    }
+}
+
 async fn list_selections(instances: Vec<ServerInstance>) -> (Vec<ListedSelection>, Vec<String>) {
     let mut listed = Vec::new();
     let mut problems = Vec::new();
@@ -790,6 +927,7 @@ fn ServerSelectionsDialog(
     let mut message: Signal<Option<String>> = use_signal(|| None);
     let mut generation = use_signal(|| 0u32);
     let mut query = use_signal(String::new);
+    let mut opened = use_opened_order();
     let instances: Vec<ServerInstance> = settings.read().server_instances.clone();
     let listing = use_resource(move || {
         let _ = generation();
@@ -842,6 +980,7 @@ fn ServerSelectionsDialog(
             }
             import_designs(&mut settings.write(), &resolved);
             selected_items.set(items);
+            opened.set(Some(listed.opened()));
             if missing > 0 {
                 message.set(Some(
                     t!("selection.server_selection_missing", count = missing).to_string(),
@@ -879,7 +1018,13 @@ fn ServerSelectionsDialog(
                 manifest,
             };
             match client.create_selection(tenant, &request).await {
-                Ok(_) => {
+                Ok(saved) => {
+                    opened.set(Some(OpenedOrder {
+                        instance: instance.uuid,
+                        tenant,
+                        selection: saved.summary.uuid,
+                        name: saved.summary.name,
+                    }));
                     message.set(Some(t!("selection.server_selection_saved").to_string()));
                     generation += 1;
                 }
@@ -922,6 +1067,7 @@ fn ServerSelectionsDialog(
                 .await
             {
                 Ok(_) => {
+                    opened.set(Some(listed.opened()));
                     message.set(Some(t!("selection.server_selection_saved").to_string()));
                     generation += 1;
                 }
@@ -1005,6 +1151,15 @@ fn ServerSelectionsDialog(
                                                             entry.summary.owner.display_name,
                                                             t!("selection.server_selection_items", count = entry.summary.item_count),
                                                         )
+                                                    }
+                                                }
+                                                for running in entry.summary.running.clone() {
+                                                    div { key: "{running.session}", class: "server-selection-running",
+                                                        RunningNow {
+                                                            instance: entry.instance.clone(),
+                                                            running,
+                                                            onopen: move |()| open.set(false),
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1355,6 +1510,7 @@ mod tests {
             },
             tenant: Uuid::nil(),
             summary: cantara_api::SelectionSummary {
+                running: Vec::new(),
                 uuid: Uuid::nil(),
                 name: "Ökumenischer Gottesdienst".to_string(),
                 date: chrono::NaiveDate::from_ymd_opt(2026, 12, 20),
@@ -1366,7 +1522,6 @@ mod tests {
                 updated_at: Default::default(),
                 item_count: 5,
                 role: cantara_api::Role::Read,
-                running: Vec::new(),
             },
         };
         for query in [

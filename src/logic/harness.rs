@@ -82,14 +82,17 @@ fn views() -> Vec<ServedView> {
         ServedView {
             path: "/".to_string(),
             id: fixtures::view_id(1),
+            name: "Hall".to_string(),
         },
         ServedView {
             path: "/stage".to_string(),
             id: fixtures::view_id(2),
+            name: "Stage".to_string(),
         },
         ServedView {
             path: "/speaker".to_string(),
             id: fixtures::view_id(3),
+            name: "Speaker".to_string(),
         },
     ]
 }
@@ -228,6 +231,20 @@ pub fn run() -> Result<(), String> {
         }
     });
 
+    // What a console asks for, as the program's own loop carries it out.
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let Ok(mut held) = SHOWING.lock() else { return };
+            let mut presentations: Vec<_> = held.take().into_iter().collect();
+            let changed = crate::logic::remote_console::drain(&mut presentations);
+            *held = presentations.into_iter().next();
+            if changed {
+                crate::logic::network_host::publish(held.as_ref());
+            }
+        }
+    });
+
     // Something on screen from the start. A test that had to ask before it
     // could see anything would make every test's first step the same step, and
     // "the address is open before the service begins" is itself worth being
@@ -287,6 +304,12 @@ fn handle(mut stream: TcpStream) -> Instruction {
         // The switch of the team view, with the password that is set for it.
         "/team-on" => crate::logic::network_host::enable_page(
             crate::logic::network_server::RemotePage::Team,
+            STREAM_PORT,
+            parameters.get("password").cloned().unwrap_or_default(),
+        ),
+        // The console, for a program that controls the service from elsewhere.
+        "/console-on" => crate::logic::network_host::enable_page(
+            crate::logic::network_server::RemotePage::Console,
             STREAM_PORT,
             parameters.get("password").cloned().unwrap_or_default(),
         ),

@@ -206,3 +206,9 @@ admin:
   tenant_single:
     en: This server is set up for one organisation. Whoever registers without an invitation becomes a member of the oldest one. With CANTARA_SINGLE_TENANT=false they belong to none until they are invited.
     de: Dieser Server ist für eine einzige Organisation eingerichtet. Wer sich ohne Einladung registriert, wird Mitglied der ältesten. Mit CANTARA_SINGLE_TENANT=false gehören neue Konten zu keiner, bis sie eingeladen werden.
+  presentations:
+    en: Shared presentations
+    de: Geteilte Präsentationen
+  presentations_help:
+    en: What members may do with a presentation shared through the server. Whoever shares one can choose otherwise for it.
+    de: Was Mitglieder mit einer Präsentation dürfen, die über den Server geteilt wird. Wer eine teilt, kann es für diese anders festlegen.

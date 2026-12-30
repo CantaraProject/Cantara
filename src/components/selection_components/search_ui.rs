@@ -9,6 +9,7 @@ use crate::components::selection_components::source_items::{
 };
 use crate::components::shared_components::SourceTypeIcon;
 use crate::logic::presentation::markdown_to_html;
+use crate::logic::remote::discover::Found;
 use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
@@ -135,9 +136,8 @@ pub(crate) fn SearchResults(
     });
 
     let results = search_results.read().clone();
-    if results.is_empty() {
-        return rsx! { div {} };
-    }
+    // What an address leads to comes first, and is counted along.
+    let before = picker.remote.read().offers().len();
 
     rsx! {
         div {
@@ -148,9 +148,12 @@ pub(crate) fn SearchResults(
             onclick: move |event| {
                 event.stop_propagation();
             },
-            h3 { {t!("search.results").to_string()} }
+            crate::components::remote_offers::RemoteResults { picker, active_result }
+            if !results.is_empty() {
+                h3 { {t!("search.results").to_string()} }
+            }
 
-            for (index , result) in results.iter().enumerate() {
+            for (index , result) in results.iter().enumerate().map(|(index, result)| (before + index, result)) {
                 {
                     let source_file = result.source_file.clone();
                     let excerpt = result.excerpt.clone();
@@ -237,6 +240,9 @@ pub(crate) struct ResultPicker {
     /// The hits, so one can be named by its position in the list.
     pub(crate) results: Signal<Vec<SearchResult>>,
 
+    /// What there is at the address that was typed, if it was one.
+    pub(crate) remote: Signal<Found>,
+
     /// The query, which is emptied once a hit has been taken — the search is
     /// over, and what was looked for should not be left standing in the way of
     /// the next search.
@@ -258,11 +264,28 @@ pub(crate) struct ResultPicker {
 }
 
 impl ResultPicker {
+    /// How many hits there are to walk through.
+    pub(crate) fn count(&self) -> usize {
+        self.remote.read().offers().len() + self.results.read().len()
+    }
+
+    /// Whether there is anything to show under the field.
+    pub(crate) fn is_open(&self) -> bool {
+        *self.remote.read() != Found::NoAddress || !self.results.read().is_empty()
+    }
+
     /// Takes the hit at `index`, and has done with the search.
     ///
     /// Nothing hides the result list here: emptying the query does that, since
     /// a list of hits for nothing is no list at all.
     pub(crate) fn take(mut self, index: usize) {
+        let offer = self.remote.read().offers().get(index).cloned();
+        if let Some(offer) = offer {
+            crate::components::remote_offers::open_offer(offer);
+            self.clear_query();
+            return;
+        }
+        let index = index - self.remote.read().offers().len();
         let Some(result) = self.results.read().get(index).cloned() else {
             return;
         };
@@ -341,7 +364,7 @@ pub(crate) fn SearchInput(
     /// so a search that has just been typed can be taken with Enter alone.
     mut active_result: Signal<usize>,
 ) -> Element {
-    let result_count = picker.results.read().len();
+    let result_count = picker.count();
     use_effect(|| {
         let _ = document::eval(FIND_KEY_JS);
     });
