@@ -273,6 +273,7 @@ mod tests {
             ("tl-PH", "fil"),
             ("ku_TR.UTF-8", "ku"),
             ("kmr-TR", "ku"),
+            ("ml-IN", "ml"),
             ("nn-NO", "nb"),
             ("iw-IL", "he"),
             ("cy-GB", "en"),
