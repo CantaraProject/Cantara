@@ -940,6 +940,9 @@ settings:
   interface_description: "Język, w którym wyświetlany jest sam program Cantara. Nie wpływa to na pieśni."
   interface_language: "Język"
   interface_language_automatic: "Automatycznie (użyj ustawień systemu)"
+  start_view: "Widok domyślny"
+  start_view_description: "Widok otwierany po uruchomieniu programu Cantara"
+  start_view_selection: "Widok wyboru"
 settings_notice:
   title: "Nie udało się w pełni odczytać ustawień"
   partly_backup: "Poniższe pochodzi z ostatniego uruchomienia, przy którym wszystko dało się odczytać. Sprawdź to. Cała reszta jest taka, jak ją pozostawiono."

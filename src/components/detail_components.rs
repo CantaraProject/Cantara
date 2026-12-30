@@ -436,9 +436,8 @@ fn DetailFooter() -> Element {
 
 /// Switches between the two ways of working with a library.
 ///
-/// Which one a build starts in differs by platform: the desktop is built around
-/// assembling a presentation, while the web version is mostly used to look
-/// things up. The button is the same in both, so neither is a dead end.
+/// Which one the program starts in is a setting, see
+/// [`StartView`](crate::logic::settings::StartView).
 #[component]
 pub fn ViewModeToggle() -> Element {
     let nav = navigator();

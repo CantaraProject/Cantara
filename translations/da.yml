@@ -940,6 +940,9 @@ settings:
   interface_description: "Det sprog, Cantara selv vises på. Sangene berøres ikke."
   interface_language: "Sprog"
   interface_language_automatic: "Automatisk (brug systemindstillingen)"
+  start_view: "Standardvisning"
+  start_view_description: "Visning, der åbnes, når Cantara starter"
+  start_view_selection: "Udvalgsvisning"
 settings_notice:
   title: "Dine indstillinger kunne ikke læses fuldstændigt"
   partly_backup: "Følgende stammer fra den seneste start, hvor alt kunne læses. Kontrollér det venligst. Alt andet er, som du efterlod det."

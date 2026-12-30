@@ -940,6 +940,9 @@ settings:
   interface_description: "השפה שבה Cantara עצמה מוצגת. השירים אינם מושפעים."
   interface_language: "שפה"
   interface_language_automatic: "אוטומטי (שימוש בהגדרת המערכת)"
+  start_view: "תצוגת ברירת מחדל"
+  start_view_description: "התצוגה שתיפתח בהפעלת Cantara"
+  start_view_selection: "תצוגת בחירה"
 settings_notice:
   title: "לא ניתן היה לקרוא את ההגדרות שלכם במלואן"
   partly_backup: "הדברים הבאים לקוחים מההפעלה האחרונה שבה הכול היה קריא. נא לבדוק אותם. כל השאר כפי שהשארתם."

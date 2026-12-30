@@ -940,6 +940,9 @@ settings:
   interface_description: "Gjuha në të cilën shfaqet vetë Cantara. Këngët nuk preken."
   interface_language: "Gjuha"
   interface_language_automatic: "Automatike (përdor cilësimin e sistemit)"
+  start_view: "Pamja e parazgjedhur"
+  start_view_description: "Pamja që hapet kur niset Cantara"
+  start_view_selection: "Pamja e përzgjedhjes"
 settings_notice:
   title: "Cilësimet tuaja nuk u lexuan dot plotësisht"
   partly_backup: "Sa vijon vjen nga nisja e fundit kur gjithçka mund të lexohej. Ju lutemi kontrollojeni. Çdo gjë tjetër është siç e latë."

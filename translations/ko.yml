@@ -940,6 +940,9 @@ settings:
   interface_description: "Cantara 자체를 표시하는 언어입니다. 노래에는 영향을 주지 않습니다."
   interface_language: "언어"
   interface_language_automatic: "자동(시스템 설정 사용)"
+  start_view: "기본 보기"
+  start_view_description: "Cantara를 시작할 때 열리는 보기"
+  start_view_selection: "선택 목록 보기"
 settings_notice:
   title: "설정을 완전히 읽을 수 없습니다"
   partly_backup: "다음 항목은 모든 것을 읽을 수 있었던 마지막 시작 때의 것입니다. 확인해 주세요. 나머지는 그대로입니다."

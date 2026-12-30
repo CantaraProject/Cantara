@@ -940,6 +940,9 @@ settings:
   interface_description: "زبانی که خود Cantara با آن نمایش داده می‌شود. سرودها تغییری نمی‌کنند."
   interface_language: "زبان"
   interface_language_automatic: "خودکار (استفاده از تنظیم سیستم)"
+  start_view: "نمای پیش‌فرض"
+  start_view_description: "نمایی که هنگام شروع Cantara باز می‌شود"
+  start_view_selection: "نمای گزیده"
 settings_notice:
   title: "تنظیمات شما کامل خوانده نشد"
   partly_backup: "موارد زیر از آخرین اجرایی است که همه چیز خوانده می‌شد. لطفاً آن‌ها را بررسی کنید. بقیه همان‌گونه است که گذاشته بودید."

@@ -796,3 +796,12 @@ settings:
   interface_language_automatic:
     en: Automatic (use system setting)
     de: Automatisch (Systemeinstellung verwenden)
+  start_view:
+    en: Default view
+    de: Standardansicht
+  start_view_description:
+    en: View to open when Cantara starts
+    de: Beim Start von Cantara zu öffnende Ansicht
+  start_view_selection:
+    en: Selection view
+    de: Auswahlansicht

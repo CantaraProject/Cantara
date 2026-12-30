@@ -940,6 +940,9 @@ settings:
   interface_description: "Kieli, jolla Cantara itse näytetään. Ei vaikuta lauluihin."
   interface_language: "Kieli"
   interface_language_automatic: "Automaattinen (käytä järjestelmän asetusta)"
+  start_view: "Oletusnäkymä"
+  start_view_description: "Näkymä, joka avataan Cantaran käynnistyessä"
+  start_view_selection: "Valintanäkymä"
 settings_notice:
   title: "Asetuksiasi ei voitu lukea kokonaan"
   partly_backup: "Seuraavat ovat viimeisimmästä käynnistyksestä, jolla kaikki voitiin lukea. Tarkista ne. Kaikki muu on niin kuin sen jätit."

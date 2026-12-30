@@ -940,6 +940,9 @@ settings:
   interface_description: "وہ زبان جس میں Cantara خود دکھایا جاتا ہے۔ گیتوں پر اثر نہیں پڑتا۔"
   interface_language: "زبان"
   interface_language_automatic: "خودکار (سسٹم کی ترتیب استعمال کریں)"
+  start_view: "طے شدہ منظر"
+  start_view_description: "Cantara کے آغاز پر کھلنے والا منظر"
+  start_view_selection: "انتخاب کا منظر"
 settings_notice:
   title: "آپ کی ترتیبات پوری طرح نہیں پڑھی جا سکیں"
   partly_backup: "درج ذیل اس آخری آغاز سے لیا گیا ہے جب سب کچھ پڑھا جا سکتا تھا۔ براہِ کرم اسے دیکھ لیں۔ باقی سب ویسا ہی ہے جیسا آپ نے چھوڑا تھا۔"

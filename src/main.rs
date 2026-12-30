@@ -459,21 +459,6 @@ fn App() -> Element {
     #[cfg(all(feature = "network", feature = "test-harness"))]
     logic::stress::use_control(settings, shared_presentations);
 
-    // Where a build starts. The desktop is built around assembling a
-    // presentation, so it opens the selection; the web version is mostly used
-    // to look songs up, so it opens the detail view.
-    //
-    // The actual navigation has to happen in the `Selection` component, since
-    // only a descendant of `Router` (rendered below) can call `navigator()` —
-    // calling it here, in `App` itself, panics because the router context
-    // doesn't exist yet at this point in the render. What belongs here is only
-    // the "have we already done this" flag, so it survives `Selection`
-    // unmounting and remounting as the user navigates.
-    #[cfg(target_arch = "wasm32")]
-    use_context_provider(|| states::InitialRouteState {
-        redirected_to_detail: Signal::new(false),
-    });
-
     // Whether the about page was opened from inside the program, which is what
     // decides where its way out leads. See `states::AboutEntryState`.
     use_context_provider(|| states::AboutEntryState {

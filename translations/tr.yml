@@ -940,6 +940,9 @@ settings:
   interface_description: "Cantara'nın kendisinin gösterildiği dil. İlahiler etkilenmez."
   interface_language: "Dil"
   interface_language_automatic: "Otomatik (sistem ayarını kullan)"
+  start_view: "Varsayılan görünüm"
+  start_view_description: "Cantara başlatıldığında açılacak görünüm"
+  start_view_selection: "Seçim görünümü"
 settings_notice:
   title: "Ayarlarınız tümüyle okunamadı"
   partly_backup: "Aşağıdakiler, her şeyin okunabildiği son başlatmadan geliyor. Lütfen gözden geçirin. Geri kalan her şey bıraktığınız gibi."

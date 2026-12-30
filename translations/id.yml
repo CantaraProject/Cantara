@@ -940,6 +940,9 @@ settings:
   interface_description: "Bahasa tampilan Cantara sendiri. Lagu tidak terpengaruh."
   interface_language: "Bahasa"
   interface_language_automatic: "Otomatis (gunakan pengaturan sistem)"
+  start_view: "Tampilan bawaan"
+  start_view_description: "Tampilan yang dibuka saat Cantara dimulai"
+  start_view_selection: "Tampilan pilihan"
 settings_notice:
   title: "Pengaturan Anda tidak dapat dibaca seluruhnya"
   partly_backup: "Berikut ini berasal dari pembukaan terakhir ketika semuanya dapat dibaca. Silakan periksa. Selebihnya tetap seperti yang Anda tinggalkan."

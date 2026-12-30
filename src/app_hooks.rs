@@ -492,7 +492,7 @@ pub fn use_library_scan(
 ) {
     // Read the library here rather than in a view. Loaded by the selection
     // view, the list would stay empty for anyone who never opened it — and
-    // the web build starts in the detail view.
+    // the program may start in the detail view.
     //
     // Scanning is expensive: every file is read to fingerprint it and every PDF
     // is parsed for the search index, so this depends on the repositories alone

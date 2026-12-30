@@ -190,11 +190,11 @@ fn SettingsContent() -> Element {
 fn InterfaceSection() -> Element {
     let mut settings = use_settings();
     let chosen = settings.read().language.clone().unwrap_or_default();
+    let start_view = settings.read().start_view;
 
     rsx! {
         hgroup {
             h3 { { t!("settings.interface_headline").to_string() } }
-            p { { t!("settings.interface_description").to_string() } }
         }
         label {
             { t!("settings.interface_language").to_string() }
@@ -221,6 +221,27 @@ fn InterfaceSection() -> Element {
                     }
                 }
             }
+            small { { t!("settings.interface_description").to_string() } }
+        }
+        label {
+            { t!("settings.start_view").to_string() }
+            select {
+                id: "settings-start-view",
+                onchange: move |event| {
+                    settings.write().start_view = match event.value().as_str() {
+                        "detail" => StartView::Detail,
+                        _ => StartView::Selection,
+                    };
+                    settings.peek().save();
+                },
+                option { value: "selection", selected: start_view == StartView::Selection,
+                    { t!("settings.start_view_selection").to_string() }
+                }
+                option { value: "detail", selected: start_view == StartView::Detail,
+                    { t!("detail.to_detail").to_string() }
+                }
+            }
+            small { { t!("settings.start_view_description").to_string() } }
         }
     }
 }

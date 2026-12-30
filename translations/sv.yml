@@ -940,6 +940,9 @@ settings:
   interface_description: "Språket som Cantara självt visas på. Sångerna påverkas inte."
   interface_language: "Språk"
   interface_language_automatic: "Automatiskt (använd systeminställningen)"
+  start_view: "Standardvy"
+  start_view_description: "Vy som öppnas när Cantara startar"
+  start_view_selection: "Urvalsvy"
 settings_notice:
   title: "Dina inställningar kunde inte läsas fullständigt"
   partly_backup: "Följande kommer från den senaste starten då allt gick att läsa. Kontrollera det. Allt annat är som du lämnade det."

@@ -940,6 +940,9 @@ settings:
   interface_description: "اللغة التي يظهر بها Cantara نفسه. لا تتأثر الترانيم."
   interface_language: "اللغة"
   interface_language_automatic: "تلقائي (استخدام إعداد النظام)"
+  start_view: "العرض الافتراضي"
+  start_view_description: "العرض الذي يُفتح عند بدء تشغيل Cantara"
+  start_view_selection: "عرض الاختيار"
 settings_notice:
   title: "تعذّرت قراءة إعداداتك كاملة"
   partly_backup: "ما يلي مأخوذ من آخر تشغيل أمكنت فيه قراءة كل شيء. يرجى مراجعته. كل ما عداه كما تركته."

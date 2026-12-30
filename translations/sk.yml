@@ -940,6 +940,9 @@ settings:
   interface_description: "Jazyk, v ktorom sa zobrazuje samotná Cantara. Piesní sa to netýka."
   interface_language: "Jazyk"
   interface_language_automatic: "Automaticky (použiť nastavenie systému)"
+  start_view: "Predvolené zobrazenie"
+  start_view_description: "Zobrazenie, ktoré sa otvorí pri spustení programu Cantara"
+  start_view_selection: "Zobrazenie výberu"
 settings_notice:
   title: "Vaše nastavenia sa nepodarilo úplne prečítať"
   partly_backup: "Nasledujúce pochádza z posledného spustenia, pri ktorom bolo všetko čitateľné. Skontrolujte to. Všetko ostatné je tak, ako ste to zanechali."

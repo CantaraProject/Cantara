@@ -940,6 +940,9 @@ settings:
   interface_description: "La lingua in cui viene mostrato Cantara stesso. I canti non sono interessati."
   interface_language: "Lingua"
   interface_language_automatic: "Automatica (usa l'impostazione di sistema)"
+  start_view: "Vista predefinita"
+  start_view_description: "Vista da aprire all'avvio di Cantara"
+  start_view_selection: "Vista di selezione"
 settings_notice:
   title: "Impossibile leggere completamente le tue impostazioni"
   partly_backup: "Quanto segue proviene dall'ultimo avvio in cui tutto era leggibile. Verificalo. Tutto il resto è come l'hai lasciato."

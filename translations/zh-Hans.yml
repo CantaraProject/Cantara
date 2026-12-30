@@ -940,6 +940,9 @@ settings:
   interface_description: "Cantara 自身显示所用的语言。歌曲不受影响。"
   interface_language: "语言"
   interface_language_automatic: "自动（使用系统设置）"
+  start_view: "默认视图"
+  start_view_description: "Cantara 启动时打开的视图"
+  start_view_selection: "选集视图"
 settings_notice:
   title: "无法完整读取您的设置"
   partly_backup: "以下内容来自上一次能够完整读取时的启动。请检查。其余一切保持您离开时的样子。"

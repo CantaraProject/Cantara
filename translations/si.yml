@@ -940,6 +940,9 @@ settings:
   interface_description: "Cantara පෙන්වන භාෂාව. ගීතවලට බලපාන්නේ නැත."
   interface_language: "භාෂාව"
   interface_language_automatic: "ස්වයංක්‍රීය (පද්ධති සැකසුම භාවිත කරන්න)"
+  start_view: "පෙරනිමි දසුන"
+  start_view_description: "Cantara ආරම්භ වන විට විවෘත වන දසුන"
+  start_view_selection: "තේරීම් දසුන"
 settings_notice:
   title: "ඔබේ සැකසුම් සම්පූර්ණයෙන් කියවිය නොහැකි විය"
   partly_backup: "පහත දේ ගනු ලැබුවේ සියල්ල කියවිය හැකි වූ අවසාන ආරම්භයෙනි. කරුණාකර පරීක්ෂා කරන්න. අනෙක් සියල්ල ඔබ තැබූ පරිදිමය."

@@ -940,6 +940,9 @@ settings:
   interface_description: "Kalba, kuria rodoma pati „Cantara“. Giesmėms tai įtakos neturi."
   interface_language: "Kalba"
   interface_language_automatic: "Automatiškai (naudoti sistemos nuostatą)"
+  start_view: "Numatytasis rodinys"
+  start_view_description: "Rodinys, atveriamas paleidus Cantara"
+  start_view_selection: "Atrankos rodinys"
 settings_notice:
   title: "Jūsų nuostatų nepavyko visiškai perskaityti"
   partly_backup: "Toliau nurodyta informacija yra iš paskutinio paleidimo, kai viską pavyko perskaityti. Patikrinkite ją. Visa kita yra taip, kaip palikote."

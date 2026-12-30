@@ -27,6 +27,7 @@
 //! without Rust being involved at all.
 
 use crate::Route;
+use crate::logic::settings::{StartView, use_settings};
 use dioxus::prelude::*;
 
 /// The root layout of the route tree: renders the outlet, and lets the page
@@ -42,6 +43,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn RouteFadeLayout() -> Element {
     let route = use_route::<Route>();
+    use_start_view(&route);
     #[cfg(feature = "desktop")]
     use_wanted_console();
     crate::components::presentation_components::use_timer_without_a_screen(matches!(
@@ -53,6 +55,36 @@ pub fn RouteFadeLayout() -> Element {
         div { key: "{page_key(&route)}", class: "route-fade",
             Outlet::<Route> {}
         }
+    }
+}
+
+/// Opens the view chosen in the settings when the program starts.
+///
+/// Decided once, here in the layout, which outlives every page: changing the
+/// setting or coming back to the selection later must not lead anywhere else.
+fn use_start_view(opened: &Route) {
+    let nav = navigator();
+    let settings = use_settings();
+    let other = use_hook(|| {
+        let settings = settings.peek();
+        start_route(opened, settings.wizard_completed, settings.start_view)
+    });
+    use_effect(move || {
+        if let Some(route) = other.clone() {
+            nav.replace(route);
+        }
+    });
+}
+
+/// Where the program goes instead of the page it was opened at, if anywhere.
+///
+/// Only the bare address stands for "the program": any other names a page
+/// somebody wants to see. A first start belongs to the wizard.
+fn start_route(opened: &Route, wizard_completed: bool, view: StartView) -> Option<Route> {
+    let is_plain_start = matches!(opened, Route::Selection {}) && wizard_completed;
+    match view {
+        StartView::Detail if is_plain_start => Some(Route::Detail { element: vec![] }),
+        _ => None,
     }
 }
 
@@ -138,5 +170,34 @@ mod tests {
             page_key(&Route::PresentationDesignSettingsPage { index: 0 }),
             page_key(&Route::PresentationDesignSettingsPage { index: 3 })
         );
+    }
+
+    #[test]
+    fn the_program_opens_with_the_chosen_view() {
+        let start = Route::Selection {};
+        assert!(start_route(&start, true, StartView::Selection).is_none());
+        assert!(
+            start_route(&start, true, StartView::Detail) == Some(Route::Detail { element: vec![] })
+        );
+    }
+
+    #[test]
+    fn the_wizard_comes_before_the_chosen_view() {
+        assert!(start_route(&Route::Selection {}, false, StartView::Detail).is_none());
+    }
+
+    /// A link to an element, or to any other page, leads there.
+    #[test]
+    fn an_address_that_names_a_page_is_kept() {
+        for opened in [
+            Route::Detail {
+                element: vec!["a3f9c2b1".to_string()],
+            },
+            Route::SettingsPage {},
+            Route::PresentationPage {},
+            Route::Wizard {},
+        ] {
+            assert!(start_route(&opened, true, StartView::Detail).is_none());
+        }
     }
 }

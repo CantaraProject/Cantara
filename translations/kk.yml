@@ -940,6 +940,9 @@ settings:
   interface_description: "Cantara өзі көрсетілетін тіл. Әндерге әсер етпейді."
   interface_language: "Тіл"
   interface_language_automatic: "Автоматты (жүйе баптауын пайдалану)"
+  start_view: "Әдепкі көрініс"
+  start_view_description: "Cantara іске қосылғанда ашылатын көрініс"
+  start_view_selection: "Таңдама көрінісі"
 settings_notice:
   title: "Баптауларыңыз толық оқылмады"
   partly_backup: "Төмендегілер бәрі оқылған соңғы іске қосудан алынды. Оларды тексеріңіз. Қалғанының бәрі сол күйінде."

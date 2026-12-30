@@ -25,20 +25,6 @@ pub struct RuntimeInformation {
     pub language: String,
 }
 
-/// Whether the web build's one-time redirect to the detail view has already
-/// happened.
-///
-/// This has to live in a context provided by `App`, which stays mounted for
-/// the program's lifetime. A `Signal` owned by the selection view itself would
-/// be recreated (and reset to `false`) every time that view mounts, which is
-/// exactly what happens when the footer button navigates back to it — the
-/// redirect would fire again immediately and undo the navigation.
-#[cfg(target_arch = "wasm32")]
-#[derive(Clone, Copy)]
-pub struct InitialRouteState {
-    pub redirected_to_detail: Signal<bool>,
-}
-
 /// Whether the reader reached the about page from inside Cantara.
 ///
 /// The about page's way out goes back where the reader came from, and the

@@ -940,6 +940,9 @@ settings:
   interface_description: "Valoda, kurā tiek rādīta pati Cantara. Dziesmas tas neietekmē."
   interface_language: "Valoda"
   interface_language_automatic: "Automātiski (lietot sistēmas iestatījumu)"
+  start_view: "Noklusējuma skats"
+  start_view_description: "Skats, ko atvērt, startējot Cantara"
+  start_view_selection: "Izlases skats"
 settings_notice:
   title: "Jūsu iestatījumus neizdevās pilnībā nolasīt"
   partly_backup: "Tālāk minētais ir no pēdējās palaišanas reizes, kad visu varēja nolasīt. Lūdzu, pārbaudiet to. Viss pārējais ir tā, kā atstājāt."

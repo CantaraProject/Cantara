@@ -1522,3 +1522,18 @@ fn public_repositories_become_github_repositories_once() {
         }
     );
 }
+
+/// Settings written before there was a choice open the selection, and a
+/// choice is kept under the name it is stored by.
+#[test]
+fn the_start_view_is_the_selection_unless_chosen() {
+    let mut stored = serde_json::to_value(Settings::default()).unwrap();
+    assert_eq!(stored["start_view"], "Selection");
+    stored.as_object_mut().unwrap().remove("start_view");
+    let old = Settings::from_stored(&stored.to_string()).unwrap();
+    assert_eq!(old.start_view, StartView::Selection);
+
+    stored["start_view"] = "Detail".into();
+    let chosen = Settings::from_stored(&stored.to_string()).unwrap();
+    assert_eq!(chosen.start_view, StartView::Detail);
+}

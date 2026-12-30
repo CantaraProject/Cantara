@@ -940,6 +940,9 @@ settings:
   interface_description: "Keel, milles näidatakse Cantarat ennast. Laule see ei mõjuta."
   interface_language: "Keel"
   interface_language_automatic: "Automaatne (kasuta süsteemi seadet)"
+  start_view: "Vaikevaade"
+  start_view_description: "Vaade, mis avatakse Cantara käivitumisel"
+  start_view_selection: "Valiku vaade"
 settings_notice:
   title: "Sinu seadeid ei saanud täielikult lugeda"
   partly_backup: "Järgmine pärineb viimasest käivitusest, mil kõike sai lugeda. Palun kontrolli seda. Kõik muu on nii, nagu selle jätsid."

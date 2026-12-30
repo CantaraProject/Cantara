@@ -293,6 +293,10 @@ pub struct Settings {
     /// of the system. See [`crate::logic::translations`].
     #[serde(default)]
     pub language: Option<String>,
+
+    /// The view the program opens with.
+    #[serde(default)]
+    pub start_view: StartView,
 }
 
 /// The design preview starts docked: seeing the effect of a setting is the
@@ -349,6 +353,7 @@ impl Default for Settings {
             reference_view_index: 0,
             server_instances: Vec::new(),
             language: None,
+            start_view: StartView::default(),
         }
     }
 }

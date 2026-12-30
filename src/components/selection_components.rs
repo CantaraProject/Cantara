@@ -508,8 +508,7 @@ fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
     }
 }
 
-/// Sends a first start to the wizard, and the web build on to the detail
-/// view.
+/// Sends a first start to the wizard.
 fn use_start_route(settings: Signal<Settings>) {
     let nav = navigator();
     let wizard_completed = use_memo(move || settings.read().wizard_completed);
@@ -519,31 +518,6 @@ fn use_start_route(settings: Signal<Settings>) {
             nav.replace(Route::Wizard {});
         }
     });
-
-    // Where a build starts. The desktop is built around assembling a
-    // presentation, so it opens the selection; the web version is mostly used
-    // to look songs up, so it opens the detail view instead — but only once
-    // the wizard is out of the way, otherwise this would race the effect
-    // above and the flag below would be spent on a redirect that immediately
-    // got overridden.
-    //
-    // The "have we done this already" flag lives in `App`, so it survives
-    // this component unmounting and remounting — a signal owned by
-    // `Selection` itself would reset every time the view mounts, bouncing the
-    // user straight back here whenever the footer button navigated to the
-    // selection. The navigation call itself has to happen here rather than in
-    // `App`, since only a descendant of `Router` can call `navigator()`.
-    #[cfg(target_arch = "wasm32")]
-    {
-        let initial_route: crate::logic::states::InitialRouteState = use_context();
-        let mut redirected = initial_route.redirected_to_detail;
-        use_effect(move || {
-            if wizard_completed() && !redirected() {
-                redirected.set(true);
-                nav.replace(Route::Detail { element: vec![] });
-            }
-        });
-    }
 }
 
 /// Lets a file dropped anywhere on the window on Windows land on the
