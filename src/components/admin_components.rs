@@ -19,8 +19,6 @@ use crate::Route;
 use crate::logic::server::{Client, ClientError, client_for};
 use crate::logic::settings::use_settings;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Which server, and which organisation on it, the page administers.
 #[derive(Clone, Copy, PartialEq)]
 struct Target {
@@ -318,7 +316,7 @@ fn Organisations(
                                 br {}
                                 small { class: "muted", { tenant.slug.clone() } }
                             }
-                            td { style: "text-align: right",
+                            td { style: "text-align: end",
                                 if administered != Some(tenant.uuid) {
                                     button {
                                         class: "smaller-buttons",

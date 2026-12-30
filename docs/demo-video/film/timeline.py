@@ -38,6 +38,6 @@ json.dump({
     'cuts': cuts,
     # the projection, from the moment the title slide has settled on the projector
     'proj': round(mark['started'] - a['start']['proj1'] + 1.45, 3),
-    'frames': {d: len(os.listdir('frames/' + d)) for d in ('main1', 'proj1', 'main2', 'proj2', 'dev2')},
+    'frames': {d: len(os.listdir('frames/' + d)) for d in ('main1', 'proj1', 'main2', 'proj2', 'dev2', 'team2')},
 }, open('timeline.json', 'w'))
 print('cuts', cuts)

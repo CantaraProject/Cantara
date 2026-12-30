@@ -242,7 +242,7 @@ body {
 }
 
 .selection_item {
-    text-align: left !important;
+    text-align: start !important;
     border: var(--pico-border-width) solid var(--pico-card-border-color);
     background-color: var(--pico-background-color) !important;
 }
@@ -259,7 +259,7 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    margin-left: 0.5rem;
+    margin-inline-start: 0.5rem;
     line-height: inherit;
     height: 1lh;
     color: var(--pico-muted-color);
@@ -602,7 +602,7 @@ body {
 .presentation-preview .presentation-title {
     position: absolute;
     top: 0;
-    right: 0;
+    inset-inline-end: 0;
     padding: 0.1em 0.5em;
     font-size: 13px;
     background-color: black;
@@ -769,13 +769,42 @@ body {
  * box. The bar keeps the text where it is, so walking the list does not make it
  * jump. */
 .search-result-active {
-    border-left: 3px solid var(--pico-primary);
-    padding-left: calc(0.2rem - 3px);
-    margin-left: 0;
+    border-inline-start: 3px solid var(--pico-primary);
+    padding-inline-start: calc(0.2rem - 3px);
+    margin-inline-start: 0;
     background-color: var(--pico-card-sectioning-background-color);
 }
 
+/* What a hit is, its name, and at the right where it lies. */
+.search-result-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.search-result-type {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1lh;
+    color: var(--pico-muted-color);
+}
+
+/* As in the lists, where these float: the clef to the left of the source. */
+.search-result-header .notes-mark { order: 1; }
+.search-result-header .source-mark { order: 2; }
+
+.search-result-header :is(.notes-mark, .source-mark) {
+    flex: none;
+    margin-inline-start: 0;
+}
+
 .search-result-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: bold;
     cursor: pointer;
 }
@@ -847,7 +876,8 @@ body {
 
 /* The keyboard shortcut in front of the first ten hits. */
 .search-result-shortcut {
-    margin-right: 0.5rem;
+    flex: none;
+    line-height: calc(1lh / 0.85);
     font-size: 0.85em;
     color: var(--pico-muted-color);
 }
@@ -1031,7 +1061,7 @@ body {
     border-bottom: 1px solid var(--pico-muted-border-color);
     background: transparent;
     color: inherit;
-    text-align: left;
+    text-align: start;
     font-weight: 500;
     cursor: pointer;
 }
@@ -1383,7 +1413,7 @@ body {
 .detail-header h3 { margin: 0; }
 .detail-header-actions {
     display: flex;
-    margin-left: auto;
+    margin-inline-start: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.4rem;
@@ -1544,6 +1574,44 @@ body {
 
 .detail-song-tags dd { margin: 0; }
 
+/* The hymnals a song is in: which, and the number it has there. */
+.detail-song-hymnals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    font-size: 0.9em;
+}
+
+.detail-song-hymnals li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+    list-style: none;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-card-sectioning-background-color);
+}
+
+.detail-song-hymnal-name { color: var(--pico-muted-color); }
+
+.hymnal-badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-primary-background);
+    color: var(--pico-primary-inverse);
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.search-result-title .hymnal-badge {
+    margin-inline-start: 0.5rem;
+    font-size: 0.8em;
+}
+
 /* Holds a picture's place in the list while its thumbnail is being made. */
 .picture-placeholder {
     height: 300px;
@@ -1689,7 +1757,7 @@ body {
 .inline-editable-pencil {
     position: absolute;
     top: 0;
-    right: 0;
+    inset-inline-end: 0;
     width: auto;
     margin: 0;
     padding: 0.1rem 0.35rem;
@@ -1717,7 +1785,7 @@ body {
 
 .detail-add-row input { margin: 0; width: auto; }
 .detail-add-row button { width: auto; margin: 0; padding: 0.25rem 0.7rem; }
-.detail-add-row button svg { width: 0.7em; height: 0.7em; margin-right: 0.3rem; }
+.detail-add-row button svg { width: 0.7em; height: 0.7em; margin-inline-end: 0.3rem; }
 
 .detail-hint {
     color: var(--pico-muted-color);
@@ -2084,7 +2152,7 @@ body {
 
 .import-summary {
     margin: 0.5rem 0 1rem;
-    padding-left: 1.2rem;
+    padding-inline-start: 1.2rem;
 }
 
 /* What cannot be shown is the one line worth looking at twice. */
@@ -2181,7 +2249,7 @@ body {
 
 .new-element-guess ul {
     margin: 0;
-    padding-left: 1.1rem;
+    padding-inline-start: 1.1rem;
 }
 
 .new-element-guess li {
@@ -2191,7 +2259,7 @@ body {
 /* The first line of the verse, next to its heading. It is there to recognise
    the verse by, so it gives way rather than wrapping the row. */
 .new-element-guess-line {
-    margin-left: 0.5rem;
+    margin-inline-start: 0.5rem;
     color: var(--pico-muted-color);
     font-size: 0.9em;
     overflow: hidden;
@@ -2304,7 +2372,7 @@ body {
 
 .song-options-languages label {
     display: inline-block;
-    margin-right: 1rem;
+    margin-inline-end: 1rem;
 }
 
 .transpose-control {
@@ -2380,7 +2448,7 @@ body {
     top: 0;
     z-index: 2;
     height: 0;
-    text-align: right;
+    text-align: end;
     pointer-events: none;
 }
 
@@ -2498,7 +2566,7 @@ body {
     color: inherit;
     border: none;
     border-radius: calc(var(--pico-border-radius) / 2);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
 }
 
@@ -2622,8 +2690,8 @@ body {
    column, left or right of a tile in a grid. */
 .reorder-marker-above::before,
 .reorder-marker-below::after,
-.reorder-marker-left::before,
-.reorder-marker-right::after {
+.reorder-marker-before::before,
+.reorder-marker-after::after {
     content: "";
     position: absolute;
     z-index: 150;
@@ -2648,19 +2716,19 @@ body {
     bottom: calc(var(--reorder-gap) / -2 - 1.5px);
 }
 
-.reorder-marker-left::before,
-.reorder-marker-right::after {
+.reorder-marker-before::before,
+.reorder-marker-after::after {
     top: 0;
     bottom: 0;
     width: 3px;
 }
 
-.reorder-marker-left::before {
-    left: calc(var(--reorder-gap) / -2 - 1.5px);
+.reorder-marker-before::before {
+    inset-inline-start: calc(var(--reorder-gap) / -2 - 1.5px);
 }
 
-.reorder-marker-right::after {
-    right: calc(var(--reorder-gap) / -2 - 1.5px);
+.reorder-marker-after::after {
+    inset-inline-end: calc(var(--reorder-gap) / -2 - 1.5px);
 }
 
 @keyframes reorder-marker-in {
@@ -2683,8 +2751,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
     .reorder-marker-above::before,
     .reorder-marker-below::after,
-    .reorder-marker-left::before,
-    .reorder-marker-right::after {
+    .reorder-marker-before::before,
+    .reorder-marker-after::after {
         animation: none;
     }
 
@@ -2707,7 +2775,7 @@ body {
 .presentation-design-grip {
     position: absolute;
     top: 6px;
-    left: 6px;
+    inset-inline-start: 6px;
     z-index: 120;
     display: flex;
     align-items: center;
@@ -2898,7 +2966,7 @@ body {
 .storage-access-request {
     margin-bottom: 1rem;
     padding: 0.75rem 1rem;
-    border-left: 4px solid var(--pico-primary);
+    border-inline-start: 4px solid var(--pico-primary);
     background: var(--pico-card-sectioning-background-color);
 }
 
@@ -2917,7 +2985,7 @@ body {
 
 .legacy-import-list {
     margin: 0 0 1rem;
-    padding-left: 1.5rem;
+    padding-inline-start: 1.5rem;
 }
 
 .legacy-import-list li {
@@ -3098,7 +3166,7 @@ body {
     font-family: system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.4;
-    text-align: left;
+    text-align: start;
     cursor: default;
     user-select: none;
     -webkit-user-select: none;
@@ -3109,9 +3177,10 @@ body {
 }
 
 .context-menu-item {
-    /* The column on the left is for the tick of an entry that is on. */
+    /* The column at its start is for the tick of an entry that is on. */
     position: relative;
-    padding: 8px 16px 8px 32px;
+    padding-block: 8px;
+    padding-inline: 32px 16px;
     color: var(--pico-color, #333);
     cursor: pointer;
 }
@@ -3119,7 +3188,7 @@ body {
 .context-menu-item[aria-checked="true"]::before {
     content: "✓";
     position: absolute;
-    left: 12px;
+    inset-inline-start: 12px;
 }
 
 .context-menu-item[aria-disabled="true"] {
@@ -3188,4 +3257,145 @@ body {
     .splitter {
         display: flex;
     }
+}
+
+/* Choosing public song repositories — `components::public_repositories`. */
+.public-repositories-filter {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    flex: 0 0 auto;
+}
+
+.public-repositories-filter :is(input, select) { margin: 0; }
+
+@media (min-width: 48rem) {
+    .public-repositories-filter { grid-template-columns: 2fr 1fr; }
+}
+
+.public-repositories-count {
+    flex: 0 0 auto;
+    margin: 0.5rem 0;
+    color: var(--pico-muted-color);
+    font-size: 0.85em;
+}
+
+/* As many columns as fit, and only this part scrolls. The height does not
+   depend on how many are found, so that the dialog does not jump while
+   somebody is typing. */
+.public-repositories-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    align-content: start;
+    gap: 0.75rem;
+    flex: 1 1 auto;
+    height: 50vh;
+    min-height: 0;
+    margin: 0;
+    padding: 2px;
+    overflow-y: auto;
+}
+
+.public-repositories-list li {
+    margin: 0;
+    list-style: none;
+    /* What is out of sight costs nothing, however long the list gets. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 8rem;
+}
+
+.public-repository {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    height: 100%;
+    margin: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    background-color: var(--pico-card-sectioning-background-color);
+    cursor: pointer;
+}
+
+.public-repository:has(:checked) { border-color: var(--pico-primary); }
+.public-repository:has(:focus-visible) { outline: 2px solid var(--pico-primary-focus); }
+.public-repository:has(:disabled) { cursor: default; opacity: 0.65; }
+
+.public-repository input { flex: none; margin: 0.2rem 0 0; }
+
+.public-repository-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.public-repository-description { font-size: 0.9em; }
+
+.public-repository-languages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    font-size: 0.8em;
+}
+
+.public-repository-languages span {
+    padding: 0 0.5rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 1rem;
+}
+
+/* The ways to add a repository, side by side while their labels fit, and as
+   high as the longest of them needs. */
+.grid.repository-actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.repository-actions > button {
+    height: auto;
+    min-height: 2.5em;
+    padding: 0.25rem 0.5rem;
+    margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   A user interface that is read from right to left. Most of it follows from
+   the logical properties used above and from Pico; this is the rest.
+   -------------------------------------------------------------------------- */
+
+[dir="rtl"] :is(.source-mark, .notes-mark, .right-justified) { float: left; }
+[dir="rtl"] .selection-sidebar { float: right; }
+
+/* Notes, and what stands where it stands for a reason: the pages go the way
+   the arrow keys and a swipe do, a video plays from left to right, and the two
+   versions of a text are called the left and the right one. */
+[dir="rtl"] :is(
+    svg,
+    .presentation-preview-slide,
+    .slide-scale-inner,
+    .monitor-view,
+    .preview-navigation,
+    .presenter-controls,
+    .team-paging,
+    .video-controls,
+    .compare-difference
+) {
+    direction: ltr;
+}
+
+/* What was typed or comes from a song runs the way its own language does. */
+[dir="rtl"] :is(input, textarea, pre) { unicode-bidi: plaintext; }
+[dir="rtl"] code { direction: ltr; unicode-bidi: isolate; }
+
+/* Pico joins the buttons of a group by their left and right sides. */
+[dir="rtl"] [role="group"] > :not(:first-child) {
+    margin-left: 0;
+    margin-right: calc(var(--pico-border-width) * -1);
+}
+[dir="rtl"] [role="group"] > :first-child:not(:last-child) {
+    border-radius: 0 var(--pico-border-radius) var(--pico-border-radius) 0;
+}
+[dir="rtl"] [role="group"] > :last-child:not(:first-child) {
+    border-radius: var(--pico-border-radius) 0 0 var(--pico-border-radius);
 }

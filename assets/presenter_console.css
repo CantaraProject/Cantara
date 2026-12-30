@@ -114,7 +114,7 @@
 
 /* The notes are switched on and off; they are not one of the views. */
 .presenter-view-toggle + .presenter-view-toggle {
-    margin-left: 10px;
+    margin-inline-start: 10px;
 }
 
 /* On a phone the buttons need the whole line. */
@@ -247,7 +247,7 @@
     margin: 4px 0;
     cursor: pointer;
     border-radius: var(--pico-border-radius);
-    border-left: 3px solid transparent;
+    border-inline-start: 3px solid transparent;
     transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -257,7 +257,7 @@
 
 .presenter-slide-item.active {
     background-color: var(--pico-primary-focus);
-    border-left-color: var(--pico-primary);
+    border-inline-start-color: var(--pico-primary);
     font-weight: 500;
 }
 
@@ -582,8 +582,8 @@
         align-self: stretch;
         max-height: 100%;
         overflow-y: auto;
-        padding-right: 0.5rem;
-        border-right: 1px solid var(--pico-muted-border-color);
+        padding-inline-end: 0.5rem;
+        border-inline-end: 1px solid var(--pico-muted-border-color);
     }
 }
 
@@ -712,7 +712,7 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    margin-left: auto;
+    margin-inline-start: auto;
     min-width: 0;
 }
 
@@ -814,11 +814,15 @@
    page stops playing: switching to the overview used to stop the video the
    room was watching, and switching back started it again from the beginning.
    Off the page it keeps playing and keeps the sound, which is what the console
-   is for. See `PresenterContent`. */
+   is for. See `PresenterContent`.
+
+   Upwards, not sideways: in a right-to-left language the page scrolls to the
+   left, so a panel far out on that side made it 20000 pixels wide and the
+   overview came up blank. Nothing scrolls above the top in any language. */
 .presenter-preview-hidden {
     position: absolute;
-    top: 0;
-    left: -20000px;
+    top: -20000px;
+    left: 0;
     width: 520px;
     height: 420px;
     overflow: hidden;
@@ -913,7 +917,7 @@
 .presenter-stream-needed {
     margin: 0.5rem 0;
     padding: 0.5rem 0.75rem;
-    border-left: 4px solid var(--pico-primary);
+    border-inline-start: 4px solid var(--pico-primary);
     background: var(--pico-card-sectioning-background-color);
     font-size: 0.9rem;
 }

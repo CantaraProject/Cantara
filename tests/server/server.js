@@ -75,8 +75,9 @@ export async function libraryWith(name, files) {
   };
 }
 
-/// Logs the page in through the server's own login page.
-export async function logIn(page, next = '/') {
+/// Logs the page in through the server's own login page, and leads on to the
+/// detail view, which most of these tests are about.
+export async function logIn(page, next = '/detail') {
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByLabel('E-mail address').fill(ADMIN.email);
   await page.getByLabel('Password').fill(ADMIN.password);

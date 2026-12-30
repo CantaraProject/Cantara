@@ -35,7 +35,11 @@ for o,p in ((0,77),(1,81),(2,84)): n(HP,p,o,2,46)
 v1=t
 for i,h in enumerate(H): arp(v1+3*i,h,48); [n(ST,p,v1+3*i,3.1,40+i) for p in h[1:]]
 for o,p,l in M: n(P,p+12,v1+o,l*.98,78)
-v2=v1+48
+# four bars of harp and strings between the verses
+for i,h in enumerate((F,Bb,F,C7)):
+    b=v1+48+3*i; arp(b,h,50); [n(ST,p,b,3.05,46) for p in h[1:]]
+    for k,p in enumerate((h[1]+12,h[2]+12,h[3]+12)): n(HP,p,b+k,2,46)
+v2=v1+60
 for i,h in enumerate(H):
     arp(v2+3*i,h,56); [n(ST,p,v2+3*i,3.1,62) for p in h[1:]]; n(CE,h[0]+(12 if h[0]<41 else 0),v2+3*i,3.0,66)
     for k,p in enumerate((h[1]+12,h[2]+12,h[3]+12)): n(HP,p,v2+3*i+k,1.6,44)

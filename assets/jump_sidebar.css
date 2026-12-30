@@ -95,7 +95,7 @@
     margin: 0;
     padding: 0.35rem 0.6rem;
     border: none;
-    border-left: 3px solid transparent;
+    border-inline-start: 3px solid transparent;
     border-radius: 0;
     background: none;
     /* `inherit` and not `var(--pico-color)`: Pico sets that variable *on the
@@ -105,7 +105,7 @@
        takes the colour of the text around the list, in either theme. */
     color: inherit;
     font-size: 0.9em;
-    text-align: left;
+    text-align: start;
     line-height: 1.3;
     cursor: pointer;
     /* A heading wider than the column wraps. Cut off it would be unreadable,
@@ -140,7 +140,7 @@
    is read at a glance, and a block of colour in it draws more attention than
    the position deserves. */
 .jump-sidebar-entry.active {
-    border-left-color: var(--pico-primary);
+    border-inline-start-color: var(--pico-primary);
     color: var(--pico-primary);
     font-weight: bold;
     background-color: var(--pico-card-sectioning-background-color);

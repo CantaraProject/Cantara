@@ -288,6 +288,15 @@ pub struct Settings {
     /// instance by its uuid. See [`crate::logic::server`].
     #[serde(default)]
     pub server_instances: Vec<crate::logic::server::ServerInstance>,
+
+    /// The code of the language the user interface speaks, or `None` for that
+    /// of the system. See [`crate::logic::translations`].
+    #[serde(default)]
+    pub language: Option<String>,
+
+    /// The view the program opens with.
+    #[serde(default)]
+    pub start_view: StartView,
 }
 
 /// The design preview starts docked: seeing the effect of a setting is the
@@ -343,6 +352,8 @@ impl Default for Settings {
             views: Vec::new(),
             reference_view_index: 0,
             server_instances: Vec::new(),
+            language: None,
+            start_view: StartView::default(),
         }
     }
 }
@@ -659,6 +670,32 @@ impl Settings {
     pub fn add_github_repository(&mut self, owner: String, repo: String, token: Option<String>) {
         self.repositories
             .push(Repository::new_github(owner, repo, token));
+    }
+
+    /// Whether this GitHub repository is one of the user's. GitHub does not
+    /// tell capitals from small letters.
+    pub fn has_github_repository(&self, owner: &str, repo: &str) -> bool {
+        self.repositories.iter().any(|repository| {
+            matches!(&repository.repository_type, RepositoryType::GitHub { owner: o, repo: r, .. }
+                if o.eq_ignore_ascii_case(owner) && r.eq_ignore_ascii_case(repo))
+        })
+    }
+
+    /// Adds public song repositories, under the names they go by. One that is
+    /// there already is not added again.
+    pub fn add_public_repositories(
+        &mut self,
+        chosen: &[crate::logic::song_directory::PublicRepository],
+    ) {
+        for public in chosen {
+            if let Some((owner, repo)) = public.github()
+                && !self.has_github_repository(&owner, &repo)
+            {
+                let mut repository = Repository::new_github(owner, repo, None);
+                repository.name = public.name.clone();
+                self.repositories.push(repository);
+            }
+        }
     }
 
     /// The files of the given repositories, each with where it is from. What

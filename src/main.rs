@@ -61,9 +61,14 @@ use dioxus::prelude::*;
 use logic::settings::*;
 use logic::sourcefiles::SourceFile;
 use logic::states::{self, RunningPresentation, SelectedItemRepresentation};
-use sys_locale::get_locale;
 
-rust_i18n::i18n!("locales", fallback = "en");
+// Once for the whole program: `t!` asks what this makes at the root of the
+// crate, whichever module it stands in.
+rust_i18n::i18n!(
+    "locales",
+    fallback = "en",
+    backend = crate::logic::translations::Translations
+);
 
 /// The CSS file provided by PicoCSS
 const PICO_CSS: Asset = asset!("/node_modules/@picocss/pico/css/pico.min.css");
@@ -357,17 +362,8 @@ fn App() -> Element {
     #[cfg(all(feature = "network", not(feature = "desktop")))]
     use_hook(logic::console_events::share_with_the_window);
 
-    let locale = get_locale().unwrap_or_else(|| String::from("en-US"));
-
-    rust_i18n::set_locale(&locale);
-
     app_hooks::use_system_theme();
     app_hooks::use_main_window_size_memory();
-
-    let cloned_locale = locale.clone();
-    use_context_provider(|| states::RuntimeInformation {
-        language: cloned_locale,
-    });
 
     // On a phone the stress test cannot start the program with settings of its
     // own, and leaves a note for it instead.
@@ -379,14 +375,31 @@ fn App() -> Element {
     use_hook(logic::stress::begin_on_a_phone);
 
     // Initialize settings and provide them as a context to all components
-    let settings: Signal<Settings> = use_signal(Settings::load);
+    let settings: Signal<Settings> = use_signal(|| {
+        // Before the settings are read, because the names of the first designs
+        // are written in the language spoken then.
+        rust_i18n::set_locale(logic::translations::language_to_speak(None));
+        let settings = Settings::load();
+        rust_i18n::set_locale(logic::translations::language_to_speak(
+            settings.language.as_deref(),
+        ));
+        settings
+    });
     use_context_provider(|| logic::settings::SettingsContext(settings));
+    logic::translations::use_page_language();
+    use_context_provider(|| states::RuntimeInformation {
+        language: rust_i18n::locale().to_string(),
+    });
 
     // The web build a Cantara server serves is that server's client: it finds
     // out who is logged in there (or sends them to log in) and offers the
     // libraries they may use. See `docs/specs/0008-server-version.md`.
     #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
     use_future(move || logic::server::web::connect_to_origin(settings));
+
+    // Which public song repositories and hymnals there are. What was known the
+    // last time is used until the network has answered.
+    use_future(logic::song_directory::refresh);
 
     // The installed fonts are read on a thread of their own, started here so
     // that they are usually there by the time anyone opens a design — the
@@ -446,21 +459,6 @@ fn App() -> Element {
     #[cfg(all(feature = "network", feature = "test-harness"))]
     logic::stress::use_control(settings, shared_presentations);
 
-    // Where a build starts. The desktop is built around assembling a
-    // presentation, so it opens the selection; the web version is mostly used
-    // to look songs up, so it opens the detail view.
-    //
-    // The actual navigation has to happen in the `Selection` component, since
-    // only a descendant of `Router` (rendered below) can call `navigator()` —
-    // calling it here, in `App` itself, panics because the router context
-    // doesn't exist yet at this point in the render. What belongs here is only
-    // the "have we already done this" flag, so it survives `Selection`
-    // unmounting and remounting as the user navigates.
-    #[cfg(target_arch = "wasm32")]
-    use_context_provider(|| states::InitialRouteState {
-        redirected_to_detail: Signal::new(false),
-    });
-
     // Whether the about page was opened from inside the program, which is what
     // decides where its way out leads. See `states::AboutEntryState`.
     use_context_provider(|| states::AboutEntryState {
@@ -519,7 +517,6 @@ fn App() -> Element {
 
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1" }
         document::Meta { name: "color-scheme", content: "light dark" }
-        document::Meta { name: "content-language", content: locale }
 
         Router::<Route> {}
 

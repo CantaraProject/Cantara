@@ -15,12 +15,11 @@ use crate::logic::reorder::index_after_move;
 use crate::logic::screens::{MonitorInfo, screen_key, upgrade_screen_key};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::tag_mapping::TagMapping;
+use crate::logic::translations;
 use crate::{Route, logic::settings::*};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
 use rust_i18n::t;
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 /// The component representing the settings page in Cantara. It loads settings from persistence
 /// and provides the structure of the settings page.
@@ -105,6 +104,7 @@ fn SettingsContent() -> Element {
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-notation", t!("settings.notation_headline")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
+        JumpTarget::section("settings-interface", t!("settings.interface_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
         // in this list because the list is what the page is read through — a
         // section the sidebar does not name is one a reader scrolls past
@@ -176,8 +176,72 @@ fn SettingsContent() -> Element {
                 TranspositionSection {}
 
                 hr {}
+                section { id: "settings-interface", onclick: move |_| mark("settings-interface"), InterfaceSection {} }
+
+                hr {}
                 section { id: "settings-about", onclick: move |_| mark("settings-about"), AboutSection {} }
             }
+        }
+    }
+}
+
+/// What the program itself looks like, as against what it presents.
+#[component]
+fn InterfaceSection() -> Element {
+    let mut settings = use_settings();
+    let chosen = settings.read().language.clone().unwrap_or_default();
+    let start_view = settings.read().start_view;
+
+    rsx! {
+        hgroup {
+            h3 { { t!("settings.interface_headline").to_string() } }
+        }
+        label {
+            { t!("settings.interface_language").to_string() }
+            select {
+                id: "settings-language",
+                onchange: move |event| {
+                    let language = Some(event.value()).filter(|code| !code.is_empty());
+                    translations::speak(language.as_deref());
+                    settings.write().language = language;
+                    settings.peek().save();
+                },
+                option { value: "", selected: chosen.is_empty(),
+                    { t!("settings.interface_language_automatic").to_string() }
+                }
+                // Every language by its own name, so that whoever ended up in
+                // one they cannot read finds the way out.
+                for (code, name) in translations::languages() {
+                    option {
+                        key: "{code}",
+                        value: code,
+                        lang: code,
+                        selected: chosen == code,
+                        {name}
+                    }
+                }
+            }
+            small { { t!("settings.interface_description").to_string() } }
+        }
+        label {
+            { t!("settings.start_view").to_string() }
+            select {
+                id: "settings-start-view",
+                onchange: move |event| {
+                    settings.write().start_view = match event.value().as_str() {
+                        "detail" => StartView::Detail,
+                        _ => StartView::Selection,
+                    };
+                    settings.peek().save();
+                },
+                option { value: "selection", selected: start_view == StartView::Selection,
+                    { t!("settings.start_view_selection").to_string() }
+                }
+                option { value: "detail", selected: start_view == StartView::Detail,
+                    { t!("detail.to_detail").to_string() }
+                }
+            }
+            small { { t!("settings.start_view_description").to_string() } }
         }
     }
 }
@@ -460,7 +524,7 @@ fn RepositorySettings() -> Element {
                 h6 {
                     { repository.name.clone() }
                     div {
-                        style: "float:right",
+                        class: "right-justified",
                         span {
                             onclick: {
                                 // The field starts out holding the name the
@@ -489,7 +553,7 @@ fn RepositorySettings() -> Element {
                         }
                         if settings.read().repositories.len() > 1 && settings.read().repositories[index].removable {
                             span {
-                                style: "float:right",
+                                class: "right-justified",
                                 onclick: move |_| {
                                     let removed = settings.write().repositories.remove(index);
                                     spawn(async move { removed.repository_type.forget_download().await });
@@ -548,7 +612,7 @@ fn RepositorySettings() -> Element {
                                 }
                                 if token.is_some() {
                                     span {
-                                        style: "margin-left: 8px; font-style: italic;",
+                                        style: "margin-inline-start: 8px; font-style: italic;",
                                         { format!("({})", t!("settings.repositories_github_authenticated")) }
                                     }
                                 }
@@ -570,7 +634,7 @@ fn RepositorySettings() -> Element {
             }
         }
         div {
-            class: "grid",
+            class: "grid repository-actions",
             if cfg!(feature = "desktop") {
                 button {
                     class: "smaller-buttons",
@@ -617,6 +681,7 @@ fn RepositorySettings() -> Element {
                 },
                 { t!("settings.add_remote_repository").to_string() }
             }
+            crate::components::public_repositories::PublicRepositoriesButton { class: "smaller-buttons" }
             button {
                 class: "smaller-buttons",
                 onclick: move |_| {
@@ -1077,8 +1142,8 @@ fn ScreenSettings() -> Element {
             h6 {
                 { t!("settings.detected_monitors").to_string() }
                 button {
-                    class: "outline secondary smaller-buttons",
-                    style: "float: right; margin: 0; padding: 4px 12px;",
+                    class: "outline secondary smaller-buttons right-justified",
+                    style: "margin: 0; padding: 4px 12px;",
                     onclick: refresh_monitors,
                     { t!("settings.refresh_monitors").to_string() }
                 }

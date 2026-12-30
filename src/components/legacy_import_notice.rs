@@ -15,8 +15,6 @@ use dioxus::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// The notice, if this start imported a Cantara 2 configuration.
 ///
 /// Mounted once, at the root of the app, beside the dialog host. Renders

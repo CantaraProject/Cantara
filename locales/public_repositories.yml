@@ -1,0 +1,40 @@
+# Adding public song repositories, in the wizard and in the settings.
+#
+# Every file under `locales/` is read and merged, so this one is
+# reached without being registered anywhere. The version has to be a
+# whole number.
+_version: 2
+public_repositories:
+  add:
+    en: Add public repositories
+    de: Öffentliche Verzeichnisse hinzufügen
+  explanation:
+    en: You can also add public song repositories with songs and works in the public domain and use them in Cantara.
+    de: Es besteht zusätzlich die Möglichkeit, öffentliche Liederverzeichnisse mit gemeinfreien Liedern und Werken hinzuzufügen und diese in Cantara zu verwenden.
+  title:
+    en: Public song repositories
+    de: Öffentliche Liederverzeichnisse
+  search:
+    en: Search by name, description or language
+    de: Nach Name, Beschreibung oder Sprache suchen
+  language:
+    en: Language
+    de: Sprache
+  all_languages:
+    en: All languages
+    de: Alle Sprachen
+  already_added:
+    en: Already added
+    de: Bereits hinzugefügt
+  nothing_found:
+    en: No repository matches the search.
+    de: Kein Verzeichnis passt zur Suche.
+  shown:
+    en: "%{shown} of %{count} repositories, %{chosen} selected"
+    de: "%{shown} von %{count} Verzeichnissen, %{chosen} ausgewählt"
+  add_chosen:
+    en: Add selected
+    de: Ausgewählte hinzufügen
+  added:
+    en: "Added: %{names}"
+    de: "Hinzugefügt: %{names}"

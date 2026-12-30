@@ -47,6 +47,10 @@ wizard:
     dir_selected:
       en: "The selected directory %{dir} is valid!"
       de: "Das ausgewählte Verzeichnis %{dir} ist gültig!"
+  public_step:
+    title:
+      en: "Add public song repositories"
+      de: "Öffentliche Liederverzeichnisse hinzufügen"
   third_step:
     title:
       en: "Finish"

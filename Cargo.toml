@@ -33,6 +33,9 @@ rust-i18n = "4"
 rust-i18n-support = "=4.0.0"
 serde = { version = "1.0", features = ["rc"] }
 serde_json = "1.0.145"
+# Reads the directory of public song repositories and hymnals, see
+# `logic::song_directory`. The one the song library reads its songs with.
+serde_yaml = "0.9"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 sys-locale = "=0.3"
 
@@ -105,22 +108,19 @@ lopdf = "0.44"
 # keyring (mobile, a Linux without a Secret Service) the token goes into the
 # settings file instead; see `logic::server::secrets`. MIT OR Apache-2.0.
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+keyring = "4.2"
 # The ones tao has. For the menu bar and the Dock during a presentation, see
 # `src/logic/whole_screen.rs`.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
-
-[target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies.keyring]
-version = "3"
-features = ["async-secret-service", "async-io", "crypto-rust"]
+keyring = "4.2"
 
 # Linux desktop dependencies (same libraries, with xdg-portal support for rfd)
 [target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies]
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+keyring = "4.2"
 dark-light = "2"
 lopdf = "0.44"
 # The one wry has. For letting go of the web view of a closed window, see
@@ -227,6 +227,9 @@ gloo-timers = { version = "0.3", features = ["futures"] }
 js-sys = "0.3"
 # Fetches what a shared presentation shows side by side. Already in the tree.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# What Git names the content of a file by, to fetch from GitHub only the files
+# that have changed. Already in the tree under zip. MIT OR Apache-2.0.
+sha1 = "0.11"
 # The callbacks of the browser's `WebSocket`, for a presentation shared through
 # a server. Already in the tree under web-sys.
 wasm-bindgen = "0.2"
@@ -319,6 +322,10 @@ incremental = false
 # a dependency of the program itself, so this costs no extra crate.
 [build-dependencies]
 chrono = "0.4"
+# Reads `translations/` and writes it out as JSON, which is quicker to read
+# when the program starts. Both are dependencies of the program itself.
+serde_yaml = "0.9"
+serde_json = "1"
 # Compresses the notation library the network stream serves. Already in the
 # tree under zip. MIT OR Apache-2.0.
 flate2 = "1"
@@ -332,6 +339,8 @@ flate2 = "1"
 # alone — see the note beside it above. The tests need it in every build.
 [dev-dependencies]
 dioxus-ssr = { version = "=0.8.0-alpha.4" }
+# For the tests of `downloads::github`, which only the browser build uses.
+sha1 = "0.11"
 
 # Lints beyond Clippy's defaults, for every build of this crate. CI denies
 # warnings, so each of these fails a build that breaks it. See

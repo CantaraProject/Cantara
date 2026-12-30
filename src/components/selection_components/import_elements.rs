@@ -12,8 +12,6 @@ use dioxus::html::FileData;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Whether what was opened is meant for the running order as it is, rather
 /// than being a file that holds a selection or a design. More than one file is:
 /// of those, only one can be opened at a time.

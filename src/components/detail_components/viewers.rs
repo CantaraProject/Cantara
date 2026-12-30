@@ -6,8 +6,6 @@ use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 #[component]
 pub(super) fn ImageViewer(file: SourceFile) -> Element {
     // Inline rather than by path: see [`crate::logic::images`].

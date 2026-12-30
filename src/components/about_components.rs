@@ -14,16 +14,10 @@ use crate::logic::presentation::markdown_to_html;
 use crate::logic::states::AboutEntryState;
 use dioxus::prelude::*;
 use rust_i18n::t;
-use sys_locale::get_locale;
-
-rust_i18n::i18n!("locales", fallback = "en");
 
 #[component]
 pub fn AboutPage() -> Element {
-    // The same call `App` makes before `rust_i18n::set_locale`, and for the
-    // same reason it is repeated rather than read back: `rust_i18n` takes a
-    // locale but offers no way to ask which one it was given.
-    let locale = get_locale().unwrap_or_else(|| String::from("en-US"));
+    let locale = rust_i18n::locale().to_string();
 
     // Rendered once for the locale rather than on every draw: the text is
     // compiled in and cannot change while the page is open.

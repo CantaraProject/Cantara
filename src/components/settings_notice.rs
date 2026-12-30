@@ -8,8 +8,6 @@ use crate::logic::settings::safety::{Recovery, Substitute, take_notice};
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// Mounted once, at the root of the app. Renders nothing on any other start.
 #[component]
 pub fn SettingsNotice() -> Element {

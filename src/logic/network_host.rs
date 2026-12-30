@@ -256,6 +256,7 @@ fn start(
     let configuration = Configuration {
         port,
         offer: wanted.clone(),
+        language: rust_i18n::locale().to_string(),
     };
     let encoded = serde_json::to_string(&configuration)
         .map_err(|error| format!("the console helper cannot be configured: {error}"))?;

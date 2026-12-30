@@ -81,6 +81,16 @@ pub struct ItemExtent {
 }
 
 impl ItemExtent {
+    /// The same place counted from the other side, as a list that runs from
+    /// right to left is read.
+    pub fn mirrored(&self) -> Self {
+        ItemExtent {
+            left: -self.right,
+            right: -self.left,
+            ..*self
+        }
+    }
+
     fn vertical_middle(&self) -> f64 {
         (self.top + self.bottom) / 2.0
     }
@@ -117,7 +127,7 @@ pub struct DropTarget {
     /// Whether the marker is drawn after that item rather than before it.
     pub after: bool,
     /// Whether the items were read as a column, so that the marker is a line
-    /// above or below the item rather than one to its left or right.
+    /// above or below the item rather than one beside it.
     pub column: bool,
 }
 
@@ -444,6 +454,22 @@ mod tests {
     fn test_an_empty_list_has_no_target() {
         assert_eq!(drop_target(Layout::Column, &[], 0.0, 42.0), None);
         assert_eq!(drop_target(Layout::Grid, &[], 0.0, 42.0), None);
+    }
+
+    /// The first tile of a line that runs from right to left is the right one.
+    #[test]
+    fn test_mirrored_tiles_run_from_right_to_left() {
+        let shown = [(110.0, 0.0), (0.0, 0.0), (110.0, 60.0)].map(|(left, top)| ItemExtent {
+            left,
+            top,
+            right: left + 100.0,
+            bottom: top + 50.0,
+        });
+        let mirrored = shown.map(|tile| tile.mirrored());
+
+        assert_eq!(gap(Layout::Grid, &mirrored, -200.0, 25.0), 0);
+        assert_eq!(gap(Layout::Grid, &mirrored, -120.0, 25.0), 1);
+        assert_eq!(gap(Layout::Grid, &mirrored, -10.0, 25.0), 2);
     }
 
     /// A tile is divided at its horizontal middle: its left half is the gap

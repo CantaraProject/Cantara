@@ -10,11 +10,8 @@ use super::source_items::keep_key_press;
 use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaArrowDown, FaArrowUp, FaGripVertical, FaTrashCan, Icon};
 use crate::components::reorder::{GRIP_STYLE, ReorderDrag, refuse_native_drag, use_reorder_drag};
-use crate::components::shared_components::{
-    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, PresentationIcon, VideoIcon,
-};
+use crate::components::shared_components::SourceTypeIcon;
 use crate::logic::reorder::{Layout, index_after_move, move_into_gap};
-use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -184,26 +181,7 @@ fn SelectedItem(
                 // block — which is what left the column of icons ragged instead
                 // of straight. See `.selected-item-type` in `assets/main.css`.
                 span { class: "selected-item-type",
-                    match current_item.source_file.file_type {
-                        SourceFileType::Song => rsx! {
-                            MusicIcon {}
-                        },
-                        SourceFileType::Image => rsx! {
-                            ImageIcon {}
-                        },
-                        SourceFileType::Pdf => rsx! {
-                            PdfIcon {}
-                        },
-                        SourceFileType::Presentation => rsx! {
-                            PresentationIcon {}
-                        },
-                        SourceFileType::Markdown => rsx! {
-                            MarkdownIcon {}
-                        },
-                        SourceFileType::Video => rsx! {
-                            VideoIcon {}
-                        },
-                    }
+                    SourceTypeIcon { file_type: current_item.source_file.file_type }
                 }
                 span { class: "selected-item-name", {current_item.source_file.name} }
             }

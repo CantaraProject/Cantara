@@ -8,6 +8,8 @@
 //! [`refresh_search_cache`] fills after the library has been scanned, so that
 //! typing never waits for a file to be read or a PDF to be parsed.
 
+use crate::logic::hymnals::{self, Reference};
+use crate::logic::song_directory::{self, Hymnary};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, read_source_file};
 use cantara_songlib::exporter::text::{TextSettings, text_from_song};
 use fuzzy_matcher::FuzzyMatcher;
@@ -22,6 +24,11 @@ static SONG_CONTENT_CACHE: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock:
 // Where each element's text falls into named sections, keyed by file path.
 static SECTION_CACHE: OnceLock<Mutex<HashMap<PathBuf, Vec<Section>>>> = OnceLock::new();
 
+// The hymnals each song says it is in, keyed by file path. As the songs have
+// them: what a hymnal is called is looked up when somebody searches, so that a
+// newer list of hymnals needs no new scan.
+static REFERENCE_CACHE: OnceLock<Mutex<HashMap<PathBuf, Vec<Reference>>>> = OnceLock::new();
+
 // Dedicated cache for per-page PDF text, keyed by "{path}#page={N}" strings.
 static PDF_PAGE_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
@@ -31,6 +38,10 @@ fn cache() -> &'static Mutex<HashMap<PathBuf, String>> {
 
 fn section_cache() -> &'static Mutex<HashMap<PathBuf, Vec<Section>>> {
     SECTION_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn reference_cache() -> &'static Mutex<HashMap<PathBuf, Vec<Reference>>> {
+    REFERENCE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// A named stretch of an element's text: a verse of a song, whatever stands
@@ -83,6 +94,11 @@ pub fn invalidate_search_cache() {
         map.clear();
     }
     if let Some(m) = SECTION_CACHE.get()
+        && let Ok(mut map) = m.lock()
+    {
+        map.clear();
+    }
+    if let Some(m) = REFERENCE_CACHE.get()
         && let Ok(mut map) = m.lock()
     {
         map.clear();
@@ -144,6 +160,16 @@ pub fn extract_pdf_page_text_from_bytes(
     Some(text)
 }
 
+/// What the index holds of one element.
+#[derive(Default)]
+struct Indexed {
+    /// The text the search matches against.
+    text: String,
+    sections: Vec<Section>,
+    /// The hymnals a song is in.
+    references: Vec<Reference>,
+}
+
 /// What a file contributes to the index.
 ///
 /// A song is *not* indexed as it lies on disk. Its file is a score: YAML keys,
@@ -159,19 +185,36 @@ pub fn extract_pdf_page_text_from_bytes(
 /// A PDF contributes nothing here: it is the one format whose text has to be
 /// parsed out of it, which is far too slow to do while someone is typing, and
 /// [`index_pdf`] does it during the scan instead.
-fn index_text(file: &SourceFile) -> Option<(String, Vec<Section>)> {
+fn index_text(file: &SourceFile) -> Option<Indexed> {
     match file.file_type {
         SourceFileType::Song => {
             let content = read_source_file(file).ok()?;
             // A file that will not parse is still indexed, as itself. There is
             // nothing to say about where in it a hit sits, though — its blocks
             // are YAML keys rather than verses.
-            Some(lyrics_of(file, &content).unwrap_or((content, Vec::new())))
+            let song = crate::logic::export::song_from_content(file.file_name(), &content).ok();
+            let references = song
+                .as_ref()
+                .map(hymnals::references_of)
+                .unwrap_or_default();
+            let (text, sections) = song
+                .as_ref()
+                .and_then(lyrics_of)
+                .unwrap_or((content, Vec::new()));
+            Some(Indexed {
+                text,
+                sections,
+                references,
+            })
         }
         SourceFileType::Markdown => {
             let content = read_source_file(file).ok()?;
             let sections = markdown_sections(&content);
-            Some((content, sections))
+            Some(Indexed {
+                text: content,
+                sections,
+                ..Indexed::default()
+            })
         }
         SourceFileType::Presentation => {
             // Not kept: a library is gone through once, and few of its
@@ -187,7 +230,11 @@ fn index_text(file: &SourceFile) -> Option<(String, Vec<Section>)> {
                 text.push_str(&page.text);
                 text.push('\n');
             }
-            Some((text, sections))
+            Some(Indexed {
+                text,
+                sections,
+                ..Indexed::default()
+            })
         }
         _ => None,
     }
@@ -196,7 +243,7 @@ fn index_text(file: &SourceFile) -> Option<(String, Vec<Section>)> {
 /// What one file of the library contributes to the two indexes: the text the
 /// search matches against, and — for a PDF — the text of each of its pages,
 /// keyed as [`PDF_PAGE_CACHE`] holds them.
-type IndexedFile = (Option<(String, Vec<Section>)>, Vec<(String, String)>);
+type IndexedFile = (Option<Indexed>, Vec<(String, String)>);
 
 /// What one PDF contributes to both indexes: the text of each of its pages,
 /// keyed as the page index holds them, and all of it as one text for the
@@ -244,15 +291,19 @@ fn index_pdf(path: &std::path::Path) -> IndexedFile {
         .map(|(_, text)| text.as_str())
         .collect::<Vec<&str>>()
         .join("\n");
-    (Some((text, sections)), pages)
+    let indexed = Indexed {
+        text,
+        sections,
+        ..Indexed::default()
+    };
+    (Some(indexed), pages)
 }
 
 /// The lyrics of a song file, as plain text, and which verse each passage of
 /// them belongs to.
-fn lyrics_of(file: &SourceFile, content: &str) -> Option<(String, Vec<Section>)> {
-    let song = crate::logic::export::song_from_content(file.file_name(), content).ok()?;
-    let text = text_from_song(&song, &TextSettings::default()).ok()?;
-    let sections = song_sections(&song, &text);
+fn lyrics_of(song: &cantara_songlib::song::Song) -> Option<(String, Vec<Section>)> {
+    let text = text_from_song(song, &TextSettings::default()).ok()?;
+    let sections = song_sections(song, &text);
     Some((text, sections))
 }
 
@@ -377,11 +428,13 @@ pub fn refresh_search_cache(source_files: &[SourceFile]) {
 
     let mut entries: Vec<(PathBuf, String)> = Vec::with_capacity(source_files.len());
     let mut sections: Vec<(PathBuf, Vec<Section>)> = Vec::new();
+    let mut references: Vec<(PathBuf, Vec<Reference>)> = Vec::new();
     let mut pages: Vec<(String, String)> = Vec::new();
     for (file, (indexed, file_pages)) in source_files.iter().zip(indexed) {
-        if let Some((text, file_sections)) = indexed {
-            entries.push((file.path.clone(), text));
-            sections.push((file.path.clone(), file_sections));
+        if let Some(indexed) = indexed {
+            entries.push((file.path.clone(), indexed.text));
+            sections.push((file.path.clone(), indexed.sections));
+            references.push((file.path.clone(), indexed.references));
         }
         pages.extend(file_pages);
     }
@@ -394,6 +447,11 @@ pub fn refresh_search_cache(source_files: &[SourceFile]) {
     if let Ok(mut map) = section_cache().lock() {
         map.clear();
         map.extend(sections);
+    }
+
+    if let Ok(mut map) = reference_cache().lock() {
+        map.clear();
+        map.extend(references);
     }
 
     // The page index is replaced rather than added to, so that the pages of a
@@ -412,14 +470,21 @@ pub fn refresh_search_cache(source_files: &[SourceFile]) {
 /// Indexes a song or a document again after it has been changed here, without
 /// waiting for the next scan.
 pub fn refresh_entry(file: &SourceFile) {
-    let Some((text, file_sections)) = index_text(file) else {
-        return;
-    };
+    if let Some(indexed) = index_text(file) {
+        store(file, indexed);
+    }
+}
+
+/// Puts what one element contributes into the index.
+fn store(file: &SourceFile, indexed: Indexed) {
     if let Ok(mut map) = cache().lock() {
-        map.insert(file.path.clone(), text);
+        map.insert(file.path.clone(), indexed.text);
     }
     if let Ok(mut map) = section_cache().lock() {
-        map.insert(file.path.clone(), file_sections);
+        map.insert(file.path.clone(), indexed.sections);
+    }
+    if let Ok(mut map) = reference_cache().lock() {
+        map.insert(file.path.clone(), indexed.references);
     }
 }
 
@@ -442,14 +507,25 @@ pub fn read_source_file_content(source_file: &SourceFile) -> Option<String> {
         return None;
     }
 
-    let (text, sections) = index_text(source_file)?;
-    if let Ok(mut map) = cache().lock() {
-        map.insert(source_file.path.clone(), text.clone());
-    }
-    if let Ok(mut map) = section_cache().lock() {
-        map.insert(source_file.path.clone(), sections);
-    }
+    let indexed = index_text(source_file)?;
+    let text = indexed.text.clone();
+    store(source_file, indexed);
     Some(text)
+}
+
+/// The hymnals a song is in, as the index holds them.
+fn references_of(source_file: &SourceFile) -> Vec<Reference> {
+    // Reads the song if it has not been indexed yet.
+    if source_file.file_type != SourceFileType::Song
+        || read_source_file_content(source_file).is_none()
+    {
+        return Vec::new();
+    }
+    reference_cache()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&source_file.path).cloned())
+        .unwrap_or_default()
 }
 
 /// Where an element's text falls into named sections, as the index holds them.
@@ -517,6 +593,8 @@ pub struct SearchResult {
     pub title_highlights: Vec<usize>,
     /// The passage that matched, when the hit came from the content.
     pub excerpt: Option<Excerpt>,
+    /// The place in a hymnal that was searched for: "EG 258".
+    pub hymnal: Option<String>,
     /// How well this hit fits the query. Higher is better; only meaningful in
     /// comparison with the other results of the same search.
     pub score: i64,
@@ -528,6 +606,10 @@ pub struct SearchResult {
 /// happen to quote it — and a title hit is the more precise statement, since
 /// the name is short and the text is long.
 const TITLE_WEIGHT: i64 = 1000;
+
+/// The score of a song at the place in a hymnal that was searched for. Above
+/// any name: the letters of "EG 1" are in many a name by accident.
+const HYMNAL_SCORE: i64 = i64::MAX;
 
 /// The score every content hit gets, before the bonus for matching more words.
 const CONTENT_BASE_SCORE: i64 = 100;
@@ -558,7 +640,18 @@ const MAX_EXCERPT: usize = 480;
 /// short query can be found scattered through a page of lyrics — so this looks
 /// for every word of the query, in any order, which is what someone half
 /// remembering a line actually needs.
+///
+/// A query naming a place in a hymnal, "EG 258", finds the song that is there
+/// before anything else. See [`crate::logic::hymnals`].
 pub fn search_source_files(source_files: &[SourceFile], query: &str) -> Vec<SearchResult> {
+    search_with_hymnals(source_files, query, &song_directory::current().hymnaries)
+}
+
+fn search_with_hymnals(
+    source_files: &[SourceFile],
+    query: &str,
+    hymnaries: &[Hymnary],
+) -> Vec<SearchResult> {
     let query = query.trim();
     if query.is_empty() {
         return Vec::new();
@@ -567,14 +660,34 @@ pub fn search_source_files(source_files: &[SourceFile], query: &str) -> Vec<Sear
     let matcher = SkimMatcherV2::default();
     let words: Vec<Vec<char>> = query.split_whitespace().map(fold).collect();
 
+    let places = hymnals::places_named_by(query, hymnaries);
+
     let mut results: Vec<SearchResult> = Vec::new();
 
     for source_file in source_files {
+        if !places.is_empty()
+            && let Some(found) = hymnals::at_one_of(&references_of(source_file), &places)
+        {
+            results.push(SearchResult {
+                source_file: source_file.clone(),
+                title_highlights: Vec::new(),
+                excerpt: None,
+                hymnal: Some(format!(
+                    "{} {}",
+                    hymnals::short_name(hymnaries, &found.hymnary),
+                    found.number
+                )),
+                score: HYMNAL_SCORE,
+            });
+            continue;
+        }
+
         if let Some((score, indices)) = matcher.fuzzy_indices(&source_file.name, query) {
             results.push(SearchResult {
                 source_file: source_file.clone(),
                 title_highlights: indices,
                 excerpt: None,
+                hymnal: None,
                 score: score * TITLE_WEIGHT,
             });
             continue;
@@ -603,6 +716,7 @@ pub fn search_source_files(source_files: &[SourceFile], query: &str) -> Vec<Sear
             source_file: source_file.clone(),
             title_highlights: Vec::new(),
             excerpt: Some(excerpt),
+            hymnal: None,
             score: CONTENT_BASE_SCORE * matched_words as i64,
         });
     }
@@ -813,6 +927,82 @@ mod tests {
         file(name, path, SourceFileType::Song)
     }
 
+    /// A folder of songs, each with the tags given.
+    fn songs_with(folder: &std::path::Path, songs: &[(&str, &[(&str, &str)])]) -> Vec<SourceFile> {
+        songs
+            .iter()
+            .map(|(title, tags)| {
+                let mut yml = format!("version: 0.1\ntitle: {title}\ntags:\n  author: Somebody\n");
+                for (tag, value) in *tags {
+                    yml.push_str(&format!("  {tag}: \"{value}\"\n"));
+                }
+                yml.push_str(
+                    "parts:\n- type: stanza\n  contents:\n  - type: lyrics\n    content: |\n      La la la\n",
+                );
+                let path = folder.join(format!("{title}.song.yml"));
+                std::fs::write(&path, yml).unwrap();
+                song(title, &path.to_string_lossy())
+            })
+            .collect()
+    }
+
+    fn found(library: &[SourceFile], query: &str) -> Vec<(String, Option<String>)> {
+        search_source_files(library, query)
+            .into_iter()
+            .map(|result| (result.source_file.name, result.hymnal))
+            .collect()
+    }
+
+    #[test]
+    fn a_song_is_found_by_its_number_in_a_hymnal() {
+        let _one_at_a_time = one_search_at_a_time();
+        invalidate_search_cache();
+        let folder = tempfile::tempdir().unwrap();
+        let library = songs_with(
+            folder.path(),
+            &[
+                ("Erstes", &[("reference.de-eg", "1")]),
+                ("Zehntes", &[("reference.de-eg", "10")]),
+                ("Anderes", &[("reference.de-gl", "1")]),
+                // Has every character of the query, in order.
+                ("Er Geht 1", &[]),
+            ],
+        );
+        let first = ("Erstes".to_string(), Some("EG 1".to_string()));
+
+        // Before the library was indexed, and from the index.
+        for _ in 0..2 {
+            assert_eq!(
+                found(&library, "EG 1"),
+                [first.clone(), ("Er Geht 1".to_string(), None)]
+            );
+            assert_eq!(found(&library, "de-eg 1")[0], first);
+            assert_eq!(
+                found(&library, "GL I 1")[0],
+                ("Anderes".to_string(), Some("GL 1".to_string()))
+            );
+            assert!(
+                !found(&library, "EG 2")
+                    .iter()
+                    .any(|(_, hymnal)| hymnal.is_some())
+            );
+            refresh_search_cache(&library);
+        }
+    }
+
+    #[test]
+    fn a_number_that_was_changed_is_found_at_once() {
+        let _one_at_a_time = one_search_at_a_time();
+        let folder = tempfile::tempdir().unwrap();
+        let library = songs_with(folder.path(), &[("Lied", &[("reference.de-eg", "1")])]);
+        refresh_search_cache(&library);
+        songs_with(folder.path(), &[("Lied", &[("reference.de-eg", "2")])]);
+        refresh_entry(&library[0]);
+
+        assert!(found(&library, "EG 1").is_empty());
+        assert_eq!(found(&library, "EG 2").len(), 1);
+    }
+
     /// The point of the fuzzy match: a name is found without being spelled out
     /// in full, and a slip of the finger does not cost the hit.
     #[test]
@@ -896,8 +1086,9 @@ mod tests {
     fn a_song_is_indexed_as_lyrics_rather_than_as_its_file() {
         let _one_at_a_time = one_search_at_a_time();
         invalidate_search_cache();
-        let (indexed, _) = index_text(&song("Amazing Grace", "testfiles/Amazing Grace.song.yml"))
-            .expect("the song can be read");
+        let indexed = index_text(&song("Amazing Grace", "testfiles/Amazing Grace.song.yml"))
+            .expect("the song can be read")
+            .text;
 
         assert!(
             indexed.contains("Amazing grace, How sweet the sound"),

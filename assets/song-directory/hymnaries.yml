@@ -1,0 +1,17 @@
+- key: de-eg
+  name: Evangelisches Gesangbuch
+  abbreviations:
+  - EG
+  description: Evangelisches Gesangbuch der deutschsprachigen Evangelischen Gemeinden in Deutschland, Elsass-Lothringen, Österreich und Luxemburg (ohne Regionalteile)
+  year: 1993
+  languages:
+  - de
+- key: de-gl
+  name: Glaubenslieder I
+  abbreviations:
+  - GL
+  - GL I
+  languages:
+  - de
+  year: 1993
+  description: Ehemaliges Liederbuch der Brüdergemeinden im deutschsprachigen Raum

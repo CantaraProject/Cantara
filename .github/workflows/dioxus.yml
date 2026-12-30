@@ -69,6 +69,8 @@ jobs:
         uses: cargo-bins/cargo-binstall@v1.31.0
       - name: Run npm install
         run: npm install
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Install dioxus-cli on Linux and Windows
         if: matrix.os != 'macos-latest'
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
@@ -403,6 +405,8 @@ jobs:
         uses: actions/setup-node@v5
       - name: Run npm install
         run: npm install
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Install cargo bininstall
         uses: cargo-bins/cargo-binstall@v1.31.0
       # Pinned and `--locked`, for the reason given in the `build` job above.
@@ -523,6 +527,8 @@ jobs:
           done
       - name: Run npm install
         run: npm install
+      - name: Fetch the current list of public song repositories and hymnals
+        run: node packaging/scripts/fetch-song-directory.mjs
       - name: Install Rust wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install cargo bininstall

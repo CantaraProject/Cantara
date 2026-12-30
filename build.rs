@@ -66,6 +66,7 @@ fn main() -> BuildResult {
     generate_bundled_repos_data()?;
     generate_bundled_fonts_data()?;
     generate_about_data()?;
+    generate_translations_data()?;
     compress_abcjs()?;
     Ok(())
 }
@@ -161,6 +162,90 @@ fn generate_about_data() -> BuildResult {
     println!("cargo:rerun-if-changed={ABOUT_DIR}");
     println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
 
+    Ok(())
+}
+
+/// Generates `translations_data.rs` in `OUT_DIR`: every file of
+/// `translations/`, for `src/logic/translations.rs`.
+///
+/// A file is named by the code of its language and says what the language
+/// calls itself under `_name`.
+fn generate_translations_data() -> BuildResult {
+    const FOLDER: &str = "translations";
+    println!("cargo:rerun-if-changed={FOLDER}");
+
+    let out_dir = std::env::var("OUT_DIR").map_err(|_| "OUT_DIR is not set")?;
+    let out_dir = Path::new(&out_dir);
+
+    let mut files: Vec<_> = fs::read_dir(FOLDER)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "yml"))
+        .collect();
+    files.sort();
+
+    let mut languages = Vec::new();
+    for path in &files {
+        let code = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| format!("{} is not named by a language", path.display()))?;
+        let document: serde_json::Value = serde_yaml::from_str(&fs::read_to_string(path)?)
+            .map_err(|error| format!("{} cannot be read: {error}", path.display()))?;
+
+        let mut texts = std::collections::BTreeMap::new();
+        flatten_texts("", &document, &mut texts)
+            .map_err(|key| format!("{}: {key} is not a text", path.display()))?;
+        let name = texts
+            .remove("_name")
+            .ok_or_else(|| format!("{} has no _name", path.display()))?;
+
+        let json = format!("translation-{code}.json");
+        fs::write(out_dir.join(&json), serde_json::to_string(&texts)?)?;
+        languages.push((code, name, json));
+    }
+
+    let mut file = fs::File::create(out_dir.join("translations_data.rs"))?;
+    writeln!(
+        file,
+        "static TRANSLATIONS: [Translation; {}] = [",
+        languages.len()
+    )?;
+    for (code, name, json) in &languages {
+        writeln!(
+            file,
+            "    Translation {{ code: {code:?}, name: {name:?}, texts: LazyLock::new(|| \
+             read(include_str!(concat!(env!(\"OUT_DIR\"), \"/\", {json:?})))) }},"
+        )?;
+    }
+    writeln!(file, "];")?;
+    Ok(())
+}
+
+/// Collects the texts of a translation under their whole keys, such as
+/// `settings.fonts.bold`. Fails with the key of anything that is not a text,
+/// which is what YAML makes of an unquoted `no`.
+fn flatten_texts(
+    prefix: &str,
+    value: &serde_json::Value,
+    texts: &mut std::collections::BTreeMap<String, String>,
+) -> Result<(), String> {
+    match value {
+        serde_json::Value::String(text) => {
+            texts.insert(prefix.to_string(), text.clone());
+        }
+        serde_json::Value::Object(entries) => {
+            for (name, entry) in entries {
+                let key = if prefix.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{prefix}.{name}")
+                };
+                flatten_texts(&key, entry, texts)?;
+            }
+        }
+        _ => return Err(prefix.to_string()),
+    }
     Ok(())
 }
 

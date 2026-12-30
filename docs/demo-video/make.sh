@@ -4,6 +4,7 @@
 #
 #   docs/demo-video/make.sh            everything
 #   docs/demo-video/make.sh build      only build the programs
+#   docs/demo-video/make.sh stage      only set the stage and keep it (needs a build)
 #   docs/demo-video/make.sh record     only record (needs a build)
 #   docs/demo-video/make.sh render     only cut (needs a recording)
 #   docs/demo-video/make.sh encode     only write the video file again, say with another CRF
@@ -70,7 +71,7 @@ material() {
     python3 "$HERE/material/dawn.py" designs/Dawn.jpg
 }
 
-record() {
+set_stage() {
     need unshare nsenter ip kwin_wayland Xwayland xrandr dbus-run-session ffmpeg openssl curl python3 node
     [ -x app/cantara ] && [ -x app/cantara-server ] && [ -f web/index.html ] || die "Nothing built yet: run '$0 build' first."
     locale -a | grep -i '^en_US.utf-\?8$' >/dev/null || die "Missing: the locale en_US.UTF-8"
@@ -95,7 +96,7 @@ record() {
     until_ok 20 "The private screen" test -S run/wayland-demo
     # The laptop with the projector beside it, and the screen of the other devices.
     start screen1 "$inside" env WAYLAND_DISPLAY=wayland-demo Xwayland :77 -geometry 6720x2160 -shm -ac -noreset
-    start screen2 "$inside" env WAYLAND_DISPLAY=wayland-demo Xwayland :78 -geometry 5600x1720 -shm -ac -noreset
+    start screen2 "$inside" env WAYLAND_DISPLAY=wayland-demo Xwayland :78 -geometry 8080x1720 -shm -ac -noreset
     until_ok 20 "The first screen" "$inside" xrandr --display :77
     until_ok 20 "The second screen" "$inside" xrandr --display :78
     "$inside" xrandr --setmonitor eDP-1 2880/300x1720/180+0+0 none
@@ -108,6 +109,20 @@ record() {
     start app "$inside" env -C "$W/app" GDK_BACKEND=x11 GDK_SCALE=2 NO_AT_BRIDGE=1 GTK_THEME=Adwaita ./cantara
     sleep 6
 
+}
+
+# For finding out where to click after the interface has changed.
+stage() {
+    set_stage
+    say "The stage is set. Run commands on it with stage/inside.sh; Ctrl+C takes it down."
+    printf 'export HERE=%q ROOT=%q W=%q CHROMIUM=%q\n' "$HERE" "$ROOT" "$W" "$CHROMIUM" > run/env
+    echo "First: source $W/run/env"
+    wait "${PIDS[app]}"
+}
+
+record() {
+    set_stage
+    local inside="$HERE/stage/inside.sh"
     say "First take: choosing, sharing, starting"
     "$inside" python3 "$HERE/film/take1.py"
 
@@ -127,13 +142,13 @@ render() {
     [ -f "$SOUNDFONT" ] || die "Missing: the sound font TimGM6mb (package timgm6mb-soundfont), or name one in SOUNDFONT."
 
     say "Taking the recordings apart"
-    rm -rf frames; mkdir -p frames/{main1,proj1,main2,proj2,dev2}
+    rm -rf frames; mkdir -p frames/{main1,proj1,main2,proj2,dev2,team2}
     local jobs=() d
-    for d in main1 proj1 main2 proj2 dev2; do
+    for d in main1 proj1 main2 proj2 dev2 team2; do
         local filter=fps=30; [ $d != proj1 ] || filter+=,scale=1920:1080:flags=area
         ffmpeg -v error -y -i cap/$d.mkv -vf $filter -q:v 2 -start_number 0 "frames/$d/%05d.jpg" & jobs+=($!)
     done
-    python3 "$HERE/material/music.py" "$SOUNDFONT" music.wav 90.6 2>music.log & jobs+=($!)
+    python3 "$HERE/material/music.py" "$SOUNDFONT" music.wav 80.94 2>music.log & jobs+=($!)
     for d in "${jobs[@]}"; do wait "$d"; done
     python3 "$HERE/film/timeline.py"
 
@@ -166,13 +181,13 @@ im.alpha_composite(o.resize(im.size, Image.LANCZOS))
 im.convert('RGB').resize((1280, 720), Image.LANCZOS).save(sys.argv[2], quality=86)
 PY
     # One picture every two seconds, to check the result at a glance.
-    ffmpeg -v error -y -i "$HERE/cantara-demo.mp4" -vf "fps=1/2,scale=440:-1,tile=6x7:padding=4" -frames:v 1 overview.png
+    ffmpeg -v error -y -i "$HERE/cantara-demo.mp4" -vf "fps=1/2,scale=440:-1,tile=6x9:padding=4" -frames:v 1 overview.png
     ls -lh "$HERE/cantara-demo.mp4"
     echo "Please look through $W/overview.png before committing."
 }
 
 case "${1:-all}" in
     all) build; record; render ;;
-    build|record|render|encode) "$1" ;;
-    *) die "Usage: $0 [build|record|render|encode]" ;;
+    build|stage|record|render|encode) "$1" ;;
+    *) die "Usage: $0 [build|stage|record|render|encode]" ;;
 esac

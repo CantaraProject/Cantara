@@ -71,6 +71,11 @@ pub mod disk_cache;
 // `docs/specs/0008-server-version.md`.
 pub mod server;
 
+// The public song repositories and the hymnals Cantara knows, and what a
+// song says about the hymnals it is in.
+pub mod hymnals;
+pub mod song_directory;
+
 // What wry leaves behind of a closed window.
 #[cfg(all(feature = "desktop", target_os = "linux"))]
 pub mod web_view_release;
@@ -87,6 +92,7 @@ pub mod compare;
 pub mod jianpu;
 // Which language the text on a slide is in, and where its words divide.
 pub mod language;
+pub mod translations;
 // What has been typed into the editor and not saved.
 pub mod unsaved;
 

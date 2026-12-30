@@ -69,10 +69,13 @@ mod platform {
 
     /// Fills the screen the window is on, or gives it back its frame.
     pub fn toggle(window: &Window) {
-        window.set_fullscreen(match window.fullscreen() {
-            Some(_) => None,
-            None => Some(Fullscreen::Borderless(None)),
-        });
+        if window.fullscreen().is_some() {
+            window.set_fullscreen(None);
+            // It was opened without one, and nothing else gives it one.
+            window.set_decorations(true);
+        } else {
+            window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
     }
 }
 

@@ -20,6 +20,36 @@ use serde::{Deserialize, Serialize};
 
 use super::presentation::{get_markdown_html, html_to_plain_text};
 
+/// What a language is called in `locale`, if there is a word for it.
+fn name_in(code: &str, locale: &str) -> Option<String> {
+    let code = code.trim().to_lowercase();
+    let main = code.split(['-', '_']).next().unwrap_or_default();
+    let key = format!("language_names.{main}");
+    // A key without a text is answered with the key.
+    let name = rust_i18n::t!(&key, locale = locale).to_string();
+    (!main.is_empty() && !name.ends_with(&key)).then_some(name)
+}
+
+/// What the user calls the language with this code. The code, if Cantara has
+/// no word for it.
+pub fn name_of(code: &str) -> String {
+    name_in(code, &rust_i18n::locale()).unwrap_or_else(|| code.to_string())
+}
+
+/// What the language is called by the user, by itself, in English and in
+/// German, for finding it by name.
+pub fn names_of(code: &str) -> Vec<String> {
+    let spoken = rust_i18n::locale();
+    // Not in every language there is, which would read all of their texts.
+    let mut names: Vec<String> = [&*spoken, code, "en", "de"]
+        .into_iter()
+        .filter_map(|locale| name_in(code, locale))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// The languages of the texts on one slide, in the order the slide has them.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct SlideLanguages(Vec<Option<String>>);
@@ -308,6 +338,19 @@ mod tests {
 
     fn content(text: &str) -> Slide {
         Slide::new_content_slide(text.to_string(), None, None)
+    }
+
+    #[test]
+    fn a_language_has_a_name() {
+        assert_eq!(name_in("de", "de").as_deref(), Some("Deutsch"));
+        assert_eq!(name_in("DE", "en").as_deref(), Some("German"));
+        // YAML has other ideas about an unquoted `no`.
+        assert_eq!(name_in("no", "en").as_deref(), Some("Norwegian"));
+        assert_eq!(name_in("pt-BR", "en").as_deref(), Some("Portuguese"));
+        assert_eq!(name_in("xx", "en"), None);
+        assert_eq!(name_in("", "en"), None);
+        assert_eq!(name_of("xx"), "xx");
+        assert_eq!(names_of("de"), ["Deutsch", "German"]);
     }
 
     #[test]

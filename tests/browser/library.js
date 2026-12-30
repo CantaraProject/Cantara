@@ -33,18 +33,17 @@ export const LIBRARY = {
   oneHitTitle: 'MultiPage',
 };
 
-/// Opens the web build and waits until it has a library to search.
+/// Opens the web build in the selection view, where it starts, and waits until
+/// it has a library to search.
 ///
 /// The wait is the point. The page loads, the WebAssembly starts, the bundled
 /// repository is unpacked and only then is there anything to find; a test that
 /// started typing before that would be asserting against an empty library and
 /// would fail somewhere far away from the reason.
-export async function openLibrary(page) {
+export async function openSelection(page) {
   await page.goto('/Cantara/');
+  await expect(page).not.toHaveURL(/\/detail/);
 
-  // The web build opens the detail view rather than the selection — it is
-  // mostly used to look songs up. See the `wasm32` redirect in `Selection`.
-  await expect(page).toHaveURL(/\/detail/);
   await expect(page.locator('#searchinput')).toBeVisible();
 
   // Named, because this is the assertion that failed in CI and the name is
@@ -60,17 +59,14 @@ export async function openLibrary(page) {
   return page.locator('#searchinput');
 }
 
-/// Opens the web build and crosses to the selection view.
-///
-/// Through the button a person would use, rather than by asking the router:
-/// the redirect above fires on every fresh load, so navigating straight to `/`
-/// lands back in the detail view and a test that did it would be testing the
-/// redirect instead of the selection.
-export async function openSelection(page) {
-  await openLibrary(page);
+/// Opens the web build and crosses to the detail view, through the button a
+/// person would use.
+export async function openLibrary(page) {
+  await openSelection(page);
   await page.locator('#view-mode-toggle').click();
-  await expect(page).not.toHaveURL(/\/detail/);
+  await expect(page).toHaveURL(/\/detail/);
   await expect(page.locator('#searchinput')).toBeVisible();
+  await expect(page.locator('.selection_item').first()).toBeVisible();
 
   return page.locator('#searchinput');
 }

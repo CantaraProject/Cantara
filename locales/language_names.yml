@@ -1,0 +1,194 @@
+# What languages are called, by their codes. For the languages song
+# repositories are in; one that is not here is shown by its code.
+#
+# Every file under `locales/` is read and merged, so this one is
+# reached without being registered anywhere. The version has to be a
+# whole number.
+_version: 2
+language_names:
+  af:
+    en: Afrikaans
+    de: Afrikaans
+  am:
+    en: Amharic
+    de: Amharisch
+  ar:
+    en: Arabic
+    de: Arabisch
+  bg:
+    en: Bulgarian
+    de: Bulgarisch
+  bn:
+    en: Bengali
+    de: Bengalisch
+  ca:
+    en: Catalan
+    de: Katalanisch
+  cs:
+    en: Czech
+    de: Tschechisch
+  cy:
+    en: Welsh
+    de: Walisisch
+  da:
+    en: Danish
+    de: Dänisch
+  de:
+    en: German
+    de: Deutsch
+  el:
+    en: Greek
+    de: Griechisch
+  en:
+    en: English
+    de: Englisch
+  eo:
+    en: Esperanto
+    de: Esperanto
+  es:
+    en: Spanish
+    de: Spanisch
+  et:
+    en: Estonian
+    de: Estnisch
+  fa:
+    en: Persian
+    de: Persisch
+  fi:
+    en: Finnish
+    de: Finnisch
+  fr:
+    en: French
+    de: Französisch
+  ga:
+    en: Irish
+    de: Irisch
+  gd:
+    en: Gaelic
+    de: Gälisch
+  grc:
+    en: Ancient Greek
+    de: Altgriechisch
+  he:
+    en: Hebrew
+    de: Hebräisch
+  hi:
+    en: Hindi
+    de: Hindi
+  hr:
+    en: Croatian
+    de: Kroatisch
+  hu:
+    en: Hungarian
+    de: Ungarisch
+  hy:
+    en: Armenian
+    de: Armenisch
+  id:
+    en: Indonesian
+    de: Indonesisch
+  is:
+    en: Icelandic
+    de: Isländisch
+  it:
+    en: Italian
+    de: Italienisch
+  ja:
+    en: Japanese
+    de: Japanisch
+  ka:
+    en: Georgian
+    de: Georgisch
+  ko:
+    en: Korean
+    de: Koreanisch
+  la:
+    en: Latin
+    de: Latein
+  lt:
+    en: Lithuanian
+    de: Litauisch
+  lv:
+    en: Latvian
+    de: Lettisch
+  mk:
+    en: Macedonian
+    de: Mazedonisch
+  ml:
+    en: Malayalam
+    de: Malayalam
+  mr:
+    en: Marathi
+    de: Marathi
+  nb:
+    en: Norwegian (Bokmål)
+    de: Norwegisch (Bokmål)
+  nds:
+    en: Low German
+    de: Plattdeutsch
+  nl:
+    en: Dutch
+    de: Niederländisch
+  nn:
+    en: Norwegian (Nynorsk)
+    de: Norwegisch (Nynorsk)
+  no:
+    en: Norwegian
+    de: Norwegisch
+  pl:
+    en: Polish
+    de: Polnisch
+  pt:
+    en: Portuguese
+    de: Portugiesisch
+  ro:
+    en: Romanian
+    de: Rumänisch
+  ru:
+    en: Russian
+    de: Russisch
+  sk:
+    en: Slovak
+    de: Slowakisch
+  sl:
+    en: Slovenian
+    de: Slowenisch
+  sq:
+    en: Albanian
+    de: Albanisch
+  sr:
+    en: Serbian
+    de: Serbisch
+  sv:
+    en: Swedish
+    de: Schwedisch
+  sw:
+    en: Swahili
+    de: Suaheli
+  ta:
+    en: Tamil
+    de: Tamil
+  te:
+    en: Telugu
+    de: Telugu
+  th:
+    en: Thai
+    de: Thai
+  tl:
+    en: Tagalog
+    de: Tagalog
+  tr:
+    en: Turkish
+    de: Türkisch
+  uk:
+    en: Ukrainian
+    de: Ukrainisch
+  ur:
+    en: Urdu
+    de: Urdu
+  vi:
+    en: Vietnamese
+    de: Vietnamesisch
+  zh:
+    en: Chinese
+    de: Chinesisch

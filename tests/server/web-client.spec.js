@@ -15,7 +15,8 @@ test('somebody not logged in is sent to the login page', async ({ page }) => {
 });
 
 test('the library on the server is the song list', async ({ page }) => {
-  await logIn(page);
+  await logIn(page, '/');
+  await expect(page.locator('#export-selection')).toBeVisible();
   await expect(page.getByText('Alas, and Did My Savior Bleed').first()).toBeVisible();
   await expect(page.getByText('Weiß ich den Weg auch nicht').first()).toBeVisible();
 });
@@ -48,7 +49,7 @@ test('a song edited here becomes a new version on the server', async ({ page }) 
     .not.toBe(before.version);
 });
 
-/// From the list of songs the web build opens on to the running order, with
+/// From the detail view to the running order, with
 /// one song in it.
 async function openRunningOrder(page, song) {
   await logIn(page);

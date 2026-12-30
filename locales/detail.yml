@@ -392,6 +392,9 @@ detail:
   file_error_already_there:
     en: The file is already in that repository.
     de: Die Datei liegt bereits in diesem Repository.
+  hymnals:
+    en: In hymnals
+    de: In Liederbüchern
   tag_author:
     en: Author
     de: Autor

@@ -6,15 +6,24 @@ import { test, expect } from '@playwright/test';
 import { search } from '../browser/library.js';
 import { seedLibrary, logIn } from './server.js';
 
+// The lists of public repositories and hymnals, which are data and are asked
+// for when the program starts (`src/logic/song_directory.rs`).
+const SONG_DIRECTORY = ['repositories.yml', 'hymnaries.yml'].map(
+  (file) => `https://raw.githubusercontent.com/CantaraProject/song-repository-directory/master/${file}`,
+);
+
 test.beforeAll(async () => {
   await seedLibrary();
 });
 
 test('notes and documents are drawn with nothing from elsewhere', async ({ page, baseURL }) => {
+  // Not answered, so that the test needs no network: what the build has is used.
+  await page.route((url) => SONG_DIRECTORY.includes(url.href), (route) => route.abort());
   const elsewhere = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (/^https?:$/.test(url.protocol) && url.origin !== baseURL) elsewhere.push(request.url());
+    const isList = request.resourceType() === 'fetch' && SONG_DIRECTORY.includes(url.href);
+    if (/^https?:$/.test(url.protocol) && url.origin !== baseURL && !isList) elsewhere.push(url.href);
   });
   const refused = [];
   page.on('console', (message) => {

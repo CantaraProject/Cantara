@@ -13,8 +13,6 @@ use cantara_api::VersionInfo;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// A server the element lies on.
 #[derive(Clone, PartialEq)]
 struct Place {

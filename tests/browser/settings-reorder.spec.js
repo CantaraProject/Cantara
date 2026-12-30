@@ -197,7 +197,7 @@ test.describe('the designs, with a mouse', () => {
 
     await expect(tiles.nth(1)).toHaveClass(/active/);
     expect(await designOrder(page)).toEqual(['A', 'B', 'C']);
-    await expect(page.locator('.reorder-marker-left, .reorder-marker-right')).toHaveCount(0);
+    await expect(page.locator('.reorder-marker-before, .reorder-marker-after')).toHaveCount(0);
   });
 
   test('the arrows on a tile turn its pages and pick nothing up', async ({ page }) => {

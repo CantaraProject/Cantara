@@ -1,6 +1,7 @@
 //! The bar between two columns that makes one wider and the other narrower, or
 //! between two rows, where the page has them one under the other.
 
+use crate::logic::translations::reads_right_to_left;
 use dioxus::prelude::*;
 use std::rc::Rc;
 
@@ -26,6 +27,7 @@ struct Drag {
     stacked: bool,
     from: f64,
     from_percent: f64,
+    /// Negative where the first column is the right one.
     total: f64,
 }
 
@@ -116,13 +118,14 @@ pub fn Splitter(
                 // The stylesheet decides it, by the room there is.
                 let stacked = lies.width() > lies.height();
                 let total = if stacked { rect.height() } else { rect.width() };
+                let mirrored = !stacked && reads_right_to_left();
                 // Let go again before the answer came.
                 if held() && total > 0.0 {
                     drag.set(Some(Drag {
                         stacked,
                         from: Drag::along(stacked, at.x, at.y),
                         from_percent: *percent.peek(),
-                        total,
+                        total: if mirrored { -total } else { total },
                     }));
                 }
             },
@@ -144,9 +147,12 @@ pub fn Splitter(
             onpointercancel: move |_| settle(),
             ondoubleclick: move |_| place(EVEN),
             onkeydown: move |event: Event<KeyboardData>| {
+                let left = if reads_right_to_left() { STEP } else { -STEP };
                 let step = match event.key() {
-                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp) => -STEP,
-                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowDown) => STEP,
+                    Key::Named(NamedKey::ArrowUp) => -STEP,
+                    Key::Named(NamedKey::ArrowDown) => STEP,
+                    Key::Named(NamedKey::ArrowLeft) => left,
+                    Key::Named(NamedKey::ArrowRight) => -left,
                     _ => return,
                 };
                 event.prevent_default();
@@ -172,6 +178,18 @@ mod tests {
         assert_eq!(drag.percent_at(500.0, 0.0), 50.0);
         assert_eq!(drag.percent_at(300.0, 0.0), 30.0);
         assert_eq!(drag.percent_at(650.0, 0.0), 65.0);
+    }
+
+    #[test]
+    fn it_follows_the_pointer_where_the_first_column_is_the_right_one() {
+        let drag = Drag {
+            stacked: false,
+            from: 500.0,
+            from_percent: 50.0,
+            total: -1000.0,
+        };
+        assert_eq!(drag.percent_at(300.0, 0.0), 70.0);
+        assert_eq!(drag.percent_at(650.0, 0.0), 35.0);
     }
 
     #[test]

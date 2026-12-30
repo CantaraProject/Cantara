@@ -13,6 +13,16 @@ pub enum PresenterConsoleView {
     Grid,
 }
 
+/// The view the program opens with.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum StartView {
+    /// Where a presentation is put together.
+    #[default]
+    Selection,
+    /// Where one element is looked at and edited.
+    Detail,
+}
+
 /// Represents an individual source-type button in the selection sidebar.
 /// The order of these values in `Settings::sidebar_order` determines the
 /// display order of the sidebar icons.

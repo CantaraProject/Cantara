@@ -15,8 +15,6 @@ use super::dialogs::{confirm_box, message_box, prompt_box};
 use crate::logic::server::{ServerInstance, client_for};
 use crate::logic::settings::use_settings;
 
-rust_i18n::i18n!("locales", fallback = "en");
-
 /// What a server says about an instance when asked.
 #[derive(Clone, PartialEq)]
 struct Offered {
@@ -189,11 +187,11 @@ fn ServerInstanceCard(instance: ServerInstance) -> Element {
         article { class: "listed-article",
             h6 {
                 { instance.name.clone() }
-                span { style: "float:right", class: "secondary", onclick: logout,
+                span { class: "right-justified secondary", onclick: logout,
                     { t!("settings.server_logout").to_string() }
                 }
                 if offered.read().as_ref().is_some_and(|offered| offered.is_server_admin || offered.tenants.iter().any(|membership| Some(membership.tenant.uuid) == tenant && membership.is_admin)) {
-                    Link { style: "float:right; margin-right: 1rem", to: crate::Route::AdminPage {},
+                    Link { class: "right-justified", style: "margin-inline-end: 1rem", to: crate::Route::AdminPage {},
                         { t!("admin.open").to_string() }
                     }
                 }

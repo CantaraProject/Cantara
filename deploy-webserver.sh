@@ -209,6 +209,12 @@ if [ ! -d "$WT/node_modules" ] || [ "$(cat "$WORK/npm.stamp" 2>/dev/null)" != "$
 fi
 
 # ── Build ────────────────────────────────────────────────────────────────────
+# As the Dockerfile does. A ref from before there was such a list has no script.
+if [ -f "$WT/packaging/scripts/fetch-song-directory.mjs" ]; then
+    say "Fetching the list of public song repositories"
+    node "$WT/packaging/scripts/fetch-song-directory.mjs"
+fi
+
 say "Building cantara-server"
 (cd "$WT" && cargo build --release --locked -p cantara-server)
 BIN="$CARGO_TARGET_DIR/release/cantara-server"
