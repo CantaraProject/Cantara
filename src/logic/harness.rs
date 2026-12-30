@@ -520,6 +520,8 @@ mod server {
                 let request = cantara_api::CreateSession {
                     name: "Harness".to_string(),
                     anonymous_control: false,
+                    selection: None,
+                    permissions: None,
                 };
                 let created = match api.create_session(tenant, &request).await {
                     Ok(created) => created,

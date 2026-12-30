@@ -246,6 +246,11 @@ pub async fn remove_member(
     .bind(target)
     .execute(&mut *tx)
     .await?;
+    sqlx::query("DELETE FROM session_permissions WHERE tenant_uuid = $1 AND user_uuid = $2")
+        .bind(tenant)
+        .bind(target)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM grants WHERE tenant_uuid = $1 AND user_uuid = $2")
         .bind(tenant)
         .bind(target)

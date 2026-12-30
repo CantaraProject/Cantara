@@ -698,6 +698,10 @@ pub struct SelectionSummary {
     pub item_count: usize,
     /// What the asking user may do with it.
     pub role: Role,
+    /// The presentations of it that are running, the newest first — also the
+    /// ones the asking user may not join, so that they see it has begun.
+    #[serde(default)]
+    pub running: Vec<RunningSession>,
 }
 
 /// A saved running order.
@@ -735,6 +739,61 @@ pub struct CreateSession {
     /// in. Off by default.
     #[serde(default)]
     pub anonymous_control: bool,
+    /// The running order that is presented, where it is one of the tenant's.
+    #[serde(default)]
+    pub selection: Option<Uuid>,
+    /// Which members may do what. The tenant's defaults where nothing is said.
+    #[serde(default)]
+    pub permissions: Option<Vec<SessionPermission>>,
+}
+
+/// What can be changed about a session that is open.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateSession {
+    /// The running order it belongs to; `null` for none.
+    pub selection: Option<Uuid>,
+}
+
+/// Whom a [`SessionPermission`] is for.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(tag = "type", content = "uuid", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum SessionGrantee {
+    /// Every member of the tenant.
+    Everyone,
+    User(Uuid),
+    Group(Uuid),
+}
+
+/// What somebody may do with a session. Whoever is named more than once — as
+/// a member, in a group, as one of everybody — may do the most of it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SessionPermission {
+    pub grantee: SessionGrantee,
+    /// The member's or group's name, for showing the list. Not read by the
+    /// server.
+    #[serde(default)]
+    pub grantee_name: String,
+    pub access: SessionAccess,
+}
+
+/// A presentation that is running, as a running order names it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RunningSession {
+    pub session: Uuid,
+    pub name: String,
+    pub owner: UserRef,
+    /// What the asking user may do with it, and nothing where they may not
+    /// even watch.
+    #[serde(default)]
+    pub access: Option<SessionAccess>,
+    /// The address for members, where the asking user may use it. See
+    /// [`SessionInfo::member_link`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_link: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -757,14 +816,35 @@ pub struct SessionInfo {
     pub watch_link: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control_link: Option<String>,
+    /// The address for members. It opens the session to whoever is logged in
+    /// and may join, and lets them do what their permission says; to anybody
+    /// else it leads nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_link: Option<String>,
+    /// What the asking user may do.
+    #[serde(default)]
+    pub access: SessionAccess,
+    /// The running order it belongs to.
+    #[serde(default)]
+    pub selection: Option<Uuid>,
 }
 
-/// What a link to a session lets its holder do.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+/// What somebody may do with a session, each including what is before it.
+///
+/// The team view shows more of the presentation than the room sees, but the
+/// server does not look into what it passes on: a watcher's program is sent
+/// the same. `Team` decides what is offered to somebody, not what a program
+/// written for the purpose could find out.
+#[derive(
+    Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SessionAccess {
+    #[default]
     Watch,
+    /// Follow the presentation in the team view.
+    Team,
     Control,
 }
 

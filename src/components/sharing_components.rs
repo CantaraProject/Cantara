@@ -743,6 +743,8 @@ async fn start_session(
             &cantara_api::CreateSession {
                 name,
                 anonymous_control,
+                selection: None,
+                permissions: None,
             },
         )
         .await

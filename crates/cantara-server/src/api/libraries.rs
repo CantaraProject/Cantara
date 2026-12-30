@@ -3,7 +3,8 @@
 use axum::Json;
 use axum::extract::{Multipart, Path, Query, Request, State};
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, ETAG, X_CONTENT_TYPE_OPTIONS,
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, ETAG, IF_NONE_MATCH,
+    X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -548,6 +549,16 @@ pub async fn serve_blob(
     file_name: &str,
     request: Request,
 ) -> AppResult<Response> {
+    let etag = format!("\"{sha256}\"");
+    // A program that has shown it before keeps it, and asks whether it is
+    // still the same.
+    if request
+        .headers()
+        .get(IF_NONE_MATCH)
+        .is_some_and(|known| known.as_bytes() == etag.as_bytes())
+    {
+        return Ok(StatusCode::NOT_MODIFIED.into_response());
+    }
     let mime = mime_guess::from_path(file_name).first_or_octet_stream();
     let mut response = state.blobs.serve(sha256, mime.as_ref(), request).await?;
     let headers = response.headers_mut();
@@ -555,7 +566,7 @@ pub async fn serve_blob(
         CACHE_CONTROL,
         HeaderValue::from_static("private, max-age=31536000, immutable"),
     );
-    if let Ok(etag) = HeaderValue::from_str(&format!("\"{sha256}\"")) {
+    if let Ok(etag) = HeaderValue::from_str(&etag) {
         headers.insert(ETAG, etag);
     }
     // What is served here was uploaded by somebody, and it is served from the

@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use cantara_api::{
     CreateSession, ResourceKind, Role, SessionAccess, SessionClientMessage, SessionInfo,
-    SessionLink, SessionServerMessage, UserRef,
+    SessionLink, SessionPermission, SessionServerMessage, UpdateSession, UserRef,
 };
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
@@ -16,8 +16,9 @@ use serde::Deserialize;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::api::grants::{require, resource_role};
-use crate::auth::{CurrentUser, MaybeUser, member, origin_of, user_of_headers};
+use crate::api::grants::require;
+use crate::api::session_permissions::{self, Rights, require_rights, rights};
+use crate::auth::{CurrentUser, MaybeUser, Member, member, origin_of, user_of_headers};
 use crate::error::{AppError, AppResult};
 use crate::live::{Event, Live};
 use crate::quota;
@@ -35,11 +36,12 @@ type SessionRow = (
     bool,
     String,
     String,
+    Option<Uuid>,
 );
 
 const SESSION_QUERY: &str =
     "SELECT s.uuid, s.name, u.uuid, u.display_name, s.created_at, s.revision,
-            s.state IS NOT NULL, s.anonymous_control, s.watch_token, s.control_token
+            s.state IS NOT NULL, s.anonymous_control, s.watch_token, s.control_token, s.selection_uuid
        FROM sessions s LEFT JOIN users u ON u.uuid = s.owner_uuid
       WHERE s.tenant_uuid = $1 AND s.ended_at IS NULL";
 
@@ -47,7 +49,13 @@ fn link(state: &AppState, token: &str) -> String {
     format!("{}/s/{token}", state.config.public_url)
 }
 
-fn info(state: &AppState, row: SessionRow, role: Role) -> SessionInfo {
+/// The address of a session for the tenant's members: named by its id, which
+/// opens nothing by itself.
+pub fn member_link(state: &AppState, session: Uuid) -> String {
+    link(state, &session.to_string())
+}
+
+fn info(state: &AppState, row: SessionRow, rights: Rights) -> SessionInfo {
     let (
         uuid,
         name,
@@ -59,8 +67,9 @@ fn info(state: &AppState, row: SessionRow, role: Role) -> SessionInfo {
         anonymous_control,
         watch,
         control,
+        selection,
     ) = row;
-    let shareable = role == Role::Manage;
+    let shareable = rights.role == Role::Manage;
     SessionInfo {
         uuid,
         name,
@@ -73,9 +82,12 @@ fn info(state: &AppState, row: SessionRow, role: Role) -> SessionInfo {
         running,
         anonymous_control,
         viewers: state.live.viewers(uuid),
-        role,
+        role: rights.role,
         watch_link: shareable.then(|| link(state, &watch)),
         control_link: shareable.then(|| link(state, &control)),
+        member_link: Some(member_link(state, uuid)),
+        access: rights.access,
+        selection,
     }
 }
 
@@ -83,7 +95,7 @@ async fn session_info(
     state: &AppState,
     tenant: Uuid,
     session: Uuid,
-    role: Role,
+    rights: Rights,
 ) -> AppResult<SessionInfo> {
     let row: SessionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SESSION_QUERY} AND s.uuid = $2"
@@ -92,7 +104,7 @@ async fn session_info(
     .bind(session)
     .fetch_one(&state.db)
     .await?;
-    Ok(info(state, row, role))
+    Ok(info(state, row, rights))
 }
 
 /// The presentations running in the tenant that the user may watch.
@@ -112,8 +124,8 @@ pub async fn list(
     .await?;
     let mut sessions = Vec::new();
     for row in rows {
-        if let Some(role) = resource_role(&state, &member, ResourceKind::Session, row.0).await? {
-            sessions.push(info(&state, row, role));
+        if let Some(rights) = rights(&state, &member, row.0).await? {
+            sessions.push(info(&state, row, rights));
         }
     }
     Ok(Json(sessions))
@@ -128,9 +140,12 @@ pub async fn create(
     Path(tenant): Path<Uuid>,
     Json(request): Json<CreateSession>,
 ) -> AppResult<Json<SessionInfo>> {
-    member(&state, &user, tenant).await?;
+    let member = member(&state, &user, tenant).await?;
     if !state.config.sharing_enabled {
         return Err(AppError::Forbidden);
+    }
+    if let Some(selection) = request.selection {
+        require_selection(&state, &member, selection).await?;
     }
     let name = if request.name.trim().is_empty() {
         "Präsentation"
@@ -138,9 +153,10 @@ pub async fn create(
         request.name.trim()
     };
     let uuid = Uuid::now_v7();
+    let mut tx = state.db.begin().await?;
     sqlx::query(
-        "INSERT INTO sessions (uuid, tenant_uuid, owner_uuid, name, anonymous_control, watch_token, control_token)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO sessions (uuid, tenant_uuid, owner_uuid, name, anonymous_control, watch_token, control_token, selection_uuid)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(uuid)
     .bind(tenant)
@@ -149,10 +165,91 @@ pub async fn create(
     .bind(request.anonymous_control)
     .bind(random_token()?)
     .bind(random_token()?)
-    .execute(&state.db)
+    .bind(request.selection)
+    .execute(&mut *tx)
     .await?;
+    match &request.permissions {
+        Some(permissions) => {
+            session_permissions::write(&mut tx, tenant, Some(uuid), permissions).await?;
+        }
+        None => session_permissions::copy_defaults(&mut tx, tenant, uuid).await?,
+    }
+    tx.commit().await?;
     Ok(Json(
-        session_info(&state, tenant, uuid, Role::Manage).await?,
+        session_info(&state, tenant, uuid, Rights::OWNER).await?,
+    ))
+}
+
+/// A presentation belongs to a running order of its own tenant that whoever
+/// presents it can see.
+async fn require_selection(state: &AppState, member: &Member, selection: Uuid) -> AppResult<()> {
+    require(
+        state,
+        member,
+        ResourceKind::Selection,
+        selection,
+        Role::Read,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Assigns a session to a running order, or to none.
+#[utoipa::path(patch, path = "/tenants/{tenant}/sessions/{session}", tag = "sessions", request_body = UpdateSession,
+    params(("tenant" = Uuid, Path), ("session" = Uuid, Path)), responses((status = 200, body = SessionInfo)))]
+pub async fn update(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((tenant, session)): Path<(Uuid, Uuid)>,
+    Json(request): Json<UpdateSession>,
+) -> AppResult<Json<SessionInfo>> {
+    let member = member(&state, &user, tenant).await?;
+    let rights = require_rights(&state, &member, session, Role::Manage).await?;
+    if let Some(selection) = request.selection {
+        require_selection(&state, &member, selection).await?;
+    }
+    sqlx::query("UPDATE sessions SET selection_uuid = $3 WHERE uuid = $1 AND tenant_uuid = $2")
+        .bind(session)
+        .bind(tenant)
+        .bind(request.selection)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(session_info(&state, tenant, session, rights).await?))
+}
+
+/// What the tenant's members may do with a session.
+#[utoipa::path(get, path = "/tenants/{tenant}/sessions/{session}/permissions", tag = "sessions",
+    params(("tenant" = Uuid, Path), ("session" = Uuid, Path)), responses((status = 200, body = [SessionPermission])))]
+pub async fn permissions(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((tenant, session)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<Vec<SessionPermission>>> {
+    let member = member(&state, &user, tenant).await?;
+    require_rights(&state, &member, session, Role::Manage).await?;
+    Ok(Json(
+        session_permissions::read(&state, tenant, Some(session)).await?,
+    ))
+}
+
+/// Replaces what the tenant's members may do with a session. Whoever is
+/// connected and may no longer be is disconnected.
+#[utoipa::path(put, path = "/tenants/{tenant}/sessions/{session}/permissions", tag = "sessions", request_body = Vec<SessionPermission>,
+    params(("tenant" = Uuid, Path), ("session" = Uuid, Path)), responses((status = 200, body = [SessionPermission])))]
+pub async fn save_permissions(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((tenant, session)): Path<(Uuid, Uuid)>,
+    Json(request): Json<Vec<SessionPermission>>,
+) -> AppResult<Json<Vec<SessionPermission>>> {
+    let member = member(&state, &user, tenant).await?;
+    require_rights(&state, &member, session, Role::Manage).await?;
+    let mut tx = state.db.begin().await?;
+    session_permissions::write(&mut tx, tenant, Some(session), &request).await?;
+    tx.commit().await?;
+    state.live.access_changed(session);
+    Ok(Json(
+        session_permissions::read(&state, tenant, Some(session)).await?,
     ))
 }
 
@@ -165,8 +262,8 @@ pub async fn get(
     Path((tenant, session)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<SessionInfo>> {
     let member = member(&state, &user, tenant).await?;
-    let role = require(&state, &member, ResourceKind::Session, session, Role::Read).await?;
-    Ok(Json(session_info(&state, tenant, session, role).await?))
+    let rights = require_rights(&state, &member, session, Role::Read).await?;
+    Ok(Json(session_info(&state, tenant, session, rights).await?))
 }
 
 /// Replaces both links; whoever held the old ones is shut out from the next
@@ -179,14 +276,7 @@ pub async fn renew_links(
     Path((tenant, session)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<SessionInfo>> {
     let member = member(&state, &user, tenant).await?;
-    require(
-        &state,
-        &member,
-        ResourceKind::Session,
-        session,
-        Role::Manage,
-    )
-    .await?;
+    let rights = require_rights(&state, &member, session, Role::Manage).await?;
     sqlx::query("UPDATE sessions SET watch_token = $3, control_token = $4 WHERE uuid = $1 AND tenant_uuid = $2")
         .bind(session)
         .bind(tenant)
@@ -196,9 +286,7 @@ pub async fn renew_links(
         .await?;
     // Whoever came in by an old link is out, not only kept from coming again.
     state.live.access_changed(session);
-    Ok(Json(
-        session_info(&state, tenant, session, Role::Manage).await?,
-    ))
+    Ok(Json(session_info(&state, tenant, session, rights).await?))
 }
 
 /// Ends the presentation for everybody.
@@ -210,14 +298,7 @@ pub async fn end(
     Path((tenant, session)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
     let member = member(&state, &user, tenant).await?;
-    require(
-        &state,
-        &member,
-        ResourceKind::Session,
-        session,
-        Role::Manage,
-    )
-    .await?;
+    require_rights(&state, &member, session, Role::Manage).await?;
     state.live.end(&state.db, session).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -250,13 +331,37 @@ async fn resolve_link(state: &AppState, token: &str) -> AppResult<LinkTarget> {
     })
 }
 
-/// What a session link leads to. Needs no login.
+/// The session a member's address names — see [`member_link`]. A link's token
+/// is never written like one.
+fn member_address(token: &str) -> Option<Uuid> {
+    Uuid::parse_str(token)
+        .ok()
+        .filter(|session| session.to_string() == token)
+}
+
+/// What a session link leads to. Needs no login, except for the address
+/// members use.
 #[utoipa::path(get, path = "/links/{token}", tag = "sessions",
     params(("token" = String, Path)), responses((status = 200, body = SessionLink)))]
 pub async fn link_info(
     State(state): State<AppState>,
+    user: MaybeUser,
     Path(token): Path<String>,
 ) -> AppResult<Json<SessionLink>> {
+    if let Some(session) = member_address(&token) {
+        let user = user.0.ok_or(AppError::Unauthorized)?;
+        let access = access_as_member(&state, &user, session).await?;
+        let name = sqlx::query_scalar("SELECT name FROM sessions WHERE uuid = $1")
+            .bind(session)
+            .fetch_one(&state.db)
+            .await?;
+        return Ok(Json(SessionLink {
+            session,
+            name,
+            access,
+            login_required: true,
+        }));
+    }
     let target = resolve_link(&state, &token).await?;
     Ok(Json(SessionLink {
         session: target.session,
@@ -316,7 +421,7 @@ async fn access_of(
         .is_some_and(|origin| origin != origin_of(&state.config.public_url));
     let user = if foreign { None } else { user.0 };
 
-    match link {
+    match link.filter(|token| member_address(token) != Some(session)) {
         Some(token) => {
             let target = resolve_link(state, token).await?;
             if target.session != session {
@@ -332,21 +437,26 @@ async fn access_of(
         }
         None => {
             let user = user.ok_or(AppError::Unauthorized)?;
-            let tenant: Uuid = sqlx::query_scalar(
-                "SELECT tenant_uuid FROM sessions WHERE uuid = $1 AND ended_at IS NULL",
-            )
+            access_as_member(state, &user, session).await
+        }
+    }
+}
+
+/// What `user` may do with a session as a member of its tenant.
+async fn access_as_member(
+    state: &AppState,
+    user: &CurrentUser,
+    session: Uuid,
+) -> AppResult<SessionAccess> {
+    let tenant: Uuid =
+        sqlx::query_scalar("SELECT tenant_uuid FROM sessions WHERE uuid = $1 AND ended_at IS NULL")
             .bind(session)
             .fetch_one(&state.db)
             .await?;
-            let member = member(state, &user, tenant).await?;
-            Ok(
-                match require(state, &member, ResourceKind::Session, session, Role::Read).await? {
-                    Role::Read => SessionAccess::Watch,
-                    Role::Write | Role::Manage => SessionAccess::Control,
-                },
-            )
-        }
-    }
+    let member = member(state, user, tenant).await?;
+    Ok(require_rights(state, &member, session, Role::Read)
+        .await?
+        .access)
 }
 
 /// Hands a picture or document the presentation shows to the server, under

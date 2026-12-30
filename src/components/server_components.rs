@@ -1366,6 +1366,7 @@ mod tests {
                 updated_at: Default::default(),
                 item_count: 5,
                 role: cantara_api::Role::Read,
+                running: Vec::new(),
             },
         };
         for query in [

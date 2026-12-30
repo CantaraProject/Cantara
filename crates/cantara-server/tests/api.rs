@@ -348,6 +348,22 @@ async fn a_song_is_stored_versioned_and_synced() {
             .contains("immutable")
     );
 
+    // Whoever has it already is told so, and gets nothing.
+    let mut request = server
+        .request(
+            "GET",
+            &format!("{API_PREFIX}/tenants/{tenant}/versions/{first_version}/content"),
+            &admin,
+        )
+        .body(Body::empty())
+        .unwrap();
+    request
+        .headers_mut()
+        .insert(header::IF_NONE_MATCH, headers[header::ETAG].clone());
+    let (status, nothing, _) = server.send(request).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert!(nothing.is_empty());
+
     // The same file again is nothing new.
     let (_, again) = server
         .upload(
@@ -1778,6 +1794,240 @@ async fn the_web_build_is_sent_compressed_and_kept_by_the_browser() {
     // nor when it stands in for a file that is gone.
     assert_eq!(get("/s/a-link").await, ("gzip".into(), asked.clone()));
     assert_eq!(get("/assets/old-dxh0.js").await, ("gzip".into(), asked));
+}
+
+/// The name of a shared presentation leads to it for the members who may join,
+/// as far as they may.
+#[tokio::test]
+async fn members_join_a_presentation_as_far_as_they_may() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let (berta, carl) = (
+        server.register("berta@example.org", "Berta").await,
+        server.register("carl@example.org", "Carl").await,
+    );
+    let berta_id = server.ok::<Me>("GET", "/me", &berta, None).await.user.uuid;
+    let everyone = |access: &str| json!({ "grantee": { "type": "everyone" }, "access": access });
+    let to_berta =
+        |access: &str| json!({ "grantee": { "type": "user", "uuid": berta_id }, "access": access });
+
+    // Only an admin says what holds where nothing else is said, and a
+    // presentation takes it with it when it is opened.
+    let defaults = format!("/tenants/{tenant}/session-permissions");
+    assert_eq!(
+        server
+            .status("PUT", &defaults, &berta, Some(json!([everyone("watch")])))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    let _: Vec<SessionPermission> = server
+        .ok("PUT", &defaults, &admin, Some(json!([everyone("team")])))
+        .await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Gottesdienst" })),
+        )
+        .await;
+    let _: Vec<SessionPermission> = server.ok("PUT", &defaults, &admin, Some(json!([]))).await;
+    let base = format!("/tenants/{tenant}/sessions/{}", session.uuid);
+    let of_berta: SessionInfo = server.ok("GET", &base, &berta, None).await;
+    assert_eq!(of_berta.access, SessionAccess::Team);
+    assert_eq!(of_berta.role, Role::Read);
+    assert!(of_berta.watch_link.is_none() && of_berta.control_link.is_none());
+
+    // The address for members says what each of them may do, and nothing to
+    // anybody else.
+    let address = of_berta.member_link.unwrap();
+    let token = address.rsplit('/').next().unwrap().to_string();
+    let link = format!("/links/{token}");
+    assert_eq!(
+        server.status("GET", &link, &As::Nobody, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+    let permissions = format!("{base}/permissions");
+    let _: Vec<SessionPermission> = server
+        .ok(
+            "PUT",
+            &permissions,
+            &admin,
+            Some(json!([to_berta("control")])),
+        )
+        .await;
+    let found: SessionLink = server.ok("GET", &link, &berta, None).await;
+    assert_eq!(found.access, SessionAccess::Control);
+    assert_eq!(
+        server.status("GET", &link, &carl, None).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        server.status("GET", &permissions, &berta, None).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Neither somebody named twice nor somebody from elsewhere is taken, and
+    // what was there stays.
+    let stranger =
+        json!({ "grantee": { "type": "group", "uuid": Uuid::now_v7() }, "access": "watch" });
+    for wrong in [
+        json!([everyone("watch"), everyone("control")]),
+        json!([everyone("watch"), stranger]),
+    ] {
+        assert_eq!(
+            server
+                .status("PUT", &permissions, &admin, Some(wrong))
+                .await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let left: Vec<SessionPermission> = server.ok("GET", &permissions, &admin, None).await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].grantee_name, "Berta");
+
+    // Pictures follow the same rule.
+    let media = format!(
+        "{API_PREFIX}/sessions/{}/media?path=a.png&link={token}",
+        session.uuid
+    );
+    for (who, status) in [
+        (&carl, StatusCode::NOT_FOUND),
+        (&berta, StatusCode::NO_CONTENT),
+    ] {
+        let request = server
+            .request("PUT", &media, who)
+            .body(Body::from("a"))
+            .unwrap();
+        assert_eq!(server.send(request).await.0, status);
+    }
+
+    // Whoever leaves takes nothing with them.
+    assert_eq!(
+        server
+            .status(
+                "DELETE",
+                &format!("/tenants/{tenant}/members/{berta_id}"),
+                &admin,
+                None
+            )
+            .await,
+        StatusCode::NO_CONTENT
+    );
+    let left: Vec<SessionPermission> = server.ok("GET", &permissions, &admin, None).await;
+    assert!(left.is_empty());
+}
+
+/// Whoever opens a running order sees that its presentation has begun, also
+/// where they may not join it.
+#[tokio::test]
+async fn a_running_order_knows_its_presentation() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let berta = server.register("berta@example.org", "Berta").await;
+    let berta_id = server.ok::<Me>("GET", "/me", &berta, None).await.user.uuid;
+    let selections = format!("/tenants/{tenant}/selections");
+    let selection: SelectionDetail = server
+        .ok(
+            "POST",
+            &selections,
+            &admin,
+            Some(json!({ "name": "Sonntag", "manifest": { "format": "cantara.selection", "items": [] } })),
+        )
+        .await;
+    let selection = selection.summary.uuid;
+    let sessions = format!("/tenants/{tenant}/sessions");
+
+    // Nobody assigns a presentation to a running order they cannot see.
+    assert_eq!(
+        server
+            .status(
+                "POST",
+                &sessions,
+                &berta,
+                Some(json!({ "name": "", "selection": selection }))
+            )
+            .await,
+        StatusCode::NOT_FOUND
+    );
+    let _: GrantInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/grants/selection/{selection}"),
+            &admin,
+            Some(json!({ "grantee": { "type": "user", "uuid": berta_id }, "role": "read" })),
+        )
+        .await;
+
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &sessions,
+            &admin,
+            Some(json!({ "name": "Gottesdienst" })),
+        )
+        .await;
+    let base = format!("{sessions}/{}", session.uuid);
+    let assigned: SessionInfo = server
+        .ok(
+            "PATCH",
+            &base,
+            &admin,
+            Some(json!({ "selection": selection })),
+        )
+        .await;
+    assert_eq!(assigned.selection, Some(selection));
+
+    let running = async |who: &As| -> Vec<RunningSession> {
+        let listed: Vec<SelectionSummary> = server.ok("GET", &selections, who, None).await;
+        let opened: SelectionDetail = server
+            .ok("GET", &format!("{selections}/{selection}"), who, None)
+            .await;
+        assert_eq!(listed[0].running, opened.summary.running);
+        opened.summary.running
+    };
+    // Opened, but nothing is shown yet.
+    assert!(running(&berta).await.is_empty());
+
+    let live = server
+        .state
+        .live
+        .get(&server.state.db, session.uuid)
+        .await
+        .unwrap();
+    live.replace(&server.state.db, json!({ "position": 0 }))
+        .await
+        .unwrap();
+    let seen = running(&berta).await;
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].name, "Gottesdienst");
+    assert_eq!((seen[0].access, &seen[0].member_link), (None, &None));
+
+    let _: Vec<SessionPermission> = server
+        .ok(
+            "PUT",
+            &format!("{base}/permissions"),
+            &admin,
+            Some(json!([{ "grantee": { "type": "everyone" }, "access": "team" }])),
+        )
+        .await;
+    let seen = running(&berta).await;
+    assert_eq!(seen[0].access, Some(SessionAccess::Team));
+    assert!(seen[0].member_link.is_some());
+    assert_eq!(
+        running(&admin).await[0].access,
+        Some(SessionAccess::Control)
+    );
+
+    // With the running order gone the presentation goes on by itself.
+    assert_eq!(
+        server
+            .status("DELETE", &format!("{selections}/{selection}"), &admin, None)
+            .await,
+        StatusCode::NO_CONTENT
+    );
+    let left: SessionInfo = server.ok("GET", &base, &admin, None).await;
+    assert_eq!(left.selection, None);
 }
 
 /// What somebody uploaded is served from the address people are logged in at,
