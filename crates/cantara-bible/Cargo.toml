@@ -1,0 +1,19 @@
+[package]
+name = "cantara-bible"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Reads Bible texts, aligns them verse by verse and divides passages into slides"
+repository = "https://github.com/CantaraProject/Cantara"
+
+# Compiled into the desktop program and the browser build alike, so nothing
+# here may depend on what does not build for `wasm32`.
+[dependencies]
+# Names of the books, how each language writes a reference, how many verses a
+# chapter has. MIT.
+bibleref = "0.4"
+quick-xml = "0.43"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+zip = "9"
