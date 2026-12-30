@@ -57,6 +57,9 @@ language_names:
   fi:
     en: Finnish
     de: Finnisch
+  fil:
+    en: Filipino
+    de: Filipino
   fr:
     en: French
     de: Französisch
@@ -99,9 +102,15 @@ language_names:
   ka:
     en: Georgian
     de: Georgisch
+  kmr:
+    en: Kurmanji
+    de: Kurmandschi
   ko:
     en: Korean
     de: Koreanisch
+  ku:
+    en: Kurdish
+    de: Kurdisch
   la:
     en: Latin
     de: Latein
@@ -135,6 +144,9 @@ language_names:
   no:
     en: Norwegian
     de: Norwegisch
+  pa:
+    en: Punjabi
+    de: Panjabi
   pl:
     en: Polish
     de: Polnisch
@@ -147,6 +159,9 @@ language_names:
   ru:
     en: Russian
     de: Russisch
+  si:
+    en: Sinhala
+    de: Singhalesisch
   sk:
     en: Slovak
     de: Slowakisch
