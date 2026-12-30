@@ -25,5 +25,6 @@
 # Local settings with passwords. deploy/.env.example shows what goes in one.
 .env
 
-# What deploy-webserver.sh builds from: a worktree and its stamps.
+# What deploy-webserver.sh builds from — a worktree and its stamps — and which
+# server it deploys to (webserver.env).
 /.deploy
