@@ -710,4 +710,18 @@ pub(crate) mod tests {
             "A/B: c"
         );
     }
+
+    /// Whether the catalogue is still right.
+    #[tokio::test]
+    #[ignore = "fetches every translation from eBible.org"]
+    async fn every_translation_of_the_catalogue_can_be_fetched() {
+        for entry in catalogue::ENTRIES {
+            let file = download(entry).await.expect(entry.id);
+            let name = format!("{}_usfm.zip", entry.slug);
+            let (name, kept) = prepare(&name, &file).expect(entry.id);
+            let bible = formats::read(&kept, &name).unwrap();
+            assert_eq!(bible.translation.id, entry.id);
+            assert_eq!(bible.books().len(), 66, "{}", entry.id);
+        }
+    }
 }

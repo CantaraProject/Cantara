@@ -27,6 +27,7 @@ pub mod formats;
 pub mod passage;
 pub mod reference;
 pub mod slide;
+mod tidy;
 pub mod versification;
 
 use serde::{Deserialize, Serialize};

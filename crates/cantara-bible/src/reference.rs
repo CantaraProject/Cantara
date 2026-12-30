@@ -88,9 +88,40 @@ pub fn book_name(language: &str, book: u8, own_name: Option<&str>) -> String {
         known(language)?.long_names.get(&book)?.first().cloned()
     };
     named(language)
-        .or_else(|| own_name.map(str::to_string))
+        .or_else(|| own_name.map(|name| as_in_a_sentence(name, language)))
         .or_else(|| named("en"))
         .unwrap_or_default()
+}
+
+/// A name as files have it, fit for a reference: *1 MOSEBOG* is *1 Mosebog*,
+/// and *1Yohana 1* does not end with the number of the first chapter.
+fn as_in_a_sentence(name: &str, language: &str) -> String {
+    let name = match name.rsplit_once(' ') {
+        Some((before, last))
+            if name.starts_with(|c: char| c.is_ascii_digit())
+                && before.contains(char::is_alphabetic)
+                && last.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            before
+        }
+        _ => name,
+    };
+    if name.chars().any(char::is_lowercase) || !name.chars().any(char::is_uppercase) {
+        return name.to_string();
+    }
+    let turkish = primary(language) == "tr";
+    let mut in_word = false;
+    let mut written = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            c if !in_word => written.push(c),
+            'I' if turkish => written.push('ı'),
+            'İ' if turkish => written.push('i'),
+            c => written.extend(c.to_lowercase()),
+        }
+        in_word = c.is_alphabetic();
+    }
+    written
 }
 
 /// The language whose names of the books these are, if most of them are.
@@ -379,6 +410,19 @@ mod tests {
             "Johannesevangeliet 3:16"
         );
         assert_eq!(cited(&swedish, "Psaltaren 23"), "Psaltaren 23");
+    }
+
+    #[test]
+    fn names_in_capitals_are_set_as_others() {
+        for (name, language, set) in [
+            ("1 MOSEBOG", "da", "1 Mosebog"),
+            ("YARATILIŞ", "tr", "Yaratılış"),
+            ("1Yohana 1", "sw", "1Yohana"),
+            ("От Иоанна", "ru", "От Иоанна"),
+            ("創世記", "ja", "創世記"),
+        ] {
+            assert_eq!(as_in_a_sentence(name, language), set);
+        }
     }
 
     #[test]

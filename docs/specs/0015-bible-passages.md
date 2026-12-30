@@ -62,6 +62,15 @@ A passage is chosen in the numbering of the first translation. The others show
 the same text, and each says in its own caption what the passage is called
 there: *Psalm 51,3* beside *Psalm 51:1*.
 
+Files of eBible.org often number the verses as English Bibles do and write the
+translation's own number into the text: *[3:20]* before Malachi 4:2 in Luther's
+Bible. Where a file does that throughout, the verse gets its own number back
+and the mark is left out, and so are references and notes among the words. In
+Luther's Bible of 1912 the psalms are not marked. Their titles are counted
+there all the same, as in print; because the file does not say where a title
+ends, the first verse is then *1–3* in Psalm 51. All 32 entries of the
+catalogue were read and compared this way.
+
 ## The element holds its text
 
 A passage in a running order is saved with its verses (`bible` in the

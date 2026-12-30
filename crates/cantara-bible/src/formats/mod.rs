@@ -4,7 +4,7 @@ mod json;
 mod osis;
 mod usfm;
 
-use crate::{Bible, builder::Builder, catalogue, reference};
+use crate::{Bible, builder::Builder, catalogue, reference, tidy};
 use std::io::{Cursor, Read};
 use thiserror::Error;
 
@@ -129,7 +129,11 @@ fn finish(
             .unwrap_or_default()
             .to_string();
     }
-    let bible = Bible::new(translation, builder.book_names, builder.verses);
+    let mut verses = tidy::tidy(builder.verses);
+    if translation.id == "LUT1912" {
+        verses = tidy::count_titles(verses);
+    }
+    let bible = Bible::new(translation, builder.book_names, verses);
     if bible.verses().is_empty() {
         return Err(FormatError::NoVerses);
     }

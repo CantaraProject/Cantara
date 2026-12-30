@@ -149,7 +149,7 @@ pub(crate) fn BiblePicker(selected_items: Signal<Vec<SelectedItemRepresentation>
         first
             .chapter(stretch.book, chapter)
             .iter()
-            .map(|verse| verse.verse)
+            .flat_map(|verse| verse.verse..=verse.last())
             .collect()
     };
     let chapters = first.chapters_of(stretch.book);
