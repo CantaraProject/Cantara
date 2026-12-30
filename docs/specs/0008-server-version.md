@@ -366,6 +366,8 @@ projector somewhere else) and controlling (the console).
   anonymous control. Sharing with users and groups puts the session on their
   start page while it runs.
 * The LAN stream and remote console stay as they are. A session is additive.
+* Who among the members may do what, and which running order a session belongs
+  to, came later: [0014](0014-remote-presentations.md).
 
 **Answer:** The existing presentation sharing feature (without central server) should remain, running a presentation on a server ans sharing it from there should be added additionally.
 
