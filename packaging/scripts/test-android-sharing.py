@@ -275,6 +275,8 @@ def test(apk):
     tap("Choose a folder")
     tap("Cancel", between=scroll_down)
     tap("Next")
+    # The public song repositories, and the last page.
+    tap("Next")
     tap("Next")
 
     # The options are the last of three panels, and sharing is at their end.
