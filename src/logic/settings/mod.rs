@@ -219,6 +219,10 @@ pub struct Settings {
     #[serde(default = "default_notation_size")]
     pub song_text_size: u16,
 
+    /// How Bible passages are shown and read.
+    #[serde(default)]
+    pub bible: crate::logic::bible::BibleSettings,
+
     /// Whether notes are shown as digits (jianpu) rather than as a staff
     /// wherever they are not on a slide. What the slides show is decided by
     /// [`SlideSettings::jianpu`].
@@ -344,6 +348,7 @@ impl Default for Settings {
             detail_list_percent: default_detail_list_percent(),
             notation_size: default_notation_size(),
             song_text_size: default_notation_size(),
+            bible: Default::default(),
             jianpu: false,
             notation_title: false,
             print: Default::default(),
@@ -727,6 +732,8 @@ impl Settings {
                 LibraryCopy::new(file, origin.clone())
             }));
         }
+        // The translations of the Bible that belong to no repository.
+        copies.extend(crate::logic::bible::own::copies().await);
         crate::logic::library::identify(&mut copies);
 
         copies

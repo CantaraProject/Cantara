@@ -1,6 +1,6 @@
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{
-    ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, PresentationIcon, VideoIcon,
+    BibleIcon, ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, PresentationIcon, VideoIcon,
 };
 use crate::logic::reorder::{Layout, move_into_gap};
 use crate::logic::settings::{SelectionSidebarType, default_sidebar_order, use_settings};
@@ -81,6 +81,7 @@ pub(crate) fn SelectionFilterSideBar(active_selection: Signal<SelectionSidebarTy
                                 SelectionSidebarType::Presentations => rsx! { PresentationIcon {} },
                                 SelectionSidebarType::Markdown => rsx! { MarkdownIcon {} },
                                 SelectionSidebarType::Videos => rsx! { VideoIcon {} },
+                                SelectionSidebarType::Bible => rsx! { BibleIcon {} },
                             }
                         }
                     }

@@ -1,4 +1,5 @@
 use super::element_menu::ElementMenu;
+use crate::components::bible_components::{BibleName, BiblePicker, NoBibleHint, take_in};
 use crate::components::icons::{FaCloud, FaLaptop, Icon, TrebleClef};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::{use_library_copies, use_library_loading};
@@ -100,6 +101,17 @@ pub(crate) fn SourceItems(
                 MarkdownSourceItems { source_files, active_detailed_item_id, selected_items, click_action }
             };
         }
+        // A passage is chosen, and a translation is opened to read in it.
+        SelectionSidebarType::Bible => {
+            return match click_action {
+                ItemClickAction::AddToSelection => rsx! {
+                    BiblePicker { selected_items }
+                },
+                ItemClickAction::OpenDetail => rsx! {
+                    BibleSourceItems { source_files, active_detailed_item_id, selected_items, click_action }
+                },
+            };
+        }
         SelectionSidebarType::Songs => SourceFileType::Song,
         SelectionSidebarType::Pdfs => SourceFileType::Pdf,
         SelectionSidebarType::Videos => SourceFileType::Video,
@@ -129,6 +141,34 @@ pub(crate) fn SourceItems(
                             crate::components::shared_components::VideoIcon {}
                         }
                     }),
+                }
+            }
+        }
+    }
+}
+
+/// The translations of the Bible in the library.
+#[component]
+fn BibleSourceItems(
+    source_files: Signal<Vec<SourceFile>>,
+    active_detailed_item_id: Signal<Option<usize>>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
+    click_action: ItemClickAction,
+) -> Element {
+    rsx! {
+        div { class: "scrollable-container",
+            NoBibleHint {}
+            for id in positions_of(&source_files.read(), SourceFileType::Bible) {
+                SourceItem {
+                    key: "{id}",
+                    id,
+                    source_files,
+                    active_detailed_item_id,
+                    selected_items,
+                    click_action,
+                    if let Some(file) = source_files.read().get(id).cloned() {
+                        BibleName { file }
+                    }
                 }
             }
         }
@@ -475,6 +515,7 @@ pub(crate) fn SourceDetailView(
                                     SourceFileType::Video => t!("general.video").to_string(),
                                     SourceFileType::Pdf => t!("general.pdf").to_string(),
                                     SourceFileType::Markdown => t!("general.markdown").to_string(),
+                                    SourceFileType::Bible => t!("bible.title").to_string(),
                                 }
                             }
                         }
@@ -530,6 +571,10 @@ pub(crate) async fn add_file(
     let Some(file_type) = SourceFileType::of(&file_name) else {
         return Err(t!("detail.add_unknown_kind").to_string());
     };
+    if file_type == SourceFileType::Bible {
+        let bytes = file.read_bytes().await.map_err(|error| error.to_string())?;
+        return take_in(&file_name, &bytes, source_files).await;
+    }
 
     // Where there is a file system, the file is used where it lies …
     #[cfg(not(target_arch = "wasm32"))]
@@ -613,6 +658,19 @@ pub(crate) fn add_file_at_path(
         log::info!("Skipping dropped file with unsupported extension: {file_name}");
         return false;
     };
+    if file_type == SourceFileType::Bible {
+        let name = file_name.to_string();
+        spawn(async move {
+            let taken = match std::fs::read(&file_path) {
+                Ok(bytes) => take_in(&name, &bytes, source_files).await,
+                Err(error) => Err(error.to_string()),
+            };
+            if let Err(problem) = taken {
+                log::warn!("'{name}' was not added: {problem}");
+            }
+        });
+        return true;
+    }
     let stem = SourceFileType::display_name(file_name);
     // Where the file already lies is where it stays, so nothing about
     // it has to be read to add it — and a dropped video is not read at

@@ -3031,7 +3031,7 @@ async fn an_organisation_says_how_large_its_files_may_be() {
     let path = format!("/tenants/{tenant}/upload-limits");
     let limits: Vec<UploadLimit> = server.ok("GET", &path, &admin, None).await;
     let of = |limits: &[UploadLimit], kind| *limits.iter().find(|l| l.kind == kind).unwrap();
-    assert_eq!(limits.len(), 6);
+    assert_eq!(limits.len(), ItemKind::KNOWN.len());
     assert_eq!(of(&limits, ItemKind::Song).default_bytes, 5 * 1024 * 1024);
     assert_eq!(of(&limits, ItemKind::Song).bytes, None);
 

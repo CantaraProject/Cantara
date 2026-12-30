@@ -225,9 +225,9 @@ impl Shows {
             }
             SlideContent::Video(video) => Shows::Video(video.video_path.clone()),
             SlideContent::Title(title) => Shows::Words(lines(&title.title_text)),
-            SlideContent::SingleLanguageMainContent(main) => {
-                Shows::Words(lines(&main.clone().main_text()))
-            }
+            SlideContent::SingleLanguageMainContent(main) => Shows::Words(lines(
+                &crate::logic::bible::words_of(&main.clone().main_text()),
+            )),
             SlideContent::MultiLanguageMainContent(multi) => Shows::Words(
                 multi
                     .main_text_list

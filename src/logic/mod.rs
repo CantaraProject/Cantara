@@ -58,6 +58,8 @@
 //! ```
 
 pub mod settings;
+// Bible passages in the running order, and the translations they are from.
+pub mod bible;
 // Replacing a file in one step, so that an interrupted write cannot leave the
 // settings half written. A browser keeps them in local storage instead.
 #[cfg(not(target_arch = "wasm32"))]

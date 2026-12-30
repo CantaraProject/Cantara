@@ -33,6 +33,8 @@ pub enum DetailSubject {
     Markdown(SourceFile),
     /// A video, played from the pane.
     Video(SourceFile),
+    /// A translation of the Bible, to read in.
+    Bible(SourceFile),
 }
 
 /// Whether the detail view is showing an element or editing it.
@@ -91,6 +93,7 @@ impl DetailSubject {
             // being presented while it plays — the running order is not
             // running — so there is no second player making sound over it.
             SourceFileType::Video => Some(DetailSubject::Video(file.clone())),
+            SourceFileType::Bible => Some(DetailSubject::Bible(file.clone())),
             SourceFileType::Presentation => Some(DetailSubject::Presentation(file.clone())),
         }
     }
@@ -103,7 +106,8 @@ impl DetailSubject {
             | DetailSubject::Pdf(file)
             | DetailSubject::Presentation(file)
             | DetailSubject::Markdown(file)
-            | DetailSubject::Video(file) => file,
+            | DetailSubject::Video(file)
+            | DetailSubject::Bible(file) => file,
         }
     }
 
@@ -117,6 +121,7 @@ impl DetailSubject {
                 &[DetailTab::Preview]
             }
             DetailSubject::Markdown(_) | DetailSubject::Video(_) => &[DetailTab::Preview],
+            DetailSubject::Bible(_) => &[DetailTab::Text],
         }
     }
 
@@ -130,7 +135,8 @@ impl DetailSubject {
             DetailSubject::Image(_)
             | DetailSubject::Pdf(_)
             | DetailSubject::Presentation(_)
-            | DetailSubject::Video(_) => false,
+            | DetailSubject::Video(_)
+            | DetailSubject::Bible(_) => false,
         }
     }
 }

@@ -16,7 +16,7 @@ repository = "https://github.com/CantaraProject/Cantara"
 # see `docs/specs/0008-server-version.md`. A plain `cargo build` or `cargo test`
 # at the root still means the program alone; `--workspace` means all three.
 [workspace]
-members = ["crates/cantara-api", "crates/cantara-server"]
+members = ["crates/cantara-api", "crates/cantara-bible", "crates/cantara-server"]
 default-members = ["."]
 # The crates the Flatpak build finds next to the sources. cbindgen runs `cargo
 # metadata` in one of them, which refuses a crate that lies inside a workspace
@@ -44,6 +44,8 @@ cantara-songlib = "0.8.3"
 # What a Cantara server and this program say to one another — see
 # `docs/specs/0008-server-version.md`. Plain data, built on every target.
 cantara-api = { path = "crates/cantara-api" }
+# Bible texts: reading them, and dividing passages into slides.
+cantara-bible = { path = "crates/cantara-bible" }
 markdown = "1"
 # Takes everything that runs out of the HTML of a Markdown slide before it is
 # put into a page. 4.1 shares its HTML parser with Dioxus; 4.2 would bring a

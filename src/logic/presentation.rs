@@ -388,6 +388,8 @@ struct ElementContent {
 
 fn create_presentation_slides(
     selected_item: &SelectedItemRepresentation,
+    // What a passage of the Bible is divided by: as much as there is room for.
+    design: &PresentationDesign,
     default_song_slide_settings: &SlideSettings,
     tag_mappings: &[TagMapping],
 ) -> Result<ElementContent, Box<dyn Error>> {
@@ -418,6 +420,15 @@ fn create_presentation_slides(
         languages = read.languages;
         song = read.song;
         parts_of_slides = read.sung_parts;
+    }
+
+    if selected_item.source_file.file_type == SourceFileType::Bible {
+        // A whole translation is not an element; see [`crate::logic::bible`].
+        let passage = selected_item
+            .bible
+            .as_ref()
+            .ok_or("a Bible without a passage")?;
+        presentation.extend(crate::logic::bible::slides(passage, design));
     }
 
     if selected_item.source_file.file_type == SourceFileType::Image {
@@ -604,7 +615,19 @@ fn view_division_of(
         .or_else(|| view.design.clone())
         .filter(|design| design != projection_design);
 
-    // Only a song can be divided into slides two ways. A picture is one slide,
+    // A passage is divided by the room there is, which is another in a design
+    // of another size.
+    if let Some(passage) = &selected_item.bible {
+        let divided = design.as_ref().and_then(|design| {
+            crate::logic::bible::slides_of_view(passage, projection_design, design)
+        });
+        return match divided {
+            Some((slides, map)) => (design, Some(slides), map),
+            None => (design, None, Vec::new()),
+        };
+    }
+
+    // Beyond that, only a song can be divided into slides two ways. A picture is one slide,
     // a document is its pages, a markdown text is its `---` sections — no slide
     // setting moves any of those, and reading the file a second time to be told
     // so again costs a PDF its page count on every rebuild of the running
@@ -662,7 +685,7 @@ fn view_division_of(
         if same_as_projection(&attempt) {
             break;
         }
-        match create_presentation_slides(&item_of_view, &attempt, tag_mappings) {
+        match create_presentation_slides(&item_of_view, projection_design, &attempt, tag_mappings) {
             Ok(ElementContent { slides, .. }) if !slides.is_empty() => {
                 let map = map_slides(projection_slides, &slides);
                 if slides_nest(projection_slides, &slides) {
@@ -797,7 +820,12 @@ fn chapter_for(
         default_presentation_design,
         default_slide_settings,
     );
-    let content = create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)?;
+    let content = create_presentation_slides(
+        selected_item,
+        &used_presentation_design,
+        &used_slide_settings,
+        tag_mappings,
+    )?;
 
     Ok(assemble_chapter(
         selected_item,
@@ -826,8 +854,13 @@ fn preview_chapter(
         default_presentation_design,
         default_slide_settings,
     );
-    let content = create_presentation_slides(selected_item, &used_slide_settings, tag_mappings)
-        .unwrap_or_default();
+    let content = create_presentation_slides(
+        selected_item,
+        &used_presentation_design,
+        &used_slide_settings,
+        tag_mappings,
+    )
+    .unwrap_or_default();
 
     assemble_chapter(
         selected_item,
@@ -1322,8 +1355,13 @@ mod tests {
         slide_settings: &SlideSettings,
         tag_mappings: &[TagMapping],
     ) -> Result<Vec<Slide>, Box<dyn Error>> {
-        super::create_presentation_slides(selected_item, slide_settings, tag_mappings)
-            .map(|content| content.slides)
+        super::create_presentation_slides(
+            selected_item,
+            &PresentationDesign::default(),
+            slide_settings,
+            tag_mappings,
+        )
+        .map(|content| content.slides)
     }
 
     // ── What a damaged file does to a service ──────────────────────────
@@ -2341,6 +2379,7 @@ parts:
             pdf_pages: pattern.to_string(),
             video_settings: Default::default(),
             song_options: Default::default(),
+            bible: None,
         };
 
         let pages_of = |pattern: &str| -> Vec<String> {

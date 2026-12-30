@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::sourcefiles::SourceFileType;
 use super::states::SlideChapter;
 
 /// What an element is shown as.
@@ -205,13 +206,17 @@ impl Place {
 }
 
 /// What an element is recognised by after the presentation was updated, which
-/// gives every chapter a new id: its file, and the text of one that has none.
+/// gives every chapter a new id: its file, and the text of one that has none, or
+/// the passage it is.
 type ElementKey = (PathBuf, Option<String>);
 
 fn key_of(chapter: &SlideChapter) -> ElementKey {
     (
         chapter.source_file.path.clone(),
-        chapter.inline_markdown.clone(),
+        chapter.inline_markdown.clone().or_else(|| {
+            (chapter.source_file.file_type == SourceFileType::Bible)
+                .then(|| chapter.source_file.name.clone())
+        }),
     )
 }
 

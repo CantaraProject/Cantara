@@ -103,6 +103,7 @@ fn SettingsContent() -> Element {
         #[cfg(all(target_arch = "wasm32", feature = "server-client"))]
         JumpTarget::section("settings-account", t!("admin.account")),
         JumpTarget::section("settings-notation", t!("settings.notation_headline")),
+        JumpTarget::section("settings-bibles", t!("bible.title")),
         JumpTarget::section("settings-tag-mapping", t!("settings.tag_mapping_headline")),
         JumpTarget::section("settings-interface", t!("settings.interface_headline")),
         // Last, and nothing to configure: the way to the about page. It sits
@@ -170,6 +171,10 @@ fn SettingsContent() -> Element {
                     hr {}
                 }
                 section { id: "settings-notation", onclick: move |_| mark("settings-notation"), NotationSection {} }
+                hr {}
+                section { id: "settings-bibles", onclick: move |_| mark("settings-bibles"),
+                    super::bible_components::BibleSection {}
+                }
                 hr {}
                 section { id: "settings-tag-mapping", onclick: move |_| mark("settings-tag-mapping"), TagMappingSection {} }
 
@@ -893,6 +898,7 @@ fn DesignsByType() -> Element {
             SourceFileType::Markdown,
             t!("settings.source_type.markdown"),
         ),
+        (SourceFileType::Bible, t!("bible.title")),
     ];
 
     rsx! {

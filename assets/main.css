@@ -3531,3 +3531,204 @@ body {
     color: var(--pico-primary-inverse, #fff);
     font-size: 0.85rem;
 }
+
+/* The Bible: choosing a passage, reading, and the list of translations. */
+.bible-picker {
+    padding: 0 0.75rem 1rem;
+}
+
+.bible-picker select,
+.bible-picker input:not([type="checkbox"]) {
+    margin-bottom: 0.5rem;
+}
+
+.bible-from-to {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+    align-items: baseline;
+    column-gap: 0.5rem;
+}
+
+.bible-picker fieldset {
+    margin-bottom: 0.75rem;
+}
+
+.bible-order {
+    color: var(--pico-muted-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.bible-none {
+    padding: 1rem;
+    color: var(--pico-muted-color);
+}
+
+/* Text to read: a book face, lines of a length the eye finds back from, and
+   figures that stand in the line. */
+.bible-text {
+    font-family: "Literata", "Charter", "Iowan Old Style", "Palatino Linotype", Palatino,
+        "Noto Serif", Georgia, serif;
+    line-height: 1.6;
+    font-variant-numeric: oldstyle-nums;
+    font-kerning: normal;
+    hyphens: auto;
+    text-wrap: pretty;
+}
+
+.bible-text p {
+    margin: 0;
+    font-size: 1em;
+    color: inherit;
+}
+
+.bible-text .verse-number {
+    font-family: var(--pico-font-family, sans-serif);
+    font-size: 0.6em;
+    font-weight: 600;
+    line-height: 0;
+    font-variant-numeric: lining-nums;
+    color: var(--pico-muted-color);
+    margin-inline-end: 0.2em;
+    white-space: nowrap;
+}
+
+.bible-reader {
+    padding: 0 1rem 1rem;
+}
+
+.bible-reader-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.bible-reader-tools select,
+.bible-reader-tools details {
+    width: auto;
+    margin: 0;
+}
+
+.bible-beside ul {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.bible-page {
+    max-width: 38em;
+    margin: 1.5rem auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Beside each other, each needs its own width. */
+.bible-page:has(.bible-parallel) {
+    max-width: 72em;
+}
+
+.bible-page > header {
+    margin: 0 0 1.5em;
+    padding: 0;
+    background: none;
+    border: none;
+    text-align: center;
+}
+
+.bible-page h2 {
+    font-family: "Literata", "Charter", "Iowan Old Style", "Palatino Linotype", Palatino,
+        "Noto Serif", Georgia, serif;
+    font-size: 1.7em;
+    font-weight: 500;
+    margin: 0;
+}
+
+.bible-page-translation {
+    margin: 0;
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+}
+
+.bible-page h3 {
+    font-family: inherit;
+    font-size: 1.05em;
+    font-weight: 600;
+    margin: 1.4em 0 0.4em;
+    text-wrap: balance;
+}
+
+/* Paragraphs as in a book: indented, but for the first after a heading. */
+.bible-page section {
+    margin: 0;
+}
+
+.bible-page section + section > p:first-child {
+    text-indent: 1.4em;
+}
+
+.bible-parallel {
+    display: grid;
+    column-gap: 2em;
+    row-gap: 0.4em;
+}
+
+.bible-version-name {
+    font-family: var(--pico-font-family, sans-serif);
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+}
+
+.bible-row-start:not(:first-child) {
+    margin-top: 0.6em;
+}
+
+.bible-abbreviation {
+    font-family: var(--pico-font-family, sans-serif);
+    font-size: 0.65em;
+    color: var(--pico-muted-color);
+}
+
+.bible-picker .bible-text {
+    margin-top: 1rem;
+    font-size: 0.95em;
+}
+
+.bible-reader-turn {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    max-width: 38em;
+    margin: 0 auto;
+}
+
+.bible-modules {
+    padding: 0;
+}
+
+.bible-modules li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    list-style: none;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.bible-modules button {
+    width: auto;
+    margin: 0;
+    padding: 0 0.75rem;
+}
+
+.bible-catalogue {
+    display: flex;
+    gap: 0.5rem;
+    align-items: start;
+}
+
+.bible-catalogue > [role="button"],
+.bible-catalogue > button {
+    width: auto;
+    white-space: nowrap;
+}

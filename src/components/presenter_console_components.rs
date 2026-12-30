@@ -1122,7 +1122,18 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
         }
         SlideContent::SingleLanguageMainContent(main_slide) => {
             let text = main_slide.clone().main_text();
-            if let Some(html) = get_markdown_html(&text) {
+            if let Some(slide) = crate::logic::bible::slide_of(&text) {
+                rsx! {
+                    div { class: "slide-text-content",
+                        for (index , version) in slide.versions.iter().enumerate() {
+                            p { key: "{index}", dir: "auto", {version.plain()} }
+                            if !version.caption.is_empty() {
+                                p { key: "c{index}", dir: "auto", em { "{version.caption}" } }
+                            }
+                        }
+                    }
+                }
+            } else if let Some(html) = get_markdown_html(&text) {
                 let plain = html_to_plain_text(html);
                 rsx! {
                     div { class: "slide-text-content",

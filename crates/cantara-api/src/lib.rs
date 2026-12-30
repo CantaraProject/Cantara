@@ -496,6 +496,8 @@ pub enum ItemKind {
     /// A PowerPoint or OpenDocument presentation.
     Presentation,
     Markdown,
+    /// The text of a translation of the Bible.
+    Bible,
     /// Also what a kind is read as that this version does not know yet.
     #[serde(other)]
     Other,
@@ -503,13 +505,14 @@ pub enum ItemKind {
 
 impl ItemKind {
     /// Every kind there is a file for.
-    pub const KNOWN: [ItemKind; 6] = [
+    pub const KNOWN: [ItemKind; 7] = [
         ItemKind::Song,
         ItemKind::Image,
         ItemKind::Video,
         ItemKind::Pdf,
         ItemKind::Presentation,
         ItemKind::Markdown,
+        ItemKind::Bible,
     ];
 
     /// What a file name promises. Mirrors `SourceFileType::of` in the
@@ -540,6 +543,13 @@ impl ItemKind {
             (".webm", ItemKind::Video),
             (".ogv", ItemKind::Video),
             (".mov", ItemKind::Video),
+            (".bible.json", ItemKind::Bible),
+            (".osis.xml", ItemKind::Bible),
+            (".osis", ItemKind::Bible),
+            (".usfm.zip", ItemKind::Bible),
+            ("_usfm.zip", ItemKind::Bible),
+            (".usfm", ItemKind::Bible),
+            (".sfm", ItemKind::Bible),
         ];
         SUFFIXES
             .iter()
@@ -562,6 +572,7 @@ impl ItemKind {
             ItemKind::Pdf => "pdf",
             ItemKind::Presentation => "presentation",
             ItemKind::Markdown => "markdown",
+            ItemKind::Bible => "bible",
             ItemKind::Other => "other",
         }
     }
@@ -574,6 +585,7 @@ impl ItemKind {
             "pdf" => ItemKind::Pdf,
             "presentation" => ItemKind::Presentation,
             "markdown" => ItemKind::Markdown,
+            "bible" => ItemKind::Bible,
             _ => ItemKind::Other,
         }
     }

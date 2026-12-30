@@ -638,11 +638,11 @@ fn blocks_of(
         }
         SlideContent::SingleLanguageMainContent(main) => {
             let text = main.clone().main_text();
+            if let Some(slide) = crate::logic::bible::slide_of(&text) {
+                return words(bible_paragraphs(&slide, template, scale));
+            }
             // A Markdown slide keeps its text, but not its headings and lists.
-            let text = match crate::logic::presentation::get_markdown_html(&text) {
-                Some(html) => crate::logic::presentation::html_to_plain_text(html),
-                None => text,
-            };
+            let text = crate::logic::bible::words_of(&text);
             let mut paragraphs = vec![paragraph(&text, &main_font, scale)];
             if let Some(spoiler) = non_empty(&main.clone().spoiler_text()) {
                 paragraphs.push(below(&spoiler, &spoiler_font, distance));
@@ -734,6 +734,38 @@ fn blocks_of(
             staff_missing: false,
         },
     }
+}
+
+/// The text of a slide with Bible verses. Columns are not kept: translations
+/// stand below each other, each in its font.
+fn bible_paragraphs(
+    slide: &crate::logic::bible::BibleSlide,
+    template: &PresentationDesignTemplate,
+    scale: f64,
+) -> Vec<PptxParagraph> {
+    use crate::logic::bible::{fonts_of, heading_font};
+
+    let gap = 0.8 * points_of(&template.get_default_font().font_size) * scale;
+    let mut paragraphs = Vec::new();
+    let mut add = |text: &str, font: &FontRepresentation, size: f64, space: f64| {
+        if text.is_empty() {
+            return;
+        }
+        let mut paragraph = paragraph(text, font, scale * size);
+        if !paragraphs.is_empty() {
+            paragraph.space_before = space;
+        }
+        paragraphs.push(paragraph);
+    };
+    add(&slide.heading, &heading_font(template), slide.scale, 0.0);
+    let languages = slide.versions.iter().map(|v| v.language.as_str());
+    let fonts = fonts_of(template, slide.layout, languages);
+    for (version, font) in slide.versions.iter().zip(&fonts) {
+        add(&version.plain(), font, slide.scale, gap);
+        let meta_font = template.get_default_meta_font();
+        add(&version.caption, &meta_font, 1.0, gap * 0.4);
+    }
+    paragraphs
 }
 
 fn push_words(blocks: &mut Vec<Block>, paragraph: PptxParagraph) {

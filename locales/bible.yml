@@ -1,0 +1,103 @@
+# Passages of the Bible: choosing, showing and reading them, and where the
+# translations come from.
+_version: 2
+bible:
+  title:
+    en: Bible
+    de: Bibel
+  none:
+    en: There is no Bible translation in the library yet. You can add one in the settings.
+    de: In der Bibliothek ist noch keine Bibelübersetzung. In den Einstellungen lässt sich eine hinzufügen.
+  passage:
+    en: Bible passage
+    de: Bibelstelle
+  unknown_passage:
+    en: This passage was not found.
+    de: Diese Bibelstelle wurde nicht gefunden.
+  book:
+    en: Book
+    de: Buch
+  chapter:
+    en: Chapter
+    de: Kapitel
+  verse:
+    en: Verse
+    de: Vers
+  from:
+    en: from
+    de: von
+  to:
+    en: to
+    de: bis
+  translations:
+    en: Translations
+    de: Übersetzungen
+  arrangement:
+    en: Arrangement of the translations
+    de: Anordnung der Übersetzungen
+  side_by_side:
+    en: Side by side
+    de: Nebeneinander
+  stacked:
+    en: One below the other
+    de: Untereinander
+  show_reference:
+    en: Show the reference
+    de: Bibelstelle anzeigen
+  show_translation:
+    en: Show the name of the translation
+    de: Namen der Übersetzung anzeigen
+  show_numbers:
+    en: Show verse numbers
+    de: Versnummern anzeigen
+  most_verses:
+    en: Verses per slide at most
+    de: Maximale Verse pro Folie
+  title_slide:
+    en: Title (on a slide of its own)
+    de: Titel (auf eigener Folie)
+  heading:
+    en: Heading (above the text)
+    de: Überschrift (über dem Text)
+  optional:
+    en: optional
+    de: optional
+  as_fits:
+    en: as many as fit
+    de: so viele wie passen
+  add:
+    en: Add passage
+    de: Bibelstelle hinzufügen
+  beside:
+    en: Compare
+    de: Vergleichen
+  unreadable:
+    en: This file cannot be read as a Bible.
+    de: Diese Datei lässt sich nicht als Bibel lesen.
+  description:
+    en: The translations passages are taken from. Those that lie in a repository appear here by themselves.
+    de: Die Übersetzungen, aus denen Bibelstellen genommen werden. Was in einem Repository liegt, erscheint hier von selbst.
+  where_to:
+    en: Add new translations to
+    de: Neue Übersetzungen hinzufügen zu
+  this_device:
+    en: This device
+    de: Dieses Gerät
+  from_file:
+    en: Add from a file (USFM, OSIS or JSON)
+    de: Aus einer Datei hinzufügen (USFM, OSIS oder JSON)
+  from_catalogue:
+    en: Freely available translations from eBible.org
+    de: Frei verfügbare Übersetzungen von eBible.org
+  download:
+    en: Download
+    de: Herunterladen
+  by_hand:
+    en: In the browser, the file is only downloaded. Then add it above.
+    de: Im Browser wird die Datei nur heruntergeladen. Füge sie danach oben hinzu.
+  added:
+    en: "%{name} was added."
+    de: "%{name} wurde hinzugefügt."
+  not_added:
+    en: "%{name} could not be added: %{reason}"
+    de: "%{name} konnte nicht hinzugefügt werden: %{reason}"

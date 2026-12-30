@@ -157,6 +157,10 @@ pub enum SourceFileType {
 
     /// A Markdown document which Cantara can render and display
     Markdown,
+
+    /// The text of a translation of the Bible. As an element of the running
+    /// order, a passage from one or several of them.
+    Bible,
 }
 
 impl SourceFileType {
@@ -204,6 +208,15 @@ impl SourceFileType {
         (".webm", SourceFileType::Video),
         (".ogv", SourceFileType::Video),
         (".mov", SourceFileType::Video),
+        // Kept in step with `cantara_bible::formats::SUFFIXES` by a test. Not
+        // every `.json` or `.zip` is a Bible, so the endings say more.
+        (".bible.json", SourceFileType::Bible),
+        (".osis.xml", SourceFileType::Bible),
+        (".osis", SourceFileType::Bible),
+        (".usfm.zip", SourceFileType::Bible),
+        ("_usfm.zip", SourceFileType::Bible),
+        (".usfm", SourceFileType::Bible),
+        (".sfm", SourceFileType::Bible),
     ];
 
     /// What kind of content a file name promises, or `None` when Cantara does
@@ -227,10 +240,12 @@ impl SourceFileType {
     }
 
     /// The endings of all files Cantara can show, as a file dialog wants them:
-    /// without the dot, and of `.song.yml` only the last part.
+    /// without the dot, and of `.song.yml` only the last part. Without those
+    /// of Bibles: a whole one is not an element of a running order.
     pub fn extensions() -> Vec<&'static str> {
         let mut extensions: Vec<&str> = SourceFileType::SUFFIXES
             .iter()
+            .filter(|(_, kind)| *kind != SourceFileType::Bible)
             .filter_map(|(suffix, _)| suffix.rsplit('.').next())
             .collect();
         extensions.sort_unstable();
