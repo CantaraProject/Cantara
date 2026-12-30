@@ -228,16 +228,19 @@ impl TestServer {
     }
 
     async fn register(&self, email: &str, name: &str) -> As {
-        let _: Me = self
-            .ok(
-                "POST",
-                "/auth/register",
-                &As::Nobody,
-                Some(
-                    json!({ "email": email, "password": "a long password", "display_name": name }),
-                ),
-            )
-            .await;
+        // Without mail there is no link to open first.
+        let (app, _) = with_limits(self, |config| {
+            config.mail = cantara_server::config::MailConfig::Off;
+        });
+        let request = Request::post(format!("{API_PREFIX}/auth/register"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "email": email, "password": "a long password", "display_name": name })
+                    .to_string(),
+            ))
+            .unwrap();
+        let answer = app.oneshot(request).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK, "registration of {email}");
         self.login(email, "a long password").await
     }
 }
@@ -2732,4 +2735,724 @@ async fn a_presentation_is_told_in_messages_of_bounded_size() {
         .snapshot()
         .await;
     assert_eq!(revision, 4, "it was not taken");
+}
+
+// ── Found in the security audit ──────────────────────────────────────────────
+
+impl TestServer {
+    async fn form(
+        &self,
+        path: &str,
+        who: &As,
+        origin: Option<&str>,
+        fields: &[(&str, &str)],
+    ) -> (StatusCode, String, axum::http::HeaderMap) {
+        let mut request = self
+            .request("POST", path, who)
+            .header(header::HOST, "localhost:8080")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        if let Some(origin) = origin {
+            request = request.header(header::ORIGIN, origin);
+        }
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(fields)
+            .finish();
+        let (status, body, headers) = self.send(request.body(Body::from(body)).unwrap()).await;
+        (status, String::from_utf8_lossy(&body).into_owned(), headers)
+    }
+
+    /// The link in the newest message sent to `to`, once there are `count` of
+    /// them: they are sent after the answer has gone.
+    async fn mailed(&self, to: &str, count: usize) -> String {
+        for _ in 0..200 {
+            let mut mails: Vec<_> = std::fs::read_dir(self.mail.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            mails.sort();
+            let mails: Vec<String> = mails
+                .iter()
+                .map(|path| {
+                    std::fs::read_to_string(path)
+                        .unwrap()
+                        // Quoted-printable.
+                        .replace("=\r\n", "")
+                        .replace("=3D", "=")
+                })
+                .filter(|mail| mail.contains(&format!("To: {to}")))
+                .collect();
+            if mails.len() >= count {
+                let mail = mails.last().unwrap();
+                let start = mail.find("http://localhost:8080/").expect("a link");
+                return mail[start + "http://localhost:8080".len()..]
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .to_string();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("no message for {to}");
+    }
+}
+
+async fn user_uuid(server: &TestServer, who: &As) -> Uuid {
+    server.ok::<Me>("GET", "/me", who, None).await.user.uuid
+}
+
+#[tokio::test]
+async fn whoever_is_removed_does_not_come_back_by_an_invitation_of_theirs() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let groups: Vec<GroupInfo> = server
+        .ok("GET", &format!("/tenants/{tenant}/groups"), &admin, None)
+        .await;
+    let admins = groups.iter().find(|group| group.system).unwrap().uuid;
+
+    for (number, removed) in [true, false].into_iter().enumerate() {
+        let name = format!("bob{number}");
+        let bob = server.register(&format!("{name}@example.org"), &name).await;
+        let bob_uuid = user_uuid(&server, &bob).await;
+        let member = format!("/tenants/{tenant}/members/{bob_uuid}");
+        let make_admin = Some(json!({ "is_admin": true }));
+        server
+            .ok::<Value>("PATCH", &member, &admin, make_admin)
+            .await;
+        let invitation: InvitationInfo = server
+            .ok(
+                "POST",
+                &format!("/tenants/{tenant}/invitations"),
+                &bob,
+                Some(json!({ "email": "eve@example.org", "group": admins, "role": "manager" })),
+            )
+            .await;
+        let presented: SessionInfo = server
+            .ok(
+                "POST",
+                &format!("/tenants/{tenant}/sessions"),
+                &bob,
+                Some(json!({ "name": "Bobs", "anonymous_control": true })),
+            )
+            .await;
+
+        let (method, body) = if removed {
+            ("DELETE", None)
+        } else {
+            ("PATCH", Some(json!({ "is_admin": false })))
+        };
+        server.ok::<Value>(method, &member, &admin, body).await;
+
+        let link = invitation.link.unwrap();
+        let token = link.rsplit('/').next().unwrap();
+        assert_eq!(
+            server
+                .status("GET", &format!("/invitations/{token}"), &As::Nobody, None)
+                .await,
+            StatusCode::NOT_FOUND,
+            "removed: {removed}"
+        );
+        let control = presented.control_link.unwrap();
+        let control = control.rsplit('/').next().unwrap();
+        assert_eq!(
+            server
+                .status("GET", &format!("/links/{control}"), &As::Nobody, None)
+                .await,
+            if removed {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::OK
+            }
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_control_link_without_anonymous_control_takes_a_member() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "Gottesdienst" })),
+        )
+        .await;
+    let link = session.control_link.unwrap();
+    let link = link.rsplit('/').next().unwrap().to_string();
+    let member = server.register("mia@example.org", "Mia").await;
+    let gone = server.register("gone@example.org", "Gone").await;
+    let gone_uuid = user_uuid(&server, &gone).await;
+    server
+        .ok::<Value>(
+            "DELETE",
+            &format!("/tenants/{tenant}/members/{gone_uuid}"),
+            &admin,
+            None,
+        )
+        .await;
+
+    for (who, expected) in [
+        (&member, StatusCode::NO_CONTENT),
+        (&gone, StatusCode::FORBIDDEN),
+        (&As::Nobody, StatusCode::UNAUTHORIZED),
+    ] {
+        let request = server
+            .request(
+                "PUT",
+                &format!(
+                    "{API_PREFIX}/sessions/{}/media?path=a.png&link={link}",
+                    session.uuid
+                ),
+                who,
+            )
+            .body(Body::from("a picture"))
+            .unwrap();
+        assert_eq!(server.send(request).await.0, expected);
+        // The page of the link says so before it connects; whoever is not
+        // logged in is told to.
+        let page = match expected {
+            StatusCode::FORBIDDEN => StatusCode::FORBIDDEN,
+            _ => StatusCode::OK,
+        };
+        assert_eq!(
+            server
+                .status("GET", &format!("/links/{link}"), who, None)
+                .await,
+            page
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_form_from_another_site_logs_nobody_in() {
+    let Some(server) = server().await else { return };
+    let fields = [
+        ("email", "admin@example.org"),
+        ("password", "admin-password"),
+        ("next", "/\t/evil.example"),
+    ];
+    for origin in ["https://evil.example", "null"] {
+        let (status, _, headers) = server
+            .form("/login", &As::Nobody, Some(origin), &fields)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!headers.contains_key(header::SET_COOKIE));
+        let (status, ..) = server
+            .form(
+                "/register",
+                &As::Nobody,
+                Some(origin),
+                &[
+                    ("email", "x@example.org"),
+                    ("password", "a long password"),
+                    ("display_name", "X"),
+                ],
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    for origin in [None, Some("http://localhost:8080")] {
+        let (status, _, headers) = server.form("/login", &As::Nobody, origin, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(headers.contains_key(header::SET_COOKIE));
+        assert_eq!(headers[header::LOCATION], "/");
+    }
+}
+
+/// Asks for a device code and approves it as `user`.
+async fn approved_device(server: &TestServer, user: &As) -> String {
+    let device: DeviceAuthorization = server
+        .ok(
+            "POST",
+            "/auth/device",
+            &As::Nobody,
+            Some(json!({ "client_id": DESKTOP_CLIENT_ID })),
+        )
+        .await;
+    let (status, page, _) = server
+        .form(
+            "/device",
+            user,
+            None,
+            &[("user_code", &device.user_code), ("decision", "allow")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("Verbunden"), "{page}");
+    device.device_code
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_code_is_one_token_and_none_after_a_new_password() {
+    let Some(server) = server().await else { return };
+    let user = server.register("dan@example.org", "Dan").await;
+    let exchange = |code: &str| {
+        Request::post(format!("{API_PREFIX}/auth/device/token"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "device_code": code }).to_string()))
+            .unwrap()
+    };
+
+    let code = approved_device(&server, &user).await;
+    let mut sent = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let app = server.app.clone();
+        let request = exchange(&code);
+        sent.spawn(async move { app.oneshot(request).await.unwrap().status() });
+    }
+    let let_in = sent
+        .join_all()
+        .await
+        .into_iter()
+        .filter(|status| *status == StatusCode::OK)
+        .count();
+    assert_eq!(let_in, 1);
+
+    let code = approved_device(&server, &user).await;
+    server
+        .ok::<Value>(
+            "PATCH",
+            "/me",
+            &user,
+            Some(json!({ "password": "another long one", "current_password": "a long password" })),
+        )
+        .await;
+    assert_eq!(
+        server.send(exchange(&code)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn an_organisation_says_how_large_its_files_may_be() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let path = format!("/tenants/{tenant}/upload-limits");
+    let limits: Vec<UploadLimit> = server.ok("GET", &path, &admin, None).await;
+    let of = |limits: &[UploadLimit], kind| *limits.iter().find(|l| l.kind == kind).unwrap();
+    assert_eq!(limits.len(), 6);
+    assert_eq!(of(&limits, ItemKind::Song).default_bytes, 5 * 1024 * 1024);
+    assert_eq!(of(&limits, ItemKind::Song).bytes, None);
+
+    // Nobody but an administrator, and nothing beyond what the server takes.
+    let member = server.register("mia@example.org", "Mia").await;
+    let small = json!([{ "kind": "video", "bytes": 1000 }, { "kind": "image", "bytes": 2000 }]);
+    assert_eq!(
+        server
+            .status("PUT", &path, &member, Some(small.clone()))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    for wrong in [
+        json!([{ "kind": "song", "bytes": 33 * 1024 * 1024 }]),
+        json!([{ "kind": "song", "bytes": 0 }]),
+        json!([{ "kind": "video", "bytes": of(&limits, ItemKind::Video).most_bytes + 1 }]),
+        json!([{ "kind": "nonsense", "bytes": 5 }]),
+    ] {
+        assert_eq!(
+            server
+                .status("PUT", &path, &admin, Some(wrong.clone()))
+                .await,
+            StatusCode::BAD_REQUEST,
+            "{wrong}"
+        );
+    }
+
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Medien" })),
+        )
+        .await;
+    let base = format!("/tenants/{tenant}/libraries/{}", library.uuid);
+    let items = format!("{base}/items");
+    let (status, clip) = server
+        .upload(&items, &admin, "clip.mp4", &[7; 1500], &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let clip: StoredItem = serde_json::from_value(clip).unwrap();
+
+    let saved: Vec<UploadLimit> = server.ok("PUT", &path, &admin, Some(small)).await;
+    assert_eq!(of(&saved, ItemKind::Video).bytes, Some(1000));
+    let (status, refused) = server
+        .upload(&items, &admin, "other.mp4", &[8; 1500], &[])
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{refused}");
+    assert!(
+        refused["message"].as_str().unwrap().contains("1000 bytes"),
+        "{refused}"
+    );
+    // Each kind by itself, and by the name it is stored under.
+    let (status, _) = server
+        .upload(&items, &admin, "p.png", &[8; 1500], &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = server
+        .upload(
+            &items,
+            &admin,
+            "p.png",
+            &[9; 1500],
+            &[("relative_path", "hidden.mp4")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    // Out of an archive, and in a shared presentation.
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, size) in [("big.mp4", 1500), ("small.mp4", 900)] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut zip, &vec![1; size]).unwrap();
+    }
+    let archive = zip.finish().unwrap().into_inner();
+    let (status, report) = server
+        .upload(&format!("{base}/import"), &admin, "a.zip", &archive, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let report: ImportReport = serde_json::from_value(report).unwrap();
+    assert_eq!(report.created, 1);
+    assert_eq!(report.skipped.len(), 1);
+    assert!(report.skipped[0].starts_with("big.mp4"), "{report:?}");
+    let session: SessionInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/sessions"),
+            &admin,
+            Some(json!({ "name": "x" })),
+        )
+        .await;
+    for (size, expected) in [
+        (1500, StatusCode::PAYLOAD_TOO_LARGE),
+        (900, StatusCode::NO_CONTENT),
+    ] {
+        let request = server
+            .request(
+                "PUT",
+                &format!("{API_PREFIX}/sessions/{}/media?path=/v/x.mp4", session.uuid),
+                &admin,
+            )
+            .body(Body::from(vec![3; size]))
+            .unwrap();
+        assert_eq!(server.send(request).await.0, expected);
+    }
+
+    // What was there before stays, and can be brought back.
+    server
+        .ok::<Value>(
+            "DELETE",
+            &format!("{items}/{}", clip.item.lineage),
+            &admin,
+            None,
+        )
+        .await;
+    let back: StoredItem = server
+        .ok(
+            "POST",
+            &format!("{items}/{}/restore", clip.item.lineage),
+            &admin,
+            Some(json!({ "version": clip.item.current.uuid })),
+        )
+        .await;
+    assert_eq!(back.item.current.sha256, clip.item.current.sha256);
+    assert_eq!(back.item.current.size, 1500);
+
+    // And back to the default.
+    let saved: Vec<UploadLimit> = server
+        .ok(
+            "PUT",
+            &path,
+            &admin,
+            Some(json!([{ "kind": "video", "bytes": null }])),
+        )
+        .await;
+    assert_eq!(of(&saved, ItemKind::Video).bytes, None);
+    assert_eq!(of(&saved, ItemKind::Image).bytes, Some(2000));
+}
+
+#[tokio::test]
+async fn text_is_small_and_so_are_the_fields_beside_a_file() {
+    let Some(server) = server().await else { return };
+    let (admin, tenant) = admin_and_tenant(&server).await;
+    let library: LibraryInfo = server
+        .ok(
+            "POST",
+            &format!("/tenants/{tenant}/libraries"),
+            &admin,
+            Some(json!({ "name": "Lieder" })),
+        )
+        .await;
+    let items = format!("/tenants/{tenant}/libraries/{}/items", library.uuid);
+    let (status, _) = server
+        .upload(
+            &items,
+            &admin,
+            "long.song",
+            &vec![b'a'; 5 * 1024 * 1024 + 1],
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let (status, _) = server
+        .upload(
+            &items,
+            &admin,
+            "a.song",
+            SONG.as_bytes(),
+            &[("relative_path", &"a".repeat(5000))],
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn one_address_can_ask_for_only_so_much() {
+    let Some(server) = server().await else { return };
+    let ask = |path: &str, address: &str, body: Value| {
+        Request::post(format!("{API_PREFIX}{path}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+                address.parse().unwrap(),
+                40000,
+            )))
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let device = json!({ "client_id": DESKTOP_CLIENT_ID });
+    let account = json!({ "email": "nobody", "password": "x", "display_name": "x" });
+    for (path, body) in [("/auth/device", device), ("/auth/register", account)] {
+        for _ in 0..30 {
+            let (status, ..) = server.send(ask(path, "1.1.1.1", body.clone())).await;
+            assert_ne!(status, StatusCode::TOO_MANY_REQUESTS);
+        }
+        let (status, ..) = server.send(ask(path, "1.1.1.1", body.clone())).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        let (status, ..) = server.send(ask(path, "9.9.9.9", body)).await;
+        assert_ne!(status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn somebody_elses_guesses_do_not_keep_the_owner_out() {
+    let Some(server) = server().await else { return };
+    for number in 0..12 {
+        server
+            .send(attempt(
+                "admin@example.org",
+                &format!("wrong {number}"),
+                "1.1.1.1",
+            ))
+            .await;
+    }
+    let (status, ..) = server
+        .send(attempt("admin@example.org", "admin-password", "9.9.9.9"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn registering_does_not_say_who_has_an_account() {
+    let Some(server) = server().await else { return };
+    let ask = |email: &'static str| {
+        [
+            ("email", email),
+            ("password", "a long password"),
+            ("display_name", "Neu"),
+            ("next", "/settings"),
+        ]
+    };
+    let known = server
+        .form("/register", &As::Nobody, None, &ask("admin@example.org"))
+        .await;
+    let new = server
+        .form("/register", &As::Nobody, None, &ask("neu@example.org"))
+        .await;
+    assert_eq!((known.0, &known.1), (new.0, &new.1));
+    assert!(!known.2.contains_key(header::SET_COOKIE));
+    assert_eq!(server.mailed("admin@example.org", 1).await, "/login");
+
+    let link = server.mailed("neu@example.org", 1).await;
+    assert!(link.starts_with("/confirm/"), "{link}");
+    // Looking at the link does not use it up.
+    for _ in 0..2 {
+        let (status, ..) = server
+            .send(Request::get(&link).body(Body::empty()).unwrap())
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _, headers) = server.form(&link, &As::Nobody, None, &[]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers[header::LOCATION], "/settings");
+    let (status, ..) = server.form(&link, &As::Nobody, None, &[]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let user = server.login("neu@example.org", "a long password").await;
+    let me: Me = server.ok("GET", "/me", &user, None).await;
+    assert_eq!(me.tenants.len(), 1);
+}
+
+#[tokio::test]
+async fn a_forgotten_password_is_set_anew() {
+    let Some(server) = server().await else { return };
+    let before = server.login("admin@example.org", "admin-password").await;
+    let unknown = server
+        .form(
+            "/forgot",
+            &As::Nobody,
+            None,
+            &[("email", "nobody@example.org")],
+        )
+        .await;
+    let known = server
+        .form(
+            "/forgot",
+            &As::Nobody,
+            None,
+            &[("email", "ADMIN@example.org")],
+        )
+        .await;
+    assert_eq!((unknown.0, unknown.1), (known.0, known.1));
+
+    let link = server.mailed("admin@example.org", 1).await;
+    assert!(link.starts_with("/reset/"), "{link}");
+    let (status, ..) = server
+        .form(&link, &As::Nobody, None, &[("password", "short")])
+        .await;
+    assert_eq!(status, StatusCode::OK, "asked again, the link still good");
+    let (status, _, headers) = server
+        .form(&link, &As::Nobody, None, &[("password", "a brand new one")])
+        .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert!(!headers.contains_key(header::SET_COOKIE));
+    assert_eq!(
+        server.status("GET", "/me", &before, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+    server.login("admin@example.org", "a brand new one").await;
+    let (status, ..) = server
+        .form(&link, &As::Nobody, None, &[("password", "and another one")])
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn whoever_runs_the_server_keeps_an_account_out() {
+    let Some(server) = server().await else { return };
+    let (admin, _) = admin_and_tenant(&server).await;
+    let user = server.register("max@example.org", "Max").await;
+    let uuid = user_uuid(&server, &user).await;
+    assert_eq!(
+        server.status("GET", "/accounts", &user, None).await,
+        StatusCode::FORBIDDEN
+    );
+    let account = format!("/accounts/{uuid}");
+    let disable = |disabled: bool| Some(json!({ "disabled": disabled }));
+    for (method, path, body) in [
+        ("PATCH", account.clone(), disable(true)),
+        ("POST", format!("{account}/password-link"), None),
+    ] {
+        assert_eq!(
+            server.status(method, &path, &user, body).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let own = user_uuid(&server, &admin).await;
+    assert_eq!(
+        server
+            .status("PATCH", &format!("/accounts/{own}"), &admin, disable(true))
+            .await,
+        StatusCode::CONFLICT
+    );
+
+    let link: PasswordLink = server
+        .ok("POST", &format!("{account}/password-link"), &admin, None)
+        .await;
+    let link = link
+        .link
+        .strip_prefix("http://localhost:8080")
+        .unwrap()
+        .to_string();
+    server
+        .ok::<Value>("PATCH", &account, &admin, disable(true))
+        .await;
+    let accounts: Vec<AccountInfo> = server.ok("GET", "/accounts", &admin, None).await;
+    assert!(
+        accounts
+            .iter()
+            .any(|account| account.user.uuid == uuid && account.disabled)
+    );
+    assert_eq!(
+        server.status("GET", "/me", &user, None).await,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, ..) = server
+        .form(&link, &As::Nobody, None, &[("password", "a brand new one")])
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    server
+        .ok::<Value>("PATCH", &account, &admin, disable(false))
+        .await;
+    let user = server.login("max@example.org", "a long password").await;
+
+    // Nor does a link outlast the password it was meant to replace.
+    let link: PasswordLink = server
+        .ok("POST", &format!("{account}/password-link"), &admin, None)
+        .await;
+    let link = link.link.strip_prefix("http://localhost:8080").unwrap();
+    server
+        .ok::<Value>(
+            "PATCH",
+            "/me",
+            &user,
+            Some(json!({ "password": "another long one", "current_password": "a long password" })),
+        )
+        .await;
+    let (status, ..) = server
+        .form(link, &As::Nobody, None, &[("password", "a brand new one")])
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_server_does_not_start_with_the_password_of_the_example() {
+    let Some(server) = server().await else { return };
+    sqlx::query("DELETE FROM users")
+        .execute(&server.state.db)
+        .await
+        .unwrap();
+    for (password, starts) in [
+        ("change-me-too", false),
+        ("short", false),
+        ("chosen by somebody", true),
+    ] {
+        let mut config = server.state.config.clone();
+        config.bootstrap_admin_password = Some(password.to_string());
+        assert_eq!(
+            cantara_server::prepare(config).await.is_ok(),
+            starts,
+            "{password}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_answer_is_hardened() {
+    let Some(mut server) = server().await else {
+        return;
+    };
+    (server.app, server.state) = with_limits(&server, |config| {
+        config.public_url = "https://cantara.example.org".to_string();
+    });
+    let (_, _, headers) = server
+        .send(Request::get("/login").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
+    assert_eq!(
+        headers[header::STRICT_TRANSPORT_SECURITY],
+        "max-age=31536000"
+    );
 }

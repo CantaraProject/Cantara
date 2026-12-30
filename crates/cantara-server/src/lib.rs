@@ -11,6 +11,7 @@
 // places.
 #![allow(clippy::type_complexity)]
 
+pub mod account_links;
 pub mod api;
 pub mod auth;
 pub mod blobs;
@@ -33,6 +34,7 @@ pub mod secrets;
 pub mod songs;
 pub mod state;
 pub mod store;
+pub mod upload_limits;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -97,6 +99,24 @@ pub fn app(state: AppState) -> Router {
                 .post(device::device_submit)
                 .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
         )
+        .route(
+            "/confirm/{token}",
+            get(pages::confirm_page)
+                .post(pages::confirm_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
+        )
+        .route(
+            "/forgot",
+            get(pages::forgot_page)
+                .post(pages::forgot_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
+        )
+        .route(
+            "/reset/{token}",
+            get(pages::reset_page)
+                .post(pages::reset_submit)
+                .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT)),
+        )
         .route("/auth/oidc/callback", get(oidc::callback))
         .route("/auth/oidc/{provider}", get(oidc::start))
         .route("/auth/oidc/t/{tenant}/{provider}", get(oidc::start_tenant))
@@ -131,8 +151,32 @@ pub fn app(state: AppState) -> Router {
         // compressed is not told how long it is and has to take it whole.
         .layer(CompressionLayer::new().compress_when(is_text))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), harden))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// What every answer tells the browser, whatever is in it.
+async fn harden(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // Addresses of this server can be secrets: a shared presentation, an
+    // invitation, a new password.
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    if state.config.secure_cookies() {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
+    response
 }
 
 /// Whether an answer is worth compressing on its way out.

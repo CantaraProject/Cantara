@@ -14,6 +14,120 @@
     }
   ],
   "paths": {
+    "/accounts": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Every account on the server.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountInfo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}": {
+      "patch": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Keeps an account out, or lets it in again. Every login of a disabled\naccount ends, and so do the invitations it sent; what it stored stays.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/password-link": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "A link that sets a new password for the account, to be handed to whoever\nit belongs to. Works without a mail server.",
+        "operationId": "password_link",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/device": {
       "post": {
         "tags": [
@@ -139,7 +253,7 @@
         "tags": [
           "account"
         ],
-        "summary": "Creates an account. Open to anybody where registration is open, and to\nthe holder of an invitation everywhere.",
+        "summary": "Creates an account. Open to anybody where registration is open, and to\nthe holder of an invitation everywhere. On a server that sends mail, an\naccount without an invitation is made only once the link sent to its address\nis opened; the answer is 202, whether or not there is such an account\nalready.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -161,7 +275,17 @@
               }
             }
           },
+          "202": {},
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2997,6 +3121,94 @@
         }
       }
     },
+    "/tenants/{tenant}/upload-limits": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "How large a file of each kind may be in the tenant.",
+        "operationId": "upload_limits",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadLimit"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Sets how large a file of a kind may be. Kinds that are not named keep their\nlimit; `null` goes back to the default. Files that are there already stay.",
+        "operationId": "save_upload_limits",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SaveUploadLimit"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadLimit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tenants/{tenant}/versions/{version}/content": {
       "get": {
         "tags": [
@@ -3036,6 +3248,28 @@
   },
   "components": {
     "schemas": {
+      "AccountInfo": {
+        "type": "object",
+        "description": "An account on the server, as whoever runs the server sees it.",
+        "required": [
+          "user",
+          "disabled",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Kept out: it cannot log in, and every login of it has ended."
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserInfo"
+          }
+        }
+      },
       "ApiError": {
         "type": "object",
         "description": "What every failed request answers with, whatever its status code.",
@@ -3761,6 +3995,23 @@
           }
         }
       },
+      "PasswordLink": {
+        "type": "object",
+        "description": "A link to set a new password with, to be passed on. Valid for a day, once.",
+        "required": [
+          "link",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterRequest": {
         "type": "object",
         "required": [
@@ -3965,6 +4216,26 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "SaveUploadLimit": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` goes back to the default.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
           }
         }
       },
@@ -4499,6 +4770,17 @@
           }
         }
       },
+      "UpdateAccount": {
+        "type": "object",
+        "required": [
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateMe": {
         "type": "object",
         "properties": {
@@ -4545,6 +4827,40 @@
             ],
             "format": "uuid",
             "description": "The running order it belongs to; `null` for none."
+          }
+        }
+      },
+      "UploadLimit": {
+        "type": "object",
+        "description": "How large a file of one kind may be in an organisation.",
+        "required": [
+          "kind",
+          "default_bytes",
+          "most_bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the organisation's administrators chose; without it the default\nholds.",
+            "minimum": 0
+          },
+          "default_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "most_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most that can be chosen on this server.",
+            "minimum": 0
           }
         }
       },

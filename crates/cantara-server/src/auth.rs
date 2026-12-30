@@ -12,7 +12,7 @@
 //! it makes names `member.tenant`.
 
 use axum::extract::FromRequestParts;
-use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
+use axum::http::header::{AUTHORIZATION, COOKIE, HOST, ORIGIN};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method};
 use cantara_api::{ResourceKind, Role, SESSION_COOKIE};
@@ -125,6 +125,29 @@ fn same_origin(state: &AppState, parts: &Parts) -> bool {
     }
 }
 
+/// Whether a form that opens an account comes from a page of this server.
+///
+/// There is no cookie yet that [`same_origin`] would hold it against, but a
+/// page elsewhere could log the browser in to an account of its own, and be
+/// handed whatever its user goes on to store. The server may be reached by
+/// another name than its public one, so the name asked for counts as well; a
+/// page elsewhere cannot choose either header.
+pub fn from_own_page(state: &AppState, headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(ORIGIN) else {
+        // Browsers send it with every form; a program need not.
+        return true;
+    };
+    let Ok(origin) = origin.to_str() else {
+        return false;
+    };
+    origin == origin_of(&state.config.public_url)
+        || headers
+            .get(HOST)
+            .and_then(|host| host.to_str().ok())
+            .zip(origin.split_once("://"))
+            .is_some_and(|(host, (_, from))| host.eq_ignore_ascii_case(from))
+}
+
 pub fn origin_of(url: &str) -> String {
     url::Url::parse(url)
         .map(|url| url.origin().ascii_serialization())
@@ -151,13 +174,57 @@ pub async fn end_other_logins(
     user: Uuid,
     headers: &HeaderMap,
 ) -> AppResult<()> {
-    let kept = token_of(headers).map(|token| hash_token(&token));
-    sqlx::query("DELETE FROM auth_tokens WHERE user_uuid = $1 AND token_hash IS DISTINCT FROM $2")
-        .bind(user)
-        .bind(kept)
-        .execute(db)
-        .await?;
+    end_logins(db, user, token_of(headers)).await
+}
+
+/// Logs `user` out everywhere.
+pub async fn end_every_login(db: impl sqlx::PgExecutor<'_>, user: Uuid) -> AppResult<()> {
+    end_logins(db, user, None).await
+}
+
+/// Ends the logins of `user` but the one with the token `kept`, and those that
+/// are only about to be: a code a program or a device was let in with, and has
+/// yet to exchange for its token, or a link that sets another password.
+async fn end_logins(
+    db: impl sqlx::PgExecutor<'_>,
+    user: Uuid,
+    kept: Option<String>,
+) -> AppResult<()> {
+    sqlx::query(
+        "WITH codes AS (DELETE FROM auth_codes WHERE user_uuid = $1),
+              devices AS (DELETE FROM device_codes WHERE user_uuid = $1),
+              resets AS (DELETE FROM password_resets WHERE user_uuid = $1)
+         DELETE FROM auth_tokens WHERE user_uuid = $1 AND token_hash IS DISTINCT FROM $2",
+    )
+    .bind(user)
+    .bind(kept.map(|token| hash_token(&token)))
+    .execute(db)
+    .await?;
     Ok(())
+}
+
+/// The account `uuid`, kept as it is until the end of the transaction: its
+/// password cannot change, and its logins cannot be ended, while a code is
+/// exchanged for one more.
+pub async fn hold_user(
+    db: impl sqlx::PgExecutor<'_>,
+    uuid: Uuid,
+) -> AppResult<Option<CurrentUser>> {
+    let row: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT email, display_name, is_server_admin FROM users
+          WHERE uuid = $1 AND NOT disabled FOR SHARE",
+    )
+    .bind(uuid)
+    .fetch_optional(db)
+    .await?;
+    Ok(
+        row.map(|(email, display_name, is_server_admin)| CurrentUser {
+            uuid,
+            email,
+            display_name,
+            is_server_admin,
+        }),
+    )
 }
 
 impl FromRequestParts<AppState> for MaybeUser {
@@ -202,6 +269,17 @@ pub async fn create_token(
     kind: &str,
     name: &str,
 ) -> AppResult<String> {
+    create_token_in(&state.db, state, user, kind, name).await
+}
+
+/// The same within a transaction.
+pub async fn create_token_in(
+    db: impl sqlx::PgExecutor<'_>,
+    state: &AppState,
+    user: Uuid,
+    kind: &str,
+    name: &str,
+) -> AppResult<String> {
     let token = random_token()?;
     sqlx::query(
         "INSERT INTO auth_tokens (uuid, user_uuid, token_hash, kind, name, expires_at)
@@ -213,7 +291,7 @@ pub async fn create_token(
     .bind(kind)
     .bind(name)
     .bind(expiry(state, kind))
-    .execute(&state.db)
+    .execute(db)
     .await?;
     Ok(token)
 }

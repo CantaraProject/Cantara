@@ -49,7 +49,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       VERSION: ${{ inputs.version || 'test' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ inputs.tag }}
       - name: Install flatpak-builder
@@ -60,10 +60,10 @@ jobs:
           # namespaces, which is what bubblewrap builds in.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
-      - uses: cargo-bins/cargo-binstall@v1.31.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       - name: Install dioxus-cli
         run: cargo binstall -y --locked "dioxus-cli@${DIOXUS_CLI_VERSION}"
       - name: Stamp the version
@@ -74,7 +74,7 @@ jobs:
         run: node packaging/scripts/fetch-song-directory.mjs
       - name: Put the build's downloads next to the sources
         run: packaging/scripts/prepare-flatpak-sources.sh
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .flatpak-builder
           key: flatpak-builder-${{ hashFiles('packaging/flatpak/app.cantara.Cantara.yml') }}-${{ hashFiles('Cargo.lock') }}
@@ -102,13 +102,13 @@ jobs:
       # that starts under X11 alone says nothing about most desktops.
       - name: Start it under Wayland
         run: SMOKE_SESSION=wayland packaging/scripts/smoke-test-linux.sh smoke/flatpak-wayland flatpak run app.cantara.Cantara
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: smoke-flatpak
           path: smoke/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: packages-flatpak
           path: out/*

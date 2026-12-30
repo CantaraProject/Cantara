@@ -72,6 +72,37 @@ pub fn preview(invitation: &Open) -> InvitationPreview {
     }
 }
 
+/// Withdraws the open invitations somebody sent for an organisation, or for
+/// one of its groups. Whoever loses the right to let people in must not be able
+/// to come back through a door they left open.
+pub async fn withdraw_those_of(
+    db: impl sqlx::PgExecutor<'_>,
+    tenant: Uuid,
+    inviter: Uuid,
+    group: Option<Uuid>,
+) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM invitations
+          WHERE tenant_uuid = $1 AND invited_by = $2 AND accepted_at IS NULL
+            AND ($3::uuid IS NULL OR group_uuid = $3)",
+    )
+    .bind(tenant)
+    .bind(inviter)
+    .bind(group)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Withdraws every open invitation somebody sent, in any organisation.
+pub async fn withdraw_all_of(db: impl sqlx::PgExecutor<'_>, inviter: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM invitations WHERE invited_by = $1 AND accepted_at IS NULL")
+        .bind(inviter)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 /// Lets `user` in where the invitation says. The address has to be the one
 /// invited: an invitation passed on is not an invitation.
 pub async fn accept(state: &AppState, invitation: &Open, user: &CurrentUser) -> AppResult<()> {

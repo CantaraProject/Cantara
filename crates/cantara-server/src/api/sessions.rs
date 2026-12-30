@@ -7,7 +7,7 @@ use axum::http::header::ORIGIN;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use cantara_api::{
-    CreateSession, ResourceKind, Role, SessionAccess, SessionClientMessage, SessionInfo,
+    CreateSession, ItemKind, ResourceKind, Role, SessionAccess, SessionClientMessage, SessionInfo,
     SessionLink, SessionPermission, SessionServerMessage, UpdateSession, UserRef,
 };
 use chrono::{DateTime, Utc};
@@ -24,6 +24,7 @@ use crate::live::{Event, Live};
 use crate::quota;
 use crate::secrets::random_token;
 use crate::state::AppState;
+use crate::upload_limits;
 
 type SessionRow = (
     Uuid,
@@ -305,22 +306,44 @@ pub async fn end(
 
 struct LinkTarget {
     session: Uuid,
+    tenant: Uuid,
     name: String,
     access: SessionAccess,
     anonymous_control: bool,
 }
 
+impl LinkTarget {
+    fn login_required(&self) -> bool {
+        self.access == SessionAccess::Control && !self.anonymous_control
+    }
+}
+
+/// Refuses a link that takes a login to somebody who is not a member. An
+/// account alone says little on a server with several organisations, or of
+/// somebody who has left this one.
+async fn may_control(state: &AppState, user: &CurrentUser, target: &LinkTarget) -> AppResult<()> {
+    if !target.login_required() {
+        return Ok(());
+    }
+    match member(state, user, target.tenant).await {
+        Ok(_) => Ok(()),
+        Err(AppError::NotFound) => Err(AppError::Forbidden),
+        Err(error) => Err(error),
+    }
+}
+
 async fn resolve_link(state: &AppState, token: &str) -> AppResult<LinkTarget> {
-    let row: Option<(Uuid, String, bool, String)> = sqlx::query_as(
-        "SELECT uuid, name, anonymous_control, watch_token FROM sessions
+    let row: Option<(Uuid, Uuid, String, bool, String)> = sqlx::query_as(
+        "SELECT uuid, tenant_uuid, name, anonymous_control, watch_token FROM sessions
           WHERE (watch_token = $1 OR control_token = $1) AND ended_at IS NULL",
     )
     .bind(token)
     .fetch_optional(&state.db)
     .await?;
-    let (session, name, anonymous_control, watch) = row.ok_or(AppError::NotFound)?;
+    let (session, tenant, name, anonymous_control, watch) = row.ok_or(AppError::NotFound)?;
     Ok(LinkTarget {
         session,
+        tenant,
         name,
         access: if watch == token {
             SessionAccess::Watch
@@ -345,11 +368,11 @@ fn member_address(token: &str) -> Option<Uuid> {
     params(("token" = String, Path)), responses((status = 200, body = SessionLink)))]
 pub async fn link_info(
     State(state): State<AppState>,
-    user: MaybeUser,
     Path(token): Path<String>,
+    MaybeUser(user): MaybeUser,
 ) -> AppResult<Json<SessionLink>> {
     if let Some(session) = member_address(&token) {
-        let user = user.0.ok_or(AppError::Unauthorized)?;
+        let user = user.ok_or(AppError::Unauthorized)?;
         let access = access_as_member(&state, &user, session).await?;
         let name = sqlx::query_scalar("SELECT name FROM sessions WHERE uuid = $1")
             .bind(session)
@@ -363,11 +386,14 @@ pub async fn link_info(
         }));
     }
     let target = resolve_link(&state, &token).await?;
+    if let Some(user) = &user {
+        may_control(&state, user, &target).await?;
+    }
     Ok(Json(SessionLink {
+        login_required: target.login_required(),
         session: target.session,
         name: target.name,
         access: target.access,
-        login_required: target.access == SessionAccess::Control && !target.anonymous_control,
     }))
 }
 
@@ -427,11 +453,8 @@ async fn access_of(
             if target.session != session {
                 return Err(AppError::NotFound);
             }
-            if target.access == SessionAccess::Control
-                && !target.anonymous_control
-                && user.is_none()
-            {
-                return Err(AppError::Unauthorized);
+            if target.login_required() {
+                may_control(state, &user.ok_or(AppError::Unauthorized)?, &target).await?;
             }
             Ok(target.access)
         }
@@ -485,7 +508,12 @@ pub async fn put_media(
     // What is on its way takes room as well, so only a few may be at a time.
     let live = state.live.get(&state.db, session).await?;
     let _turn = live.uploads.acquire().await.map_err(AppError::internal)?;
-    let largest = state.config.max_upload_bytes;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_uuid FROM sessions WHERE uuid = $1")
+        .bind(session)
+        .fetch_one(&state.db)
+        .await?;
+    let kind = ItemKind::of(&query.path);
+    let largest = upload_limits::of_tenant(&state, tenant).await?.of(kind);
     let left = quota::left_for_session(&state, session).await?;
     let mut incoming = state.blobs.incoming(largest.min(left))?;
     let mut stream = body.into_data_stream();
@@ -493,16 +521,19 @@ pub async fn put_media(
         let chunk = chunk.map_err(|error| AppError::BadRequest(error.to_string()))?;
         incoming.write(&chunk).map_err(|error| match error {
             AppError::TooLarge if left < largest => AppError::QuotaExceeded,
+            AppError::TooLarge => AppError::TooLargeFor {
+                kind,
+                limit: largest,
+            },
             other => other,
         })?;
     }
     let received = incoming.finish()?;
     let sha256 = received.sha256.clone();
     let size = received.size as i64;
-    let (tenant, known): (Uuid, bool) = sqlx::query_as(
-        "SELECT tenant_uuid, EXISTS (
-            SELECT 1 FROM session_media WHERE session_uuid = $1 AND path = $2 AND sha256 = $3)
-           FROM sessions WHERE uuid = $1",
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM session_media WHERE session_uuid = $1 AND path = $2 AND sha256 = $3)",
     )
     .bind(session)
     .bind(&query.path)

@@ -5,8 +5,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::config::Config;
-use crate::error::AppResult;
-use crate::secrets::hash_password;
+use crate::error::{AppError, AppResult};
+use crate::secrets::{check_password_rules, hash_password};
 
 /// The name of the group whose members administer a tenant.
 pub const ADMINS_GROUP: &str = "admins";
@@ -60,6 +60,17 @@ pub async fn default_tenant(db: &PgPool) -> AppResult<Option<Uuid>> {
     )
 }
 
+/// Whether a password has been copied from an example rather than chosen.
+/// `change-me-too` was the one in `deploy/.env.example`.
+fn is_placeholder(password: &str) -> bool {
+    let letters: String = password
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .collect();
+    letters.starts_with("changeme") || letters.starts_with("changethis")
+}
+
 /// Makes a fresh server usable: the administrator from the environment, and on
 /// a single-tenant server the one tenant. Does nothing on a server that has
 /// users already, so the environment variables can stay where they are.
@@ -81,6 +92,18 @@ pub async fn run(db: &PgPool, config: &Config) -> AppResult<()> {
         );
         return Ok(());
     };
+
+    check_password_rules(password).map_err(|_| {
+        AppError::BadRequest(
+            "CANTARA_BOOTSTRAP_ADMIN_PASSWORD needs at least 10 characters".to_string(),
+        )
+    })?;
+    if is_placeholder(password) {
+        return Err(AppError::BadRequest(
+            "CANTARA_BOOTSTRAP_ADMIN_PASSWORD is the one of an example; choose your own"
+                .to_string(),
+        ));
+    }
 
     let admin = Uuid::now_v7();
     sqlx::query(

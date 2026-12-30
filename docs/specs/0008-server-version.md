@@ -576,7 +576,11 @@ flow with PKCE to a loopback port. It ends after 180 days without use
 (`CANTARA_PROGRAM_DAYS`). Tokens can be listed and revoked, and a
 user can export their data and delete their account. Attempts to log in are
 limited to ten a minute per account and, where the address of the client is
-known (`CANTARA_BEHIND_PROXY` behind a reverse proxy), a hundred per address.
+known, a hundred per address. Known addresses are also counted apart for one
+account, up to fifty a minute from all of them, so that one stranger's guesses
+do not keep the owner out. Behind a reverse proxy the address comes from
+`X-Forwarded-For` (`CANTARA_BEHIND_PROXY`, which is on where
+`CANTARA_PUBLIC_URL` begins with `https://`).
 An attempt is counted before the password is checked, so that sending many at
 once does not get more of them checked, and an unknown address takes as long
 as a wrong password.
@@ -783,6 +787,40 @@ asked again every 30 seconds whether they may be, and at once when its links
 are renewed; a membership, a grant, a login or a link that is gone ends the
 connection, a changed role takes effect without connecting again.
 
+A new password also ends the logins that were only about to be: a code for a
+program or a device that has not been exchanged yet. A code is exchanged once,
+however often it is sent at the same time. Whoever is removed from an
+organisation, or is no longer one of its admins, takes the open invitations they
+sent with them, and removing somebody ends what they were presenting. A link to
+control a presentation that does not allow it anonymously takes a member of the
+organisation, not just any account.
+
+**Accounts that lock somebody out, or are locked.** Where the server sends mail,
+a new account is made once the link sent to its address is opened
+(`src/account_links.rs`). The page answers the same whether or not there is such
+an account, and only the address is told. A forgotten password is reset the same
+way (`/forgot`). Whoever runs the server sees its accounts on the administration
+page, can keep one out, which ends its logins and withdraws its invitations, and
+can hand out a link for a new password, with or without mail. Without mail,
+registering makes the account at once, and then has to say when there is one.
+
+**How large a file may be.** An organisation's administrators set it for each
+kind — songs, pictures, videos, PDFs, presentations, Markdown — on the
+administration page or at `/tenants/{t}/upload-limits`, up to
+`CANTARA_MAX_UPLOAD_BYTES`. Unless they do, songs and Markdown may be 5 MiB and
+everything else as large as the server takes. Songs and Markdown can never be
+larger than 32 MiB, because they are read into memory. The limits hold for
+uploads, for each file of an imported archive (one that is too large is listed
+as skipped) and for the media of a shared presentation. What was stored before
+stays, and older versions of it can be restored. Too large a file is answered
+with 413 and the code `too_large`.
+
+**Asking without logging in.** One address may register, ask for a device code
+or for a new password thirty times a minute each, and one address is sent no
+more than five messages an hour. Forms that log somebody in are taken from the
+server's own pages only. The first administrator's password has to be chosen: a
+server set up with the one from an old example does not start.
+
 **What a page may load.** Every page of the server says it in its
 Content-Security-Policy (`src/policy.rs`). The pages the server draws itself
 run no script and appear in nobody's frame. The web build runs scripts from the
@@ -850,6 +888,10 @@ The desktop's scan, saving and queue of changes run against a server in
   element that is gone has no detail view to show them in.
 - **S3 against a real bucket is tested in CI only** (Versity S3 Gateway). On the machine
   this was written on there was no Docker to run one.
+
+- **Some secrets lie in the database as they are**: the links of running
+  presentations, which are shown again to whoever presents, and the client
+  secrets of login providers. Encrypting them needs a key kept elsewhere.
 
 ## Testing
 

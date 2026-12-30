@@ -21,7 +21,8 @@ use crate::auth::{CurrentUser, Member, member};
 use crate::blobs::ReceivedBlob;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
-use crate::store::{self, StoreRequest};
+use crate::store::{self, Content, StoreRequest};
+use crate::upload_limits::{self, Limits};
 
 async fn library_info(
     state: &AppState,
@@ -293,7 +294,35 @@ struct Upload {
     base_version: Option<Uuid>,
 }
 
-async fn read_upload(state: &AppState, mut multipart: Multipart) -> AppResult<Upload> {
+/// The most a field beside the file may hold: a path, a uuid.
+const MOST_FIELD: usize = 4096;
+
+/// A short field of a form. Read piece by piece, because the form as a whole
+/// may be as large as a file.
+async fn short_text(mut field: axum::extract::multipart::Field<'_>) -> AppResult<String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = field
+        .chunk()
+        .await
+        .map_err(|error| AppError::BadRequest(error.to_string()))?
+    {
+        if bytes.len() + chunk.len() > MOST_FIELD {
+            return Err(AppError::BadRequest(
+                "a field of the form is too long".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| AppError::BadRequest("a field of the form is not text".to_string()))
+}
+
+/// Receives a form with a file of at most `largest` bytes.
+async fn read_upload(
+    state: &AppState,
+    mut multipart: Multipart,
+    largest: u64,
+) -> AppResult<Upload> {
     let mut upload = Upload {
         file: None,
         relative_path: None,
@@ -307,7 +336,7 @@ async fn read_upload(state: &AppState, mut multipart: Multipart) -> AppResult<Up
         match field.name() {
             Some("file") => {
                 let name = field.file_name().unwrap_or_default().to_string();
-                let mut incoming = state.blobs.incoming(state.config.max_upload_bytes)?;
+                let mut incoming = state.blobs.incoming(largest)?;
                 while let Some(chunk) = field
                     .chunk()
                     .await
@@ -318,18 +347,10 @@ async fn read_upload(state: &AppState, mut multipart: Multipart) -> AppResult<Up
                 upload.file = Some((name, incoming.finish()?));
             }
             Some("relative_path") => {
-                upload.relative_path = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|error| AppError::BadRequest(error.to_string()))?,
-                );
+                upload.relative_path = Some(short_text(field).await?);
             }
             Some("base_version") => {
-                let text = field
-                    .text()
-                    .await
-                    .map_err(|error| AppError::BadRequest(error.to_string()))?;
+                let text = short_text(field).await?;
                 if !text.trim().is_empty() {
                     upload.base_version = Some(Uuid::parse_str(text.trim()).map_err(|_| {
                         AppError::BadRequest("base_version is no uuid".to_string())
@@ -357,7 +378,8 @@ pub async fn upload(
 ) -> AppResult<Json<StoredItem>> {
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
-    let upload = read_upload(&state, multipart).await?;
+    let largest = upload_limits::of_tenant(&state, tenant).await?.largest();
+    let upload = read_upload(&state, multipart, largest).await?;
     let (name, content) = upload
         .file
         .ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
@@ -368,7 +390,7 @@ pub async fn upload(
                 tenant,
                 library,
                 relative_path: upload.relative_path.unwrap_or(name),
-                content,
+                content: Content::New(content),
                 base_version: upload.base_version,
                 lineage: None,
                 user: Some(user.uuid),
@@ -393,7 +415,8 @@ pub async fn replace(
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
     let current = store::item_info(&state, tenant, library, lineage).await?;
-    let upload = read_upload(&state, multipart).await?;
+    let largest = upload_limits::of_tenant(&state, tenant).await?.largest();
+    let upload = read_upload(&state, multipart, largest).await?;
     let (_, content) = upload
         .file
         .ok_or_else(|| AppError::BadRequest("no file was sent".to_string()))?;
@@ -406,7 +429,7 @@ pub async fn replace(
                 relative_path: upload
                     .relative_path
                     .unwrap_or(current.current.relative_path),
-                content,
+                content: Content::New(content),
                 base_version: upload.base_version,
                 lineage: Some(lineage),
                 user: Some(user.uuid),
@@ -471,15 +494,17 @@ pub async fn restore(
         .into_iter()
         .find(|version| version.uuid == request.version)
         .ok_or(AppError::NotFound)?;
-    let bytes = state.blobs.read(&old.sha256).await?;
-    let content = state.blobs.receive_bytes(&bytes)?;
     let mut stored = store::store(
         &state,
         StoreRequest {
             tenant,
             library,
             relative_path: old.relative_path,
-            content,
+            content: Content::Kept {
+                sha256: old.sha256,
+                md5: old.md5,
+                size: old.size.unsigned_abs(),
+            },
             base_version: None,
             lineage: Some(lineage),
             user: Some(user.uuid),
@@ -607,16 +632,18 @@ pub async fn import(
 ) -> AppResult<Json<ImportReport>> {
     let member = member(&state, &user, tenant).await?;
     require(&state, &member, ResourceKind::Library, library, Role::Write).await?;
-    let upload = read_upload(&state, multipart).await?;
+    let upload = read_upload(&state, multipart, state.config.max_upload_bytes).await?;
     let (_, archive) = upload
         .file
         .ok_or_else(|| AppError::BadRequest("no archive was sent".to_string()))?;
 
     let blobs = state.blobs.clone();
     let limit = state.config.max_upload_bytes;
-    let (files, skipped) = tokio::task::spawn_blocking(move || unpack(&blobs, &archive, limit))
-        .await
-        .map_err(AppError::internal)??;
+    let limits = upload_limits::of_tenant(&state, tenant).await?;
+    let (files, skipped) =
+        tokio::task::spawn_blocking(move || unpack(&blobs, &archive, limit, &limits))
+            .await
+            .map_err(AppError::internal)??;
 
     let mut report = ImportReport {
         skipped,
@@ -629,7 +656,7 @@ pub async fn import(
                 tenant,
                 library,
                 relative_path: path.clone(),
-                content,
+                content: Content::New(content),
                 base_version: None,
                 lineage: None,
                 user: Some(user.uuid),
@@ -684,6 +711,7 @@ fn unpack(
     blobs: &crate::blobs::BlobStore,
     archive: &ReceivedBlob,
     limit: u64,
+    limits: &Limits,
 ) -> AppResult<(Vec<(String, ReceivedBlob)>, Vec<String>)> {
     let file = std::fs::File::open(archive.file.path())?;
     let mut zip = zip::ZipArchive::new(file)
@@ -729,20 +757,42 @@ fn unpack(
         if hidden {
             continue;
         }
-        if ItemKind::of(&relative) == ItemKind::Other {
+        let kind = ItemKind::of(&relative);
+        if kind == ItemKind::Other {
             skipped.push(relative);
             continue;
         }
         // Counted as it is written: what the archive says about its sizes is up
         // to whoever made it.
-        let mut incoming = blobs.incoming(limit.min(left))?;
+        let largest = limits.of(kind);
+        let mut incoming = blobs.incoming(largest.min(left))?;
         let mut buffer = vec![0u8; 64 * 1024];
+        let mut too_large = false;
         loop {
             let read = std::io::Read::read(&mut entry, &mut buffer)?;
             if read == 0 {
                 break;
             }
-            incoming.write(&buffer[..read])?;
+            match incoming.write(&buffer[..read]) {
+                // Too large for its kind: the others may still come in. What was
+                // read of it counts, or an archive could go on without end.
+                Err(AppError::TooLarge) if largest < left => {
+                    too_large = true;
+                    break;
+                }
+                written => written?,
+            }
+        }
+        if too_large {
+            left = left.saturating_sub(largest);
+            skipped.push(format!(
+                "{relative}: {}",
+                AppError::TooLargeFor {
+                    kind,
+                    limit: largest
+                }
+            ));
+            continue;
         }
         let received = incoming.finish()?;
         left = left.saturating_sub(received.size);

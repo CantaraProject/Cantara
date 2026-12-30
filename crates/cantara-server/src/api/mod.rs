@@ -15,6 +15,7 @@ use crate::PUBLIC_BODY_LIMIT;
 use crate::state::AppState;
 
 pub mod account;
+pub mod accounts;
 pub mod grants;
 pub mod libraries;
 pub mod oidc_admin;
@@ -96,8 +97,12 @@ fn router(max_upload_bytes: u64) -> OpenApiRouter<AppState> {
         .routes(routes!(account::export_me))
         .routes(routes!(account::tokens))
         .routes(routes!(account::revoke_token))
+        .routes(routes!(accounts::list))
+        .routes(routes!(accounts::update))
+        .routes(routes!(accounts::password_link))
         .routes(routes!(tenants::list, tenants::create))
         .routes(routes!(tenants::update))
+        .routes(routes!(tenants::upload_limits, tenants::save_upload_limits))
         .routes(routes!(tenants::members))
         .routes(routes!(tenants::update_member, tenants::remove_member))
         .routes(routes!(tenants::groups, tenants::create_group))

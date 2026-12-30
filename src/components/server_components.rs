@@ -51,6 +51,18 @@ async fn offered(instance: ServerInstance) -> Offered {
     }
 }
 
+/// Asks before a login goes over a network in plain text. Without a question
+/// where it does not.
+#[cfg(not(target_arch = "wasm32"))]
+async fn unencrypted_is_fine(address: &str) -> bool {
+    match crate::logic::server::normalise_url(address) {
+        Some(url) if crate::logic::server::is_unencrypted(&url) => {
+            confirm_box(t!("settings.server_unencrypted", address = url).to_string()).await
+        }
+        _ => true,
+    }
+}
+
 #[component]
 pub fn ServerSettings() -> Element {
     // Written only by the desktop's login; the browser build has none.
@@ -74,6 +86,9 @@ pub fn ServerSettings() -> Element {
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if !unencrypted_is_fine(&address).await {
+                return;
+            }
             busy.set(true);
             let result = crate::logic::server::login::login_with_code(&address, |authorization| {
                 device_code.set(Some(authorization.clone()));
@@ -107,6 +122,9 @@ pub fn ServerSettings() -> Element {
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if !unencrypted_is_fine(&address).await {
+                return;
+            }
             busy.set(true);
             let result = crate::logic::server::login::login(&address).await;
             busy.set(false);
