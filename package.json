@@ -12,6 +12,9 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0"
   },
+  "overrides": {
+    "image-size": "^2.0.4"
+  },
   "scripts": {
     "postinstall": "node packaging/scripts/bundle-office.mjs",
     "test:browser": "playwright test",

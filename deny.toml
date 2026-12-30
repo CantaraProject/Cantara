@@ -13,12 +13,6 @@ ignore = [
     # server, sqlx, openidconnect), so leaving it is a decision for the
     # dependencies as a whole, not one this file can make. No vulnerability is
     # known; one would be reported under its own ID and stop the build.
-    # The Marvin attack: timing differences in RSA *decryption* can leak the
-    # private key. `rsa` comes in only through `openidconnect`, which uses it to
-    # check the signature on an identity provider's token — a public-key
-    # operation, with no private key in the server to leak. No fixed release
-    # of the 0.9 series exists; drop this once `openidconnect` moves to one.
-    { id = "RUSTSEC-2023-0071", reason = "only public-key signature checks through openidconnect; no private RSA key in the server" },
     # Both are about an XML file made to use up time or memory. The old
     # `quick-xml` comes in only through `typst`, which reads the citation style
     # of a bibliography with it. The PDF export writes the document itself,
