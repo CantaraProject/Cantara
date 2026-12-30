@@ -47,6 +47,7 @@
 //! the formats testable without a disk, and it is also what lets the user be
 //! asked before anything of theirs is written to.
 
+use crate::logic::bible::Passage;
 use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{PresentationDesign, SlideTimerSettings, SlideTransition};
 use crate::logic::song_options::SongOptions;
@@ -55,6 +56,7 @@ use crate::logic::states::{SelectedItemRepresentation, VideoSettings};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// The version [`SelectionFormat::CantaraZip`] writes.
 ///
@@ -291,6 +293,10 @@ pub struct ManifestItem {
     /// Left out when nothing was chosen.
     #[serde(default, skip_serializing_if = "SongOptions::is_default")]
     pub song_options: SongOptions,
+    /// A passage of the Bible, with its text: whoever opens the file need not
+    /// have the translation. Such an element has no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bible: Option<Arc<Passage>>,
     /// The item on a Cantara server this element is, in a running order kept
     /// on that server: its lineage (a song's `uuid` tag) and the version it
     /// was saved with. Absent in a `.cantara.zip`, which carries the file
@@ -346,6 +352,8 @@ pub struct DocumentItem {
     pub video_settings: VideoSettings,
     /// Which verses and languages of a song are shown, and whether as notes.
     pub song_options: SongOptions,
+    /// A passage of the Bible, with its text.
+    pub bible: Option<Arc<Passage>>,
 }
 
 impl DocumentItem {
@@ -366,6 +374,7 @@ impl DocumentItem {
             pdf_pages: String::new(),
             video_settings: VideoSettings::default(),
             song_options: SongOptions::default(),
+            bible: None,
         }
     }
 }
@@ -515,11 +524,13 @@ fn build_manifest(
     let mut assets: Vec<(String, Vec<u8>)> = Vec::new();
 
     for item in items {
-        let (file, md5) = match (&item.inline_markdown, embed) {
-            (Some(_), _) => (None, None),
+        // What holds its content itself: typed Markdown, or a passage.
+        let without_file = item.inline_markdown.is_some() || item.bible.is_some();
+        let (file, md5) = match (without_file, embed) {
+            (true, _) => (None, None),
             // Two elements may well be the same file — a song sung twice in
             // one service — and it is stored once.
-            (None, true) => {
+            (false, true) => {
                 let name = unique_asset_name(&assets, item.source_file.file_name());
                 let content = read_item(item, read_asset)?;
                 let md5 = Some(fingerprint_of(&content));
@@ -534,7 +545,7 @@ fn build_manifest(
             // Without the file, only its fingerprint — the one the library
             // already has where it has one, rather than reading a video
             // through to say what is known.
-            (None, false) => {
+            (false, false) => {
                 let md5 = match &item.source_file.md5_hash {
                     Some(md5) => Some(md5.clone()),
                     None => Some(fingerprint_of(&read_item(item, read_asset)?)),
@@ -543,15 +554,13 @@ fn build_manifest(
             }
         };
         let (lineage, item_version) = match reference(&item.source_file) {
-            Some((lineage, version)) if item.inline_markdown.is_none() => {
-                (Some(lineage), Some(version))
-            }
+            Some((lineage, version)) if !without_file => (Some(lineage), Some(version)),
             _ => (None, None),
         };
 
         manifest_items.push(ManifestItem {
             file: file.map(|name| format!("{ASSET_FOLDER}/{name}")),
-            name: if embed || item.inline_markdown.is_some() {
+            name: if embed || without_file {
                 item.source_file.name.clone()
             } else {
                 // Without the archive path the file name is what tells the
@@ -581,6 +590,7 @@ fn build_manifest(
             pdf_pages: item.pdf_pages.clone(),
             video_settings: item.video_settings,
             song_options: item.song_options.clone(),
+            bible: item.bible.clone(),
             lineage,
             item_version,
         });
@@ -894,6 +904,7 @@ fn document_of_manifest(
             pdf_pages: entry.pdf_pages.clone(),
             video_settings: entry.video_settings,
             song_options: entry.song_options.clone(),
+            bible: entry.bible.clone(),
         });
     }
 
@@ -914,7 +925,8 @@ pub enum AssetOrigin {
     /// It is not, and the archive brought it. It has to be written somewhere
     /// before it can be shown.
     New,
-    /// It is not a file at all: Markdown typed into the program.
+    /// It is not a file at all: Markdown typed into the program, or a passage
+    /// of the Bible.
     Inline,
     /// It is not in the library and the file did not bring it either, which is
     /// what a Cantara 2 JSON without content looks like. Nothing can be shown
@@ -974,7 +986,7 @@ pub fn resolve_selection(
         .items
         .iter()
         .map(|item| {
-            let origin = if item.inline_markdown.is_some() {
+            let origin = if item.inline_markdown.is_some() || item.bible.is_some() {
                 AssetOrigin::Inline
             } else if let Some(found) = find_in_library(item, library) {
                 AssetOrigin::InLibrary(found)
@@ -1038,6 +1050,10 @@ pub fn selected_item_of(
     let item = &resolved.item;
 
     let source_file = match (&item.inline_markdown, path) {
+        _ if item.bible.is_some() => item
+            .bible
+            .as_deref()
+            .map(crate::logic::bible::source_file_of)?,
         (Some(_), _) => SourceFile {
             name: item.name.clone(),
             path: PathBuf::from(&item.file_name),
@@ -1067,6 +1083,7 @@ pub fn selected_item_of(
         pdf_pages: item.pdf_pages.clone(),
         video_settings: item.video_settings,
         song_options: item.song_options.clone(),
+        bible: item.bible.clone(),
     })
 }
 
@@ -1469,6 +1486,32 @@ mod tests {
             document.items[0].inline_markdown.as_deref(),
             Some("# Welcome")
         );
+    }
+
+    #[test]
+    fn a_bible_passage_travels_with_its_text() {
+        let passage = crate::logic::bible::tests::passage(&[("de", "Eins"), ("en", "One")], 3);
+        let item = crate::logic::bible::item_of(passage.clone());
+        let written = write_selection(
+            std::slice::from_ref(&item),
+            SelectionFormat::CantaraZip,
+            "Service",
+            &|_: &SourceFile| {
+                Err(SourceReadError::Io(std::io::Error::other(
+                    "must not be read",
+                )))
+            },
+        )
+        .expect("written");
+        let document = read_selection(&written.bytes, &written.name).expect("read");
+        assert_eq!(document.items[0].bible.as_deref(), Some(&passage));
+        assert_eq!(document.items[0].name, "Johannes 3,1–3");
+        let resolved = ResolvedItem {
+            item: document.items[0].clone(),
+            origin: AssetOrigin::Inline,
+        };
+        let item = selected_item_of(&resolved, None).expect("an element");
+        assert_eq!(item.source_file.file_type, SourceFileType::Bible);
     }
 
     fn zip_entry_names(bytes: &[u8]) -> Vec<String> {

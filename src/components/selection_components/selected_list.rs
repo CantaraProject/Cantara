@@ -107,11 +107,12 @@ fn SelectedItem(
             class: "outline secondary selection_item selected-item{active}",
             onclick: move |_| active_selected_item_id.set(Some(id)),
             oncontextmenu: move |event: Event<MouseData>| {
-                // What was typed for this service alone is in no library.
+                // What was typed for this service alone is in no library,
+                // and a passage is not the translation it is from.
                 let file = selected_items
                     .peek()
                     .get(id)
-                    .filter(|item| item.inline_markdown.is_none())
+                    .filter(|item| item.inline_markdown.is_none() && item.bible.is_none())
                     .map(|item| item.source_file.clone());
                 menu.open(&event, file);
             },

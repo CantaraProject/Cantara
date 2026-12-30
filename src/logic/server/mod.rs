@@ -1446,6 +1446,15 @@ mod tests {
             "a.webm",
             "a.ogv",
             "a.mov",
+            "a.bible.json",
+            "a.osis",
+            "a.osis.xml",
+            "a.usfm",
+            "a.sfm",
+            "a_usfm.zip",
+            "a.usfm.zip",
+            "a.json",
+            "a.zip",
             "a.txt",
             "a.mkv",
         ] {
@@ -1457,6 +1466,7 @@ mod tests {
                 Some(SourceFileType::Video) => ItemKind::Video,
                 Some(SourceFileType::Pdf) => ItemKind::Pdf,
                 Some(SourceFileType::Markdown) => ItemKind::Markdown,
+                Some(SourceFileType::Bible) => ItemKind::Bible,
                 Some(SourceFileType::Presentation) => ItemKind::Presentation,
                 None => ItemKind::Other,
             };

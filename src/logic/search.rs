@@ -665,6 +665,10 @@ fn search_with_hymnals(
     let mut results: Vec<SearchResult> = Vec::new();
 
     for source_file in source_files {
+        // A whole Bible is not an element to be added or shown on its own.
+        if source_file.file_type == SourceFileType::Bible {
+            continue;
+        }
         if !places.is_empty()
             && let Some(found) = hymnals::at_one_of(&references_of(source_file), &places)
         {

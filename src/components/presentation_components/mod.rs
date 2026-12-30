@@ -34,6 +34,7 @@ use crate::{
     },
 };
 
+mod bible;
 mod kept_in_step;
 mod markdown;
 mod notation;

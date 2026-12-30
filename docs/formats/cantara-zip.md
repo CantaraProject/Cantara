@@ -66,13 +66,14 @@ once and referred to twice.
 
 | Field | Meaning |
 |---|---|
-| `file` | Where the element is inside the archive. Absent for an element that is not a file — see `inline_markdown`. |
+| `file` | Where the element is inside the archive. Absent for an element that is not a file — see `inline_markdown` and `bible`. |
 | `name` | What the element is called in the running order. |
 | `md5` | The fingerprint of the file. What lets the opening Cantara recognise a song it already has, even under a different name — see *Opening* below. |
 | `design` | Which entry of `designs` this element is shown with, by position. Absent means "whatever the opening Cantara uses generally". |
 | `slide_settings` | The same, into `slide_settings`. |
 | `stream_design`, `stream_slide_settings` | What the network stream shows instead, where that differs from the projection. |
 | `inline_markdown` | Markdown typed into the program rather than read from a file. Such an element has no `file`. |
+| `bible` | A passage of the Bible, with its text in every translation it is shown in and how it is shown. Such an element has no `file`: whoever opens the archive need not have the translations. |
 | `timer` | The automatic advance, where the element has one. Absent otherwise. |
 | `transition` | How the slides of this element arrive: `None`, `Fade`, `SlideFromRight`, `SlideFromLeft`, `ZoomIn` or `Morph`. |
 

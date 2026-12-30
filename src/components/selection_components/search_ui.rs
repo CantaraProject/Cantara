@@ -108,6 +108,7 @@ fn type_name(file_type: SourceFileType) -> String {
         SourceFileType::Presentation => t!("general.presentation"),
         SourceFileType::Markdown => t!("general.markdown"),
         SourceFileType::Video => t!("general.video"),
+        SourceFileType::Bible => t!("bible.title"),
     }
     .to_string()
 }

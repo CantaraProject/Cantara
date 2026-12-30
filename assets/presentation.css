@@ -513,3 +513,74 @@ html, body {
         transition: none;
     }
 }
+
+/* Verses of the Bible. The distances are those the text is divided by; see
+   `crates/cantara-bible/src/breaking.rs`. Everything is said here, because the
+   console shows slides on a page with a style sheet of its own. */
+.bible-slide {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--bible-type) * 0.8);
+}
+
+.bible-slide-beside {
+    display: grid;
+    column-gap: calc(var(--bible-type) * 1.6);
+    align-items: start;
+}
+
+/* Above all of the columns. */
+.bible-slide .bible-heading {
+    grid-column: 1 / -1;
+    text-wrap: balance;
+}
+
+.bible-slide p {
+    margin: 0;
+    padding: 0;
+    text-wrap: pretty;
+    hanging-punctuation: first last;
+}
+
+.bible-slide-beside .bible-version {
+    position: relative;
+    height: 100%;
+}
+
+/* A fine line between two columns, in the colour of the words. On the left
+   whatever is written in it: the columns follow the page, not the script. */
+.bible-slide-beside .bible-version + .bible-version::before {
+    content: "";
+    position: absolute;
+    top: 0.3em;
+    bottom: 0.3em;
+    left: calc(var(--bible-type) * -0.8);
+    border-left: 1px solid;
+    opacity: 0.35;
+}
+
+.bible-slide .bible-caption {
+    margin-top: calc(var(--bible-type) * 0.35);
+}
+
+/* Raised without making its line taller. */
+.bible-slide .verse-number {
+    position: relative;
+    top: -0.5em;
+    vertical-align: baseline;
+    font-size: 0.55em;
+    line-height: 0;
+    font-weight: 600;
+    margin-inline-end: 0.15em;
+    opacity: 0.75;
+    font-variant-numeric: lining-nums;
+    white-space: nowrap;
+}
+
+/* What `slide_fit.js` sets on a slide that came out taller than its stage. */
+.slide-container[data-tight="90"] { --bible-fit: 0.9; }
+.slide-container[data-tight="80"] { --bible-fit: 0.8; }
+.slide-container[data-tight="70"] { --bible-fit: 0.7; }
+.slide-container[data-tight="60"] { --bible-fit: 0.6; }
+.slide-container[data-tight="50"] { --bible-fit: 0.5; }

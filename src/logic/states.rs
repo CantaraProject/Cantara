@@ -174,6 +174,10 @@ pub struct SelectedItemRepresentation {
     /// Which verses and languages of a song are shown, and whether as notes.
     /// Means nothing for an element that is not a song.
     pub song_options: SongOptions,
+
+    /// The passage of the Bible this element is, with its text. [`None`] for
+    /// everything that is not one.
+    pub bible: Option<std::sync::Arc<crate::logic::bible::Passage>>,
 }
 
 /// How a video in the running order is played.
@@ -223,6 +227,7 @@ impl SelectedItemRepresentation {
             pdf_pages: String::new(),
             video_settings: VideoSettings::default(),
             song_options: SongOptions::default(),
+            bible: None,
         }
     }
 
@@ -1332,7 +1337,7 @@ pub enum Division {
     View(Uuid),
 }
 
-fn default_presentation_resolution() -> (u32, u32) {
+pub fn default_presentation_resolution() -> (u32, u32) {
     (1920, 1080)
 }
 

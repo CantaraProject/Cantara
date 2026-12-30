@@ -18,8 +18,6 @@ use cantara_songlib::slides::{Slide, SlideContent, SlideRowKind};
 use cantara_songlib::song::Song;
 use serde::{Deserialize, Serialize};
 
-use super::presentation::{get_markdown_html, html_to_plain_text};
-
 /// What a language is called in `locale`, if there is a word for it.
 fn name_in(code: &str, locale: &str) -> Option<String> {
     let code = code.trim().to_lowercase();
@@ -129,11 +127,18 @@ impl StatedLanguages {
         match content {
             SlideContent::SingleLanguageMainContent(main) => {
                 let text = main.clone().main_text();
-                let text = match get_markdown_html(&text) {
-                    Some(html) => html_to_plain_text(html),
-                    None => text,
-                };
-                vec![stated(text)]
+                // Every translation says what language it is in.
+                if let Some(slide) = crate::logic::bible::slide_of(&text) {
+                    return slide
+                        .versions
+                        .iter()
+                        .map(|version| {
+                            let language = Some(version.language.clone());
+                            (language.filter(|code| !code.is_empty()), version.plain())
+                        })
+                        .collect();
+                }
+                vec![stated(crate::logic::bible::words_of(&text))]
             }
             SlideContent::MultiLanguageMainContent(multi) => {
                 multi.main_text_list.iter().cloned().map(stated).collect()

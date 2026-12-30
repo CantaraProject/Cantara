@@ -34,6 +34,7 @@ pub enum SelectionSidebarType {
     Markdown,
     Videos,
     Presentations,
+    Bible,
 }
 
 impl SelectionSidebarType {
@@ -46,12 +47,13 @@ impl SelectionSidebarType {
             SourceFileType::Video => Self::Videos,
             SourceFileType::Markdown => Self::Markdown,
             SourceFileType::Presentation => Self::Presentations,
+            SourceFileType::Bible => Self::Bible,
         }
     }
 }
 
 /// Returns the default sidebar order: Songs → Pictures → Videos → PDFs →
-/// presentations → Markdown.
+/// presentations → Markdown → Bible.
 ///
 /// Videos sit beside pictures because that is what they are to somebody
 /// building a service: something to show rather than something to read.
@@ -67,6 +69,7 @@ pub fn default_sidebar_order() -> Vec<SelectionSidebarType> {
         SelectionSidebarType::Pdfs,
         SelectionSidebarType::Presentations,
         SelectionSidebarType::Markdown,
+        SelectionSidebarType::Bible,
     ]
 }
 

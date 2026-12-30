@@ -128,6 +128,7 @@ fn service_named(name: &str) -> Option<RunningPresentation> {
     if let Some((_, running)) = fixtures::crowded_slides()
         .into_iter()
         .chain(fixtures::typeset_slides())
+        .chain(fixtures::bible_slides())
         .find(|(crowded, _)| *crowded == name)
     {
         return Some(running);

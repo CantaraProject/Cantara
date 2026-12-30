@@ -58,7 +58,7 @@ test('the designs with a picture show it, also after a reload', async ({ page })
 test('a kind of element can be given a design of its own', async ({ page }) => {
   await page.goto('/Cantara/settings');
   const kinds = page.locator('#designs-by-type select');
-  await expect(kinds).toHaveCount(6);
+  await expect(kinds).toHaveCount(7);
   // Finished slides start out with the design made for them.
   await expect(kinds.nth(4).locator('option:checked')).toHaveText('Black without borders');
   await expect(kinds.nth(3).locator('option:checked')).toHaveText(/^General default/);

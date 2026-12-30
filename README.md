@@ -18,7 +18,7 @@ You can find a [web browser demo version](https://cantaraproject.github.io/Canta
 
 - **Song Lyrics Presentation**: Display song lyrics and scores with configurable formatting
 - **Numbered Notation**: Notes can be shown as numbers (Jianpu, 简谱) instead of a staff, on the slides and everywhere else
-- **Present multiple content types**: Beside song presentations, Cantara supports PDF files, PowerPoint and OpenDocument presentations with their animations, pictures, videos and Markdown files
+- **Present multiple content types**: Beside song presentations, Cantara supports PDF files, PowerPoint and OpenDocument presentations with their animations, pictures, videos, Markdown files and passages of the Bible in one or several translations
 - **Presentation Styling**: Customize the appearance of your presentations
 - **Multi-platform**: Works on Windows, macOS, and Linux as well as the Web. Android and iOS are going to be implemented soon.
 - **Network Streaming**: Cantara natively implements network streaming of the presentation and a presentation console for remote control

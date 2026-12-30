@@ -1,7 +1,7 @@
 //! Shared components reusable across different parts of the program.
 
 use crate::components::icons::{
-    FaFileCode, FaFilePdf, FaFilePowerpoint, FaFilm, FaGripVertical, FaImage, FaMusic,
+    FaBookBible, FaFileCode, FaFilePdf, FaFilePowerpoint, FaFilm, FaGripVertical, FaImage, FaMusic,
     FaPenToSquare, FaTrashCan, Icon,
 };
 use crate::components::monitor_view::DesignedPresentation;
@@ -112,6 +112,11 @@ pub fn VideoIcon(width: Option<u32>) -> Element {
     rsx! { Icon { icon: FaFilm, width: width.unwrap_or(20) } }
 }
 
+#[component]
+pub fn BibleIcon(width: Option<u32>) -> Element {
+    rsx! { Icon { icon: FaBookBible, width: width.unwrap_or(20) } }
+}
+
 /// The icon of what kind of element something is.
 #[component]
 pub fn SourceTypeIcon(file_type: SourceFileType) -> Element {
@@ -122,6 +127,7 @@ pub fn SourceTypeIcon(file_type: SourceFileType) -> Element {
         SourceFileType::Presentation => rsx! { PresentationIcon {} },
         SourceFileType::Markdown => rsx! { MarkdownIcon {} },
         SourceFileType::Video => rsx! { VideoIcon {} },
+        SourceFileType::Bible => rsx! { BibleIcon {} },
     }
 }
 

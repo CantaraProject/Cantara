@@ -525,6 +525,29 @@ impl PresentationDesignTemplate {
             .unwrap_or_else(|| self.get_default_font())
     }
 
+    /// The blocks that have no part of their own: not the main one, nor the
+    /// headline's, the spoiler's or the meta line's, nor that of a language.
+    pub fn secondary_fonts(&self) -> Vec<FontRepresentation> {
+        let taken = [
+            Some(0),
+            self.headline_index,
+            self.spoiler_index,
+            self.meta_index,
+        ];
+        self.fonts
+            .iter()
+            .enumerate()
+            .filter(|(index, font)| {
+                !taken.iter().flatten().any(|of| usize::from(*of) == *index)
+                    && font
+                        .language
+                        .as_deref()
+                        .is_none_or(|code| code.trim().is_empty())
+            })
+            .map(|(_, font)| font.clone())
+            .collect()
+    }
+
     /// Gets the default font [FontRepresentation] for the meta part.
     /// If none is defined, the system default will be returned as a fallback.
     pub fn get_default_meta_font(&self) -> FontRepresentation {

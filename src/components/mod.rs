@@ -130,6 +130,9 @@ mod slide_markup;
 pub mod presentation_design_settings_components;
 
 pub mod settings_components;
+
+/// Choosing a passage of the Bible, reading in it, and the translations.
+pub mod bible_components;
 // The servers this program is logged in to, as a section of the settings.
 pub mod server_components;
 // Presentations of other computers: offered everywhere, drawn in a window of

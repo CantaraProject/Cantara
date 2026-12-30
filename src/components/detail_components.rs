@@ -609,7 +609,10 @@ fn DetailPane(subject: DetailSubject) -> Element {
                         }
                     }
                 }
-                AddToSelectionButton { file: file.clone() }
+                // Of a Bible it is a passage that is added, in the other view.
+                if file.file_type != crate::logic::sourcefiles::SourceFileType::Bible {
+                    AddToSelectionButton { file: file.clone() }
+                }
                 ExportButton { file: file.clone() }
                 DeleteButton { file: file.clone() }
             }
@@ -648,6 +651,9 @@ fn DetailPane(subject: DetailSubject) -> Element {
                 crate::components::presentation_components::OfficeScrollView {
                     path: file.path.to_string_lossy().to_string(),
                 }
+            },
+            (DetailSubject::Bible(file), _) => rsx! {
+                crate::components::bible_components::BibleReader { file: file.clone() }
             },
             (DetailSubject::Video(file), _) => rsx! { VideoViewer { file: file.clone() } },
             (DetailSubject::Markdown(file), DetailMode::View) => rsx! {

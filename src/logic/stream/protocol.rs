@@ -23,7 +23,7 @@ use crate::components::presentation_components::{
     abcjs_vocal_font, meta_text_of, notation_block_style, staff_separation,
 };
 use crate::logic::css::{CssFontFamily, CssString};
-use crate::logic::presentation::{get_markdown_html, get_picture_path, html_to_plain_text};
+use crate::logic::presentation::get_picture_path;
 use crate::logic::settings::{CssSize, PresentationDesign, PresentationDesignSettings};
 use crate::logic::states::{Division, RunningPresentation};
 use cantara_songlib::slides::{Slide, SlideContent, SlideRow};
@@ -647,12 +647,9 @@ impl StreamSlide {
 
             SlideContent::SingleLanguageMainContent(main) => {
                 let text = main.clone().main_text();
-                // A markdown slide arrives as rendered HTML; a phone wants the
-                // words, not the markup.
-                let text = match get_markdown_html(&text) {
-                    Some(html) => html_to_plain_text(html),
-                    None => text,
-                };
+                // A markdown slide arrives as rendered HTML and one with Bible
+                // verses as data; a phone wants the words.
+                let text = crate::logic::bible::words_of(&text);
                 StreamSlide::Text {
                     rows: lyrics(&text),
                     spoiler: main

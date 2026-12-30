@@ -1176,6 +1176,7 @@ fn kind_label(kind: ItemKind) -> String {
         ItemKind::Pdf => t!("settings.source_type.pdfs"),
         ItemKind::Presentation => t!("settings.source_type.presentations"),
         ItemKind::Markdown => t!("settings.source_type.markdown"),
+        ItemKind::Bible => t!("bible.title"),
         ItemKind::Other => return kind.as_str().to_string(),
     }
     .to_string()

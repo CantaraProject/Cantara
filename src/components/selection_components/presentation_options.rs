@@ -315,6 +315,10 @@ fn SpecificOptions(
             SongPanel { selected_items, item_index, item: item.clone() }
         }
 
+        if item.bible.is_some() {
+            crate::components::bible_components::PassageOptions { selected_items, item_index }
+        }
+
         if is_pdf || is_presentation {
             div {
                 label { {t!("selection.pdf_pages_label").to_string()} }

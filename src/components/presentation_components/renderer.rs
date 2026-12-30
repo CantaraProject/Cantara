@@ -592,6 +592,8 @@ fn content_box_of(
     match slide_content {
         SlideContent::Title(_) | SlideContent::MultiLanguageMainContent(_) => {}
         SlideContent::SingleLanguageMainContent(main) => {
+            // Columns take the width there is.
+            full_width |= crate::logic::bible::slide_of(&main.clone().main_text()).is_some();
             // A Markdown slide scrolls inside the box.
             if get_markdown_html(&main.clone().main_text()).is_some() {
                 class = "slide-content-box slide-content-box-scrolling";
@@ -662,7 +664,11 @@ fn slide_body(
         },
         SlideContent::SingleLanguageMainContent(main_slide) => {
             let text = main_slide.clone().main_text();
-            if let Some(html) = get_markdown_html(&text) {
+            if let Some(slide) = crate::logic::bible::slide_of(&text) {
+                rsx! {
+                    super::bible::BibleSlideComponent { slide, pds }
+                }
+            } else if let Some(html) = get_markdown_html(&text) {
                 let html_owned = crate::logic::presentation::clean_html(html);
                 rsx! {
                     MarkdownSlideComponent {

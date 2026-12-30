@@ -72,6 +72,7 @@
     reason = "a fixture that cannot be built has no fallback worth having"
 )]
 
+use crate::logic::bible::{Bible, Display, Layout, Passage, Stretch};
 use crate::logic::settings::SlideSettings;
 use cantara_songlib::slides::{SimplePictureSlide, Slide, SlideContent, SlideRow};
 use uuid::Uuid;
@@ -368,6 +369,133 @@ fn lines(what: &str, count: usize) -> String {
         .map(|n| format!("{what} {n}"))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// John 3:16-18 in public-domain translations: the language, the name, and the
+/// verses.
+type BibleText = (&'static str, &'static str, [&'static str; 3]);
+
+const LUT: BibleText = (
+    "de",
+    "Lutherbibel 1912",
+    [
+        "Also hat Gott die Welt geliebt, daß er seinen eingeborenen Sohn gab, auf daß alle, die an ihn glauben, nicht verloren werden, sondern das ewige Leben haben.",
+        "Denn Gott hat seinen Sohn nicht gesandt in die Welt, daß er die Welt richte, sondern daß die Welt durch ihn selig werde.",
+        "Wer an ihn glaubt, der wird nicht gerichtet; wer aber nicht glaubt, der ist schon gerichtet, denn er glaubt nicht an den Namen des eingeborenen Sohnes Gottes.",
+    ],
+);
+const KJV: BibleText = (
+    "en",
+    "King James Version",
+    [
+        "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
+        "For God sent not his Son into the world to condemn the world; but that the world through him might be saved.",
+        "He that believeth on him is not condemned: but he that believeth not is condemned already, because he hath not believed in the name of the only begotten Son of God.",
+    ],
+);
+const CUV: BibleText = (
+    "zh-Hans",
+    "新标点和合本",
+    [
+        "神爱世人，甚至将他的独生子赐给他们，叫一切信他的，不至灭亡，反得永生。",
+        "因为神差他的儿子降世，不是要定世人的罪，乃是要叫世人因他得救。",
+        "信他的人，不被定罪；不信的人，罪已经定了，因为他不信神独生子的名。",
+    ],
+);
+
+/// A passage in one or several translations, in the default design.
+fn bible_service(layout: Layout, texts: &[BibleText]) -> RunningPresentation {
+    bible_service_in(layout, texts, "", &PresentationDesign::default())
+}
+
+/// The same with a heading, in a design.
+fn bible_service_in(
+    layout: Layout,
+    texts: &[BibleText],
+    heading: &str,
+    design: &PresentationDesign,
+) -> RunningPresentation {
+    let bibles: Vec<Bible> = texts
+        .iter()
+        .map(|(language, name, verses)| {
+            let translation = cantara_bible::Translation {
+                id: (*language).to_string(),
+                name: (*name).to_string(),
+                language: (*language).to_string(),
+                ..Default::default()
+            };
+            // The first verse of the chapter as well, or it would be a whole
+            // book of three verses.
+            let verses = std::iter::once((1, "…"))
+                .chain((16..).zip(verses.iter().copied()))
+                .map(|(verse, text)| cantara_bible::Verse {
+                    book: 43,
+                    chapter: 3,
+                    verse,
+                    text: text.to_string(),
+                    ..Default::default()
+                })
+                .collect();
+            Bible::new(translation, Default::default(), verses)
+        })
+        .collect();
+    let bibles: Vec<&Bible> = bibles.iter().collect();
+    let stretch = Stretch {
+        book: 43,
+        from: (3, 16),
+        to: (3, 18),
+    };
+    let display = Display {
+        layout,
+        ..Display::default()
+    };
+    let slides = Passage::of(&bibles, stretch, display)
+        .map(|mut passage| {
+            passage.heading = heading.to_string();
+            crate::logic::bible::slides(&passage, design)
+        })
+        .unwrap_or_default();
+    let mut running = service_of(slides, "Johannes 3,16–18", SourceFileType::Bible);
+    running.presentation[0].presentation_design_option = Some(design.clone());
+    running
+}
+
+/// Passages in one, two and three translations, beside and below each other.
+pub fn bible_slides() -> Vec<(&'static str, RunningPresentation)> {
+    // A design with a secondary font.
+    let mut template = PresentationDesignTemplate::default();
+    template
+        .fonts
+        .push(crate::logic::settings::FontRepresentation {
+            font_size: CssSize::Pt(26.0),
+            italic: true,
+            color: rgb::Rgba::new(255, 214, 120, 255),
+            ..Default::default()
+        });
+    let two_fonts = PresentationDesign {
+        presentation_design_settings: PresentationDesignSettings::Template(template),
+        ..PresentationDesign::default()
+    };
+    vec![
+        ("bible alone", bible_service(Layout::SideBySide, &[LUT])),
+        (
+            "bible beside",
+            bible_service(Layout::SideBySide, &[LUT, KJV]),
+        ),
+        ("bible stacked", bible_service(Layout::Stacked, &[LUT, KJV])),
+        (
+            "bible three",
+            bible_service(Layout::SideBySide, &[LUT, KJV, CUV]),
+        ),
+        (
+            "bible headed",
+            bible_service_in(Layout::SideBySide, &[LUT, KJV], "Gottes Liebe", &two_fonts),
+        ),
+        (
+            "bible fonts",
+            bible_service_in(Layout::Stacked, &[LUT, KJV], "Gottes Liebe", &two_fonts),
+        ),
+    ]
 }
 
 /// Slides in designs that say how text and staves are set: the box behind the
@@ -672,6 +800,12 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
         // encoded into the handler's URL, and the name survives that.
         kind("video", video_service(), "Clip.mp4"),
         kind("empty", empty_service(), "empty-content"),
+        // The raised number, and the reference as German writes it.
+        kind(
+            "bible",
+            bible_service(Layout::SideBySide, &[LUT, KJV]),
+            "Johannes\u{a0}3,16",
+        ),
     ]
 }
 

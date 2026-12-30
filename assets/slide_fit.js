@@ -97,10 +97,24 @@
         return !slide || slide.offsetHeight <= container.clientHeight + 1;
     }
 
+    // Verses of the Bible were divided by an estimate of the room they take.
+    // Where that was too bold, they are set smaller until they fit. Not where
+    // the type is scaled for a small screen: there a slide scrolls rather than
+    // become unreadable.
+    function tighten(container, stage) {
+        delete container.dataset.tight;
+        if (!container.querySelector('.bible-slide') || !container.clientHeight) return;
+        if (stage && (parseFloat(stage.style.getPropertyValue('--slide-type-scale')) || 1) < 1) return;
+        for (var size = 90; size >= 50 && !fits(container); size -= 10) {
+            container.dataset.tight = size;
+        }
+    }
+
     function fit(container) {
         watch(container);
         var stage = container.closest('.presentation');
         if (stage) scale(stage);
+        tighten(container, stage);
         if (!container.querySelector('.slide-spoiler')) {
             delete container.dataset.spoiler;
             return;
