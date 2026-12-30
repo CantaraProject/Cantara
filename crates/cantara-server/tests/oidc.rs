@@ -23,7 +23,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use cantara_api::*;
 use http_body_util::BodyExt;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use rsa::pkcs1v15::SigningKey;
 use rsa::signature::{SignatureEncoding, Signer};
 use rsa::traits::PublicKeyParts;
@@ -61,16 +61,16 @@ struct Grant {
 struct Idp {
     base: String,
     /// The key tokens are signed with, and the name it goes by.
-    signing: Mutex<(RsaPrivateKey, String)>,
+    signing: Mutex<(PrivateKey, String)>,
     grants: Mutex<HashMap<String, Grant>>,
     /// Whether the key it shows is not the one it signs with.
     publishes_another_key: std::sync::atomic::AtomicBool,
 }
 
 /// One RSA key for the whole run: making one is the slow part.
-fn key() -> RsaPrivateKey {
-    static KEY: std::sync::OnceLock<RsaPrivateKey> = std::sync::OnceLock::new();
-    KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).expect("an RSA key"))
+fn key() -> PrivateKey {
+    static KEY: std::sync::OnceLock<PrivateKey> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| PrivateKey::new(&mut rand::rngs::SysRng, 2048).expect("an RSA key"))
         .clone()
 }
 
@@ -94,7 +94,7 @@ async fn jwks(State(idp): State<Arc<Idp>>) -> Json<Value> {
         .publishes_another_key
         .load(std::sync::atomic::Ordering::Relaxed);
     let public = if other {
-        RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048)
+        PrivateKey::new(&mut rand::rngs::SysRng, 2048)
             .unwrap()
             .to_public_key()
     } else {
@@ -106,8 +106,8 @@ async fn jwks(State(idp): State<Arc<Idp>>) -> Json<Value> {
             "use": "sig",
             "alg": "RS256",
             "kid": name,
-            "n": URL_SAFE_NO_PAD.encode(public.n().to_bytes_be()),
-            "e": URL_SAFE_NO_PAD.encode(public.e().to_bytes_be()),
+            "n": URL_SAFE_NO_PAD.encode(public.n_bytes()),
+            "e": URL_SAFE_NO_PAD.encode(public.e_bytes()),
         }]
     }))
 }
@@ -171,7 +171,7 @@ async fn token(
         URL_SAFE_NO_PAD.encode(header.to_string()),
         URL_SAFE_NO_PAD.encode(claims.to_string())
     );
-    let signature = SigningKey::<Sha256>::new(key)
+    let signature = SigningKey::<rsa::sha2::Sha256>::new(key)
         .sign(signed.as_bytes())
         .to_bytes();
     let id_token = format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature));
@@ -759,7 +759,7 @@ async fn a_provider_may_change_its_key() {
     assert_eq!(log_in().await.status, StatusCode::SEE_OTHER);
 
     for name in ["another", "another"] {
-        let key = RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
+        let key = PrivateKey::new(&mut rand::rngs::SysRng, 2048).unwrap();
         *idp.signing.lock().unwrap() = (key, name.to_string());
         let answer = log_in().await;
         assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.body);
