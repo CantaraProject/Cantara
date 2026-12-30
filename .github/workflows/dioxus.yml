@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check the formatting
         run: cargo fmt --all -- --check
 
@@ -35,9 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check advisories, licences, bans and sources
-        uses: EmbarkStudios/cargo-deny-action@v2
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           arguments: --workspace --all-features
@@ -55,18 +55,18 @@ jobs:
             target_dir: macos
     steps:
       - name: Provide npm (needed for the build)
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # The compiled dependencies, per operating system. A build of this tree
       # from nothing takes the larger part of the job; the cache is keyed on
       # `Cargo.lock`, so a changed dependency still builds fresh.
       - name: Cache the Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # A release and not `@main`: the action downloads and runs an installer,
       # and a branch is whatever was pushed to it last. Raise it on purpose.
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@v1.31.0
+        uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       - name: Run npm install
         run: npm install
       - name: Fetch the current list of public song repositories and hymnals
@@ -171,7 +171,7 @@ jobs:
         run: npx playwright test
       - name: Upload the browser test report
         if: matrix.os == 'ubuntu-latest' && failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: playwright-report
           path: |-
@@ -223,13 +223,13 @@ jobs:
         run: dx build -r
       - name: Upload desktop artifact (Mac OS)
         if: matrix.os == 'macos-latest' && github.event_name == 'push'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-${{ matrix.target_dir }}
           path: target/dx/cantara/release/macos/
       - name: Upload desktop artifact (Windows and Linux)
         if: matrix.os != 'macos-latest' && github.event_name == 'push'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-${{ matrix.target_dir }}
           path: target/dx/cantara/release/${{ matrix.target_dir }}/app/
@@ -257,7 +257,7 @@ jobs:
           --health-retries 10
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Test the server and the API types
         env:
           CANTARA_TEST_DATABASE_URL: postgres://cantara:cantara@127.0.0.1:5432/postgres
@@ -320,15 +320,15 @@ jobs:
           --health-retries 10
     steps:
       - name: Provide npm
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Run npm install
         run: npm install
       - name: Install Rust wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@v1.31.0
+        uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
       - name: Install dependencies
@@ -359,7 +359,7 @@ jobs:
         run: npx playwright test -c playwright.server.config.js
       - name: Upload the browser test report
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: playwright-report-server
           path: |-
@@ -376,9 +376,9 @@ jobs:
       ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -402,13 +402,13 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
       - name: Provide npm
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       - name: Run npm install
         run: npm install
       - name: Fetch the current list of public song repositories and hymnals
         run: node packaging/scripts/fetch-song-directory.mjs
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@v1.31.0
+        uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       # Pinned and `--locked`, for the reason given in the `build` job above.
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
@@ -447,7 +447,7 @@ jobs:
 
       # Before it is tested, so that it can be had when the test fails.
       - name: Upload Android artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-android
           path: out/cantara-release.apk
@@ -461,8 +461,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-android
           path: apk
@@ -471,7 +471,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
@@ -489,7 +489,7 @@ jobs:
             adb shell pm disable-user --user 0 com.google.android.gms
             packaging/scripts/smoke-test-android.sh apk/cantara-release.apk smoke/start
             python3 -u packaging/scripts/test-android-relaunch.py apk/cantara-release.apk smoke/relaunch
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: smoke-android
@@ -514,9 +514,9 @@ jobs:
       CANTARA_BUNDLED_REPOS: "reckel-jm/cantara-songrepo"
     steps:
       - name: Provide npm
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Clone bundled song repositories
         run: |
           IFS=',' read -ra REPOS <<< "$CANTARA_BUNDLED_REPOS"
@@ -532,7 +532,7 @@ jobs:
       - name: Install Rust wasm32 target
         run: rustup target add wasm32-unknown-unknown
       - name: Install cargo bininstall
-        uses: cargo-bins/cargo-binstall@v1.31.0
+        uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       # Pinned and `--locked`, for the reason given in the `build` job above.
       - name: Install dioxus-cli
         run: cargo binstall -y --locked dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
@@ -555,13 +555,13 @@ jobs:
         run: cp target/dx/cantara/release/web/public/index.html target/dx/cantara/release/web/public/404.html
       - name: Setup GitHub Pages
         if: github.event_name == 'push'
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact
         if: github.event_name == 'push'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: target/dx/cantara/release/web/public/
       - name: Deploy to GitHub Pages
         if: github.event_name == 'push'
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -254,8 +254,10 @@ impl Config {
             idle_session_days: number("CANTARA_IDLE_SESSION_DAYS", 30)?,
             name: var("CANTARA_SERVER_NAME").unwrap_or_else(|| "Cantara".to_string()),
             listen,
+            // The server speaks no TLS itself, so whatever answers https has to
+            // be in front of it.
+            behind_proxy: flag("CANTARA_BEHIND_PROXY", public_url.starts_with("https://"))?,
             public_url,
-            behind_proxy: flag("CANTARA_BEHIND_PROXY", false)?,
             database_url: var("DATABASE_URL").ok_or(ConfigError::Missing("DATABASE_URL"))?,
             blob_dir: var("CANTARA_BLOB_DIR")
                 .map(PathBuf::from)

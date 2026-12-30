@@ -15,11 +15,15 @@ FROM rust:1-trixie AS build
 # see the README. npm brings the stylesheets the app embeds. clang compiles
 # the C in zstd (behind `zip`) for the browser; gcc cannot target wasm32.
 ARG DIOXUS_CLI_VERSION=0.8.0-alpha.4
+# The installer is run as it was at the commit of that release, not as
+# somebody may have changed it since.
+ARG BINSTALL_VERSION=1.31.0
+ARG BINSTALL_COMMIT=7798e8ee46eeeed4ee36147331e6e758adb40222
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nodejs npm clang llvm \
  && rm -rf /var/lib/apt/lists/* \
  && rustup target add wasm32-unknown-unknown \
- && curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash \
+ && curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/${BINSTALL_COMMIT}/install-from-binstall-release.sh | BINSTALL_VERSION="${BINSTALL_VERSION}" bash \
  && cargo binstall -y --locked "dioxus-cli@${DIOXUS_CLI_VERSION}"
 
 WORKDIR /src

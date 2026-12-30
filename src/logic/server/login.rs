@@ -69,12 +69,15 @@ fn decode(text: &str) -> String {
         match bytes[index] {
             b'+' => out.push(b' '),
             b'%' if index + 2 < bytes.len() => {
-                match u8::from_str_radix(&text[index + 1..index + 3], 16) {
-                    Ok(byte) => {
-                        out.push(byte);
+                // Digit by digit: what follows may be part of a longer
+                // character, and slicing the text there would panic.
+                let digit = |at: usize| char::from(bytes[at]).to_digit(16);
+                match digit(index + 1).zip(digit(index + 2)) {
+                    Some((high, low)) => {
+                        out.push((high * 16 + low) as u8);
                         index += 2;
                     }
-                    Err(_) => out.push(b'%'),
+                    None => out.push(b'%'),
                 }
             }
             byte => out.push(byte),
@@ -259,6 +262,21 @@ async fn logged_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whatever_a_browser_sends_is_decoded() {
+        for (sent, read) in [
+            ("a%20b+c", "a b c"),
+            ("%C3%A9", "é"),
+            ("%aé", "%aé"),
+            ("%é", "%é"),
+            ("%+1", "% 1"),
+            ("100%", "100%"),
+            ("%4", "%4"),
+        ] {
+            assert_eq!(decode(sent), read);
+        }
+    }
 
     #[test]
     fn the_callback_is_read_from_the_request_line() {

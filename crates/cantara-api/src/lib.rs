@@ -226,6 +226,51 @@ pub struct CreateTenant {
     pub slug: String,
 }
 
+/// How large a file of one kind may be in an organisation.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UploadLimit {
+    pub kind: ItemKind,
+    /// What the organisation's administrators chose; without it the default
+    /// holds.
+    pub bytes: Option<u64>,
+    pub default_bytes: u64,
+    /// The most that can be chosen on this server.
+    pub most_bytes: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SaveUploadLimit {
+    pub kind: ItemKind,
+    /// `null` goes back to the default.
+    pub bytes: Option<u64>,
+}
+
+/// An account on the server, as whoever runs the server sees it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AccountInfo {
+    pub user: UserInfo,
+    /// Kept out: it cannot log in, and every login of it has ended.
+    pub disabled: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateAccount {
+    pub disabled: bool,
+}
+
+/// A link to set a new password with, to be passed on. Valid for a day, once.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PasswordLink {
+    pub link: String,
+    pub expires_at: DateTime<Utc>,
+}
+
 /// A member of a tenant.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -457,6 +502,16 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
+    /// Every kind there is a file for.
+    pub const KNOWN: [ItemKind; 6] = [
+        ItemKind::Song,
+        ItemKind::Image,
+        ItemKind::Video,
+        ItemKind::Pdf,
+        ItemKind::Presentation,
+        ItemKind::Markdown,
+    ];
+
     /// What a file name promises. Mirrors `SourceFileType::of` in the
     /// program, which a server cannot depend on; a test there keeps the two
     /// in step.

@@ -22,13 +22,56 @@ use crate::blobs::ReceivedBlob;
 use crate::error::{AppError, AppResult};
 use crate::songs;
 use crate::state::AppState;
+use crate::upload_limits::{self, TEXT_MOST};
+
+/// The content of what is being stored.
+pub enum Content {
+    /// Just received.
+    New(ReceivedBlob),
+    /// Kept already, as another version of the same item.
+    Kept {
+        sha256: String,
+        md5: String,
+        size: u64,
+    },
+}
+
+impl Content {
+    fn sha256(&self) -> &str {
+        match self {
+            Content::New(blob) => &blob.sha256,
+            Content::Kept { sha256, .. } => sha256,
+        }
+    }
+
+    fn md5(&self) -> &str {
+        match self {
+            Content::New(blob) => &blob.md5,
+            Content::Kept { md5, .. } => md5,
+        }
+    }
+
+    fn size(&self) -> u64 {
+        match self {
+            Content::New(blob) => blob.size,
+            Content::Kept { size, .. } => *size,
+        }
+    }
+
+    async fn read_all(&self, state: &AppState) -> AppResult<Vec<u8>> {
+        match self {
+            Content::New(blob) => blob.read_all(),
+            Content::Kept { sha256, .. } => state.blobs.read(sha256).await,
+        }
+    }
+}
 
 /// What is being stored.
 pub struct StoreRequest {
     pub tenant: Uuid,
     pub library: Uuid,
     pub relative_path: String,
-    pub content: ReceivedBlob,
+    pub content: Content,
     /// The version the client's edit started from.
     pub base_version: Option<Uuid>,
     /// The item this is meant to be a version of — `PUT …/items/{lineage}`.
@@ -127,8 +170,21 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
     }
 
     let mut content = request.content;
+    // What is here already was let in once, and brings nothing new with it.
+    if let Content::New(blob) = &content {
+        upload_limits::of_tenant(state, request.tenant)
+            .await?
+            .check(kind, blob.size)?;
+    }
     let mut text = if kind.is_text() {
-        Some(content.read_all()?)
+        // From before there was a limit.
+        if content.size() > TEXT_MOST {
+            return Err(AppError::TooLargeFor {
+                kind,
+                limit: TEXT_MOST,
+            });
+        }
+        Some(content.read_all(state).await?)
     } else {
         None
     };
@@ -191,7 +247,7 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
             .and_then(|bytes| std::str::from_utf8(bytes).ok())
         && let Some(tagged) = songs::with_uuid_tag(&file_name, original, lineage)
     {
-        content = state.blobs.receive_bytes(tagged.as_bytes())?;
+        content = Content::New(state.blobs.receive_bytes(tagged.as_bytes())?);
         meta = songs::metadata(&file_name, kind, tagged.as_bytes());
         text = Some(tagged.into_bytes());
     }
@@ -199,7 +255,7 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
 
     if let Some(item) = &existing
         && !item.deleted
-        && item.current_sha.as_deref() == Some(content.sha256.as_str())
+        && item.current_sha.as_deref() == Some(content.sha256())
         && item.relative_path == relative_path
     {
         return Ok(StoredItem {
@@ -215,16 +271,18 @@ pub async fn store(state: &AppState, request: StoreRequest) -> AppResult<StoredI
           LIMIT 1",
     )
     .bind(request.library)
-    .bind(&content.sha256)
+    .bind(content.sha256())
     .bind(lineage)
     .fetch_optional(&state.db)
     .await?;
 
-    let sha256 = content.sha256.clone();
-    let md5 = content.md5.clone();
-    let size = content.size as i64;
-    crate::quota::check_tenant(state, request.tenant, &sha256, content.size).await?;
-    state.blobs.store(content).await?;
+    let sha256 = content.sha256().to_string();
+    let md5 = content.md5().to_string();
+    let size = content.size() as i64;
+    crate::quota::check_tenant(state, request.tenant, &sha256, content.size()).await?;
+    if let Content::New(blob) = content {
+        state.blobs.store(blob).await?;
+    }
 
     let mut tx = state.db.begin().await?;
     sqlx::query("INSERT INTO blobs (sha256, size) VALUES ($1, $2) ON CONFLICT (sha256) DO UPDATE SET created_at = now()")

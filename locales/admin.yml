@@ -206,3 +206,30 @@ admin:
   tenant_single:
     en: This server is set up for one organisation. Whoever registers without an invitation becomes a member of the oldest one. With CANTARA_SINGLE_TENANT=false they belong to none until they are invited.
     de: Dieser Server ist für eine einzige Organisation eingerichtet. Wer sich ohne Einladung registriert, wird Mitglied der ältesten. Mit CANTARA_SINGLE_TENANT=false gehören neue Konten zu keiner, bis sie eingeladen werden.
+  limits:
+    en: "Largest size of a file"
+    de: "Maximale Dateigrößen"
+  limits_description:
+    en: "In megabytes for each kind. Left empty, the server's default holds. Files that are stored already stay."
+    de: "In Megabyte je Kategorie. Bleibt ein Feld leer, gilt der Standard des Servers. Bereits gespeicherte Dateien bleiben erhalten."
+  limits_range:
+    en: "%{default} by default, %{most} at most"
+    de: "Standard %{default}, höchstens %{most}"
+  accounts:
+    en: "Accounts on this server"
+    de: "Konten auf diesem Server"
+  account_disabled:
+    en: "disabled"
+    de: "gesperrt"
+  account_disable:
+    en: "Disable"
+    de: "Sperren"
+  account_enable:
+    en: "Enable"
+    de: "Entsperren"
+  account_disable_confirm:
+    en: "Disable the account of %{name}? It is logged out everywhere, and the open invitations it sent are withdrawn."
+    de: "Das Konto von %{name} sperren? Es wird überall abgemeldet, und seine offenen Einladungen werden zurückgezogen."
+  password_link:
+    en: "Link for a new password"
+    de: "Link für ein neues Passwort"

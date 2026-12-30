@@ -19,26 +19,36 @@
 #      put back on its own.
 #
 # Needs locally: git, cargo with the wasm32 target, clang, npm, objdump, ssh
-# with the server's key in the agent (`ssh-add ~/.ssh/id_ed25519-hs`). dx in the
+# with the server's key in the agent (`ssh-add`). dx in the
 # version of the `dioxus` crate is installed to .deploy/ if it is not there.
 #
-# Not under version control (.gitignore): it holds the address of one server.
+# Which server is written in .deploy/webserver.env, which is not under version
+# control. The least there has to be in it:
+#
+#   DEPLOY_HOST=webserver                  # a Host from ~/.ssh/config
+#   DEPLOY_USER=me
+#   PUBLIC_URL=https://cantara.example.org # checked after a deploy; may be left out
 
 set -euo pipefail
 
-# ── Settings (each can be overridden from the environment) ──────────────────
-DEPLOY_HOST="${DEPLOY_HOST:-webserver}"          # Host from ~/.ssh/config
-DEPLOY_USER="${DEPLOY_USER:-wuki}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORK="$REPO/.deploy"
+
+# ── Settings (.deploy/webserver.env, or the environment) ────────────────────
+if [ -f "$WORK/webserver.env" ]; then
+    # shellcheck source=/dev/null
+    . "$WORK/webserver.env"
+fi
+DEPLOY_HOST="${DEPLOY_HOST:-}"
+DEPLOY_USER="${DEPLOY_USER:-}"
 REMOTE_DIR="${REMOTE_DIR:-cantara}"              # relative to the remote home
-PUBLIC_URL="${PUBLIC_URL:-https://cantara.reckel.org}"
+PUBLIC_URL="${PUBLIC_URL:-}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-3}"
 # glibc of the runtime image (debian:trixie-slim). The binary is built here
 # and must not need a newer one.
 MAX_GLIBC="${MAX_GLIBC:-2.41}"
 DX="${DX:-}"
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORK="$REPO/.deploy"
 WT="$WORK/worktree"
 # One target directory with the checkout you work in, so that a deploy only
 # compiles what changed.
@@ -130,13 +140,15 @@ REMOTE
 }
 
 check_ssh() {
+    [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] \
+        || die "Which server? Put DEPLOY_HOST and DEPLOY_USER in $WORK/webserver.env (see --help)."
     "${SSH[@]}" true 2>/dev/null || die "No SSH login as $DEPLOY_USER@$DEPLOY_HOST.
-       Is the key in the agent?  ssh-add ~/.ssh/id_ed25519-hs"
+       Is the key in the agent?  See ssh-add."
 }
 
 # ── Commands without a build ─────────────────────────────────────────────────
 case "${1:-}" in
--h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+-h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 --status)   check_ssh; remote status "$REMOTE_DIR"; exit 0 ;;
 --rollback) check_ssh; remote rollback "$REMOTE_DIR"; exit 0 ;;
 -*) die "Unknown option $1 (see --help)" ;;

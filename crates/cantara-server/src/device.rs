@@ -27,7 +27,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::account::user_info;
-use crate::auth::{CurrentUser, MaybeUser, create_token};
+use crate::auth::{MaybeUser, create_token_in, hold_user};
+use crate::client_address::ClientAddress;
 use crate::error::{AppError, AppResult};
 use crate::pages::escape;
 use crate::secrets::{hash_token, random_token};
@@ -70,8 +71,10 @@ pub fn normalise_user_code(typed: &str) -> String {
     responses((status = 200, body = DeviceAuthorization)))]
 pub async fn authorize(
     State(state): State<AppState>,
+    address: ClientAddress,
     Json(request): Json<DeviceAuthorizationRequest>,
 ) -> AppResult<Json<DeviceAuthorization>> {
+    state.limiter.ask("device", &address)?;
     if request.client_id != DESKTOP_CLIENT_ID {
         return Err(AppError::BadRequest("unknown client".to_string()));
     }
@@ -171,26 +174,27 @@ pub async fn token(
             "waiting for the user".to_string(),
         ));
     };
-    forget().execute(&state.db).await?;
-
-    let (email, display_name, is_server_admin): (String, String, bool) = sqlx::query_as(
-        "SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled",
-    )
-    .bind(user)
-    .fetch_one(&state.db)
-    .await?;
-    let user = CurrentUser {
-        uuid: user,
-        email,
-        display_name,
-        is_server_admin,
+    // Asked twice at the same time, only one is given a token; and one whose
+    // owner has changed the password since is given none, see `account::token`.
+    let used = || {
+        AppError::Device(
+            "expired_token",
+            "the code is not known or has expired".to_string(),
+        )
     };
+    let mut tx = state.db.begin().await?;
+    let user = hold_user(&mut *tx, user).await?.ok_or_else(used)?;
+    let taken = forget().execute(&mut *tx).await?;
+    if taken.rows_affected() == 0 {
+        return Err(used());
+    }
     let name = if device_name.is_empty() {
         "Cantara".to_string()
     } else {
         device_name
     };
-    let access_token = create_token(&state, user.uuid, "api", &name).await?;
+    let access_token = create_token_in(&mut *tx, &state, user.uuid, "api", &name).await?;
+    tx.commit().await?;
     Ok(Json(TokenResponse {
         access_token,
         user: user_info(&user),

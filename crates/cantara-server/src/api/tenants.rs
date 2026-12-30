@@ -5,8 +5,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use cantara_api::{
     CreateInvitation, CreateTenant, GroupInfo, GroupMemberInfo, GroupRef, GroupRole,
-    InvitationInfo, InvitationPreview, MemberInfo, SaveGroup, SaveGroupMember, TenantInfo,
-    UserInfo, UserRef,
+    InvitationInfo, InvitationPreview, MemberInfo, SaveGroup, SaveGroupMember, SaveUploadLimit,
+    TenantInfo, UploadLimit, UserInfo, UserRef,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
@@ -102,6 +102,33 @@ pub async fn update(
     Ok(Json(tenant_info(&state, tenant).await?))
 }
 
+/// How large a file of each kind may be in the tenant.
+#[utoipa::path(get, path = "/tenants/{tenant}/upload-limits", tag = "tenants",
+    params(("tenant" = Uuid, Path)), responses((status = 200, body = [UploadLimit])))]
+pub async fn upload_limits(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(tenant): Path<Uuid>,
+) -> AppResult<Json<Vec<UploadLimit>>> {
+    member(&state, &user, tenant).await?;
+    Ok(Json(crate::upload_limits::describe(&state, tenant).await?))
+}
+
+/// Sets how large a file of a kind may be. Kinds that are not named keep their
+/// limit; `null` goes back to the default. Files that are there already stay.
+#[utoipa::path(put, path = "/tenants/{tenant}/upload-limits", tag = "tenants", request_body = [SaveUploadLimit],
+    params(("tenant" = Uuid, Path)), responses((status = 200, body = [UploadLimit]), (status = 400, body = cantara_api::ApiError)))]
+pub async fn save_upload_limits(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(tenant): Path<Uuid>,
+    Json(request): Json<Vec<SaveUploadLimit>>,
+) -> AppResult<Json<Vec<UploadLimit>>> {
+    member(&state, &user, tenant).await?.require_admin()?;
+    crate::upload_limits::save(&state, tenant, &request).await?;
+    Ok(Json(crate::upload_limits::describe(&state, tenant).await?))
+}
+
 // ── Members ──────────────────────────────────────────────────────────────────
 
 /// The tenant's members. Every member may see who else is one — they are who
@@ -156,6 +183,18 @@ async fn admins_group(state: &AppState, tenant: Uuid) -> AppResult<Uuid> {
     )
 }
 
+async fn is_admin_of(db: impl sqlx::PgExecutor<'_>, tenant: Uuid, user: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE uuid = $2 AND is_server_admin)
+             OR EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.uuid = m.group_uuid
+                         WHERE g.tenant_uuid = $1 AND g.system AND m.user_uuid = $2)",
+    )
+    .bind(tenant)
+    .bind(user)
+    .fetch_one(db)
+    .await?)
+}
+
 async fn is_member_of(state: &AppState, tenant: Uuid, user: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_uuid = $1 AND user_uuid = $2)",
@@ -188,11 +227,14 @@ pub async fn update_member(
             .await?;
     } else {
         refuse_last_admin(&state, admins, target).await?;
+        let mut tx = state.db.begin().await?;
         sqlx::query("DELETE FROM group_members WHERE group_uuid = $1 AND user_uuid = $2")
             .bind(admins)
             .bind(target)
-            .execute(&state.db)
+            .execute(&mut *tx)
             .await?;
+        invitations::withdraw_those_of(&mut *tx, tenant, target, None).await?;
+        tx.commit().await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -256,9 +298,33 @@ pub async fn remove_member(
         .bind(target)
         .execute(&mut *tx)
         .await?;
+    invitations::withdraw_those_of(&mut *tx, tenant, target, None).await?;
+    let presenting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT uuid FROM sessions WHERE tenant_uuid = $1 AND owner_uuid = $2 AND ended_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(target)
+    .fetch_all(&mut *tx)
+    .await?;
+    let others: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT uuid FROM sessions
+          WHERE tenant_uuid = $1 AND owner_uuid IS DISTINCT FROM $2 AND ended_at IS NULL",
+    )
+    .bind(tenant)
+    .bind(target)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     if removed.rows_affected() == 0 {
         return Err(AppError::NotFound);
+    }
+    // What they were presenting ends, links and all, and wherever else they
+    // are connected they are asked again.
+    for session in presenting {
+        state.live.end(&state.db, session).await?;
+    }
+    for session in others {
+        state.live.access_changed(session);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -464,6 +530,7 @@ pub async fn save_group_member(
             "only members of the tenant can join its groups".to_string(),
         ));
     }
+    let mut tx = state.db.begin().await?;
     sqlx::query(
         "INSERT INTO group_members (group_uuid, user_uuid, role) VALUES ($1, $2, $3)
          ON CONFLICT (group_uuid, user_uuid) DO UPDATE SET role = EXCLUDED.role",
@@ -471,8 +538,16 @@ pub async fn save_group_member(
     .bind(group)
     .bind(request.user)
     .bind(group_role_str(request.role))
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    // Only managers invite into a group — and admins, whatever they are in it.
+    if request.role == GroupRole::Member
+        && !system
+        && !is_admin_of(&mut *tx, tenant, request.user).await?
+    {
+        invitations::withdraw_those_of(&mut *tx, tenant, request.user, Some(group)).await?;
+    }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -492,11 +567,18 @@ pub async fn remove_group_member(
     if system {
         refuse_last_admin(&state, group, target).await?;
     }
+    let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM group_members WHERE group_uuid = $1 AND user_uuid = $2")
         .bind(group)
         .bind(target)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+    if !is_admin_of(&mut *tx, tenant, target).await? {
+        // An admin's invitations are for the whole organisation.
+        let within = (!system).then_some(group);
+        invitations::withdraw_those_of(&mut *tx, tenant, target, within).await?;
+    }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

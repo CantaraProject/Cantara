@@ -9,7 +9,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use cantara_api::ApiError;
+use cantara_api::{ApiError, ItemKind};
 use uuid::Uuid;
 
 pub type AppResult<T> = Result<T, AppError>;
@@ -31,6 +31,8 @@ pub enum AppError {
     Conflict(String),
     #[error("the file is larger than this server accepts")]
     TooLarge,
+    #[error("a file of the kind `{}` may be {} at most in this organisation", .kind.as_str(), human_size(*.limit))]
+    TooLargeFor { kind: ItemKind, limit: u64 },
     #[error("there is no room left for that on this server")]
     QuotaExceeded,
     #[error("{0}")]
@@ -43,6 +45,19 @@ pub enum AppError {
     Device(&'static str, String),
     #[error("internal error: {0}")]
     Internal(String),
+}
+
+/// `5 MiB`, `2 GiB`.
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["bytes", "KiB", "MiB", "GiB"];
+    let mut size = bytes as f64;
+    let mut unit = 0;
+    while size >= 1024.0 && unit < UNITS.len() - 1 {
+        size /= 1024.0;
+        unit += 1;
+    }
+    let size = format!("{size:.1}");
+    format!("{} {}", size.trim_end_matches(".0"), UNITS[unit])
 }
 
 impl AppError {
@@ -58,7 +73,9 @@ impl AppError {
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::VersionConflict { .. } => (StatusCode::CONFLICT, "version_conflict"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
-            AppError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
+            AppError::TooLarge | AppError::TooLargeFor { .. } => {
+                (StatusCode::PAYLOAD_TOO_LARGE, "too_large")
+            }
             AppError::QuotaExceeded => (StatusCode::INSUFFICIENT_STORAGE, "quota_exceeded"),
             AppError::Unsupported(_) => (StatusCode::UNPROCESSABLE_ENTITY, "unsupported"),
             AppError::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),

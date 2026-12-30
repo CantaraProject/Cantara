@@ -63,6 +63,16 @@ impl FromRequestParts<AppState> for ClientAddress {
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map(|ConnectInfo(peer)| peer.ip());
+        if !state.config.behind_proxy && parts.headers.contains_key("x-forwarded-for") {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!(
+                    "requests arrive with X-Forwarded-For, but CANTARA_BEHIND_PROXY is not set: \
+                     if there is a reverse proxy in front of this server, set it to true, or \
+                     attempts to log in are not counted per network address"
+                );
+            });
+        }
         Ok(ClientAddress(find(
             state.config.behind_proxy,
             &parts.headers,

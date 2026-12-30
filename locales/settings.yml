@@ -86,6 +86,9 @@ settings:
   server_logout:
     en: Log out
     de: Abmelden
+  server_unencrypted:
+    en: "The connection to %{address} is not encrypted: anybody on the network can read the password and everything that is sent. Log in anyway?"
+    de: "Die Verbindung zu %{address} ist nicht verschlüsselt: Jeder im Netzwerk kann das Passwort und alles Übertragene mitlesen. Trotzdem anmelden?"
   server_logout_confirm:
     en: "Log out of this server? Its libraries are removed from the sources and their stored files are deleted from this device."
     de: "Von diesem Server abmelden? Seine Bibliotheken werden aus den Quellen entfernt und ihre gespeicherten Dateien von diesem Gerät gelöscht."

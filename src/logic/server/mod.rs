@@ -151,6 +151,27 @@ pub fn normalise_url(input: &str) -> Option<String> {
     Some(format!("{scheme}://{rest}"))
 }
 
+/// Whether what is sent to the server at `url` can be read on the way there:
+/// anywhere but on this computer, without TLS.
+#[cfg(any(not(target_arch = "wasm32"), test))]
+pub fn is_unencrypted(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // Before the host there may be a name, and after it a port.
+    let host = host.rsplit('@').next().unwrap_or_default();
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    let here = host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback());
+    !here
+}
+
 // ── The API ──────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq)]
@@ -772,6 +793,49 @@ impl Client {
             .await
     }
 
+    /// How large a file of each kind may be in the organisation.
+    pub async fn upload_limits(&self, tenant: Uuid) -> Result<Vec<UploadLimit>, ClientError> {
+        self.get(&format!("/tenants/{tenant}/upload-limits")).await
+    }
+
+    pub async fn save_upload_limits(
+        &self,
+        tenant: Uuid,
+        limits: &[SaveUploadLimit],
+    ) -> Result<Vec<UploadLimit>, ClientError> {
+        self.send(
+            reqwest::Method::PUT,
+            &format!("/tenants/{tenant}/upload-limits"),
+            &limits,
+        )
+        .await
+    }
+
+    /// Every account on the server, for whoever runs it.
+    pub async fn accounts(&self) -> Result<Vec<AccountInfo>, ClientError> {
+        self.get("/accounts").await
+    }
+
+    /// Keeps an account out, or lets it in again.
+    pub async fn disable_account(&self, account: Uuid, disabled: bool) -> Result<(), ClientError> {
+        self.send_empty(
+            reqwest::Method::PATCH,
+            &format!("/accounts/{account}"),
+            &UpdateAccount { disabled },
+        )
+        .await
+    }
+
+    /// A link that sets a new password for an account, to pass on.
+    pub async fn password_link(&self, account: Uuid) -> Result<PasswordLink, ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/accounts/{account}/password-link"),
+            &serde_json::json!({}),
+        )
+        .await
+    }
+
     pub async fn members(&self, tenant: Uuid) -> Result<Vec<MemberInfo>, ClientError> {
         self.get(&format!("/tenants/{tenant}/members")).await
     }
@@ -1273,6 +1337,17 @@ mod tests {
             Some("http://localhost:8080")
         );
         assert_eq!(normalise_url("  "), None);
+        for (url, readable) in [
+            ("https://cantara.example.org", false),
+            ("http://localhost:8080", false),
+            ("http://127.0.0.1:8080/x", false),
+            ("http://[::1]:8080", false),
+            ("http://192.168.1.5:8080", true),
+            ("http://localhost.example.org", true),
+            ("http://localhost@example.org", true),
+        ] {
+            assert_eq!(is_unencrypted(url), readable, "{url}");
+        }
         assert_eq!(normalise_url("https://"), None);
     }
 

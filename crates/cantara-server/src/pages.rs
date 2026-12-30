@@ -15,8 +15,9 @@ use cantara_api::{DESKTOP_CLIENT_ID, RegisterRequest};
 use chrono::{Duration, Utc};
 use serde::Deserialize;
 
-use crate::api::account::{create_account, log_in};
-use crate::auth::{MaybeUser, create_token, session_cookie};
+use crate::account_links;
+use crate::api::account::{Registered, create_account, log_in};
+use crate::auth::{CurrentUser, MaybeUser, create_token, from_own_page, session_cookie};
 use crate::client_address::ClientAddress;
 use crate::error::AppError;
 use crate::invitations;
@@ -57,13 +58,18 @@ pub fn escape(text: &str) -> String {
 /// Where to go after logging in, if it is somewhere on this server. Anything
 /// else would make the login page a way to send people elsewhere with this
 /// server's name on the link.
+///
+/// Read the way a browser reads it: that leaves tabs and line breaks out, so
+/// that `/<tab>/elsewhere` is `//elsewhere`, and takes `\` for `/`.
 pub fn safe_next(next: Option<&str>) -> String {
-    match next {
-        Some(next) if next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') => {
-            next.to_string()
-        }
-        _ => "/".to_string(),
-    }
+    let here = "http://this.server.invalid";
+    next.filter(|next| next.starts_with('/'))
+        .and_then(|next| url::Url::parse(here).ok()?.join(next).ok())
+        .filter(|url| url.origin().ascii_serialization() == here)
+        .map(|url| url[url::Position::BeforePath..].to_string())
+        // A path that begins with two slashes would be a host by itself.
+        .filter(|path| !path.starts_with("//"))
+        .unwrap_or_else(|| "/".to_string())
 }
 
 fn page(title: &str, body: &str) -> Response {
@@ -124,6 +130,17 @@ pub struct NextQuery {
     pub next: Option<String>,
 }
 
+/// The answer to a form that was sent from somewhere else.
+fn from_elsewhere(lang: Lang) -> Response {
+    let mut response = error_page(t(
+        lang,
+        "Dieses Formular wurde nicht von diesem Server abgeschickt.",
+        "This form was not sent from this server.",
+    ));
+    *response.status_mut() = StatusCode::FORBIDDEN;
+    response
+}
+
 /// Every provider one can log in with here: the deployment's, and the
 /// organisations' own. (path below `/auth/oidc/`, label)
 pub async fn all_providers(state: &AppState) -> Vec<(String, String)> {
@@ -159,6 +176,12 @@ async fn login_form(state: &AppState, lang: Lang, next: &str, error: Option<&str
             password = t(lang, "Passwort", "Password"),
             login = t(lang, "Anmelden", "Log in"),
         );
+        if account_links::resets_passwords(state) {
+            body += &format!(
+                "<p class=\"muted\"><a href=\"/forgot\">{}</a></p>",
+                t(lang, "Passwort vergessen?", "Forgotten your password?"),
+            );
+        }
     }
     if !providers.is_empty() {
         if state.config.password_login {
@@ -216,6 +239,9 @@ pub async fn login_submit(
     Form(form): Form<LoginForm>,
 ) -> Response {
     let lang = lang(&headers);
+    if !from_own_page(&state, &headers) {
+        return from_elsewhere(lang);
+    }
     let next = safe_next(form.next.as_deref());
     match log_in(&state, &address, &form.email, &form.password).await {
         Ok((_, token)) => {
@@ -329,9 +355,14 @@ pub struct RegisterForm {
 pub async fn register_submit(
     State(state): State<AppState>,
     headers: HeaderMap,
+    address: ClientAddress,
     Form(form): Form<RegisterForm>,
 ) -> Response {
     let lang = lang(&headers);
+    if !from_own_page(&state, &headers) {
+        return from_elsewhere(lang);
+    }
+    let next = safe_next(form.next.as_deref());
     let invitation = form.invitation.clone().filter(|token| !token.is_empty());
     let request = RegisterRequest {
         email: form.email.clone(),
@@ -339,17 +370,9 @@ pub async fn register_submit(
         display_name: form.display_name.clone(),
         invitation: invitation.clone(),
     };
-    match create_account(&state, &request).await {
-        Ok(user) => match create_token(&state, user.uuid, "session", "").await {
-            Ok(token) => {
-                let mut response = redirect(&safe_next(form.next.as_deref()));
-                response
-                    .headers_mut()
-                    .insert(SET_COOKIE, session_cookie(&state, &token));
-                response
-            }
-            Err(error) => error_page(&error.to_string()),
-        },
+    match create_account(&state, &address, &request, &next).await {
+        Ok(Registered::Created(user)) => log_in_as(&state, &user, &next).await,
+        Ok(Registered::Asked) => mail_sent(lang),
         Err(error) => register_form(
             lang,
             &RegisterQuery {
@@ -359,6 +382,201 @@ pub async fn register_submit(
             &form.email,
             Some(&error.to_string()),
         ),
+    }
+}
+
+/// Starts a browser session and leads on to `next`.
+async fn log_in_as(state: &AppState, user: &CurrentUser, next: &str) -> Response {
+    match create_token(state, user.uuid, "session", "").await {
+        Ok(token) => {
+            let mut response = redirect(next);
+            response
+                .headers_mut()
+                .insert(SET_COOKIE, session_cookie(state, &token));
+            response
+        }
+        Err(error) => error_page(&error.to_string()),
+    }
+}
+
+// ── Links sent by e-mail ─────────────────────────────────────────────────────
+
+/// The same whether there is an account with the address or not.
+fn mail_sent(lang: Lang) -> Response {
+    let title = t(lang, "Sieh in deine E-Mails", "Look at your e-mail");
+    page(
+        title,
+        &format!(
+            "<h1>{title}</h1><p>{}</p><p class=\"muted\">{}</p>",
+            t(
+                lang,
+                "Wir haben dir einen Link geschickt, mit dem es weitergeht. Er gilt 24 Stunden.",
+                "We have sent you a link to go on with. It is valid for 24 hours."
+            ),
+            t(
+                lang,
+                "Nichts angekommen? Sieh im Spam-Ordner nach und prüfe die Adresse.",
+                "Nothing arrived? Look in the spam folder, and check the address."
+            ),
+        ),
+    )
+}
+
+fn link_expired(lang: Lang) -> Response {
+    error_page(t(
+        lang,
+        "Dieser Link ist nicht mehr gültig.",
+        "This link is no longer valid.",
+    ))
+}
+
+/// Asks once more before the account is made: programs that look through mail
+/// open the links in it, and are not to use them up.
+pub async fn confirm_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+) -> Response {
+    let lang = lang(&headers);
+    if !account_links::account_is_pending(&state, &token)
+        .await
+        .unwrap_or(false)
+    {
+        return link_expired(lang);
+    }
+    let title = t(lang, "Konto anlegen", "Create an account");
+    page(
+        title,
+        &format!(
+            "<h1>{title}</h1><form method=\"post\" action=\"/confirm/{}\"><button type=\"submit\">{}</button></form>",
+            escape(&token),
+            t(
+                lang,
+                "Adresse bestätigen und anmelden",
+                "Confirm the address and log in"
+            ),
+        ),
+    )
+}
+
+pub async fn confirm_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+) -> Response {
+    let lang = lang(&headers);
+    if !from_own_page(&state, &headers) {
+        return from_elsewhere(lang);
+    }
+    match account_links::confirm_account(&state, &token).await {
+        Ok((user, next)) => log_in_as(&state, &user, &safe_next(Some(&next))).await,
+        Err(AppError::NotFound | AppError::Conflict(_)) => link_expired(lang),
+        Err(error) => error_page(&error.to_string()),
+    }
+}
+
+pub async fn forgot_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let lang = lang(&headers);
+    if !account_links::resets_passwords(&state) {
+        return error_page(t(
+            lang,
+            "Dieser Server verschickt keine E-Mails. Bitte wende dich an die Person, die ihn betreibt.",
+            "This server sends no e-mail. Please ask the person who runs it.",
+        ));
+    }
+    let title = t(lang, "Passwort vergessen", "Forgotten password");
+    page(
+        title,
+        &format!(
+            r#"<h1>{title}</h1><form method="post" action="/forgot">
+<label for="email">{email}</label><input id="email" name="email" type="email" autocomplete="username" required autofocus>
+<button type="submit">{send}</button></form>"#,
+            email = t(lang, "E-Mail-Adresse", "E-mail address"),
+            send = t(lang, "Link schicken", "Send a link"),
+        ),
+    )
+}
+
+#[derive(Deserialize)]
+pub struct ForgotForm {
+    pub email: String,
+}
+
+pub async fn forgot_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    address: ClientAddress,
+    Form(form): Form<ForgotForm>,
+) -> Response {
+    let lang = lang(&headers);
+    if !from_own_page(&state, &headers) {
+        return from_elsewhere(lang);
+    }
+    if !account_links::resets_passwords(&state) {
+        return redirect("/forgot");
+    }
+    if let Err(error) = state.limiter.ask("forgot", &address) {
+        return error_page(&error.to_string());
+    }
+    account_links::ask_for_password(&state, &form.email);
+    mail_sent(lang)
+}
+
+fn reset_form(lang: Lang, token: &str, error: Option<&str>) -> Response {
+    let title = t(lang, "Neues Passwort", "New password");
+    let error = error
+        .map(|error| format!("<p class=\"error\">{}</p>", escape(error)))
+        .unwrap_or_default();
+    page(
+        title,
+        &format!(
+            r#"<h1>{title}</h1>{error}<form method="post" action="/reset/{token}">
+<label for="password">{password}</label><input id="password" name="password" type="password" minlength="10" autocomplete="new-password" required autofocus>
+<p class="muted">{rule}</p>
+<button type="submit">{save}</button></form>"#,
+            token = escape(token),
+            password = t(lang, "Passwort", "Password"),
+            rule = t(
+                lang,
+                "Mindestens 10 Zeichen. Alle Geräte, die mit diesem Konto angemeldet sind, werden abgemeldet.",
+                "At least 10 characters. Every device logged in with this account is logged out."
+            ),
+            save = t(lang, "Passwort setzen", "Set the password"),
+        ),
+    )
+}
+
+pub async fn reset_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+) -> Response {
+    let lang = lang(&headers);
+    match account_links::password_is_open(&state, &token).await {
+        Ok(true) => reset_form(lang, &token, None),
+        _ => link_expired(lang),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ResetForm {
+    pub password: String,
+}
+
+pub async fn reset_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(token): Path<String>,
+    Form(form): Form<ResetForm>,
+) -> Response {
+    let lang = lang(&headers);
+    if !from_own_page(&state, &headers) {
+        return from_elsewhere(lang);
+    }
+    match account_links::set_password(&state, &token, &form.password).await {
+        Ok(()) => redirect("/login"),
+        Err(AppError::NotFound) => link_expired(lang),
+        Err(error) => reset_form(lang, &token, Some(&error.to_string())),
     }
 }
 
@@ -616,6 +834,22 @@ mod tests {
         assert_eq!(safe_next(Some("https://evil.example")), "/");
         assert_eq!(safe_next(Some("/\\evil.example")), "/");
         assert_eq!(safe_next(None), "/");
+        // Browsers leave out what is not to be seen.
+        for hidden in [
+            "/\t/evil.example",
+            "/\n/evil.example",
+            "/\r\n/evil.example",
+            "/\t\\evil.example",
+        ] {
+            assert_eq!(safe_next(Some(hidden)), "/", "{hidden:?}");
+        }
+        assert_eq!(safe_next(Some("/..//evil.example")), "/");
+        assert_eq!(
+            safe_next(Some(
+                "/authorize?redirect_uri=http%3A%2F%2F127.0.0.1&state=a#b"
+            )),
+            "/authorize?redirect_uri=http%3A%2F%2F127.0.0.1&state=a#b"
+        );
     }
 
     #[test]
