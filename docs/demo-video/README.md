@@ -2,8 +2,8 @@
 
 [`cantara-demo.mp4`](cantara-demo.mp4) shows Cantara at work: choosing songs and
 a sermon, sharing on the local network and through a server, starting with a
-design, and one presentation on projector, stage monitor, phones, tablet and
-laptop. It is a recording of the real program, not a mock-up, and this directory
+design, one presentation on projector, stage monitor, phones, tablet and
+laptop, and the team view for musicians and singers. It is a recording of the real program, not a mock-up, and this directory
 holds everything it is made from. A later version of Cantara can be filmed again:
 
 ```bash
@@ -56,6 +56,11 @@ moved, change its place in `take1.py` or `take2.py`. The recordings in
 `target/demo-video/cap` show where a click went. If a take gets longer or
 shorter, the times in `film.html` (`T`, `C1`, `C2` and `CAPS`) have to follow.
 `settings.py` writes Cantara's settings file and has to keep up with its format.
+
+`make.sh stage` helps to find the new places: it sets the stage, starts Cantara
+on it and leaves it running. In another terminal, after `source
+target/demo-video/run/env`, `docs/demo-video/stage/inside.sh` runs any command
+there, a take or `ffmpeg -f x11grab -i :77` for a picture of the screen.
 
 `make.sh` cannot tell whether the film is still right. It leaves a picture for
 every two seconds in `target/demo-video/overview.png`: look through it before

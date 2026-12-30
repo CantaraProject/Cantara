@@ -10,7 +10,7 @@ Cantara is a powerful song presentation software designed for churches and small
 **Try it out**:
 You can find a [web browser demo version](https://cantaraproject.github.io/Cantara)  with limited features of Cantara.
 
-**See it at work** (81 seconds, with music):
+**See it at work** (99 seconds, with music):
 
 [![Watch the demo video](docs/demo-video/poster.jpg)](docs/demo-video/cantara-demo.mp4)
 
