@@ -13,6 +13,10 @@ are part of a service: `.pptx`, `.ppsx`, `.pptm`, `.ppsm`, `.potx`, `.odp` and
   than as pictures of it.
 - Everything that follows a presentation follows it here as well: the console,
   the viewers on the network, and those of a server.
+- On the surface PDF files and presentations are one thing in several formats,
+  *presentation files*: one list in the library, one name with the format behind
+  it, one default design. Underneath they stay two types of file, on a server as
+  well, where each has its own upload limit.
 
 ## What draws the slides
 

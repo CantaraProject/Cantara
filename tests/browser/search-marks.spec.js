@@ -13,8 +13,8 @@ const hit = (page, name) => page.locator('.search-result', { hasText: name });
 for (const [query, name, kind] of [
   ['amazing', 'Amazing Grace', 'Song'],
   ['banner', 'Banner', 'Picture'],
-  ['multipage', 'MultiPage', 'PDF'],
-  ['animated', 'Animated', 'Presentation'],
+  ['multipage', 'MultiPage', 'Presentation file (PDF)'],
+  ['animated', 'Animated', 'Presentation file (PPTX)'],
   ['example', 'example', 'Markdown'],
 ]) {
   test(`a hit is marked as what it is: ${kind}`, async ({ page }) => {

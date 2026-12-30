@@ -29,6 +29,9 @@ general:
   presentation:
     en: Presentation
     de: Präsentation
+  presentation_file:
+    en: Presentation file
+    de: Präsentationsdatei
   video:
     en: Video
     de: Video

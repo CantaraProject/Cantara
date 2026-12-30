@@ -6,14 +6,16 @@ use super::jump_sidebar::{JumpSidebar, JumpTarget, scroll_to_section, use_sectio
 #[cfg(feature = "screens")]
 use super::screen_map::{ChipKind, ScreenMap, map_chips};
 use super::selection_components::presentation_options::DesignSelect;
-use super::shared_components::{DeleteIcon, EditIcon, PresentationDesignSelector, translate};
+use super::shared_components::{
+    DeleteIcon, EditIcon, PresentationDesignSelector, list_name, translate,
+};
 use super::song_slide_settings_components::SongSlideSettingsSection;
 #[cfg(feature = "screens")]
 use crate::logic::live_windows::{self, WindowScreen};
 use crate::logic::reorder::index_after_move;
 #[cfg(feature = "screens")]
 use crate::logic::screens::{MonitorInfo, screen_key, upgrade_screen_key};
-use crate::logic::sourcefiles::{SourceFile, SourceFileType};
+use crate::logic::sourcefiles::SourceFile;
 use crate::logic::tag_mapping::TagMapping;
 use crate::logic::translations;
 use crate::{Route, logic::settings::*};
@@ -885,35 +887,28 @@ fn PresentationSettings() -> Element {
 fn DesignsByType() -> Element {
     let mut settings = use_settings();
     let general = settings.read().default_presentation_design().name;
-    let kinds = [
-        (SourceFileType::Song, t!("settings.source_type.songs")),
-        (SourceFileType::Image, t!("settings.source_type.pictures")),
-        (SourceFileType::Video, t!("settings.source_type.videos")),
-        (SourceFileType::Pdf, t!("settings.source_type.pdfs")),
-        (
-            SourceFileType::Presentation,
-            t!("settings.source_type.presentations"),
-        ),
-        (
-            SourceFileType::Markdown,
-            t!("settings.source_type.markdown"),
-        ),
-        (SourceFileType::Bible, t!("bible.title")),
-    ];
+    let lists = default_sidebar_order().into_iter().map(|list| {
+        let (selected, mixed) = match settings.read().design_choice(list) {
+            DesignChoice::Same(design) => (design, None),
+            DesignChoice::Mixed => (None, Some(t!("settings.designs_by_type_mixed").to_string())),
+        };
+        (list, list_name(list), selected, mixed)
+    });
 
     rsx! {
         article { id: "designs-by-type", class: "designs-by-type",
             h6 { { t!("settings.designs_by_type_title").to_string() } }
             p { { t!("settings.designs_by_type_description").to_string() } }
             div { class: "designs-by-type-list",
-                for (kind , label) in kinds {
+                for (list , label , selected , mixed) in lists {
                     DesignSelect {
                         key: "{label}",
-                        label: label.to_string(),
+                        label,
+                        mixed,
                         fallback: t!("settings.designs_by_type_general", design = general).to_string(),
-                        selected: settings.read().design_by_type.get(&kind).copied(),
+                        selected,
                         onselect: move |chosen: Option<usize>| {
-                            settings.write().set_design_of_type(kind, chosen);
+                            settings.write().set_design_of_list(list, chosen);
                             settings.read().save();
                         },
                     }

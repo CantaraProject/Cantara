@@ -437,12 +437,16 @@ mod tests {
         assert_eq!(read.presentation_designs, kept.presentation_designs);
     }
 
-    /// Only finished slides start out with a design of their own, and it is
+    /// Only presentation files start out with a design of their own, and it is
     /// black to the edges of the screen.
     #[test]
     fn a_first_start_shows_presentations_without_a_frame() {
         let fresh = Settings::started_fresh();
-        assert_eq!(fresh.design_by_type.len(), 1);
+        assert_eq!(fresh.design_by_type.len(), 2);
+        assert_eq!(
+            fresh.design_of_type(SourceFileType::Pdf),
+            fresh.design_of_type(SourceFileType::Presentation)
+        );
         let design = fresh
             .design_of_type(SourceFileType::Presentation)
             .expect("a design for presentations");

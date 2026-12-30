@@ -15,7 +15,7 @@ test.use({ baseURL: WEB, locale: 'en-US' });
 
 /// Goes to the presentations in the list, and takes one.
 async function takeAnimated(page, format) {
-  await page.locator('.selection-sidebar-item').nth(4).click();
+  await page.locator('.selection-sidebar-item').nth(3).click();
   // The two fixtures have the same name but for the ending, which the list
   // leaves out; the PowerPoint file comes second.
   const found = page.locator('.selection_item', { hasText: 'Animated' });

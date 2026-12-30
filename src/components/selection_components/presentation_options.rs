@@ -29,6 +29,9 @@ enum PresentationOptionTabState {
 pub(crate) fn DesignSelect(
     label: String,
     fallback: Option<String>,
+    /// Shown as the choice where one stands for several that differ. It says
+    /// so and cannot be chosen.
+    mixed: Option<String>,
     selected: Option<usize>,
     onselect: EventHandler<Option<usize>>,
 ) -> Element {
@@ -39,8 +42,11 @@ pub(crate) fn DesignSelect(
             label { {label} }
             select {
                 onchange: move |event| onselect.call(event.value().parse::<usize>().ok()),
+                if let Some(mixed) = mixed.clone() {
+                    option { value: "mixed", selected: true, disabled: true, {mixed} }
+                }
                 if let Some(fallback) = fallback {
-                    option { value: "", selected: selected.is_none(), {fallback} }
+                    option { value: "", selected: selected.is_none() && mixed.is_none(), {fallback} }
                 }
                 for (index , design) in settings.read().presentation_designs.iter().enumerate() {
                     option {

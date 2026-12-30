@@ -188,7 +188,7 @@ test.describe('the source icons in the sidebar', () => {
     await openSelection(page);
     const icons = page.locator(ICONS);
     await expect(icons.first()).toBeVisible();
-    await expect(icons).toHaveCount(7);
+    await expect(icons).toHaveCount(6);
 
     const thirdBox = await icons.nth(2).boundingBox();
     await mouseDrag(page, await middleOf(icons.nth(0)), {
@@ -199,7 +199,7 @@ test.describe('the source icons in the sidebar', () => {
     // The first icon is now the third — moved, not swapped: the second and
     // the third each move up by one.
     // `logic::settings::default_sidebar_order`.
-    const moved = ['Pictures', 'Videos', 'Songs', 'Pdfs', 'Presentations', 'Markdown', 'Bible'];
+    const moved = ['Pictures', 'Videos', 'Songs', 'Presentations', 'Markdown', 'Bible'];
     await expect.poll(() => storedOrder(page)).toEqual(moved);
     await expectAtRest(icons);
 
@@ -216,4 +216,32 @@ test.describe('the source icons in the sidebar', () => {
     await expect(icons.nth(1)).not.toHaveClass(/secondary/);
     await expect(icons.nth(0)).toHaveClass(/secondary/);
   });
+});
+
+test('PDF files and presentations are one list, and each says its format', async ({ page }) => {
+  await openSelection(page);
+  await page.getByRole('button', { name: 'Presentation files', exact: true }).click();
+  const files = page.locator('.selection_item');
+  for (const [name, format] of [['MultiPage', 'PDF'], ['Animated', 'PPTX'], ['Animated', 'ODP']]) {
+    const mark = page.getByRole('img', { name: `Presentation file (${format})`, exact: true });
+    await expect(files.filter({ hasText: name }).filter({ has: mark })).toHaveCount(1);
+  }
+});
+
+test('different designs for the formats are kept until one is chosen', async ({ page }) => {
+  await page.goto('/Cantara/settings');
+  const select = page.locator('#designs-by-type select').nth(3);
+  await expect(select.locator('option:checked')).toHaveText('Black without borders');
+  await page.evaluate(() => {
+    const settings = JSON.parse(localStorage.getItem('cantara-settings'));
+    delete settings.design_by_type.Pdf;
+    localStorage.setItem('cantara-settings', JSON.stringify(settings));
+  });
+  await page.reload();
+  await expect(select.locator('option:checked')).toHaveText('Different for each format');
+
+  await select.selectOption({ label: 'Daylight' });
+  await expect(select.locator('option:checked')).toHaveText('Daylight');
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('cantara-settings')).design_by_type);
+  await expect.poll(async () => { const s = await stored(); return s.Pdf !== undefined && s.Pdf === s.Presentation; }).toBe(true);
 });
