@@ -78,7 +78,17 @@ pub fn language_for(locale: &str) -> &'static str {
                         .any(|region| ["tw", "hk", "mo"].contains(region));
             if traditional { "zh-Hant" } else { "zh-Hans" }
         }
+        // As above. Punjabi is written in two scripts, and `pnb` is that of
+        // Pakistan under a code of its own.
+        "pa" => {
+            let rest: Vec<&str> = subtags.collect();
+            let arabic = rest.contains(&"arab") || !rest.contains(&"guru") && rest.contains(&"pk");
+            if arabic { "pa-Arab" } else { "pa-Guru" }
+        }
+        "pnb" => "pa-Arab",
         "no" | "nn" => "nb",
+        "kmr" => "ku",
+        "tl" => "fil",
         // Codes that were replaced long ago and are still given by Java.
         "iw" => "he",
         "in" => "id",
@@ -106,7 +116,7 @@ pub fn language_to_speak(chosen: Option<&str>) -> &'static str {
 
 /// Whether a language is written from right to left.
 pub fn is_right_to_left(code: &str) -> bool {
-    matches!(code, "ar" | "fa" | "he" | "ur")
+    matches!(code, "ar" | "fa" | "he" | "pa-Arab" | "ur")
 }
 
 /// Whether the language that is spoken runs from right to left, and the page
@@ -254,6 +264,16 @@ mod tests {
             ("zh-Hant-HK", "zh-Hant"),
             ("zh-Hans-HK", "zh-Hans"),
             ("zh_CN.UTF-8", "zh-Hans"),
+            ("pa-IN", "pa-Guru"),
+            ("pa_PK.UTF-8", "pa-Arab"),
+            ("pa-Arab-PK", "pa-Arab"),
+            ("pa-Guru-PK", "pa-Guru"),
+            ("pnb-PK", "pa-Arab"),
+            ("fil-PH", "fil"),
+            ("tl-PH", "fil"),
+            ("ku_TR.UTF-8", "ku"),
+            ("kmr-TR", "ku"),
+            ("ml-IN", "ml"),
             ("nn-NO", "nb"),
             ("iw-IL", "he"),
             ("cy-GB", "en"),
