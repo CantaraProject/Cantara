@@ -139,6 +139,9 @@ pub fn run_periodically(state: AppState) {
                 ),
                 Err(error) => tracing::warn!("removing old presentations failed: {error}"),
             }
+            if let Err(error) = crate::account_links::forget_expired(&state).await {
+                tracing::warn!("forgetting expired links failed: {error}");
+            }
             match collect(&state, MINIMUM_AGE, SETTLE).await {
                 Ok(0) => {}
                 Ok(removed) => tracing::info!("removed {removed} files nothing refers to"),

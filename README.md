@@ -100,13 +100,16 @@ cp deploy/.env.example deploy/.env    # then fill in the passwords and the addre
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-The server is then reachable at `http://localhost:8080`. The administrator
+The server is then reachable at `http://localhost:8080`, from this computer
+only; other devices reach it through a reverse proxy with TLS (or, unencrypted,
+with `CANTARA_BIND=0.0.0.0`). The administrator
 from `deploy/.env` can log in there. The API is described at
 `/api/v1/docs` (OpenAPI document: `/api/v1/openapi.json`, also committed as
 [`crates/cantara-server/openapi.json`](crates/cantara-server/openapi.json)).
 Files are kept in the `/data` volume, or in S3-compatible storage
 (`CANTARA_S3_*` in `deploy/.env.example`). Everything else is kept in
-PostgreSQL 18. A backup is a `pg_dump` together with a copy of the volume or
+PostgreSQL 18. How large a file of each kind may be is set for each organisation
+under *Administration* in the program. A backup is a `pg_dump` together with a copy of the volume or
 the bucket. The server is
 licensed under the AGPL-3.0-or-later.
 
@@ -115,7 +118,7 @@ To run it without Docker against a PostgreSQL of your own:
 ```bash
 DATABASE_URL=postgres://cantara:secret@localhost/cantara \
 CANTARA_BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
-CANTARA_BOOTSTRAP_ADMIN_PASSWORD=change-me-too \
+CANTARA_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 12 | tee /dev/stderr)" \
 cargo run -p cantara-server
 ```
 

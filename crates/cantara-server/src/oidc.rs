@@ -685,17 +685,7 @@ async fn shut_strangers_out(state: &AppState, user: &CurrentUser, proven: bool) 
         .bind(proven)
         .execute(&mut *tx)
         .await?;
-    for ways_in in [
-        "DELETE FROM auth_tokens WHERE user_uuid = $1",
-        // Tokens about to be fetched.
-        "DELETE FROM auth_codes WHERE user_uuid = $1",
-        "DELETE FROM device_codes WHERE user_uuid = $1",
-    ] {
-        sqlx::query(ways_in)
-            .bind(user.uuid)
-            .execute(&mut *tx)
-            .await?;
-    }
+    crate::auth::end_every_login(&mut *tx, user.uuid).await?;
     if proven {
         // Logins through a provider that vouched for less.
         sqlx::query("DELETE FROM oidc_identities WHERE user_uuid = $1")

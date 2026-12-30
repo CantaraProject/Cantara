@@ -69,7 +69,10 @@ test('a server administrator creates an organisation and renames it', async ({ p
 
   // The page administers the new one, whose only member created it.
   await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'admin@example.org' })).toHaveCount(1);
+  // The server's own list of accounts, further down, names them as well.
+  await expect(page.locator('.admin-accounts')).toBeVisible();
+  const members = page.getByRole('cell', { name: 'admin@example.org' }).and(page.locator(':not(.admin-accounts *)'));
+  await expect(members).toHaveCount(1);
   const email = `south-${Date.now()}@example.org`;
   await page.getByPlaceholder('E-mail address').fill(email);
   await page.getByRole('button', { name: 'Invite' }).click();
@@ -114,4 +117,63 @@ test('a server administrator creates an organisation and renames it', async ({ p
   const refused = await invited.request.post('/api/v1/tenants', { data: { name: 'Eigene', slug: 'eigene' } });
   expect(refused.status()).toBe(403);
   await invited.context().close();
+});
+
+test('an administrator sets how large files may be', async ({ page }) => {
+  await logIn(page, '/admin');
+  const limits = page.locator('.admin-upload-limits');
+  const videos = limits.getByLabel('Videos');
+  await expect(videos).toHaveValue('');
+  await videos.fill('0.5');
+  await limits.getByRole('button', { name: 'Save' }).click();
+  await expect(limits.getByRole('status')).toHaveText('Saved');
+
+  await page.reload();
+  await expect(videos).toHaveValue('0.5');
+  await expect(limits.getByLabel('Songs')).toHaveValue('');
+  const api = await adminApi();
+  const me = await (await api.get('/api/v1/me')).json();
+  const path = `/api/v1/tenants/${me.tenants[0].tenant.uuid}/upload-limits`;
+  const saved = await (await api.get(path)).json();
+  expect(saved.find((limit) => limit.kind === 'video').bytes).toBe(512 * 1024);
+
+  // Emptied, it is the server's default again.
+  await videos.fill('');
+  await limits.getByRole('button', { name: 'Save' }).click();
+  await expect
+    .poll(async () => (await (await api.get(path)).json()).find((limit) => limit.kind === 'video').bytes)
+    .toBeNull();
+});
+
+test('a server administrator gives out a new password and keeps an account out', async ({ page, browser }) => {
+  const email = `locked-${Date.now()}@example.org`;
+  const api = await adminApi();
+  const me = await (await api.get('/api/v1/me')).json();
+  const invited = await api.post(`/api/v1/tenants/${me.tenants[0].tenant.uuid}/invitations`, { data: { email } });
+  const link = (await invited.json()).link;
+  const made = await api.post('/api/v1/auth/register', {
+    data: { email, password: 'a long enough password', display_name: 'Lotte', invitation: link.split('/').pop() },
+  });
+  expect(made.ok()).toBeTruthy();
+
+  await logIn(page, '/admin');
+  const accounts = page.locator('.admin-accounts');
+  const row = accounts.getByRole('row').filter({ hasText: email });
+  await row.getByRole('button', { name: 'Link for a new password' }).click();
+  const reset = await accounts.locator('code', { hasText: '/reset/' }).textContent();
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(reset);
+  await visitor.getByLabel('Password').fill('one that is remembered');
+  await visitor.getByRole('button', { name: 'Set the password' }).click();
+  await expect(visitor).toHaveURL(/\/login/);
+  const login = { data: { email, password: 'one that is remembered' } };
+  expect((await visitor.request.post('/api/v1/auth/login', login)).status()).toBe(200);
+
+  await row.getByRole('button', { name: 'Disable' }).click();
+  await page.getByRole('button', { name: 'Yes' }).click();
+  await expect(row).toContainText('disabled');
+  expect((await visitor.request.get('/api/v1/me')).status()).toBe(401);
+  await row.getByRole('button', { name: 'Enable' }).click();
+  await expect(row).not.toContainText('disabled');
+  await visitor.context().close();
 });

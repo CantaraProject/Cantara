@@ -7,8 +7,9 @@
 //! leaves out what would be refused anyway.
 
 use cantara_api::{
-    CreateGrant, CreateInvitation, CreateTenant, GrantInfo, Grantee, GroupInfo, GroupMemberInfo,
-    GroupRole, LibraryInfo, MemberInfo, Role, SaveGroupMember, SaveLibrary, TenantInfo,
+    AccountInfo, CreateGrant, CreateInvitation, CreateTenant, GrantInfo, Grantee, GroupInfo,
+    GroupMemberInfo, GroupRole, ItemKind, LibraryInfo, MemberInfo, Role, SaveGroupMember,
+    SaveLibrary, SaveUploadLimit, TenantInfo, UploadLimit,
 };
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -80,6 +81,8 @@ pub fn AdminPage() -> Element {
         }
     });
 
+    let shown = instance.as_ref().map(|instance| instance.uuid);
+
     rsx! {
         main { class: "container admin-page",
             nav {
@@ -121,6 +124,9 @@ pub fn AdminPage() -> Element {
                         }
                     }
                 },
+            }
+            for uuid in shown {
+                Accounts { key: "accounts-{uuid}", instance: uuid }
             }
         }
     }
@@ -643,6 +649,8 @@ fn AdminContent(target: Target, name: String) -> Element {
                     button { class: "smaller-buttons", onclick: add_group, { t!("admin.group_add").to_string() } }
                 }
                 hr {}
+                UploadLimits { target }
+                hr {}
                 OidcProviders { target }
             },
         }
@@ -1082,9 +1090,276 @@ fn OidcProviders(target: Target) -> Element {
     }
 }
 
+const MEGABYTE: f64 = 1024.0 * 1024.0;
+
+/// A size as it stands in the field for it: in megabytes, without zeros
+/// nobody typed.
+fn in_megabytes(bytes: u64) -> String {
+    let text = format!("{:.3}", bytes as f64 / MEGABYTE);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// What was typed in such a field: nothing for the default, or a size, which
+/// the server then holds against what it takes.
+fn typed_megabytes(typed: &str) -> Result<Option<u64>, ()> {
+    let typed = typed.trim().replace(',', ".");
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    match typed.parse::<f64>() {
+        Ok(size) if size > 0.0 && size.is_finite() => {
+            Ok(Some(((size * MEGABYTE).round() as u64).max(1)))
+        }
+        _ => Err(()),
+    }
+}
+
+/// What the settings call the sources of a kind.
+fn kind_label(kind: ItemKind) -> String {
+    match kind {
+        ItemKind::Song => t!("settings.source_type.songs"),
+        ItemKind::Image => t!("settings.source_type.pictures"),
+        ItemKind::Video => t!("settings.source_type.videos"),
+        ItemKind::Pdf => t!("settings.source_type.pdfs"),
+        ItemKind::Presentation => t!("settings.source_type.presentations"),
+        ItemKind::Markdown => t!("settings.source_type.markdown"),
+        ItemKind::Other => return kind.as_str().to_string(),
+    }
+    .to_string()
+}
+
+/// How large a file of each kind may be in the organisation.
+#[component]
+fn UploadLimits(target: Target) -> Element {
+    let mut message: Signal<Option<String>> = use_signal(|| None);
+    let mut limits: Signal<Vec<UploadLimit>> = use_signal(Vec::new);
+    // What stands in the fields, in the order of the limits.
+    let mut typed: Signal<Vec<String>> = use_signal(Vec::new);
+    let mut show = move |loaded: Vec<UploadLimit>| {
+        typed.set(
+            loaded
+                .iter()
+                .map(|limit| limit.bytes.map(in_megabytes).unwrap_or_default())
+                .collect(),
+        );
+        limits.set(loaded);
+    };
+    use_future(move || async move {
+        let Some(client) = target.client() else {
+            return;
+        };
+        match client.upload_limits(target.tenant).await {
+            Ok(loaded) => show(loaded),
+            // A server from before there were limits.
+            Err(ClientError::Refused { status: 404, .. }) => {}
+            Err(error) => message.set(Some(error.to_string())),
+        }
+    });
+
+    let save = move |event: Event<FormData>| {
+        event.prevent_default();
+        let mut wanted = Vec::new();
+        for (limit, typed) in limits.peek().iter().zip(typed.peek().iter()) {
+            // The browser has refused anything else already.
+            let Ok(bytes) = typed_megabytes(typed) else {
+                return;
+            };
+            wanted.push(SaveUploadLimit {
+                kind: limit.kind,
+                bytes,
+            });
+        }
+        spawn(async move {
+            let Some(client) = target.client() else {
+                return;
+            };
+            match client.save_upload_limits(target.tenant, &wanted).await {
+                Ok(saved) => {
+                    show(saved);
+                    message.set(Some(t!("detail.saved").to_string()));
+                }
+                Err(error) => message.set(Some(error.to_string())),
+            }
+        });
+    };
+
+    rsx! {
+        if !limits.read().is_empty() || message.read().is_some() {
+            section { class: "admin-upload-limits",
+                h4 { { t!("admin.limits").to_string() } }
+                p { class: "muted", { t!("admin.limits_description").to_string() } }
+                form { onsubmit: save,
+                    for (index , limit) in limits().into_iter().enumerate() {
+                        label { key: "{limit.kind.as_str()}",
+                            { kind_label(limit.kind) }
+                            input {
+                                r#type: "number",
+                                min: "0.001",
+                                max: in_megabytes(limit.most_bytes),
+                                step: "any",
+                                placeholder: in_megabytes(limit.default_bytes),
+                                value: typed.read().get(index).cloned().unwrap_or_default(),
+                                oninput: move |event| {
+                                    if let Some(field) = typed.write().get_mut(index) {
+                                        *field = event.value();
+                                    }
+                                },
+                            }
+                            small {
+                                {
+                                    t!(
+                                        "admin.limits_range",
+                                        default = format!("{} MB", in_megabytes(limit.default_bytes)),
+                                        most = format!("{} MB", in_megabytes(limit.most_bytes))
+                                    ).to_string()
+                                }
+                            }
+                        }
+                    }
+                    button { r#type: "submit", class: "smaller-buttons", { t!("detail.save").to_string() } }
+                }
+                if let Some(message) = message() {
+                    p { role: "status", { message } }
+                }
+            }
+        }
+    }
+}
+
+/// The accounts of a server, for whoever runs it, and nothing for anybody
+/// else.
+#[component]
+fn Accounts(instance: Uuid) -> Element {
+    let mut generation = use_signal(|| 0u32);
+    let mut message: Signal<Option<String>> = use_signal(|| None);
+    let mut password_link: Signal<Option<String>> = use_signal(|| None);
+    let data = use_resource(move || async move {
+        let _ = generation();
+        let client = client_for(instance)?;
+        let me = client.me().await.ok()?.user;
+        if !me.is_server_admin {
+            return None;
+        }
+        // Nothing either on a server from before there was such a list.
+        Some((me.uuid, client.accounts().await.ok()?))
+    });
+
+    let disable = move |account: AccountInfo| {
+        spawn(async move {
+            let disabled = !account.disabled;
+            if disabled
+                && !confirm_box(
+                    t!(
+                        "admin.account_disable_confirm",
+                        name = account.user.display_name
+                    )
+                    .to_string(),
+                )
+                .await
+            {
+                return;
+            }
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            let changed = client.disable_account(account.user.uuid, disabled).await;
+            message.set(changed.err().map(|error| error.to_string()));
+            generation += 1;
+        });
+    };
+    let new_password = move |account: Uuid| {
+        spawn(async move {
+            let Some(client) = client_for(instance) else {
+                return;
+            };
+            match client.password_link(account).await {
+                Ok(created) => {
+                    message.set(None);
+                    password_link.set(Some(created.link));
+                }
+                Err(error) => message.set(Some(error.to_string())),
+            }
+        });
+    };
+
+    let Some(Some((own, accounts))) = data.read().clone() else {
+        return rsx! {};
+    };
+    rsx! {
+        section { class: "admin-accounts",
+            hr {}
+            h4 { { t!("admin.accounts").to_string() } }
+            if let Some(message) = message() {
+                p { role: "status", class: "admin-message", { message } }
+            }
+            if let Some(link) = password_link() {
+                p { role: "status",
+                    { t!("admin.invitation_link").to_string() }
+                    br {}
+                    code { { link } }
+                }
+            }
+            table {
+                tbody {
+                    for account in accounts {
+                        tr { key: "{account.user.uuid}",
+                            td {
+                                { account.user.display_name.clone() }
+                                if account.disabled { { format!(" ({})", t!("admin.account_disabled")) } }
+                                br {}
+                                small { class: "muted", { account.user.email.clone() } }
+                            }
+                            td { style: "text-align: end",
+                                if !account.disabled {
+                                    button {
+                                        class: "smaller-buttons secondary",
+                                        onclick: {
+                                            let uuid = account.user.uuid;
+                                            move |_| new_password(uuid)
+                                        },
+                                        { t!("admin.password_link").to_string() }
+                                    }
+                                    " "
+                                }
+                                if account.user.uuid != own {
+                                    button {
+                                        class: "smaller-buttons secondary",
+                                        onclick: {
+                                            let account = account.clone();
+                                            move |_| disable(account.clone())
+                                        },
+                                        if account.disabled {
+                                            { t!("admin.account_enable").to_string() }
+                                        } else {
+                                            { t!("admin.account_disable").to_string() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_is_typed_in_megabytes() {
+        assert_eq!(typed_megabytes(" "), Ok(None));
+        assert_eq!(typed_megabytes("5"), Ok(Some(5 * 1024 * 1024)));
+        assert_eq!(typed_megabytes("0,5"), Ok(Some(512 * 1024)));
+        for wrong in ["0", "-1", "viel", "inf", "NaN"] {
+            assert_eq!(typed_megabytes(wrong), Err(()), "{wrong}");
+        }
+        assert_eq!(in_megabytes(5 * 1024 * 1024), "5");
+        assert_eq!(in_megabytes(100 * 1024 * 1024), "100");
+        assert_eq!(in_megabytes(512 * 1024), "0.5");
+    }
 
     #[test]
     fn a_short_name_is_one_the_server_takes() {

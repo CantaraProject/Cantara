@@ -14,15 +14,16 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::account_links;
 use crate::auth::{
     CurrentUser, MaybeUser, clear_cookie, cookie_value, create_session_for_password, create_token,
-    end_other_logins, session_cookie,
+    create_token_in, end_other_logins, hold_user, session_cookie,
 };
 use crate::bootstrap::default_tenant;
 use crate::client_address::ClientAddress;
 use crate::error::{AppError, AppResult};
 use crate::invitations;
-use crate::limiter::{PER_ACCOUNT, PER_ADDRESS};
+use crate::limiter::{PER_ACCOUNT, PER_ACCOUNT_FROM_ANYWHERE, PER_ADDRESS};
 use crate::secrets::{check_password_rules, hash_token, pkce_matches};
 use crate::state::AppState;
 
@@ -140,8 +141,16 @@ pub async fn log_in(
     {
         return Err(AppError::TooManyRequests);
     }
-    let account = format!("login:{}", email.trim().to_lowercase());
-    if !state.limiter.attempt(&account, PER_ACCOUNT) {
+    let everywhere = format!("login:{}", email.trim().to_lowercase());
+    let account = match address.0 {
+        Some(address) => format!("{everywhere}:{address}"),
+        None => format!("{everywhere}:"),
+    };
+    if !state.limiter.attempt(&account, PER_ACCOUNT)
+        || !state
+            .limiter
+            .attempt(&everywhere, PER_ACCOUNT_FROM_ANYWHERE)
+    {
         return Err(AppError::TooManyRequests);
     }
 
@@ -164,6 +173,7 @@ pub async fn log_in(
         .ok_or(AppError::Unauthorized)?;
 
     state.limiter.succeeded(&account);
+    state.limiter.take_back(&everywhere);
     if let Some(from) = &from {
         state.limiter.take_back(from);
     }
@@ -200,11 +210,25 @@ pub async fn login(
     ))
 }
 
+/// What became of a request for an account.
+pub enum Registered {
+    Created(CurrentUser),
+    /// A message is on its way to the address: a link that makes the account,
+    /// or word that there is one already. Which, only the address is told.
+    Asked,
+}
+
 /// Creates an account and the user who owns it. Shared by the API and the
-/// registration page.
-pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppResult<CurrentUser> {
+/// registration page, whose user goes on to `next`.
+pub async fn create_account(
+    state: &AppState,
+    address: &ClientAddress,
+    request: &RegisterRequest,
+    next: &str,
+) -> AppResult<Registered> {
+    state.limiter.ask("register", address)?;
     let email = request.email.trim();
-    if !email.contains('@') {
+    if !email.contains('@') || email.len() > 254 {
         return Err(AppError::BadRequest(
             "that is not an e-mail address".to_string(),
         ));
@@ -229,6 +253,17 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
     }
 
     let password_hash = state.passwords.hash(&request.password).await?;
+    // An invitation was sent to the address it is for.
+    if invitation.is_none() && account_links::confirms_accounts(state) {
+        account_links::ask_for_account(
+            state,
+            email.to_string(),
+            request.display_name.trim().to_string(),
+            password_hash,
+            next.to_string(),
+        );
+        return Ok(Registered::Asked);
+    }
     let user = CurrentUser {
         uuid: Uuid::now_v7(),
         email: email.to_string(),
@@ -252,7 +287,7 @@ pub async fn create_account(state: &AppState, request: &RegisterRequest) -> AppR
     })?;
 
     admit(state, &user, invitation.as_ref()).await?;
-    Ok(user)
+    Ok(Registered::Created(user))
 }
 
 /// Lets a new account in wherever it was invited to — or, on a server with
@@ -279,14 +314,21 @@ pub async fn admit(
 }
 
 /// Creates an account. Open to anybody where registration is open, and to
-/// the holder of an invitation everywhere.
+/// the holder of an invitation everywhere. On a server that sends mail, an
+/// account without an invitation is made only once the link sent to its address
+/// is opened; the answer is 202, whether or not there is such an account
+/// already.
 #[utoipa::path(post, path = "/auth/register", tag = "account", request_body = RegisterRequest,
-    responses((status = 200, body = Me), (status = 403, body = ApiError)))]
+    responses((status = 200, body = Me), (status = 202), (status = 429, body = ApiError), (status = 403, body = ApiError)))]
 pub async fn register(
     State(state): State<AppState>,
+    address: ClientAddress,
     Json(request): Json<RegisterRequest>,
 ) -> AppResult<Response> {
-    let user = create_account(&state, &request).await?;
+    let user = match create_account(&state, &address, &request, "/").await? {
+        Registered::Created(user) => user,
+        Registered::Asked => return Ok(StatusCode::ACCEPTED.into_response()),
+    };
     let token = create_token(&state, user.uuid, "session", "").await?;
     Ok(with_cookie(
         &state,
@@ -416,10 +458,13 @@ pub async fn export_me(
 /// belongs to, without their name on it.
 #[utoipa::path(delete, path = "/me", tag = "account", responses((status = 204)))]
 pub async fn delete_me(State(state): State<AppState>, user: CurrentUser) -> AppResult<Response> {
+    let mut tx = state.db.begin().await?;
+    invitations::withdraw_all_of(&mut *tx, user.uuid).await?;
     sqlx::query("DELETE FROM users WHERE uuid = $1")
         .bind(user.uuid)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     let mut response = StatusCode::NO_CONTENT.into_response();
     response.headers_mut().insert(SET_COOKIE, clear_cookie());
     Ok(response)
@@ -490,39 +535,38 @@ pub async fn token(
     State(state): State<AppState>,
     Json(request): Json<TokenRequest>,
 ) -> AppResult<Json<TokenResponse>> {
-    let row: Option<(Uuid, String, String)> = sqlx::query_as(
-        "DELETE FROM auth_codes WHERE code_hash = $1 AND expires_at > now()
-         RETURNING user_uuid, redirect_uri, code_challenge",
-    )
-    .bind(hash_token(&request.code))
-    .fetch_optional(&state.db)
-    .await?;
-
     let invalid = || AppError::BadRequest("the code is not valid".to_string());
-    let (user_uuid, redirect_uri, challenge) = row.ok_or_else(invalid)?;
+    let hash = hash_token(&request.code);
+    let owner: Uuid = sqlx::query_scalar("SELECT user_uuid FROM auth_codes WHERE code_hash = $1")
+        .bind(&hash)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(invalid)?;
+    // The account first and the code after it, in the order in which changing
+    // the password takes them: either that finds the code, or the token made of
+    // it.
+    let mut tx = state.db.begin().await?;
+    let user = hold_user(&mut *tx, owner).await?.ok_or_else(invalid)?;
+    let row: Option<(String, String)> = sqlx::query_as(
+        "DELETE FROM auth_codes WHERE code_hash = $1 AND expires_at > now()
+         RETURNING redirect_uri, code_challenge",
+    )
+    .bind(&hash)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (redirect_uri, challenge) = row.ok_or_else(invalid)?;
     if redirect_uri != request.redirect_uri || !pkce_matches(&request.code_verifier, &challenge) {
+        // A code is tried once, rightly or wrongly.
+        tx.commit().await?;
         return Err(invalid());
     }
-
-    let (email, display_name, is_server_admin): (String, String, bool) = sqlx::query_as(
-        "SELECT email, display_name, is_server_admin FROM users WHERE uuid = $1 AND NOT disabled",
-    )
-    .bind(user_uuid)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or_else(invalid)?;
-    let user = CurrentUser {
-        uuid: user_uuid,
-        email,
-        display_name,
-        is_server_admin,
-    };
     let name = if request.device_name.trim().is_empty() {
         "Cantara".to_string()
     } else {
         request.device_name.trim().chars().take(100).collect()
     };
-    let access_token = create_token(&state, user.uuid, "api", &name).await?;
+    let access_token = create_token_in(&mut *tx, &state, user.uuid, "api", &name).await?;
+    tx.commit().await?;
     Ok(Json(TokenResponse {
         access_token,
         user: user_info(&user),

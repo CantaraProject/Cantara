@@ -37,7 +37,9 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-cantara}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cantara}
     ports:
-      - "${CANTARA_PORT:-8080}:8080"
+      # Docker opens a port past the firewall of the host, so by default it is
+      # open to this computer only; see CANTARA_BIND in .env.example.
+      - "${CANTARA_BIND:-127.0.0.1}:${CANTARA_PORT:-8080}:8080"
     # Location of the repository files
     volumes:
       - ${CANTARA_DATA:-files}:/data

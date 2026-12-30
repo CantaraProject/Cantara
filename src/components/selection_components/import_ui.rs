@@ -553,9 +553,21 @@ fn ImportDialog(
 /// touched.
 #[cfg(not(target_arch = "wasm32"))]
 fn session_directory() -> Option<std::path::PathBuf> {
-    let directory = std::env::temp_dir().join("cantara-imported-selection");
-    std::fs::create_dir_all(&directory).ok()?;
-    Some(directory)
+    use std::sync::OnceLock;
+
+    // Under a name nobody can know beforehand and readable by this user alone:
+    // in a folder everybody may write to, somebody else could have put a link
+    // where a fixed name would lead.
+    static DIRECTORY: OnceLock<std::path::PathBuf> = OnceLock::new();
+    if let Some(directory) = DIRECTORY.get() {
+        return Some(directory.clone());
+    }
+    let made = tempfile::Builder::new()
+        .prefix("cantara-imported-selection-")
+        .tempdir()
+        .ok()?
+        .keep();
+    Some(DIRECTORY.get_or_init(|| made).clone())
 }
 
 /// The web build has no file system, so there is nowhere to put an element the
