@@ -517,14 +517,19 @@ fn DeleteButton(file: SourceFile) -> Element {
 /// One opened element: its heading, its tabs, and the viewer or editor.
 #[component]
 fn DetailPane(subject: DetailSubject) -> Element {
-    // Only a song that has notes can be looked at as such. What was chosen is
-    // kept: the next song that has some is shown with them again.
+    // Only a song that has notes or chords can be looked at as such. What was
+    // chosen is kept: the next song that has some is shown with them again.
     let has_notes = use_signal(|| false);
+    let has_chords = use_signal(|| false);
     let tabs: Vec<DetailTab> = subject
         .tabs()
         .iter()
         .copied()
-        .filter(|tab| *tab != DetailTab::Notation || has_notes())
+        .filter(|tab| match tab {
+            DetailTab::Notation => has_notes(),
+            DetailTab::Chords => has_chords(),
+            DetailTab::Text | DetailTab::Preview => true,
+        })
         .collect();
     let mut active_tab = use_signal(|| tabs[0]);
     // Text that was left behind unsaved is come back to where it can be seen.
@@ -663,7 +668,7 @@ fn DetailPane(subject: DetailSubject) -> Element {
                 TextEditor { file: file.clone(), kind: EditorKind::Markdown }
             },
             (DetailSubject::Song(file), DetailMode::View) => rsx! {
-                SongViewer { file: file.clone(), tab: active_tab(), has_notes }
+                SongViewer { file: file.clone(), tab: active_tab(), has_notes, has_chords }
             },
             (DetailSubject::Song(file), DetailMode::Edit) => rsx! {
                 TextEditor { file: file.clone(), kind: EditorKind::Song }

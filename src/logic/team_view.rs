@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::chord_text;
 use super::sourcefiles::SourceFileType;
 use super::states::SlideChapter;
 
@@ -19,6 +20,8 @@ pub enum TeamMode {
     /// The melody with the words of every verse under it.
     #[default]
     Notes,
+    /// The words with the chords over them.
+    Chords,
     Text,
     /// What the room sees.
     Slides,
@@ -30,6 +33,7 @@ impl TeamMode {
     pub fn label_key(self) -> &'static str {
         match self {
             TeamMode::Notes => "detail.tab_notation",
+            TeamMode::Chords => "detail.tab_chords",
             TeamMode::Text => "detail.tab_text",
             TeamMode::Slides => "team.slides",
             TeamMode::Overview => "presenter.view_grid",
@@ -38,11 +42,16 @@ impl TeamMode {
 
     /// How an element can be shown, the most useful for playing first.
     pub fn available_for(chapter: &SlideChapter) -> Vec<TeamMode> {
-        let mut available = match &chapter.song {
-            Some(song) if song.has_voice_content() => vec![TeamMode::Notes, TeamMode::Text],
-            Some(_) => vec![TeamMode::Text],
-            None => Vec::new(),
-        };
+        let mut available = Vec::new();
+        if let Some(song) = &chapter.song {
+            if song.has_voice_content() {
+                available.push(TeamMode::Notes);
+            }
+            if chord_text::has_chords(song) {
+                available.push(TeamMode::Chords);
+            }
+            available.push(TeamMode::Text);
+        }
         available.extend([TeamMode::Slides, TeamMode::Overview]);
         available
     }
@@ -51,10 +60,14 @@ impl TeamMode {
     /// not. The choice itself stays, for the next element that has it.
     pub fn for_chapter(self, chapter: &SlideChapter) -> TeamMode {
         let available = Self::available_for(chapter);
-        match available.contains(&self) {
-            true => self,
-            false => available.first().copied().unwrap_or(TeamMode::Slides),
+        if available.contains(&self) {
+            return self;
         }
+        // Who plays from the chords reads the words where there are none.
+        if self == TeamMode::Chords && available.contains(&TeamMode::Text) {
+            return TeamMode::Text;
+        }
+        available.first().copied().unwrap_or(TeamMode::Slides)
     }
 }
 
@@ -93,6 +106,7 @@ impl NotesLayout {
 #[serde(default)]
 pub struct TeamSizes {
     pub notes: u16,
+    pub chords: u16,
     pub text: u16,
     pub slides: u16,
     pub overview: u16,
@@ -102,6 +116,7 @@ impl Default for TeamSizes {
     fn default() -> Self {
         TeamSizes {
             notes: 100,
+            chords: 100,
             text: 100,
             slides: 100,
             overview: 100,
@@ -117,6 +132,7 @@ impl TeamSizes {
     pub fn of(self, mode: TeamMode) -> u16 {
         let size = match mode {
             TeamMode::Notes => self.notes,
+            TeamMode::Chords => self.chords,
             TeamMode::Text => self.text,
             TeamMode::Slides => self.slides,
             TeamMode::Overview => self.overview,
@@ -129,6 +145,7 @@ impl TeamSizes {
         let size = size.clamp(Self::SMALLEST, Self::LARGEST);
         match mode {
             TeamMode::Notes => self.notes = size,
+            TeamMode::Chords => self.chords = size,
             TeamMode::Text => self.text = size,
             TeamMode::Slides => self.slides = size,
             TeamMode::Overview => self.overview = size,
@@ -420,6 +437,32 @@ mod tests {
         song.song = Some(Arc::new(words));
         assert_eq!(TeamMode::Notes.for_chapter(&song), TeamMode::Text);
         assert_eq!(TeamMode::Slides.for_chapter(&song), TeamMode::Slides);
+    }
+
+    #[test]
+    fn chords_are_offered_where_there_are_some_and_words_where_not() {
+        let with = |song| {
+            let mut chapter = chapter("song", 1);
+            chapter.song = Some(Arc::new(song));
+            chapter
+        };
+        let chords = with(crate::logic::fixtures::song_with_chords());
+        assert!(TeamMode::available_for(&chords).contains(&TeamMode::Chords));
+        assert_eq!(TeamMode::Chords.for_chapter(&chords), TeamMode::Chords);
+
+        let mut melody = crate::logic::fixtures::song_with_chords();
+        for part in melody.parts_mut() {
+            part.contents.retain(|content| {
+                content.content_type != cantara_songlib::song::SongPartContentType::Chords
+            });
+        }
+        let melody = with(melody);
+        assert!(!TeamMode::available_for(&melody).contains(&TeamMode::Chords));
+        assert_eq!(TeamMode::Chords.for_chapter(&melody), TeamMode::Text);
+        assert_eq!(
+            TeamMode::Chords.for_chapter(&chapter("picture", 1)),
+            TeamMode::Slides
+        );
     }
 
     #[test]

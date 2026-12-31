@@ -18,6 +18,9 @@ detail:
   tab_text:
     en: Text
     de: Text
+  tab_chords:
+    en: Text with chords
+    de: Text mit Akkorden
   tab_notation:
     en: Notation
     de: Noten

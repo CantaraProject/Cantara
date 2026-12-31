@@ -191,6 +191,29 @@ pub fn song_service() -> RunningPresentation {
     service_of(slides, "Amazing Grace.song", SourceFileType::Song)
 }
 
+/// Two verses in two languages with a melody and chords. The second line of
+/// each begins with the chord the first one ended with.
+pub fn song_with_chords() -> cantara_songlib::song::Song {
+    let song = r#"
+version: 0.1
+title: Zwei Sprachen
+default_language: de
+score:
+  key: c major
+  time: 4/4
+parts:
+- type: verse
+  contents:
+  - {type: voice, number: 1, content: "c4 d e f | g a b c"}
+  - {type: chords, number: 1, content: "c2. g4 | g2 c2"}
+  - {type: lyrics, number: 1, language: de, content: "Ei -- ne Zei -- le\ngeht zu En -- de"}
+  - {type: lyrics, number: 1, language: en, content: "One lit -- tle line\ngoes to its end"}
+  - {type: lyrics, number: 2, language: de, content: "Nun noch ein -- mal\ngeht zu En -- de"}
+  - {type: lyrics, number: 2, language: en, content: "Yet a -- no -- ther\ngoes to its end"}
+"#;
+    crate::logic::export::song_from_content("Zwei Sprachen.song.yml", song).expect("a song")
+}
+
 /// A whole running order, built the way the program builds one: a song with
 /// notes whose second verse is left out, one with words only, and a picture.
 pub fn team_service() -> RunningPresentation {
@@ -359,6 +382,23 @@ pub fn notation_service() -> RunningPresentation {
             1,
         )],
         "Amazing Grace.song",
+        SourceFileType::Song,
+    )
+}
+
+/// [`song_with_chords`] with the chords over its words.
+pub fn chord_service() -> RunningPresentation {
+    let settings = SlideSettings {
+        chords_over_text: true,
+        title_slide: false,
+        ..SlideSettings::default()
+    };
+    service_of(
+        cantara_songlib::exporter::slides::slides_from_song(
+            &song_with_chords(),
+            &settings.for_songlib(),
+        ),
+        "Zwei Sprachen.song.yml",
         SourceFileType::Song,
     )
 }
@@ -793,6 +833,12 @@ pub fn every_slide_kind() -> Vec<SlideKind> {
         // The tune itself, not the lyrics beside it: a notation slide that
         // rendered its words and lost its notes would otherwise pass.
         kind("notation", notation_service(), "K:F"),
+        // Over its syllable, and not only somewhere on the slide.
+        kind(
+            "chords",
+            chord_service(),
+            "data-chord=\"G\"><span class=\"chord-syllable\">le",
+        ),
         kind("picture", picture_service(), &picture_address()),
         kind("pdf page", pdf_service(), "data-pdf="),
         kind("presentation", presentation_service(), "office-page"),

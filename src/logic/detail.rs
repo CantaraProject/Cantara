@@ -53,6 +53,8 @@ pub enum DetailMode {
 pub enum DetailTab {
     /// The lyrics, with every language and the parts in the order they are sung.
     Text,
+    /// The lyrics with the chords over them.
+    Chords,
     /// The melody, engraved so it can be played from the screen.
     Notation,
     /// The element as the audience would see it.
@@ -64,6 +66,7 @@ impl DetailTab {
     pub fn label_key(self) -> &'static str {
         match self {
             DetailTab::Text => "detail.tab_text",
+            DetailTab::Chords => "detail.tab_chords",
             DetailTab::Notation => "detail.tab_notation",
             DetailTab::Preview => "detail.tab_preview",
         }
@@ -73,6 +76,7 @@ impl DetailTab {
     pub fn id(self) -> &'static str {
         match self {
             DetailTab::Text => "text",
+            DetailTab::Chords => "chords",
             DetailTab::Notation => "notation",
             DetailTab::Preview => "preview",
         }
@@ -116,7 +120,7 @@ impl DetailSubject {
     /// One tab means the view shows it plainly, without a tab bar.
     pub fn tabs(&self) -> &'static [DetailTab] {
         match self {
-            DetailSubject::Song(_) => &[DetailTab::Text, DetailTab::Notation],
+            DetailSubject::Song(_) => &[DetailTab::Text, DetailTab::Chords, DetailTab::Notation],
             DetailSubject::Image(_) | DetailSubject::Pdf(_) | DetailSubject::Presentation(_) => {
                 &[DetailTab::Preview]
             }
@@ -229,7 +233,10 @@ mod tests {
     fn test_a_song_offers_text_and_notation() {
         let subject = DetailSubject::of(&file("a.song", SourceFileType::Song)).unwrap();
 
-        assert_eq!(subject.tabs(), &[DetailTab::Text, DetailTab::Notation]);
+        assert_eq!(
+            subject.tabs(),
+            &[DetailTab::Text, DetailTab::Chords, DetailTab::Notation]
+        );
     }
 
     /// Cantara can show a picture or a PDF but has no business rewriting them.

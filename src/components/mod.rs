@@ -66,6 +66,7 @@ pub mod splitter;
 pub mod transposition;
 
 // Making notes larger and smaller.
+mod chord_lines;
 pub mod note_size;
 
 // A field for files that works where Dioxus has no file dialog.

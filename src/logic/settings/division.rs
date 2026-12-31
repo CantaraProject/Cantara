@@ -28,6 +28,8 @@ pub struct SlideSettings {
     pub language: LanguageConfiguration,
     /// Whether the chords are shown above the notes.
     pub show_chords: bool,
+    /// Whether the chords are shown over the words, where a slide has no notes.
+    pub chords_over_text: bool,
     /// Whether the notes are digits (jianpu) rather than a staff. See
     /// [`crate::logic::jianpu`].
     ///
@@ -50,6 +52,7 @@ impl Default for SlideSettings {
             max_lines,
             language,
             show_chords,
+            chords_over_text,
         } = slides::SlideSettings::default();
         SlideSettings {
             title_slide,
@@ -60,6 +63,7 @@ impl Default for SlideSettings {
             max_lines,
             language,
             show_chords,
+            chords_over_text,
             jianpu: false,
         }
     }
@@ -77,6 +81,7 @@ impl SlideSettings {
             max_lines: self.max_lines,
             language: self.language.clone(),
             show_chords: self.show_chords,
+            chords_over_text: self.chords_over_text,
         }
     }
 }

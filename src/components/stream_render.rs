@@ -1228,6 +1228,19 @@ mod tests {
         render_presentation(&running, None)
     }
 
+    /// The slide with chords is the slide without them in everything else: the
+    /// colours and sizes of the design, and what comes next.
+    #[test]
+    fn chords_leave_the_words_as_the_design_has_them() {
+        let running = crate::logic::fixtures::chord_service();
+        let html = render_presentation(&running, None);
+        assert_eq!(html.matches("data-chord=").count(), 3, "{html}");
+        assert!(html.contains("lang=\"de\""), "{html}");
+        let spoiler = html.find("spoiler-text").expect("what comes next");
+        assert!(!html[spoiler..].contains("data-chord"), "{html}");
+        assert!(html[spoiler..].contains("Nun noch einmal"), "{html}");
+    }
+
     #[test]
     fn a_design_without_the_new_settings_draws_what_it_always_drew() {
         let html = german_words(|_| {});

@@ -10,6 +10,7 @@ use crate::components::icons::{FaPlus, Icon};
 use crate::components::reorder::use_reorder_drag;
 use crate::components::reorder_list::{ReorderList, ReorderRow};
 use crate::components::transposition::{TransposeControl, look_at};
+use crate::logic::chord_text;
 use crate::logic::detail::{order_label, part_label};
 use crate::logic::reorder::{Layout, move_into_gap};
 use crate::logic::settings::use_settings;
@@ -23,6 +24,7 @@ use crate::logic::states::SelectedItemRepresentation;
 fn content_label(content: SongContent) -> String {
     match content {
         SongContent::Text => t!("selection.song_options.content_text"),
+        SongContent::TextAndChords => t!("detail.tab_chords"),
         SongContent::Notes => t!("selection.song_options.content_notes"),
         SongContent::NotesAndChords => t!("selection.song_options.content_notes_and_chords"),
     }
@@ -64,9 +66,13 @@ pub(super) fn SongPanel(
 
     let file = item.source_file.clone();
     let has_notes = song.has_voice_content();
-    let mut contents = vec![SongContent::Text, SongContent::Notes];
-    // Kept on offer where it was chosen, or the list would show something else
+    // What was chosen is kept on offer, or the list would show something else
     // than what is set.
+    let mut contents = vec![SongContent::Text];
+    if chord_text::has_chords(&song) || options.content == Some(SongContent::TextAndChords) {
+        contents.push(SongContent::TextAndChords);
+    }
+    contents.push(SongContent::Notes);
     if has_chords(&song) || options.content == Some(SongContent::NotesAndChords) {
         contents.push(SongContent::NotesAndChords);
     }
@@ -132,6 +138,7 @@ pub(super) fn SongPanel(
                         onchange: move |event: Event<FormData>| {
                             let content = match event.value().as_str() {
                                 "text" => Some(SongContent::Text),
+                                "text_and_chords" => Some(SongContent::TextAndChords),
                                 "notes" => Some(SongContent::Notes),
                                 "notes_and_chords" => Some(SongContent::NotesAndChords),
                                 _ => None,
@@ -151,6 +158,7 @@ pub(super) fn SongPanel(
                             option {
                                 value: match content {
                                     SongContent::Text => "text",
+                                    SongContent::TextAndChords => "text_and_chords",
                                     SongContent::Notes => "notes",
                                     SongContent::NotesAndChords => "notes_and_chords",
                                 },
