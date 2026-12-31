@@ -37,8 +37,10 @@ of the King James Version were taken over from Logosia.
 Any other `.json` or `.zip` stays what it was. What is found in a repository or
 in a library on a server is there without any setting. What is added by hand
 lies in `bibles` beside the settings, in a browser in its database, or, where
-chosen, in a library on a server, where everybody has it who may read that
-library. It is stored as `.bible.json`: an archive of USFM files does not say
+chosen, in a local repository or in a library on a server, where everybody has
+it who may read that library. Nothing that lies in a repository is replaced: a
+different file of the same name gets a number, and the same one is not added
+twice. It is stored as `.bible.json`: an archive of USFM files does not say
 what the translation is called.
 
 A whole Bible is not an element of a running order. So a dropped one is added
