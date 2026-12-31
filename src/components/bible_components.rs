@@ -593,7 +593,8 @@ fn names_in_a_row(mut names: Vec<String>) -> String {
     if names.is_empty() {
         return last;
     }
-    format!("{} {} {last}", names.join(", "), t!("bible.and"))
+    let names = names.join(&t!("bible.names_between"));
+    t!("bible.names_and", names = names, last = last).to_string()
 }
 
 /// What one translation has in a chapter: its headings, and its paragraphs.
@@ -1313,16 +1314,21 @@ mod tests {
 
     #[test]
     fn names_are_listed_as_in_a_sentence() {
-        let and = t!("bible.and");
         let names =
             |names: &[&str]| names_in_a_row(names.iter().map(|name| name.to_string()).collect());
+        let between = t!("bible.names_between");
+        let two = t!("bible.names_and", names = "KJV", last = "HFA").to_string();
+        let three = t!(
+            "bible.names_and",
+            names = format!("KJV{between}HFA"),
+            last = "CUVS"
+        )
+        .to_string();
         assert_eq!(names(&[]), "");
         assert_eq!(names(&["KJV"]), "KJV");
-        assert_eq!(names(&["KJV", "HFA"]), format!("KJV {and} HFA"));
-        assert_eq!(
-            names(&["KJV", "HFA", "CUVS"]),
-            format!("KJV, HFA {and} CUVS")
-        );
+        assert_eq!(names(&["KJV", "HFA"]), two);
+        assert_eq!(names(&["KJV", "HFA", "CUVS"]), three);
+        assert!(three.contains("KJV") && three.contains("HFA") && three.contains("CUVS"));
     }
 
     #[test]
