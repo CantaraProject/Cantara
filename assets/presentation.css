@@ -584,3 +584,91 @@ html, body {
 .slide-container[data-tight="70"] { --bible-fit: 0.7; }
 .slide-container[data-tight="60"] { --bible-fit: 0.6; }
 .slide-container[data-tight="50"] { --bible-fit: 0.5; }
+
+/* --------------------------------------------------------------------------
+   Chords over the words: `ChordLines`. On slides, in the console and on every
+   page that shows a song, so the sizes are parts of the font around it.
+   -------------------------------------------------------------------------- */
+
+/* Lengths of the text, for the chords, whose own font is smaller. */
+@property --chord-leading {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+@property --chord-shift {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+.chord-line {
+    display: block;
+    /* What the line height adds above the letters. Less than nothing where a
+       design sets its lines very close. */
+    --chord-leading: calc((1lh - 1.1em) / 2);
+    --chord-shift: 0.1em;
+}
+
+.chord-line:empty::before {
+    content: "\200b";
+}
+
+/* Goes into the next line as a whole. Only a word that is longer than a line
+   is divided, and then before a chord. */
+.chord-word {
+    display: inline-block;
+    max-width: 100%;
+}
+
+.chord-piece {
+    display: inline-block;
+    max-width: 100%;
+    /* From where its syllable begins, however the line is aligned. */
+    text-align: start;
+    text-align-last: start;
+}
+
+/* As a block over the syllable it makes room for itself: two chords on one
+   word push its syllables apart instead of running into each other.
+
+   A chord has to be nearer to its own words than to the line above, whatever
+   line height a design has. So the room between the lines goes above the
+   chord, and the distance below it is always the same. */
+.chord-piece::before {
+    content: attr(data-chord);
+    display: block;
+    box-sizing: content-box;
+    min-height: 1.2em;
+    padding-block-start: calc(max(var(--chord-leading), -1 * var(--chord-leading)) + 2 * var(--chord-shift));
+    padding-inline-end: 0.35em;
+    margin-block-end: calc(-1 * var(--chord-leading) - var(--chord-shift));
+    font-size: 0.7em;
+    font-weight: 700;
+    font-style: normal;
+    line-height: 1.2;
+    white-space: nowrap;
+    /* `G7/D` is read from the left in every language. */
+    unicode-bidi: isolate;
+    color: var(--chord-color, inherit);
+}
+
+/* A chord that comes while the syllable before it is held. */
+.chord-syllable:empty::before {
+    content: "\200b";
+}
+
+/* Where a chord is wider than its syllable, a dash says that the word goes on.
+   Drawn into the room that is left. Where that is less than a gap anybody
+   would see, there is none. */
+.chord-piece-joined > .chord-syllable {
+    display: flex;
+}
+
+.chord-piece-joined > .chord-syllable::after {
+    content: "";
+    flex: 1 1 0;
+    background: linear-gradient(currentColor, currentColor) center 58% no-repeat;
+    background-size: clamp(0px, (100% - 0.15em) * 999, min(100% - 0.1em, 0.3em)) 0.06em;
+}

@@ -569,6 +569,7 @@ test('on a phone the slider for the width is behind a button', async ({ page }) 
   const slider = page.locator('.team-width input');
   const stage = page.locator('.team-stage');
   await expect(slider).toBeHidden();
+  await expect(stage).toBeVisible();
   const before = await stage.boundingBox();
   await page.locator('.team-width > button').click();
   await expect(slider).toBeVisible();

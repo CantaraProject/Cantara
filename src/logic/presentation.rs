@@ -1592,6 +1592,7 @@ parts:
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            chords_over_text: false,
             jianpu: false,
             title_slide: false,
             empty_last_slide: false,
@@ -1692,6 +1693,7 @@ parts:
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            chords_over_text: false,
             jianpu: false,
             title_slide: true,
             empty_last_slide: false,
@@ -1739,6 +1741,7 @@ parts:
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let settings = SlideSettings {
             show_chords: true,
+            chords_over_text: false,
             jianpu: false,
             title_slide: false,
             empty_last_slide: false,
@@ -1769,6 +1772,7 @@ parts:
         let content = std::fs::read_to_string("testfiles/Amazing Grace.song.yml").unwrap();
         let base = SlideSettings {
             show_chords: true,
+            chords_over_text: false,
             jianpu: false,
             title_slide: false,
             empty_last_slide: false,

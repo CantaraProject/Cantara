@@ -2,10 +2,12 @@
 //! The presenter console shows the current slide text, a live preview, and navigation controls.
 
 use crate::MAIN_CSS;
+use crate::components::chord_lines::ChordLines;
 use crate::components::icons::{
     FaChevronLeft, FaChevronRight, FaCopy, FaEyeSlash, FaPenToSquare, FaXmark, Icon,
 };
 use crate::components::sharing_components::address_of_view;
+use crate::logic::chord_text::{chapter_has_chords, slides_with_chords, without_chords};
 use crate::logic::console_host::ConsoleHost;
 use crate::logic::contexts::use_shared_presentations;
 use crate::logic::jianpu::{marked, octave_of};
@@ -351,6 +353,14 @@ fn PresenterHeader(
             .iter()
             .any(chapter_has_notes)
     });
+    let with_chords = settings.read().presenter_console_chords;
+    let has_chords = use_memo(move || {
+        running_presentation
+            .read()
+            .presentation
+            .iter()
+            .any(chapter_has_chords)
+    });
 
     // How far through the service the presentation is. The counter in the
     // control bar says it in numbers; this says it at a glance, which is what
@@ -382,6 +392,19 @@ fn PresenterHeader(
 
             if current_view == PresenterConsoleView::Text && has_notes() {
                 div { class: "presenter-view-toggle",
+                    if has_chords() {
+                        button {
+                            class: if with_chords { "view-toggle-btn active" } else { "view-toggle-btn" },
+                            aria_pressed: with_chords.to_string(),
+                            title: t!("display.chords_hint").to_string(),
+                            onclick: move |_| {
+                                remember(ConsoleHost::current(), &mut settings, |settings| {
+                                    settings.presenter_console_chords = !with_chords;
+                                });
+                            },
+                            {t!("detail.tab_chords").to_string()}
+                        }
+                    }
                     button {
                         class: if with_notes { "view-toggle-btn active" } else { "view-toggle-btn" },
                         aria_pressed: with_notes.to_string(),
@@ -521,8 +544,9 @@ fn PresenterContent(
 fn PresenterTextPanel(running_presentation: Signal<RunningPresentation>) -> Element {
     let settings = use_settings();
     let notes = use_memo(move || settings.read().presenter_console_notes);
+    let chords = use_memo(move || settings.read().presenter_console_chords);
     rsx! {
-        SlideList { running_presentation, notes: notes() }
+        SlideList { running_presentation, notes: notes(), chords: Some(chords()) }
     }
 }
 
@@ -615,6 +639,10 @@ pub fn SlideList(
     /// Whether songs that have notes are shown with them.
     #[props(default)]
     notes: bool,
+    /// Whether the chords are over the words. [`None`] where the slides have
+    /// them, which is what the division of a monitor view decides.
+    #[props(default)]
+    chords: Option<bool>,
 ) -> Element {
     // Written down once for a presentation, and not with every slide.
     let songs = use_memo(move || {
@@ -638,6 +666,17 @@ pub fn SlideList(
             .map(|chapter| staffs_of(chapter, jianpu))
             .collect::<Vec<_>>()
     }));
+    let with_chords = use_memo(use_reactive!(|chords| {
+        songs.read();
+        if chords != Some(true) {
+            return Vec::new();
+        }
+        let rp = running_presentation.peek();
+        rp.presentation
+            .iter()
+            .map(slides_with_chords)
+            .collect::<Vec<_>>()
+    }));
     // An entry with notes stays in place when it becomes the current one: put
     // there anew, as the others are, its staff would be drawn again.
     let at = use_memo(move || {
@@ -653,6 +692,7 @@ pub fn SlideList(
 
     let rp = running_presentation.read();
     let staffs = staffs.read();
+    let with_chords = with_chords.read();
     let current_chapter = rp.position.as_ref().map(|p| p.chapter()).unwrap_or(0);
     let current_slide = rp.position.as_ref().map(|p| p.chapter_slide()).unwrap_or(0);
     // Where the service is, counted over the whole of it, so that "two slides
@@ -715,6 +755,15 @@ pub fn SlideList(
                                             }
                                             _ => Vec::new(),
                                         };
+                                        let words = match chords {
+                                            None => slide.slide_content.clone(),
+                                            Some(false) => without_chords(slide.slide_content.clone()),
+                                            Some(true) => with_chords
+                                                .get(ch_idx)
+                                                .and_then(|chapter| chapter.get(sl_idx))
+                                                .unwrap_or(&slide.slide_content)
+                                                .clone(),
+                                        };
                                         let key = match notes {
                                             true => format!("{ch_idx}-{sl_idx}"),
                                             false => format!("{ch_idx}-{sl_idx}-{is_active}"),
@@ -743,7 +792,7 @@ pub fn SlideList(
                                                         }
                                                     },
                                                     if own.is_empty() {
-                                                        PresenterSlideTextContent { slide_content: slide.slide_content.clone() }
+                                                        PresenterSlideTextContent { slide_content: words }
                                                     } else {
                                                         for abc in own {
                                                             Staff { abc }
@@ -1207,13 +1256,22 @@ fn PresenterSlideTextContent(slide_content: SlideContent) -> Element {
         // the notes carry is kept, because on a notation slide it is the only
         // place the text appears in readable form.
         SlideContent::Complex(complex_slide) => {
-            let lines = readable_rows(&complex_slide.rows);
+            let rows = complex_slide
+                .rows
+                .into_iter()
+                .filter(|row| !row.is_notation() && !row.content.trim().is_empty());
             let spoiler = readable_rows(&complex_slide.spoiler);
 
             rsx! {
                 div { class: "slide-text-content",
-                    for line in lines {
-                        p { {line} }
+                    for row in rows {
+                        p {
+                            if row.has_chords() {
+                                ChordLines { lines: row.chord_lines() }
+                            } else {
+                                {row.content}
+                            }
+                        }
                     }
                     for line in spoiler {
                         p { class: "slide-text-spoiler", {line} }

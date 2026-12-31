@@ -90,10 +90,10 @@ one list ("Notes · Compact"). From 75rem on both are buttons.
 
 ## The width
 
-Notes and text can be made narrower than the page, with a slider like the one of
-the overview in the presenter console. What is narrow enough stands beside each
-other, in as many columns as there is room for: the verses of the text and of
-the notes as they are sung, and in the compact notes the lines of the staff.
+Notes and text, with or without chords, can be made narrower than the page, with
+a slider like the one of the overview in the presenter console. What is narrow
+enough stands beside each other, in as many columns as there is room for: the
+verses of the text and of the notes as they are sung, and in the compact notes the lines of the staff.
 The width is a part of the page and not a number of pixels, so that half stays
 half when a tablet is turned. Slides have none, and the size of the overview is
 its width already.

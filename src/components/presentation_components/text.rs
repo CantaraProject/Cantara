@@ -2,6 +2,7 @@
 //! mix text with notation.
 
 use super::*;
+use crate::components::chord_lines::ChordLines;
 use crate::logic::language::{as_html_lang, hyphenate};
 
 /// The lines of a text as a slide shows them: divided where they are divided
@@ -268,6 +269,16 @@ pub(super) fn ComplexSlideRenderer(
         .map(|row| row.content.clone())
         .collect();
 
+    // Without notes, a slide with chords is the slide without them and nothing
+    // else, down to the distance the design has below the words.
+    let spoiler_distance = (complex_slide.rows.iter().any(SlideRow::has_chords)
+        && !complex_slide.rows.iter().any(SlideRow::is_notation))
+    .then(|| {
+        let mut css = CssHandler::new();
+        css.margin_top(pds.main_content_spoiler_content_padding.clone());
+        css.to_string()
+    });
+
     let notation = pds.notation.clone();
     let notation_font = pds.get_default_font();
     let notation_style = notation_block_style(&notation);
@@ -305,13 +316,17 @@ pub(super) fn ComplexSlideRenderer(
                                 class: "complex-slide-row lyrics-row",
                                 style: "{row_style}",
                                 lang: as_html_lang(language.as_deref()),
-                                {
-                                    verse_lines(
-                                        row.content.trim_end_matches('\n'),
-                                        language.as_deref(),
-                                        alignment,
-                                        pds.balance_lines,
-                                    )
+                                if row.has_chords() {
+                                    ChordLines { lines: row.chord_lines(), balanced: pds.balance_lines }
+                                } else {
+                                    {
+                                        verse_lines(
+                                            row.content.trim_end_matches('\n'),
+                                            language.as_deref(),
+                                            alignment,
+                                            pds.balance_lines,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -320,7 +335,7 @@ pub(super) fn ComplexSlideRenderer(
             }
 
             if !spoiler_rows.is_empty() {
-                div { class: "complex-slide-spoiler slide-spoiler",
+                div { class: "complex-slide-spoiler slide-spoiler", style: spoiler_distance,
                     SpoilerText { texts: spoiler_rows, font: pds.get_default_spoiler_font() }
                 }
             }

@@ -64,8 +64,10 @@ pub enum SongOrder {
 #[serde(rename_all = "snake_case")]
 pub enum SongContent {
     Text,
+    /// The words with the chords over them.
+    TextAndChords,
     Notes,
-    /// Chords are written above the staff, so there are none without notes.
+    /// The chords are above the staff here and not over the words.
     NotesAndChords,
 }
 
@@ -256,9 +258,13 @@ impl SongOptions {
         }
 
         let languages = self.shown_languages(song, &settings);
-        let notes = self.shown_content(song, &settings) != SongContent::Text;
+        let notes = matches!(
+            self.shown_content(song, &settings),
+            SongContent::Notes | SongContent::NotesAndChords
+        );
         if let Some(content) = self.content {
             settings.show_chords = content == SongContent::NotesAndChords;
+            settings.chords_over_text = content == SongContent::TextAndChords;
         }
 
         settings.language = match (settings.language, notes) {
@@ -400,6 +406,7 @@ pub fn content_of_settings(settings: &SlideSettings) -> SongContent {
                 SongContent::Notes
             }
         }
+        _ if settings.chords_over_text => SongContent::TextAndChords,
         _ => SongContent::Text,
     }
 }
@@ -703,6 +710,57 @@ mod tests {
         };
         assert!(!abc(SongContent::Notes).contains("\"C\""));
         assert!(abc(SongContent::NotesAndChords).contains("\"C\""));
+    }
+
+    #[test]
+    fn chords_can_be_over_the_words_instead() {
+        let song = bilingual();
+        let over = |options: &SongOptions, settings: &SlideSettings| -> Vec<bool> {
+            slides(&song, options, settings)
+                .iter()
+                .map(|slide| match &slide.slide_content {
+                    SlideContent::Complex(complex) => {
+                        assert!(!complex.rows.iter().any(|row| row.is_notation()));
+                        complex.rows[0].has_chords()
+                    }
+                    _ => false,
+                })
+                .collect()
+        };
+        let choosing = |content| SongOptions {
+            content: Some(content),
+            ..SongOptions::default()
+        };
+        let by_default = SlideSettings {
+            chords_over_text: true,
+            ..bare()
+        };
+        let staff = SlideSettings {
+            language: LanguageConfiguration::Complex(vec![
+                SlideElement::Notation,
+                SlideElement::Lyrics("de".to_string()),
+            ]),
+            ..bare()
+        };
+
+        // The second verse is sung to the melody and the chords of the first.
+        for settings in [&bare(), &by_default, &staff] {
+            let chosen = choosing(SongContent::TextAndChords);
+            assert_eq!(over(&chosen, settings), [true, true]);
+            assert_eq!(over(&choosing(SongContent::Text), settings), [false, false]);
+        }
+        assert_eq!(over(&SongOptions::default(), &by_default), [true, true]);
+
+        assert_eq!(content_of_settings(&bare()), SongContent::Text);
+        assert_eq!(content_of_settings(&by_default), SongContent::TextAndChords);
+        assert_eq!(content_of_settings(&staff), SongContent::NotesAndChords);
+
+        // One language chosen changes nothing about the chords.
+        let english = SongOptions {
+            languages: vec!["en".to_string()],
+            ..SongOptions::default()
+        };
+        assert_eq!(over(&english, &by_default), [true, true]);
     }
 
     #[test]

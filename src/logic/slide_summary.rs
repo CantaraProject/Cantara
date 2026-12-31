@@ -24,6 +24,9 @@ pub fn summary_lines(settings: &SlideSettings) -> Vec<SummaryLine> {
     let mut lines: Vec<SummaryLine> = Vec::new();
 
     lines.push(layout_line(&settings.language));
+    if settings.chords_over_text {
+        lines.push(("detail.tab_chords", vec![]));
+    }
     if settings.jianpu {
         lines.push(("display.summary.jianpu", vec![]));
     }
@@ -319,6 +322,13 @@ mod tests {
 
         assert_eq!(keys(&with_staff)[0], "display.summary.layout_complex");
         assert_eq!(keys(&without_staff)[0], "display.summary.layout_multi");
+
+        let with_chords = SlideSettings {
+            chords_over_text: true,
+            ..SlideSettings::default()
+        };
+        assert!(keys(&with_chords).contains(&"detail.tab_chords"));
+        assert!(!keys(&with_staff).contains(&"detail.tab_chords"));
 
         let digits = SlideSettings {
             jianpu: true,
