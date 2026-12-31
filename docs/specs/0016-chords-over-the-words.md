@@ -54,6 +54,10 @@ one word. Each piece is as wide as the wider of chord and syllable, so two
 chords never run into each other. A word goes into the next line as a whole;
 Chinese and Japanese lines may be divided anywhere.
 
+**A chord is nearer to its own words than to the line above**, whatever line
+height a design has. The room between two lines goes above the chord, and the
+distance below it is always the same.
+
 ## Not done
 
 - PowerPoint and the PDF of the slides have the words without the chords. A
@@ -70,6 +74,6 @@ Chinese and Japanese lines may be divided anywhere.
 - `logic::chord_text`: what the console adds is what the library would have
   put on the slide, in every layout.
 - `tests/browser/chords.spec.js`: every chord is above its syllable, begins
-  where it begins, has room beside the next one, and all words of a line stand
-  on one line. On the slide, in the console, the team view, the detail view and
-  the stream.
+  where it begins, is nearer to it than to the line above, has room beside the
+  next one, and all words of a line stand on one line. On the slide, in the console, the team
+  view, the detail view and the stream.

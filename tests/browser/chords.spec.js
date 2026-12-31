@@ -2,7 +2,8 @@
 //
 // Where a chord belongs is worked out by the song library and tested there.
 // What only a browser can say is whether it is drawn there: over its syllable,
-// beside the next chord and not on top of it, with the words still in one line.
+// beside the next chord and not on top of it, nearer to its own words than to the
+// line above, with the words still in one line.
 
 import { test, expect } from '@playwright/test';
 import { STREAM, WEB } from '../../playwright.config.js';
@@ -96,6 +97,68 @@ const faults = (place) =>
     return found;
   });
 
+/// How far each chord is from its own words and from the line above, in ems of
+/// the text: from the baseline of one to the top of the capitals of the other,
+/// and above from where a `g` ends.
+const distances = (place) =>
+  place.first().evaluate((root) => {
+    const context = document.createElement('canvas').getContext('2d');
+    const metrics = (style, text) => {
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return context.measureText(text);
+    };
+    const found = [];
+    const rows = [];
+    for (const line of root.querySelectorAll('.chord-line')) {
+      const scale = line.getBoundingClientRect().width / line.offsetWidth;
+      const style = getComputedStyle(line);
+      const letters = metrics(style, 'Hg');
+      // The box of a text begins where its font does, whatever the line height.
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (!walker.currentNode.data.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const box of range.getClientRects()) {
+          const baseline = box.top + letters.fontBoundingBoxAscent * scale;
+          if (!rows.some((row) => Math.abs(row - baseline) < 2 * scale)) rows.push(baseline);
+        }
+      }
+      for (const piece of line.querySelectorAll('[data-chord]')) {
+        const own = getComputedStyle(piece, '::before');
+        const chord = metrics(own, 'H');
+        const content = chord.fontBoundingBoxAscent + chord.fontBoundingBoxDescent;
+        const baseline =
+          piece.getBoundingClientRect().top +
+          (parseFloat(own.paddingTop) +
+            (parseFloat(own.lineHeight) - content) / 2 +
+            chord.fontBoundingBoxAscent) * scale;
+        const em = parseFloat(style.fontSize) * scale;
+        const words = Math.min(...rows.filter((row) => row > baseline));
+        const above = Math.max(...rows.filter((row) => row < baseline));
+        if (above === -Infinity) continue;
+        found.push({
+          chord: piece.dataset.chord,
+          below: (words - letters.actualBoundingBoxAscent * scale - baseline) / em,
+          above:
+            (baseline - chord.actualBoundingBoxAscent * scale -
+              above - letters.actualBoundingBoxDescent * scale) / em,
+        });
+      }
+    }
+    return found;
+  });
+
+/// Every chord is visibly nearer to its own words.
+async function expectNearer(place, where) {
+  const found = await distances(place);
+  expect(found.length, where).toBeGreaterThan(5);
+  for (const { chord, below, above } of found) {
+    expect(below, `${chord} touches its words, ${where}`).toBeGreaterThan(0.05);
+    expect(above, `${chord} is nearer to the line above, ${where}`).toBeGreaterThan(below + 0.03);
+  }
+}
+
 /// Puts the song into the running order and shows it with chords.
 async function chooseChords(page) {
   await openSelection(page);
@@ -129,6 +192,22 @@ test('a slide has the chords over the syllables', async ({ page }) => {
     .toBe('[Eb]Tochter Zion, [Bb]fre[Eb]ue [Bb]dich!');
 });
 
+test('a chord is nearer to its words than to the line above', async ({ page }) => {
+  await chooseChords(page);
+  await slide(page).click();
+  await expect(chordLines(slide(page)).first()).toBeVisible();
+  await expectNearer(slide(page), 'as the design has it');
+  // What designs may choose, from lines that nearly touch to wide ones.
+  for (const font of ['sans-serif', 'serif', 'monospace']) {
+    for (const height of [0.8, 1, 1.2, 1.5, 2, 3]) {
+      await chordLines(slide(page)).evaluateAll((lines, [family, lineHeight]) => {
+        for (const line of lines) Object.assign(line.style, { fontFamily: family, lineHeight });
+      }, [font, height]);
+      await expectNearer(slide(page), `${font} at ${height}`);
+    }
+  }
+});
+
 test('the console shows them whatever is projected', async ({ page, context }) => {
   await openSelection(page);
   await page.locator('.selection_item', { hasText: TITLE }).first().click();
@@ -146,6 +225,7 @@ test('the console shows them whatever is projected', async ({ page, context }) =
   await expect(chordLines(words).first()).toBeVisible();
   expect((await written(words)).slice(0, 4)).toEqual(LINES);
   expect(await faults(words)).toEqual([]);
+  await expectNearer(words, 'in this view');
   await page.keyboard.press('ArrowRight');
   await expect(projection.locator('body')).toContainText('Tochter Zion');
   await expect(chordLines(projection)).toHaveCount(0);
@@ -163,12 +243,14 @@ test('the team can play from them', async ({ page }) => {
   await expect(chordLines(stage).first()).toBeVisible();
   expect((await written(stage)).slice(0, 4)).toEqual(LINES);
   expect(await faults(stage)).toEqual([]);
+  await expectNearer(stage, 'in this view');
 
   // As large as it goes, on a phone.
   await page.setViewportSize({ width: 360, height: 740 });
   const larger = page.getByRole('button', { name: 'Larger' });
   while (await larger.isEnabled()) await larger.click();
   expect(await faults(stage)).toEqual([]);
+  await expectNearer(stage, 'on a phone');
 });
 
 test('the detail view has them in the key that is chosen', async ({ page }) => {
@@ -183,6 +265,7 @@ test('the detail view has them in the key that is chosen', async ({ page }) => {
   await expect(chordLines(text).first()).toBeVisible();
   expect((await written(text)).slice(0, 4)).toEqual(LINES);
   expect(await faults(text)).toEqual([]);
+  await expectNearer(text, 'in this view');
   await page.getByRole('button', { name: 'Half a tone higher' }).click();
   await expect.poll(async () => (await written(text))[0]).toContain('[Eb]Tochter');
 
