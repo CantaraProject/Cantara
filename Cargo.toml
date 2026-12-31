@@ -352,8 +352,3 @@ sha1 = "0.11"
 uninlined_format_args = "warn"
 # `let … else` rather than a `match` that only returns.
 manual_let_else = "warn"
-
-# Until 0.9.0 of the song library is on crates.io. `cargo deny` refuses to let
-# this be released.
-[patch.crates-io]
-cantara-songlib = { git = "https://github.com/CantaraProject/cantara-songlib", branch = "claude/dreamy-mccarthy-ll69zh" }
