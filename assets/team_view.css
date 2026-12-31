@@ -376,17 +376,29 @@
         padding: 0.4rem 0.5rem;
     }
 
-    /* Four controls, of which the list is to keep some words. */
+    /* Five controls, of which the list is to keep some words: the others give
+       up what they can spare of their room. */
     .team-options {
-        column-gap: 0.4rem;
+        column-gap: 0.3rem;
     }
 
     .team-bar button {
         padding: 0.3rem 0.5rem;
     }
 
-    .team-size-now {
-        min-width: 3.75rem;
+    /* The gap of the label is room enough beside the switch. */
+    .team-sync > input {
+        margin-inline-end: 0;
+    }
+
+    .team-width > button,
+    .team-size > button {
+        padding-inline: 0.4rem;
+    }
+
+    .team-size > .team-size-now {
+        min-width: 0;
+        padding-inline: 0.3rem;
     }
 
     /* The list beside it says which element it is. */
