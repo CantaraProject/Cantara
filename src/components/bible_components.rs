@@ -585,6 +585,17 @@ fn PassageText(passage: Passage, stacked: bool) -> Element {
     }
 }
 
+/// Names one after the other, as a sentence lists them: “A, B and C”.
+fn names_in_a_row(mut names: Vec<String>) -> String {
+    let Some(last) = names.pop() else {
+        return String::new();
+    };
+    if names.is_empty() {
+        return last;
+    }
+    format!("{} {} {last}", names.join(", "), t!("bible.and"))
+}
+
 /// What one translation has in a chapter: its headings, and its paragraphs.
 #[derive(Clone, PartialEq, Default)]
 struct Paragraph {
@@ -702,6 +713,22 @@ pub(crate) fn BibleReader(file: SourceFile) -> Element {
         })
         .flatten();
     let language = bible.translation.language.clone();
+    // The heading names the chapter as each translation calls it — the same
+    // name once — and every translation that is shown.
+    let shown: Vec<&Module> = std::iter::once(&opened).chain(&beside).collect();
+    let mut references: Vec<(String, String)> = Vec::new();
+    for module in &shown {
+        let cited = cite(&module.bible, (book, chapter));
+        if !cited.is_empty() && !references.iter().any(|(known, _)| *known == cited) {
+            references.push((cited, module.bible.translation.language.clone()));
+        }
+    }
+    let names = names_in_a_row(
+        shown
+            .iter()
+            .map(|module| module.name().to_string())
+            .collect(),
+    );
     let others: Vec<(String, String)> = modules
         .iter()
         .filter(|module| module.id() != opened.id())
@@ -782,8 +809,15 @@ pub(crate) fn BibleReader(file: SourceFile) -> Element {
 
             article { class: "bible-page", style: "font-size: {reading.text_size}%;",
                 header {
-                    h2 { lang: "{language}", dir: "auto", {cite(&bible, (book, chapter))} }
-                    p { class: "bible-page-translation", "{opened.name()}" }
+                    h2 {
+                        for (index , (reference , language)) in references.into_iter().enumerate() {
+                            Fragment { key: "{index}",
+                                if index > 0 { " / " }
+                                span { lang: "{language}", dir: "auto", "{reference}" }
+                            }
+                        }
+                    }
+                    p { class: "bible-page-translation", "{names}" }
                 }
                 if let Some(passage) = passage {
                     PassageText { passage, stacked: reading.stacked }
@@ -1275,6 +1309,20 @@ mod tests {
         let verses: Vec<usize> = found.iter().map(|part| part.verses.len()).collect();
         assert_eq!(verses, [1, 2, 1]);
         assert_eq!(found[0].heading.as_deref(), Some("Trust"));
+    }
+
+    #[test]
+    fn names_are_listed_as_in_a_sentence() {
+        let and = t!("bible.and");
+        let names =
+            |names: &[&str]| names_in_a_row(names.iter().map(|name| name.to_string()).collect());
+        assert_eq!(names(&[]), "");
+        assert_eq!(names(&["KJV"]), "KJV");
+        assert_eq!(names(&["KJV", "HFA"]), format!("KJV {and} HFA"));
+        assert_eq!(
+            names(&["KJV", "HFA", "CUVS"]),
+            format!("KJV, HFA {and} CUVS")
+        );
     }
 
     #[test]

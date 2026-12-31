@@ -71,6 +71,9 @@ bible:
   beside:
     en: Compare
     de: Vergleichen
+  and:
+    en: and
+    de: und
   unreadable:
     en: This file cannot be read as a Bible.
     de: Diese Datei lässt sich nicht als Bibel lesen.

@@ -98,3 +98,27 @@ test('a chapter is read, and the size of its text is kept', async ({ page }) => 
   await page.reload();
   await expect(page.locator('.bible-page')).toHaveAttribute('style', larger);
 });
+
+test('translations compared are all named and chosen, until one is clicked', async ({ page }) => {
+  await openPicker(page);
+  await page.locator('#view-mode-toggle').click();
+  await page.locator('.selection_item', { hasText: 'ONE' }).click();
+  await page.locator('#bible-reader-book').selectOption('43');
+  await page.locator('.bible-beside summary').click();
+  await page.locator('.bible-beside input').first().check();
+  await page.locator('.bible-beside summary').click();
+
+  const header = page.locator('.bible-page > header');
+  // The translations here have no other chapter of John, so it is cited as
+  // the whole book — in the language of each.
+  await expect(header.locator('h2')).toHaveText('Johannes / John');
+  await expect(header.locator('h2 span[lang="en"]')).toHaveText('John');
+  await expect(header.locator('.bible-page-translation')).toContainText('Bible ONE');
+  await expect(header.locator('.bible-page-translation')).toContainText('Bible TWO');
+  await expect(page.locator('.selection_item-active')).toHaveCount(2);
+
+  await page.locator('.selection_item', { hasText: 'TWO' }).click();
+  await expect(page.locator('.selection_item-active')).toHaveCount(1);
+  await expect(header.locator('h2')).toHaveText('John');
+  await expect(header.locator('.bible-page-translation')).toHaveText('Bible TWO');
+});
