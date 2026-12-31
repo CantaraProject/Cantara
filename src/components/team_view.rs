@@ -8,7 +8,7 @@
 //! the room from here.
 
 use crate::components::detail_components::{SongStaff, SongText, Staff};
-use crate::components::icons::{FaChevronLeft, FaChevronRight, FaXmark, Icon};
+use crate::components::icons::{FaArrowsLeftRight, FaChevronLeft, FaChevronRight, FaXmark, Icon};
 use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
 use crate::components::presentation_components::{SlideStep, StaticSlideRendererComponent};
 use crate::components::presenter_console_components::{Tiles, slide_tiles};
@@ -20,7 +20,8 @@ use crate::logic::settings::{try_settings, use_settings};
 use crate::logic::song_notation::{WordLines, lines_of_part, staff_of, staff_of_part};
 use crate::logic::states::{RunningPresentation, SlideChapter};
 use crate::logic::team_view::{
-    NotesLayout, Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes, part_being_sung,
+    NotesLayout, Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes, TeamWidths,
+    part_being_sung,
 };
 use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::song::Song;
@@ -166,6 +167,9 @@ pub fn TeamView(
     let mut preferences = use_preferences();
     use_following(chapters, live, reader, preferences);
     let swipe = use_swipe();
+    // Whether the slider for the width is out, where the bar has only a button
+    // for it.
+    let mut choosing_width = use_signal(|| false);
 
     let place = reader.read().place();
     let shown = chapters.read();
@@ -191,6 +195,8 @@ pub fn TeamView(
 
     let mode = preferences.read().mode.for_chapter(chapter);
     let size = preferences.read().sizes.of(mode);
+    let width = preferences.read().widths.of(mode);
+    let column = f64::from(width.unwrap_or(TeamWidths::WIDEST)) / 100.0;
     // A song is read in one piece, so the next page is the next element.
     let (back, forth) = match mode {
         TeamMode::Slides => (Step::PreviousSlide, Step::NextSlide),
@@ -378,6 +384,44 @@ pub fn TeamView(
                             }
                         }
                     }
+                    if let Some(width) = width {
+                        div {
+                            class: "team-width",
+                            "data-open": choosing_width().then_some("true"),
+                            // The arrow keys move the slider.
+                            onkeydown: move |event: Event<KeyboardData>| {
+                                event.stop_propagation();
+                                if event.key() == Key::Named(NamedKey::Escape) {
+                                    choosing_width.set(false);
+                                }
+                            },
+                            button {
+                                r#type: "button",
+                                class: "outline secondary",
+                                title: t!("team.width").to_string(),
+                                aria_label: t!("team.width").to_string(),
+                                aria_expanded: if choosing_width() { "true" } else { "false" },
+                                onclick: move |_| choosing_width.toggle(),
+                                Icon { icon: FaArrowsLeftRight, width: 16, height: 16 }
+                            }
+                            div { class: "team-width-choice",
+                                input {
+                                    r#type: "range",
+                                    min: "{TeamWidths::NARROWEST}",
+                                    max: "{TeamWidths::WIDEST}",
+                                    value: "{width}",
+                                    title: t!("team.width").to_string(),
+                                    aria_label: t!("team.width").to_string(),
+                                    oninput: move |event| {
+                                        if let Ok(width) = event.value().parse() {
+                                            preferences.write().widths.set(mode, width);
+                                        }
+                                    },
+                                }
+                                span { class: "team-width-now", "{width} %" }
+                            }
+                        }
+                    }
                     div { class: "team-size", role: "group", aria_label: t!("team.size").to_string(),
                         button {
                             r#type: "button",
@@ -412,7 +456,13 @@ pub fn TeamView(
                 }
             }
 
-            div { class: "team-body",
+            div {
+                class: "team-body",
+                onpointerdown: move |_| {
+                    if choosing_width() {
+                        choosing_width.set(false);
+                    }
+                },
                 JumpSidebar {
                     targets: names.iter().map(|name| JumpTarget::section("", name)).collect::<Vec<_>>(),
                     active: Some(place.chapter),
@@ -458,15 +508,21 @@ pub fn TeamView(
                                     h3 { "{song.title}" }
                                     match notes {
                                         NotesLayout::Whole => rsx! {
-                                            SongStaff { song: (**song).clone(), size: f32::from(size) / 100.0 }
+                                            SongStaff {
+                                                song: (**song).clone(),
+                                                size: f32::from(size) / 100.0,
+                                                column,
+                                            }
                                         },
                                         NotesLayout::AsSung => rsx! {
-                                            SungStaffs { song: (**song).clone(), size, current: sung }
+                                            div { class: "team-columns", style: "--column: {column};",
+                                                SungStaffs { song: (**song).clone(), size, current: sung }
+                                            }
                                         },
                                     }
                                 },
                                 (TeamMode::Text, Some(song)) => rsx! {
-                                    div { style: "font-size: {size}%;",
+                                    div { class: "team-text", style: "font-size: {size}%; --column: {column};",
                                         SongText { song: (**song).clone(), editable: false, current: sung }
                                     }
                                 },

@@ -60,6 +60,9 @@ team:
   larger:
     en: "Larger"
     de: "Größer"
+  width:
+    en: "Width of the columns"
+    de: "Breite der Spalten"
   size_reset:
     en: "Reset to normal size"
     de: "Auf normale Größe zurücksetzen"

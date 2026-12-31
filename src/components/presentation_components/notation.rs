@@ -156,6 +156,11 @@ pub(crate) fn AbcNotationRenderer(
     #[props(default)]
     is_page: bool,
 
+    /// How wide a system is on such a page, as a part of its width. As many of
+    /// them stand beside each other as there is room for.
+    #[props(default = 1.0)]
+    column: f64,
+
     /// Take the surrounding text colour instead of the font's own.
     ///
     /// A presentation font is chosen for a slide — white, as a rule, because
@@ -251,6 +256,10 @@ pub(crate) fn AbcNotationRenderer(
         .replace(
             "__ZOOM__",
             &serde_json::to_string(&zoom).unwrap_or_default(),
+        )
+        .replace(
+            "__COLUMN__",
+            &serde_json::to_string(&column).unwrap_or_default(),
         )
         .replace(
             "__IS_PAGE__",

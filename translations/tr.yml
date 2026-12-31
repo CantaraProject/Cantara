@@ -1069,6 +1069,7 @@ team:
   size: "Boyut"
   smaller: "Daha küçük"
   larger: "Daha büyük"
+  width: "Sütun genişliği"
   size_reset: "Normal boyuta dön"
   leave: "Ekip görünümünü kapat"
   waiting: "Çalışan sunum yok. Başlar başlamaz burada görünür."

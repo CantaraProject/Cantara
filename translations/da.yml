@@ -1069,6 +1069,7 @@ team:
   size: "Størrelse"
   smaller: "Mindre"
   larger: "Større"
+  width: "Kolonnernes bredde"
   size_reset: "Nulstil til normal størrelse"
   leave: "Luk teamvisningen"
   waiting: "Der kører ingen præsentation. Den vises her, så snart den starter."

@@ -1069,6 +1069,7 @@ team:
   size: "Lielums"
   smaller: "Mazāks"
   larger: "Lielāks"
+  width: "Kolonnu platums"
   size_reset: "Atjaunot parasto lielumu"
   leave: "Aizvērt komandas skatu"
   waiting: "Nenotiek neviena prezentācija. Tā parādīsies šeit, tiklīdz sāksies."

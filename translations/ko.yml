@@ -1069,6 +1069,7 @@ team:
   size: "크기"
   smaller: "작게"
   larger: "크게"
+  width: "열 너비"
   size_reset: "보통 크기로 되돌리기"
   leave: "팀 보기 닫기"
   waiting: "진행 중인 프레젠테이션이 없습니다. 시작하면 바로 여기에 나타납니다."

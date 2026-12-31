@@ -1069,6 +1069,7 @@ team:
   size: "大小"
   smaller: "缩小"
   larger: "放大"
+  width: "栏宽"
   size_reset: "恢复正常大小"
   leave: "关闭团队视图"
   waiting: "没有正在进行的演示。演示一开始就会在此出现。"

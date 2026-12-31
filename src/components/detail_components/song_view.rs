@@ -666,6 +666,9 @@ pub(crate) fn SongStaff(
     /// The same, but nothing becomes wider than the page.
     #[props(default = 1.0)]
     zoom: f64,
+    /// See [`AbcNotationRenderer`].
+    #[props(default = 1.0)]
+    column: f64,
 ) -> Element {
     let settings = use_settings();
     let jianpu = use_memo(move || settings.read().jianpu);
@@ -676,7 +679,7 @@ pub(crate) fn SongStaff(
     }));
 
     rsx! {
-        Staff { abc: engraved.read().clone(), size, zoom }
+        Staff { abc: engraved.read().clone(), size, zoom, column }
     }
 }
 
@@ -686,6 +689,7 @@ pub(crate) fn Staff(
     abc: Result<String, String>,
     #[props(default = 1.0)] size: f32,
     #[props(default = 1.0)] zoom: f64,
+    #[props(default = 1.0)] column: f64,
 ) -> Element {
     rsx! {
         match abc {
@@ -698,6 +702,7 @@ pub(crate) fn Staff(
                         staff_line_height: 1.0,
                         scale: f64::from(size),
                         zoom,
+                        column,
                         is_page: true,
                         // This is a page, not a slide: the staff takes the
                         // page's text colour so it stays legible in both the

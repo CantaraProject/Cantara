@@ -24,6 +24,11 @@
         console.error('abc_render_inline: ' + reason);
     }
 
+    // Whoever moves a slider asks for many drawings a second. Only the last one
+    // is made.
+    var turn = {};
+    if (container()) container().__abcTurn = turn;
+
     try {
         // 1. Load abcjs, once for all the notation rows of a slide.
         if (!isJianpu(__ABC_NOTATION__)) await loadAbcjs(__ABCJS_URL__);
@@ -39,6 +44,8 @@
             // The slide moved on while we were loading; nothing to draw into.
             return;
         }
+        if (element.__abcTurn && element.__abcTurn !== turn) return;
+        element.__abcTurn = turn;
 
         if (element.__abcResize) element.__abcResize.disconnect();
         draw(element);
@@ -53,6 +60,8 @@
             element.__abcResize = new ResizeObserver(function () {
                 clearTimeout(waiting);
                 waiting = setTimeout(function () {
+                    // Something else was asked for since the page changed.
+                    if (element.__abcTurn !== turn) return;
                     var now = around.clientWidth;
                     if (!element.isConnected || !now) return;
                     if (Math.abs(now - drawnFor) <= drawnFor * 0.05) return;
@@ -70,7 +79,13 @@
         element.removeAttribute('data-abc-error');
         element.innerHTML = '';
         // Measured without what the last drawing asked for.
-        element.style.width = '';
+        ['width', 'padding-bottom', 'overflow', 'display', 'position', 'vertical-align', '--column']
+            .forEach(function (name) { element.style.removeProperty(name); });
+        element.classList.remove('abcjs-container', 'abc-columns');
+        if (__IS_PAGE__ && __COLUMN__ < 1) {
+            drawColumns(element, __COLUMN__);
+            return;
+        }
         var room = element.clientWidth;
 
         engraveAbc(window.ABCJS, element, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__, __IS_PAGE__);
@@ -89,5 +104,31 @@
                 if (height > 0) element.style.paddingBottom = height * wider + '%';
             }
         }
+    }
+
+    // The systems beside each other, each as wide as `column` of the page. The
+    // stylesheet has the columns (`.abc-columns`), so the first thing put into
+    // them says how much room there is for a system.
+    function drawColumns(element, column) {
+        element.classList.add('abc-columns');
+        element.style.setProperty('--column', column);
+        var sheet = document.createElement('div');
+        element.appendChild(sheet);
+        var room = sheet.clientWidth;
+        engraveAbc(window.ABCJS, sheet, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__, true);
+
+        // A bar that needs more than the column makes all of them wider, for the
+        // same reason as above, and the page too if it needs more than that.
+        var drawn = sheet.querySelector('svg').viewBox.baseVal.width;
+        var wider = room > 0 ? __SCALE__ * Math.min(1, drawn / room) : 1;
+        if (wider > 1.01) {
+            var gap = parseFloat(getComputedStyle(element).columnGap) || 0;
+            column = (room * wider + gap) / (element.clientWidth + gap);
+            if (column > 1) element.style.width = column * 100 + '%';
+            column = Math.min(column, 1);
+            element.style.setProperty('--column', column);
+        }
+        var systems = separateSystems(sheet.querySelector('svg'), Math.floor(1 / column + 0.001));
+        element.replaceChildren.apply(element, systems);
     }
 })();

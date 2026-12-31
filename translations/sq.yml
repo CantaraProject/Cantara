@@ -1069,6 +1069,7 @@ team:
   size: "Madhësia"
   smaller: "Më e vogël"
   larger: "Më e madhe"
+  width: "Gjerësia e kolonave"
   size_reset: "Kthe madhësinë normale"
   leave: "Mbyll pamjen e ekipit"
   waiting: "Nuk po zhvillohet asnjë prezantim. Shfaqet këtu sapo të fillojë."

@@ -1069,6 +1069,7 @@ team:
   size: "Dydis"
   smaller: "Mažiau"
   larger: "Daugiau"
+  width: "Stulpelių plotis"
   size_reset: "Atkurti įprastą dydį"
   leave: "Užverti komandos rodinį"
   waiting: "Nevyksta jokia pateiktis. Ji atsiras čia, kai tik prasidės."

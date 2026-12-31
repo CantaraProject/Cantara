@@ -1069,6 +1069,7 @@ team:
   size: "Grootte"
   smaller: "Kleiner"
   larger: "Groter"
+  width: "Breedte van die kolomme"
   size_reset: "Stel terug na normale grootte"
   leave: "Maak die spanaansig toe"
   waiting: "Geen aanbieding loop nie. Dit verskyn hier sodra dit begin."
