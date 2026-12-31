@@ -2,7 +2,7 @@
 
 use crate::components::icons::{
     FaBookBible, FaFileCode, FaFilePdf, FaFilePowerpoint, FaFilm, FaGripVertical, FaImage, FaMusic,
-    FaPenToSquare, FaTrashCan, Icon,
+    FaPenToSquare, FaPersonChalkboard, FaTrashCan, Icon,
 };
 use crate::components::monitor_view::DesignedPresentation;
 use crate::components::presentation_components::{PresentationRole, SlideStep};
@@ -13,9 +13,10 @@ use crate::logic::presentation::{
     create_amazing_grace_presentation, create_single_item_presentation,
 };
 use crate::logic::reorder::Layout;
+use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::SlideSettings;
 use crate::logic::settings::{CssSize, PresentationDesign, use_settings};
-use crate::logic::sourcefiles::SourceFileType;
+use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{Division, RunningPresentation, SelectedItemRepresentation};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
@@ -115,6 +116,46 @@ pub fn VideoIcon(width: Option<u32>) -> Element {
 #[component]
 pub fn BibleIcon(width: Option<u32>) -> Element {
     rsx! { Icon { icon: FaBookBible, width: width.unwrap_or(20) } }
+}
+
+/// The icon of the presentation files as a whole. A single one has the icon of
+/// its format.
+#[component]
+pub fn PresentationFilesIcon(width: Option<u32>) -> Element {
+    rsx! { Icon { icon: FaPersonChalkboard, width: width.unwrap_or(20) } }
+}
+
+/// What a list of the library is called.
+pub fn list_name(list: SelectionSidebarType) -> String {
+    match list {
+        SelectionSidebarType::Songs => t!("settings.source_type.songs"),
+        SelectionSidebarType::Pictures => t!("settings.source_type.pictures"),
+        SelectionSidebarType::Videos => t!("settings.source_type.videos"),
+        SelectionSidebarType::Presentations => t!("settings.source_type.presentation_files"),
+        SelectionSidebarType::Markdown => t!("settings.source_type.markdown"),
+        SelectionSidebarType::Bible => t!("bible.title"),
+    }
+    .to_string()
+}
+
+/// What a single element is called: its kind, and for a presentation file its
+/// format as well.
+pub fn element_type_name(file: &SourceFile) -> String {
+    match file.file_type {
+        SourceFileType::Song => t!("general.song"),
+        SourceFileType::Image => t!("general.picture"),
+        SourceFileType::Pdf | SourceFileType::Presentation => {
+            let name = t!("general.presentation_file");
+            return match file.path.extension().and_then(|ending| ending.to_str()) {
+                Some(ending) => format!("{name} ({})", ending.to_uppercase()),
+                None => name.to_string(),
+            };
+        }
+        SourceFileType::Markdown => t!("general.markdown"),
+        SourceFileType::Video => t!("general.video"),
+        SourceFileType::Bible => t!("bible.title"),
+    }
+    .to_string()
 }
 
 /// The icon of what kind of element something is.

@@ -58,14 +58,14 @@ test('the designs with a picture show it, also after a reload', async ({ page })
 test('a kind of element can be given a design of its own', async ({ page }) => {
   await page.goto('/Cantara/settings');
   const kinds = page.locator('#designs-by-type select');
-  await expect(kinds).toHaveCount(7);
-  // Finished slides start out with the design made for them.
-  await expect(kinds.nth(4).locator('option:checked')).toHaveText('Black without borders');
-  await expect(kinds.nth(3).locator('option:checked')).toHaveText(/^General default/);
+  await expect(kinds).toHaveCount(6);
+  // Presentation files start out with the design made for them.
+  await expect(kinds.nth(3).locator('option:checked')).toHaveText('Black without borders');
+  await expect(kinds.nth(4).locator('option:checked')).toHaveText(/^General default/);
 
-  await kinds.nth(3).selectOption({ label: 'Daylight' });
+  await kinds.nth(4).selectOption({ label: 'Daylight' });
   await page.reload();
-  await expect(kinds.nth(3).locator('option:checked')).toHaveText('Daylight');
+  await expect(kinds.nth(4).locator('option:checked')).toHaveText('Daylight');
   await expect(kinds.nth(0).locator('option:checked')).toHaveText(/^General default/);
 
   // Without its design the kind follows the general one again.
@@ -73,6 +73,6 @@ test('a kind of element can be given a design of its own', async ({ page }) => {
   await expect(page.locator('.presentation-design-actions h6')).toHaveText('Daylight');
   await page.locator('.presentation-design-actions button', { hasText: 'Delete' }).click();
   await page.locator('dialog[open] button', { hasText: 'Yes' }).click();
-  await expect(kinds.nth(3).locator('option:checked')).toHaveText(/^General default/);
-  await expect(kinds.nth(4).locator('option:checked')).toHaveText('Black without borders');
+  await expect(kinds.nth(4).locator('option:checked')).toHaveText(/^General default/);
+  await expect(kinds.nth(3).locator('option:checked')).toHaveText('Black without borders');
 });

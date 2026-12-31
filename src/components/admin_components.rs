@@ -1167,14 +1167,23 @@ fn typed_megabytes(typed: &str) -> Result<Option<u64>, ()> {
     }
 }
 
+/// The presentation files of some formats.
+fn presentation_files(formats: &str) -> String {
+    format!(
+        "{} ({formats})",
+        t!("settings.source_type.presentation_files")
+    )
+}
+
 /// What the settings call the sources of a kind.
 fn kind_label(kind: ItemKind) -> String {
     match kind {
         ItemKind::Song => t!("settings.source_type.songs"),
         ItemKind::Image => t!("settings.source_type.pictures"),
         ItemKind::Video => t!("settings.source_type.videos"),
-        ItemKind::Pdf => t!("settings.source_type.pdfs"),
-        ItemKind::Presentation => t!("settings.source_type.presentations"),
+        // Formats of the same thing, which the server gives a limit each.
+        ItemKind::Pdf => return presentation_files("PDF"),
+        ItemKind::Presentation => return presentation_files("PowerPoint, LibreOffice"),
         ItemKind::Markdown => t!("settings.source_type.markdown"),
         ItemKind::Bible => t!("bible.title"),
         ItemKind::Other => return kind.as_str().to_string(),

@@ -1,6 +1,7 @@
 use super::element_menu::ElementMenu;
 use crate::components::bible_components::{BibleName, BiblePicker, NoBibleHint, take_in};
 use crate::components::icons::{FaCloud, FaLaptop, Icon, TrebleClef};
+use crate::components::shared_components::{SourceTypeIcon, VideoIcon, element_type_name};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::{use_library_copies, use_library_loading};
 use crate::logic::library::{Place, is_same_element};
@@ -90,7 +91,7 @@ pub(crate) fn SourceItems(
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     #[props(default)] click_action: ItemClickAction,
 ) -> Element {
-    let file_type = match kind {
+    match kind {
         SelectionSidebarType::Pictures => {
             return rsx! {
                 ImageSourceItems { source_files, active_detailed_item_id, selected_items, click_action }
@@ -112,18 +113,17 @@ pub(crate) fn SourceItems(
                 },
             };
         }
-        SelectionSidebarType::Songs => SourceFileType::Song,
-        SelectionSidebarType::Pdfs => SourceFileType::Pdf,
-        SelectionSidebarType::Videos => SourceFileType::Video,
-        SelectionSidebarType::Presentations => SourceFileType::Presentation,
-    };
+        SelectionSidebarType::Songs
+        | SelectionSidebarType::Videos
+        | SelectionSidebarType::Presentations => {}
+    }
 
     rsx! {
         div {
             // A list of another kind starts at its top.
             key: "{kind:?}",
             class: "scrollable-container",
-            for id in positions_of(&source_files.read(), file_type) {
+            for id in positions_of(&source_files.read(), kind) {
                 SourceItem {
                     key: "{id}",
                     id,
@@ -136,13 +136,38 @@ pub(crate) fn SourceItems(
                     // video means decoding it, and Cantara decodes no video
                     // itself — the web view does that, and only for the one
                     // that is playing.
-                    leading: (kind == SelectionSidebarType::Videos).then(|| rsx! {
-                        span { class: "selected-item-type",
-                            crate::components::shared_components::VideoIcon {}
-                        }
-                    }),
+                    leading: match kind {
+                        SelectionSidebarType::Videos => Some(rsx! {
+                            span { class: "selected-item-type", VideoIcon {} }
+                        }),
+                        SelectionSidebarType::Presentations => Some(rsx! {
+                            FormatMark { source_files, id }
+                        }),
+                        _ => None,
+                    },
                 }
             }
+        }
+    }
+}
+
+/// Which format a presentation file has, before its name: the same service is
+/// often there as a PDF and as the presentation it was made from.
+#[component]
+fn FormatMark(source_files: Signal<Vec<SourceFile>>, id: usize) -> Element {
+    let source_files = source_files.read();
+    let Some(file) = source_files.get(id) else {
+        return rsx! {};
+    };
+    let name = element_type_name(file);
+
+    rsx! {
+        span {
+            class: "selected-item-type",
+            role: "img",
+            title: "{name}",
+            aria_label: "{name}",
+            SourceTypeIcon { file_type: file.file_type }
         }
     }
 }
@@ -158,7 +183,7 @@ fn BibleSourceItems(
     rsx! {
         div { class: "scrollable-container",
             NoBibleHint {}
-            for id in positions_of(&source_files.read(), SourceFileType::Bible) {
+            for id in positions_of(&source_files.read(), SelectionSidebarType::Bible) {
                 SourceItem {
                     key: "{id}",
                     id,
@@ -190,12 +215,12 @@ pub(crate) fn open_in_detail(mut active_detailed_item_id: Signal<Option<usize>>,
     });
 }
 
-/// Where the elements of one kind are in the library.
-fn positions_of(source_files: &[SourceFile], file_type: SourceFileType) -> Vec<usize> {
+/// Where the elements of one list are in the library.
+fn positions_of(source_files: &[SourceFile], list: SelectionSidebarType) -> Vec<usize> {
     source_files
         .iter()
         .enumerate()
-        .filter(|(_, file)| file.file_type == file_type)
+        .filter(|(_, file)| SelectionSidebarType::of(file.file_type) == list)
         .map(|(id, _)| id)
         .collect()
 }
@@ -432,7 +457,7 @@ fn MarkdownSourceItems(
     rsx! {
         div {
             class: "scrollable-container",
-            for id in positions_of(&source_files.read(), SourceFileType::Markdown) {
+            for id in positions_of(&source_files.read(), SelectionSidebarType::Markdown) {
                 SourceItem {
                     key: "{id}",
                     id,
@@ -508,15 +533,7 @@ pub(crate) fn SourceDetailView(
                                 strong { {t!("general.type").to_string()} }
                             }
                             td {
-                                match item.file_type {
-                                    SourceFileType::Song => t!("general.song").to_string(),
-                                    SourceFileType::Image => t!("general.picture").to_string(),
-                                    SourceFileType::Presentation => t!("general.presentation").to_string(),
-                                    SourceFileType::Video => t!("general.video").to_string(),
-                                    SourceFileType::Pdf => t!("general.pdf").to_string(),
-                                    SourceFileType::Markdown => t!("general.markdown").to_string(),
-                                    SourceFileType::Bible => t!("bible.title").to_string(),
-                                }
+                                { element_type_name(&item) }
                             }
                         }
                         tr {

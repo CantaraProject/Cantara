@@ -1,6 +1,6 @@
 use crate::components::reorder::{GRIP_STYLE, refuse_native_drag, use_reorder_drag};
 use crate::components::shared_components::{
-    BibleIcon, ImageIcon, MarkdownIcon, MusicIcon, PdfIcon, PresentationIcon, VideoIcon,
+    BibleIcon, ImageIcon, MarkdownIcon, MusicIcon, PresentationFilesIcon, VideoIcon, list_name,
 };
 use crate::logic::reorder::{Layout, move_into_gap};
 use crate::logic::settings::{SelectionSidebarType, default_sidebar_order, use_settings};
@@ -57,6 +57,8 @@ pub(crate) fn SelectionFilterSideBar(active_selection: Signal<SelectionSidebarTy
                         div {
                             key: "{idx}",
                             role: "button",
+                            title: list_name(ft),
+                            aria_label: list_name(ft),
                             class: if active_selection() == ft {
                                 "outline selection-sidebar-item {drag.item_class(idx)}"
                             } else {
@@ -77,8 +79,7 @@ pub(crate) fn SelectionFilterSideBar(active_selection: Signal<SelectionSidebarTy
                             match ft {
                                 SelectionSidebarType::Songs => rsx! { MusicIcon {} },
                                 SelectionSidebarType::Pictures => rsx! { ImageIcon {} },
-                                SelectionSidebarType::Pdfs => rsx! { PdfIcon {} },
-                                SelectionSidebarType::Presentations => rsx! { PresentationIcon {} },
+                                SelectionSidebarType::Presentations => rsx! { PresentationFilesIcon {} },
                                 SelectionSidebarType::Markdown => rsx! { MarkdownIcon {} },
                                 SelectionSidebarType::Videos => rsx! { VideoIcon {} },
                                 SelectionSidebarType::Bible => rsx! { BibleIcon {} },

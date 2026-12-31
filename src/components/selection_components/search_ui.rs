@@ -7,7 +7,7 @@
 use crate::components::selection_components::source_items::{
     ItemClickAction, SourceMark, open_in_detail,
 };
-use crate::components::shared_components::SourceTypeIcon;
+use crate::components::shared_components::{SourceTypeIcon, element_type_name};
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::remote::discover::Found;
 use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
@@ -99,20 +99,6 @@ fn ResultContext(excerpt: Excerpt, file_type: SourceFileType) -> Element {
     }
 }
 
-/// What an element of a kind is called.
-fn type_name(file_type: SourceFileType) -> String {
-    match file_type {
-        SourceFileType::Song => t!("general.song"),
-        SourceFileType::Image => t!("general.picture"),
-        SourceFileType::Pdf => t!("general.pdf"),
-        SourceFileType::Presentation => t!("general.presentation"),
-        SourceFileType::Markdown => t!("general.markdown"),
-        SourceFileType::Video => t!("general.video"),
-        SourceFileType::Bible => t!("bible.title"),
-    }
-    .to_string()
-}
-
 /// Component to display search results
 #[component]
 pub(crate) fn SearchResults(
@@ -159,7 +145,7 @@ pub(crate) fn SearchResults(
                     let source_file = result.source_file.clone();
                     let excerpt = result.excerpt.clone();
                     let title_highlights = result.title_highlights.clone();
-                    let type_name = type_name(source_file.file_type);
+                    let type_name = element_type_name(&source_file);
 
                     rsx! {
                         div {

@@ -591,3 +591,56 @@ fn an_empty_list_of_divisions_gets_exactly_one() {
 
     assert_eq!(settings.song_slide_settings.len(), 1);
 }
+
+/// PDF files had an entry of their own in the sidebar. The one entry stands
+/// where the first of the two was.
+#[test]
+fn the_entries_for_pdfs_and_presentations_become_one() {
+    use SelectionSidebarType::*;
+
+    let mut stored =
+        serde_json::to_value(Settings::default()).expect("the settings can be written");
+    stored["sidebar_order"] = serde_json::json!([
+        "Pdfs",
+        "Songs",
+        "Presentations",
+        "Pictures",
+        "Videos",
+        "Markdown"
+    ]);
+
+    let read = Settings::from_stored(&stored.to_string()).expect("and read again");
+    assert_eq!(
+        read.sidebar_order,
+        [Presentations, Songs, Pictures, Videos, Markdown, Bible]
+    );
+}
+
+/// Both formats are given one design. Different ones from before stay until
+/// one is chosen, and the settings say that they differ.
+#[test]
+fn pdfs_and_presentations_are_given_one_design() {
+    let list = SelectionSidebarType::Presentations;
+    let mut settings = Settings::default();
+    assert_eq!(settings.design_choice(list), DesignChoice::Same(None));
+
+    settings.set_design_of_type(SourceFileType::Presentation, Some(0));
+    assert_eq!(settings.design_choice(list), DesignChoice::Mixed);
+
+    settings.set_design_of_list(list, Some(0));
+    assert_eq!(settings.design_choice(list), DesignChoice::Same(Some(0)));
+    assert_eq!(settings.design_by_type.get(&SourceFileType::Pdf), Some(&0));
+
+    settings.set_design_of_list(list, None);
+    assert!(settings.design_by_type.is_empty());
+}
+
+/// Every file is in exactly the list that names its type.
+#[test]
+fn the_lists_and_the_types_of_file_agree() {
+    for list in default_sidebar_order() {
+        for kind in list.file_types() {
+            assert_eq!(SelectionSidebarType::of(*kind), list);
+        }
+    }
+}

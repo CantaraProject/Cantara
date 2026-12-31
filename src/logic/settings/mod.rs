@@ -5,7 +5,7 @@ use crate::logic::library::{LibraryCopy, Origin};
 use crate::logic::reorder;
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, SourceFileType, read_source_file};
 use crate::logic::tag_mapping::TagMapping;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 // The directory scan and the paths it works on exist on the desktop only; the
 // web build reads its repositories from an in-memory VFS instead.
 #[cfg(not(target_arch = "wasm32"))]
@@ -799,15 +799,39 @@ impl Settings {
         };
     }
 
+    /// What the settings show as the design of a list of the library. The
+    /// types of file in it can have been given different ones, before they
+    /// were in one list.
+    pub fn design_choice(&self, list: SelectionSidebarType) -> DesignChoice {
+        let mut chosen = list
+            .file_types()
+            .iter()
+            .map(|kind| self.design_by_type.get(kind).copied());
+        let first = chosen.next().flatten();
+        if chosen.all(|other| other == first) {
+            DesignChoice::Same(first)
+        } else {
+            DesignChoice::Mixed
+        }
+    }
+
+    /// Chooses the design for everything in a list of the library.
+    pub fn set_design_of_list(&mut self, list: SelectionSidebarType, index: Option<usize>) {
+        for kind in list.file_types() {
+            self.set_design_of_type(*kind, index);
+        }
+    }
+
     /// A finished slide brings its own background and margins, so a frame of
-    /// the song design around it is only in the way.
+    /// the song design around it is only in the way. That is true of a page of
+    /// a PDF as well.
     fn choose_shipped_design_for_presentations(&mut self) {
         let design = shipped_designs::for_presentations();
         let index = self
             .presentation_designs
             .iter()
             .position(|known| *known == design);
-        self.set_design_of_type(SourceFileType::Presentation, index);
+        self.set_design_of_list(SelectionSidebarType::Presentations, index);
     }
 
     /// Puts a design at the front of the list. Every stored choice stays with
@@ -995,6 +1019,11 @@ impl Settings {
             self.sidebar_order = default_sidebar_order();
             return;
         }
+
+        // Two entries that have become one leave it in the order twice, and it
+        // stays where the first of them was.
+        let mut seen = HashSet::new();
+        self.sidebar_order.retain(|entry| seen.insert(*entry));
 
         for entry in default_sidebar_order() {
             if !self.sidebar_order.contains(&entry) {

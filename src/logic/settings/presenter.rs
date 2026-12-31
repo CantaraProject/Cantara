@@ -30,9 +30,13 @@ pub enum StartView {
 pub enum SelectionSidebarType {
     Songs,
     Pictures,
-    Pdfs,
     Markdown,
     Videos,
+    /// PDF files as well as PowerPoint and OpenDocument presentations. They
+    /// are read and shown in different ways, and to whoever builds a service
+    /// they are formats of the same thing. PDF files had an entry of their own
+    /// in settings written before, which now names this one.
+    #[serde(alias = "Pdfs")]
     Presentations,
     Bible,
 }
@@ -43,17 +47,38 @@ impl SelectionSidebarType {
         match file_type {
             SourceFileType::Song => Self::Songs,
             SourceFileType::Image => Self::Pictures,
-            SourceFileType::Pdf => Self::Pdfs,
             SourceFileType::Video => Self::Videos,
             SourceFileType::Markdown => Self::Markdown,
-            SourceFileType::Presentation => Self::Presentations,
+            SourceFileType::Pdf | SourceFileType::Presentation => Self::Presentations,
             SourceFileType::Bible => Self::Bible,
+        }
+    }
+
+    /// The types of file in this list, the other way round from [`Self::of`].
+    pub fn file_types(self) -> &'static [SourceFileType] {
+        match self {
+            Self::Songs => &[SourceFileType::Song],
+            Self::Pictures => &[SourceFileType::Image],
+            Self::Markdown => &[SourceFileType::Markdown],
+            Self::Videos => &[SourceFileType::Video],
+            Self::Presentations => &[SourceFileType::Pdf, SourceFileType::Presentation],
+            Self::Bible => &[SourceFileType::Bible],
         }
     }
 }
 
-/// Returns the default sidebar order: Songs → Pictures → Videos → PDFs →
-/// presentations → Markdown → Bible.
+/// The design chosen for a list of the library, see
+/// [`Settings::design_choice`](super::Settings::design_choice).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DesignChoice {
+    /// The position of the design, or `None` for the general one.
+    Same(Option<usize>),
+    /// The types of file in the list have different ones.
+    Mixed,
+}
+
+/// Returns the default sidebar order: Songs → Pictures → Videos →
+/// presentation files → Markdown → Bible.
 ///
 /// Videos sit beside pictures because that is what they are to somebody
 /// building a service: something to show rather than something to read.
@@ -66,7 +91,6 @@ pub fn default_sidebar_order() -> Vec<SelectionSidebarType> {
         SelectionSidebarType::Songs,
         SelectionSidebarType::Pictures,
         SelectionSidebarType::Videos,
-        SelectionSidebarType::Pdfs,
         SelectionSidebarType::Presentations,
         SelectionSidebarType::Markdown,
         SelectionSidebarType::Bible,
