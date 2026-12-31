@@ -1069,7 +1069,6 @@ team:
   size: "Koko"
   smaller: "Pienempi"
   larger: "Suurempi"
-  width: "Palstojen leveys"
   size_reset: "Palauta normaali koko"
   leave: "Sulje tiiminäkymä"
   waiting: "Mikään esitys ei ole käynnissä. Se ilmestyy tähän heti alettuaan."

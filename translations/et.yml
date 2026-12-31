@@ -1069,7 +1069,6 @@ team:
   size: "Suurus"
   smaller: "Väiksem"
   larger: "Suurem"
-  width: "Veergude laius"
   size_reset: "Taasta tavaline suurus"
   leave: "Sulge meeskonnavaade"
   waiting: "Ükski esitlus ei käi. See ilmub siia kohe, kui algab."

@@ -1069,7 +1069,6 @@ team:
   size: "Velikost"
   smaller: "Menší"
   larger: "Větší"
-  width: "Šířka sloupců"
   size_reset: "Obnovit normální velikost"
   leave: "Zavřít týmové zobrazení"
   waiting: "Neběží žádná prezentace. Objeví se zde, jakmile začne."

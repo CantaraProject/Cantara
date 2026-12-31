@@ -1069,7 +1069,6 @@ team:
   size: "Laki"
   smaller: "Mas maliit"
   larger: "Mas malaki"
-  width: "Lapad ng mga hanay"
   size_reset: "Ibalik sa karaniwang laki"
   leave: "Isara ang view ng team"
   waiting: "Walang tumatakbong presentasyon. Lalabas ito rito kapag nagsimula na."

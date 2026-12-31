@@ -1069,7 +1069,6 @@ team:
   size: "Storlek"
   smaller: "Mindre"
   larger: "Större"
-  width: "Kolumnernas bredd"
   size_reset: "Återställ normal storlek"
   leave: "Stäng teamvyn"
   waiting: "Ingen presentation pågår. Den visas här så snart den börjar."

@@ -1069,7 +1069,6 @@ team:
   size: "Veľkosť"
   smaller: "Menšie"
   larger: "Väčšie"
-  width: "Šírka stĺpcov"
   size_reset: "Obnoviť normálnu veľkosť"
   leave: "Zavrieť tímové zobrazenie"
   waiting: "Nebeží žiadna prezentácia. Objaví sa tu, len čo sa začne."

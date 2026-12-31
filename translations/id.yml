@@ -1069,7 +1069,6 @@ team:
   size: "Ukuran"
   smaller: "Lebih kecil"
   larger: "Lebih besar"
-  width: "Lebar kolom"
   size_reset: "Kembalikan ke ukuran normal"
   leave: "Tutup tampilan tim"
   waiting: "Tidak ada presentasi yang berjalan. Presentasi muncul di sini begitu dimulai."

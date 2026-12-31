@@ -1069,7 +1069,6 @@ team:
   size: "Tamanho"
   smaller: "Mais pequeno"
   larger: "Maior"
-  width: "Largura das colunas"
   size_reset: "Repor o tamanho normal"
   leave: "Fechar a vista da equipa"
   waiting: "Não está a decorrer nenhuma apresentação. Aparecerá aqui assim que começar."

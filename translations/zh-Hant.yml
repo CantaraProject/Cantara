@@ -1069,7 +1069,6 @@ team:
   size: "大小"
   smaller: "縮小"
   larger: "放大"
-  width: "欄寬"
   size_reset: "恢復一般大小"
   leave: "關閉團隊檢視"
   waiting: "沒有進行中的簡報。簡報一開始就會在此出現。"
