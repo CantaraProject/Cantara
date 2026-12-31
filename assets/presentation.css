@@ -584,3 +584,67 @@ html, body {
 .slide-container[data-tight="70"] { --bible-fit: 0.7; }
 .slide-container[data-tight="60"] { --bible-fit: 0.6; }
 .slide-container[data-tight="50"] { --bible-fit: 0.5; }
+
+/* --------------------------------------------------------------------------
+   Chords over the words: `ChordLines`. On slides, in the console and on every
+   page that shows a song, so the sizes are parts of the font around it.
+   -------------------------------------------------------------------------- */
+
+.chord-line {
+    display: block;
+}
+
+.chord-line:empty::before {
+    content: "\200b";
+}
+
+/* Goes into the next line as a whole. Only a word that is longer than a line
+   is divided, and then before a chord. */
+.chord-word {
+    display: inline-block;
+    max-width: 100%;
+}
+
+.chord-piece {
+    display: inline-block;
+    max-width: 100%;
+    /* From where its syllable begins, however the line is aligned. */
+    text-align: start;
+    text-align-last: start;
+}
+
+/* As a block over the syllable it makes room for itself: two chords on one
+   word push its syllables apart instead of running into each other. */
+.chord-piece::before {
+    content: attr(data-chord);
+    display: block;
+    min-height: 1.2em;
+    padding-inline-end: 0.35em;
+    font-size: 0.7em;
+    font-weight: 700;
+    font-style: normal;
+    line-height: 1.2;
+    white-space: nowrap;
+    /* `G7/D` is read from the left in every language. */
+    unicode-bidi: isolate;
+    color: var(--chord-color, inherit);
+}
+
+/* A chord that comes while the syllable before it is held. */
+.chord-syllable:empty::before {
+    content: "\200b";
+}
+
+/* Where a chord is wider than its syllable, a dash says that the word goes on.
+   Drawn into the room that is left. Where that is less than a gap anybody
+   would see, there is none. */
+.chord-piece-joined > .chord-syllable {
+    display: flex;
+}
+
+.chord-piece-joined > .chord-syllable::after {
+    content: "";
+    flex: 1 1 0;
+    background: linear-gradient(currentColor, currentColor) center 58% no-repeat;
+    background-size: clamp(0px, (100% - 0.15em) * 999, min(100% - 0.1em, 0.3em)) 0.06em;
+}

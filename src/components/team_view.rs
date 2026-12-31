@@ -465,9 +465,14 @@ pub fn TeamView(
                                         },
                                     }
                                 },
-                                (TeamMode::Text, Some(song)) => rsx! {
+                                (TeamMode::Text | TeamMode::Chords, Some(song)) => rsx! {
                                     div { style: "font-size: {size}%;",
-                                        SongText { song: (**song).clone(), editable: false, current: sung }
+                                        SongText {
+                                            song: (**song).clone(),
+                                            editable: false,
+                                            chords: mode == TeamMode::Chords,
+                                            current: sung,
+                                        }
                                     }
                                 },
                                 _ => rsx! {
@@ -749,6 +754,31 @@ mod tests {
     #[test]
     fn it_waits_while_nothing_is_running() {
         assert!(drawn(None).contains("No presentation is running"));
+    }
+
+    /// On a page without chords the words are as they were, and with them every
+    /// language has them over its own syllables.
+    #[test]
+    fn a_song_is_written_with_its_chords_if_asked() {
+        #[component]
+        fn Root(song: Song, chords: bool) -> Element {
+            rsx! { SongText { song, editable: false, chords } }
+        }
+        let drawn = |chords| {
+            let song = fixtures::song_with_chords();
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { song, chords });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom)
+        };
+        assert!(!drawn(false).contains("data-chord"));
+        let html = drawn(true);
+        for (chord, syllable) in [("C", "Ei"), ("G", "le"), ("C", "En"), ("G", "line")] {
+            let over = format!("data-chord=\"{chord}\"><span class=\"chord-syllable\">{syllable}");
+            // A language or a verse may have more after that syllable.
+            assert!(html.contains(&over), "{over} in {html}");
+        }
+        // Three chords for each of two verses in two languages.
+        assert_eq!(html.matches("data-chord").count(), 12);
     }
 
     #[test]

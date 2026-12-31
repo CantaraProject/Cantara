@@ -69,6 +69,9 @@ display:
   jianpu_hint:
     en: Shows the notes on the slides as the numbers of the scale, as they are read in China. Applies wherever a song is shown with notes.
     de: Zeigt die Noten auf den Folien als Ziffern der Tonleiter, wie sie in China gelesen werden. Gilt überall, wo ein Lied mit Noten gezeigt wird.
+  chords_hint:
+    en: Shows the chords over the syllables they are played on, for songs that have chords and a melody.
+    de: Zeigt die Akkorde über den Silben, auf denen sie gespielt werden, bei Liedern mit Akkorden und Melodie.
   mode:
     en: Layout
     de: Layout

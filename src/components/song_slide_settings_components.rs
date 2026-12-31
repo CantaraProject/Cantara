@@ -710,6 +710,24 @@ fn DisplaySettings(
 
                 label {
                     input {
+                        id: "slides-chords-over-text",
+                        r#type: "checkbox",
+                        role: "switch",
+                        checked: settings().chords_over_text,
+                        onchange: move |event| {
+                            let checked = event.checked();
+                            update(
+                                &|settings: &mut SlideSettings| settings.chords_over_text = checked,
+                            );
+                        },
+                    }
+                    {t!("detail.tab_chords").to_string()}
+                    br {}
+                    small { {t!("display.chords_hint").to_string()} }
+                }
+
+                label {
+                    input {
                         id: "slides-jianpu",
                         r#type: "checkbox",
                         role: "switch",

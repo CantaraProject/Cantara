@@ -190,6 +190,11 @@ pub struct Settings {
     #[serde(default)]
     pub presenter_console_notes: bool,
 
+    /// Whether it shows the chords of a song over the words, whatever the
+    /// slides show.
+    #[serde(default)]
+    pub presenter_console_chords: bool,
+
     /// How much of the text view the words take beside the preview, in
     /// percent. On a narrow screen, above it.
     #[serde(default = "default_presenter_console_text_percent")]
@@ -342,6 +347,7 @@ impl Default for Settings {
             stream: StreamSettings::default(),
             presenter_console_grid_size: default_presenter_console_grid_size(),
             presenter_console_notes: false,
+            presenter_console_chords: false,
             presenter_console_text_percent: default_presenter_console_text_percent(),
             sidebar_order: default_sidebar_order(),
             show_design_preview: default_show_design_preview(),

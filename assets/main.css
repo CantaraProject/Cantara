@@ -1523,6 +1523,10 @@ body {
     color: var(--pico-muted-color);
 }
 
+.detail-song-chords {
+    --chord-color: var(--pico-primary);
+}
+
 .detail-song-language pre {
     margin: 0;
     white-space: pre-wrap;

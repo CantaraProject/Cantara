@@ -2,10 +2,12 @@
 
 use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
+use crate::components::chord_lines::ChordLines;
 use crate::components::icons::{FaPlus, Icon};
 use crate::components::note_size::{NoteSizeControl, TextSizeControl};
 use crate::components::presentation_components::AbcNotationRenderer;
 use crate::components::transposition::{TransposeControl, look_at, looked_at};
+use crate::logic::chord_text;
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
 use crate::logic::hymnals;
@@ -28,6 +30,8 @@ pub(super) fn SongViewer(
     tab: DetailTab,
     /// Told whether the song has notes, for the tabs above it.
     has_notes: Signal<bool>,
+    /// The same for chords that can be written over the words.
+    has_chords: Signal<bool>,
 ) -> Element {
     let mut song: Signal<Result<Song, String>> = use_signal(|| Err(String::new()));
     let mut status: Signal<Option<String>> = use_signal(|| None);
@@ -48,6 +52,10 @@ pub(super) fn SongViewer(
         let found = song.read().as_ref().is_ok_and(Song::has_voice_content);
         if *has_notes.peek() != found {
             has_notes.set(found);
+        }
+        let found = song.read().as_ref().is_ok_and(chord_text::has_chords);
+        if *has_chords.peek() != found {
+            has_chords.set(found);
         }
     });
 
@@ -96,6 +104,9 @@ pub(super) fn SongViewer(
                 Ok(current) if tab == DetailTab::Notation && current.has_voice_content() => rsx! {
                     SongNotation { file: shown, song: current.clone() }
                 },
+                Ok(current) if tab == DetailTab::Chords && chord_text::has_chords(current) => rsx! {
+                    SongChords { file: shown, song: current.clone() }
+                },
                 Ok(current) => rsx! {
                     TextSizeControl {
                         size: text_size,
@@ -124,6 +135,9 @@ pub(crate) fn SongText(
     song: Song,
     /// Whether the song's file can be written back.
     editable: bool,
+    /// Whether the chords are over the words, where the song has some.
+    #[props(default)]
+    chords: bool,
     /// The part to mark as the one being sung, as its position in the order.
     #[props(default)]
     current: Option<usize>,
@@ -231,39 +245,43 @@ pub(crate) fn SongText(
                                 span { class: "detail-song-language-code",
                                     {language_label(language, default_language.as_deref())}
                                 }
-                                InlineEditable {
-                                    // As it is stored while it is being
-                                    // edited. Until then without the marks for
-                                    // the notes: people sing from this page.
-                                    value: content.content.clone(),
-                                    shown: lyrics_for_reading(&content.content),
-                                    multiline: true,
-                                    editable,
-                                    on_commit: {
-                                        let song = song.clone();
-                                        let part_id = part.id();
-                                        let language = language.clone();
-                                        move |text: String| {
-                                            let mut updated = song.clone();
-                                            // Addressed by part id, not by
-                                            // position: a refrain appears
-                                            // several times in the sung order
-                                            // but is stored once, so editing
-                                            // any occurrence changes that one.
-                                            if let Some(part) = updated.part_mut(&part_id) {
-                                                let wanted =
-                                                    cantara_songlib::song::SongPartContentType::Lyrics {
-                                                        language: language.clone(),
-                                                    };
-                                                for content in part.contents.iter_mut() {
-                                                    if content.content_type == wanted {
-                                                        content.content = text.clone();
+                                if let Some(lines) = chord_text::lines_of(&song, part, content).filter(|_| chords) {
+                                    div { class: "detail-song-chords", ChordLines { lines } }
+                                } else {
+                                    InlineEditable {
+                                        // As it is stored while it is being
+                                        // edited. Until then without the marks for
+                                        // the notes: people sing from this page.
+                                        value: content.content.clone(),
+                                        shown: lyrics_for_reading(&content.content),
+                                        multiline: true,
+                                        editable,
+                                        on_commit: {
+                                            let song = song.clone();
+                                            let part_id = part.id();
+                                            let language = language.clone();
+                                            move |text: String| {
+                                                let mut updated = song.clone();
+                                                // Addressed by part id, not by
+                                                // position: a refrain appears
+                                                // several times in the sung order
+                                                // but is stored once, so editing
+                                                // any occurrence changes that one.
+                                                if let Some(part) = updated.part_mut(&part_id) {
+                                                    let wanted =
+                                                        cantara_songlib::song::SongPartContentType::Lyrics {
+                                                            language: language.clone(),
+                                                        };
+                                                    for content in part.contents.iter_mut() {
+                                                        if content.content_type == wanted {
+                                                            content.content = text.clone();
+                                                        }
                                                     }
                                                 }
+                                                on_changed.call(updated);
                                             }
-                                            on_changed.call(updated);
-                                        }
-                                    },
+                                        },
+                                    }
                                 }
                             }
                         }
@@ -612,6 +630,40 @@ fn language_label(
         cantara_songlib::song::LyricLanguage::Default => default_language
             .map(|code| code.to_string())
             .unwrap_or_else(|| t!("detail.default_language").to_string()),
+    }
+}
+
+/// The words with the chords over them, in the key the notes are looked at in.
+///
+/// To read and to play from. What a file has are chords beside a melody, and
+/// not the places this shows them at, so nothing is changed here.
+#[component]
+fn SongChords(file: SourceFile, song: Song) -> Element {
+    let mut settings = use_settings();
+    let chosen = looked_at(&file);
+    let semitones =
+        chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
+    let size = settings.read().song_text_size;
+    let mut transposed = song.clone();
+    crate::logic::transposition::apply(&mut transposed, semitones);
+
+    rsx! {
+        TransposeControl {
+            file: file.clone(),
+            song,
+            chosen,
+            onchange: move |chosen: Option<i8>| look_at(&file, chosen),
+        }
+        TextSizeControl {
+            size,
+            onchange: move |size: u16| {
+                settings.write().song_text_size = size;
+                settings.peek().save();
+            },
+        }
+        div { style: "font-size: {size}%;",
+            SongText { song: transposed, editable: false, chords: true }
+        }
     }
 }
 

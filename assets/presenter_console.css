@@ -261,6 +261,10 @@
     font-weight: 500;
 }
 
+.presenter-text-panel {
+    --chord-color: var(--pico-primary, currentColor);
+}
+
 .slide-text-content p {
     margin: 2px 0 !important;
     font-size: 0.9rem !important;
