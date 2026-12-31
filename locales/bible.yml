@@ -75,8 +75,8 @@ bible:
     en: This file cannot be read as a Bible.
     de: Diese Datei lässt sich nicht als Bibel lesen.
   description:
-    en: The translations passages are taken from. Those that lie in a repository appear here by themselves.
-    de: Die Übersetzungen, aus denen Bibelstellen genommen werden. Was in einem Repository liegt, erscheint hier von selbst.
+    en: The translations passages are taken from. Translations in repositories are added automatically.
+    de: Die Übersetzungen, aus denen Bibelstellen genommen werden. Bibelübersetzungen aus Repositorys werden automatisch hinzugefügt.
   where_to:
     en: Add new translations to
     de: Neue Übersetzungen hinzufügen zu

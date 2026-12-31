@@ -365,6 +365,10 @@ use gloo_timers::future::sleep;
 use tokio::time::sleep;
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the tests talk to a server of their own, and not on Android"
+)]
 mod tests {
     use super::*;
     use axum::extract::{Request, State};

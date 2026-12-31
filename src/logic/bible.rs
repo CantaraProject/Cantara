@@ -554,9 +554,10 @@ pub mod own {
 /// and then added like any other.
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn download(entry: &catalogue::Entry) -> Result<Vec<u8>, reqwest::Error> {
-    let answer = reqwest::Client::new()
-        .get(entry.address())
+    let answer = crate::logic::settings::http_client_builder()
         .timeout(std::time::Duration::from_secs(120))
+        .build()?
+        .get(entry.address())
         .send()
         .await?
         .error_for_status()?;

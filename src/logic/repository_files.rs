@@ -200,6 +200,19 @@ mod disk {
         Ok(path)
     }
 
+    /// Writes a new file like [`create`], but not a second time what already
+    /// lies there under this name.
+    pub fn create_once(
+        folder: &Path,
+        file_name: &str,
+        content: &[u8],
+    ) -> Result<PathBuf, FileTaskError> {
+        if std::fs::read(folder.join(file_name)).is_ok_and(|there| there == content) {
+            return Err(FileTaskError::AlreadyThere);
+        }
+        create(folder, file_name, content)
+    }
+
     /// The file name to give `file` in another folder.
     fn name_of(file: &Path) -> Result<String, FileTaskError> {
         file.file_name()
@@ -246,7 +259,7 @@ mod disk {
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
-pub use disk::{copy_into, create, move_into};
+pub use disk::{copy_into, create, create_once, move_into};
 
 #[cfg(test)]
 mod tests {

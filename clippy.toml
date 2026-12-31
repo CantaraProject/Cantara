@@ -1,0 +1,6 @@
+# On Android, a client made without `http_client_builder` ends the program at its
+# first HTTPS request: see the mobile dependencies in Cargo.toml.
+disallowed-methods = [
+    { path = "reqwest::Client::new", reason = "crashes on Android; use `logic::settings::http_client_builder`" },
+    { path = "reqwest::get", reason = "crashes on Android; use `logic::settings::http_client_builder`" },
+]

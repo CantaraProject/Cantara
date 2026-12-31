@@ -17,7 +17,7 @@ use crate::logic::bible::{
 use crate::logic::contexts::{use_library_loading, use_source_files};
 use crate::logic::language;
 use crate::logic::library_target::{self, ServerLibrary};
-use crate::logic::settings::use_settings;
+use crate::logic::settings::{Settings, use_settings};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{LibraryRefresh, SelectedItemRepresentation};
 use crate::logic::translations::is_right_to_left;
@@ -857,18 +857,66 @@ pub(crate) fn NoBibleHint() -> Element {
 
 // ── The settings ─────────────────────────────────────────────────────────────
 
-/// Keeps a translation: on this device, or in a library on a server, where
-/// everyone has it who may use the library.
-async fn keep(name: &str, bytes: &[u8], server: Option<ServerLibrary>) -> Result<String, String> {
+/// Where a new translation is kept.
+#[derive(Clone, PartialEq, Debug)]
+enum Place {
+    /// With the program, outside of every repository.
+    ThisDevice,
+    /// In a repository that is a folder on this computer. A browser has none.
+    #[cfg(not(target_arch = "wasm32"))]
+    Folder {
+        name: String,
+        path: std::path::PathBuf,
+    },
+    /// In a library on a server, where everyone has it who may use the library.
+    Server(ServerLibrary),
+}
+
+impl Place {
+    fn label(&self) -> String {
+        match self {
+            Place::ThisDevice => t!("bible.this_device").to_string(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Place::Folder { name, .. } => name.clone(),
+            Place::Server(library) => library.label.clone(),
+        }
+    }
+}
+
+/// Every place there is, this device first.
+fn places(settings: &Settings, libraries: Vec<ServerLibrary>) -> Vec<Place> {
+    let mut places = vec![Place::ThisDevice];
+    #[cfg(not(target_arch = "wasm32"))]
+    places.extend(settings.writable_repositories().into_iter().filter_map(
+        |(index, repository)| {
+            Some(Place::Folder {
+                name: repository.name.clone(),
+                path: settings.repository_folder(index)?,
+            })
+        },
+    ));
+    #[cfg(target_arch = "wasm32")]
+    let _ = settings;
+    places.extend(libraries.into_iter().map(Place::Server));
+    places
+}
+
+/// Keeps a translation. Gives back its name.
+async fn keep(name: &str, bytes: &[u8], place: Place) -> Result<String, String> {
+    let said = |(key, parameters): (&'static str, Vec<(&'static str, String)>)| {
+        crate::components::shared_components::translate(key, &parameters)
+    };
     let (file_name, bytes) = bible::prepare(name, bytes).map_err(|error| error.to_string())?;
-    match server {
-        Some(library) => library_target::upload(&library, &file_name, bytes)
+    match place {
+        Place::Server(library) => library_target::upload(&library, &file_name, bytes)
             .await
-            .map_err(|error| {
-                let (key, parameters) = error.message_key();
-                crate::components::shared_components::translate(key, &parameters)
-            })?,
-        None => bible::own::keep(&file_name, bytes)
+            .map_err(|error| said(error.message_key()))?,
+        #[cfg(not(target_arch = "wasm32"))]
+        Place::Folder { path, .. } => {
+            crate::logic::repository_files::create_once(&path, &file_name, &bytes)
+                .map_err(|error| said(error.message_key()))?;
+        }
+        Place::ThisDevice => bible::own::keep(&file_name, bytes)
             .await
             .map_err(|error| error.to_string())?,
     }
@@ -883,7 +931,7 @@ pub(crate) async fn take_in(
     bytes: &[u8],
     mut source_files: Signal<Vec<SourceFile>>,
 ) -> Result<(), String> {
-    keep(name, bytes, None).await?;
+    keep(name, bytes, Place::ThisDevice).await?;
     for copy in bible::own::copies().await {
         let mut files = source_files.write();
         files.retain(|file| file.path != copy.file.path);
@@ -900,14 +948,20 @@ pub(crate) fn BibleSection() -> Element {
     let mut refresh: LibraryRefresh = use_context();
     let mut busy = use_signal(|| false);
     let mut said: Signal<Vec<Result<String, String>>> = use_signal(Vec::new);
-    let mut server: Signal<Option<usize>> = use_signal(|| None);
+    let mut chosen = use_signal(|| Place::ThisDevice);
     let mut entry: Signal<usize> = use_signal(|| 0);
 
     let libraries = use_resource(move || async move {
         library_target::server_libraries(&settings.peek().clone()).await
     });
-    let libraries: Vec<ServerLibrary> = libraries.read().clone().unwrap_or_default();
-    let target = server().and_then(|index| libraries.get(index).cloned());
+    let places = places(
+        &settings.read(),
+        libraries.read().clone().unwrap_or_default(),
+    );
+    // A repository can be removed further up on the same page.
+    let place = Some(chosen())
+        .filter(|chosen| places.contains(chosen))
+        .unwrap_or(Place::ThisDevice);
 
     let mut arrived = move |(name, kept): (String, Result<String, String>)| {
         said.write().push(match kept {
@@ -917,9 +971,9 @@ pub(crate) fn BibleSection() -> Element {
     };
 
     let add_files = {
-        let target = target.clone();
+        let place = place.clone();
         move |files: Vec<dioxus::html::FileData>| {
-            let target = target.clone();
+            let place = place.clone();
             if files.is_empty() {
                 return;
             }
@@ -928,7 +982,7 @@ pub(crate) fn BibleSection() -> Element {
             spawn(async move {
                 for file in files {
                     let kept = match file.read_bytes().await {
-                        Ok(bytes) => keep(&file.name(), &bytes, target.clone()).await,
+                        Ok(bytes) => keep(&file.name(), &bytes, place.clone()).await,
                         Err(error) => Err(error.to_string()),
                     };
                     arrived((file.name(), kept));
@@ -982,14 +1036,22 @@ pub(crate) fn BibleSection() -> Element {
             },
         }
 
-        if !libraries.is_empty() {
+        if places.len() > 1 {
             label {
                 {t!("bible.where_to").to_string()}
                 select {
-                    onchange: move |event: Event<FormData>| server.set(event.value().parse().ok()),
-                    option { value: "", selected: server().is_none(), {t!("bible.this_device").to_string()} }
-                    for (index , library) in libraries.iter().enumerate() {
-                        option { value: "{index}", selected: server() == Some(index), "{library.label}" }
+                    id: "bible-place",
+                    onchange: {
+                        let places = places.clone();
+                        move |event: Event<FormData>| {
+                            let index = event.value().parse::<usize>().ok();
+                            if let Some(place) = index.and_then(|index| places.get(index)) {
+                                chosen.set(place.clone());
+                            }
+                        }
+                    },
+                    for (index , offered) in places.iter().enumerate() {
+                        option { value: "{index}", selected: *offered == place, {offered.label()} }
                     }
                 }
             }
@@ -1018,7 +1080,7 @@ pub(crate) fn BibleSection() -> Element {
                 }
             }
             if let Some(picked) = picked {
-                DownloadButton { entry: *picked, target, busy, said, arrived }
+                DownloadButton { entry: *picked, place, busy, said, arrived }
             }
         }
         if let Some(license) = picked.and_then(|entry| entry.license) {
@@ -1044,14 +1106,14 @@ pub(crate) fn BibleSection() -> Element {
 #[component]
 fn DownloadButton(
     entry: catalogue::Entry,
-    target: Option<ServerLibrary>,
+    place: Place,
     busy: Signal<bool>,
     said: Signal<Vec<Result<String, String>>>,
     arrived: Callback<(String, Result<String, String>)>,
 ) -> Element {
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (target, busy, said, arrived);
+        let _ = (place, busy, said, arrived);
         rsx! {
             a { role: "button", href: entry.address(), target: "_blank", rel: "noopener",
                 {t!("bible.download").to_string()}
@@ -1067,7 +1129,7 @@ fn DownloadButton(
                 aria_busy: busy(),
                 disabled: busy(),
                 onclick: move |_| {
-                    let target = target.clone();
+                    let place = place.clone();
                     said.write().clear();
                     busy.set(true);
                     spawn(async move {
@@ -1075,7 +1137,7 @@ fn DownloadButton(
                             Ok(bytes) => {
                                 let name = entry.address();
                                 let name = name.rsplit('/').next().unwrap_or(&name).to_string();
-                                keep(&name, &bytes, target).await
+                                keep(&name, &bytes, place).await
                             }
                             Err(error) => Err(error.to_string()),
                         };
@@ -1142,6 +1204,56 @@ fn ModuleRow(module: Module) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::logic::settings::{Repository, RepositoryType};
+
+    /// A translation can be put into a repository that is a folder and may be
+    /// written to, and lies there once, however often it is added.
+    #[tokio::test]
+    async fn a_translation_is_kept_in_a_local_repository() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().to_string_lossy().to_string();
+        let repository = |name: &str, kind: RepositoryType, writable: bool| {
+            let mut repository = Repository::new_local_folder(name.to_string(), String::new());
+            repository.repository_type = kind;
+            repository.writing_permissions = writable;
+            repository
+        };
+        let settings = Settings {
+            repositories: vec![
+                repository(
+                    "Locked",
+                    RepositoryType::LocaleFilePath(path.clone()),
+                    false,
+                ),
+                repository("Remote", RepositoryType::RemoteZip(path.clone()), true),
+                repository("Church", RepositoryType::LocaleFilePath(path), true),
+            ],
+            ..Settings::default()
+        };
+        let places = places(&settings, Vec::new());
+        let names: Vec<String> = places.iter().skip(1).map(Place::label).collect();
+        assert_eq!(names, ["Church"]);
+
+        let verses = br#"{"translation":{"id":"ONE","name":"Bible One","language":"en"},"verses":[{"book_num":43,"chapter":3,"verse":16,"text":"For God"}]}"#;
+        let add = || keep("one.json", verses, places[1].clone());
+        assert_eq!(add().await, Ok("ONE".to_string()));
+        let written = folder.path().join("ONE.bible.json");
+        assert!(written.is_file());
+
+        assert!(add().await.is_err());
+        assert_eq!(
+            std::fs::read_dir(folder.path())
+                .expect("the folder")
+                .count(),
+            1
+        );
+
+        // Another text under the name is not replaced.
+        std::fs::write(&written, "{}").expect("a file");
+        assert!(add().await.is_ok());
+        assert_eq!(std::fs::read(&written).expect("the file"), b"{}");
+        assert!(folder.path().join("ONE (2).bible.json").is_file());
+    }
 
     #[test]
     fn a_psalm_title_and_a_heading_begin_paragraphs() {

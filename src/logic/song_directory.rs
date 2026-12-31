@@ -309,6 +309,10 @@ async fn download(url: &str) -> Result<String, DirectoryError> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
     #[cfg(target_arch = "wasm32")]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "in a browser the client is the browser's own"
+    )]
     let client = reqwest::Client::new();
 
     let response = client.get(url).send().await?.error_for_status()?;
