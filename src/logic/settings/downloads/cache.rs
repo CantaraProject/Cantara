@@ -235,6 +235,10 @@ fn collect_garbage(versions: &Path, index: &Index) {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the tests talk to a server of their own, and not on Android"
+)]
 mod tests {
     use super::super::tests::archive_of;
     use super::*;

@@ -221,6 +221,10 @@ async fn fetch_and_keep(download: &Download) -> Option<Vec<u8>> {
 }
 
 async fn fetch(download: &Download) -> Result<Vec<u8>, FetchError> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "in a browser the client is the browser's own"
+    )]
     let client = Client::new();
     if let Some(repository) = Source::of(download) {
         let kept = web_database::get(&keys(&download.key).0).await;
