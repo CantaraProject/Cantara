@@ -65,6 +65,8 @@ test('a presentation is shared from the browser and followed by others', async (
   const panel = page.locator('#other-devices');
   // Open from the start: it is the one way to share there is here.
   await expect(panel).toHaveAttribute('open');
+  // A class filter lists hide on every page (AdGuard Social Media filter).
+  await expect(panel).not.toHaveClass(/(^|\s)share-panel(\s|$)/);
   // A browser is no server for its local network.
   await expect(panel.locator('.share-card')).toHaveCount(1);
 

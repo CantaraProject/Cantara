@@ -52,7 +52,9 @@ pub fn SharePanel() -> Element {
     rsx! {
         details {
             id: "other-devices",
-            class: "share-panel",
+            // Not "share-panel": ad blockers hide that on every page, as part of
+            // the share buttons of social networks.
+            class: "other-devices-panel",
             open: open_at_first,
             onkeydown: super::selection_components::keep_key_press,
             summary { { share_headline() } }
