@@ -151,6 +151,9 @@ pub(crate) fn SongText(
     let (hymnals, tags): (Vec<_>, Vec<_>) = song
         .tags()
         .iter()
+        // What a SongBeamer file says of its chords in numbers. They are over
+        // the words.
+        .filter(|(key, _)| *key != "songbeamer_chords")
         .map(|(key, value)| (key.clone(), value.clone()))
         .partition(|(key, _)| hymnals::hymnary_key(key).is_some());
 
@@ -274,7 +277,7 @@ pub(crate) fn SongText(
                                                         };
                                                     for content in part.contents.iter_mut() {
                                                         if content.content_type == wanted {
-                                                            content.content = text.clone();
+                                                            chord_text::change_words(content, &text);
                                                         }
                                                     }
                                                 }

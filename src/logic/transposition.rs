@@ -13,6 +13,7 @@ use cantara_songlib::music::{Key, TransposeDirection};
 use cantara_songlib::song::Song;
 use cantara_songlib::transpose::transpose_song;
 
+use crate::logic::chord_text::has_chords;
 use crate::logic::settings::Settings;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::states::SelectedItemRepresentation;
@@ -66,9 +67,10 @@ fn moved(key: &Key, semitones: i8) -> Option<Key> {
         .and_then(spelled)
 }
 
-/// Whether `song` has notes that can be moved: some in a key that is named.
+/// Whether `song` has something that can be moved, notes or chords over its
+/// words, in a key that is named.
 pub fn is_possible(song: &Song) -> bool {
-    song.has_voice_content() && key_of(song).is_some()
+    (song.has_voice_content() || has_chords(song)) && key_of(song).is_some()
 }
 
 /// What the key is called once the song is moved by `semitones` — `Bb`, `F#m`.

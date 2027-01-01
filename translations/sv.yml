@@ -344,7 +344,7 @@ display:
   notes: "Noter"
   jianpu: "Använd kinesisk siffernotation (Jianpu, 简谱)"
   jianpu_hint: "Visar noterna på bilderna som skalans siffror, så som de läses i Kina. Gäller överallt där en sång visas med noter."
-  chords_hint: "Visar ackorden över stavelserna de spelas på, för sånger med ackord och melodi."
+  chords_hint: "Visar ackorden över stavelserna de spelas på, för sånger med ackord."
   mode: "Layout"
   mode_single: "Ett språk"
   mode_single_hint: "Visa sångtexten på ett enda språk."

@@ -344,7 +344,7 @@ display:
   notes: "Nota"
   jianpu: "Notasyona bi hejmaran a çînî bi kar bîne (Jianpu, 简谱)"
   jianpu_hint: "Notayên li ser slaytan wekî hejmarên gamê nîşan dide, wekî ku li Çînê tên xwendin. Li her derê ku stranek bi notayan tê nîşandan derbasdar e."
-  chords_hint: "Akordan li ser kîteyên ku li ser wan tên lêxistin nîşan dide, ji bo stranên ku akord û melodiya wan heye."
+  chords_hint: "Akordan li ser kîteyên ku li ser wan tên lêxistin nîşan dide, ji bo stranên ku akordên wan hene."
   mode: "Rêxistina rûpelê"
   mode_single: "Yek ziman"
   mode_single_hint: "Peyvan bi yek zimanî nîşan bide."

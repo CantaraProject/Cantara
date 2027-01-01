@@ -344,7 +344,7 @@ display:
   notes: "Natos"
   jianpu: "Naudoti kinišką skaitmeninę notaciją (Jianpu, 简谱)"
   jianpu_hint: "Natas skaidrėse rodo gamos skaičiais, kaip jos skaitomos Kinijoje. Taikoma visur, kur giesmė rodoma su natomis."
-  chords_hint: "Rodo akordus virš skiemenų, ties kuriais jie grojami, giesmėms, turinčioms akordus ir melodiją."
+  chords_hint: "Rodo akordus virš skiemenų, ties kuriais jie grojami, giesmėms, turinčioms akordus."
   mode: "Išdėstymas"
   mode_single: "Viena kalba"
   mode_single_hint: "Rodyti žodžius viena kalba."

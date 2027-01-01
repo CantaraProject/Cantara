@@ -344,7 +344,7 @@ display:
   notes: "Notas"
   jianpu: "Usar a notação numérica chinesa (Jianpu, 简谱)"
   jianpu_hint: "Mostra as notas nos diapositivos como algarismos da escala, tal como são lidas na China. Aplica-se sempre que um cântico é mostrado com notas."
-  chords_hint: "Mostra os acordes sobre as sílabas em que são tocados, nos cânticos que têm acordes e melodia."
+  chords_hint: "Mostra os acordes sobre as sílabas em que são tocados, nos cânticos que têm acordes."
   mode: "Disposição"
   mode_single: "Um idioma"
   mode_single_hint: "Mostra a letra num único idioma."

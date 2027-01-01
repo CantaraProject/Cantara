@@ -344,7 +344,7 @@ display:
   notes: "Noder"
   jianpu: "Brug kinesisk talnotation (Jianpu, 简谱)"
   jianpu_hint: "Viser noderne på diasene som skalaens tal, sådan som de læses i Kina. Gælder overalt, hvor en sang vises med noder."
-  chords_hint: "Viser akkorderne over de stavelser, de spilles på, for sange med akkorder og melodi."
+  chords_hint: "Viser akkorderne over de stavelser, de spilles på, for sange med akkorder."
   mode: "Layout"
   mode_single: "Ét sprog"
   mode_single_hint: "Vis sangteksten på ét sprog."

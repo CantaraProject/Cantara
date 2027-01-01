@@ -390,7 +390,7 @@ fn PresenterHeader(
                 }
             }
 
-            if current_view == PresenterConsoleView::Text && has_notes() {
+            if current_view == PresenterConsoleView::Text && (has_notes() || has_chords()) {
                 div { class: "presenter-view-toggle",
                     if has_chords() {
                         button {
@@ -405,16 +405,18 @@ fn PresenterHeader(
                             {t!("detail.tab_chords").to_string()}
                         }
                     }
-                    button {
-                        class: if with_notes { "view-toggle-btn active" } else { "view-toggle-btn" },
-                        aria_pressed: with_notes.to_string(),
-                        title: t!("presenter.notes_help").to_string(),
-                        onclick: move |_| {
-                            remember(ConsoleHost::current(), &mut settings, |settings| {
-                                settings.presenter_console_notes = !with_notes;
-                            });
-                        },
-                        {t!("presenter.notes").to_string()}
+                    if has_notes() {
+                        button {
+                            class: if with_notes { "view-toggle-btn active" } else { "view-toggle-btn" },
+                            aria_pressed: with_notes.to_string(),
+                            title: t!("presenter.notes_help").to_string(),
+                            onclick: move |_| {
+                                remember(ConsoleHost::current(), &mut settings, |settings| {
+                                    settings.presenter_console_notes = !with_notes;
+                                });
+                            },
+                            {t!("presenter.notes").to_string()}
+                        }
                     }
                 }
             }

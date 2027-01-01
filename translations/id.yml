@@ -344,7 +344,7 @@ display:
   notes: "Not"
   jianpu: "Gunakan notasi angka Tionghoa (Jianpu, 简谱)"
   jianpu_hint: "Menampilkan not pada salindia sebagai angka tangga nada, seperti yang dibaca di Tiongkok. Berlaku di mana pun lagu ditampilkan dengan not."
-  chords_hint: "Menampilkan akor di atas suku kata tempat akor itu dimainkan, untuk lagu yang memiliki akor dan melodi."
+  chords_hint: "Menampilkan akor di atas suku kata tempat akor itu dimainkan, untuk lagu yang memiliki akor."
   mode: "Tata letak"
   mode_single: "Satu bahasa"
   mode_single_hint: "Tampilkan lirik dalam satu bahasa."

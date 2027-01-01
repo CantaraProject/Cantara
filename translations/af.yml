@@ -344,7 +344,7 @@ display:
   notes: "Note"
   jianpu: "Gebruik Chinese syfernotasie (Jianpu, 简谱)"
   jianpu_hint: "Wys die note op die skyfies as die syfers van die toonleer, soos hulle in China gelees word. Geld oral waar 'n lied met note gewys word."
-  chords_hint: "Wys die akkoorde bo die lettergrepe waarop hulle gespeel word, vir liedere met akkoorde en 'n melodie."
+  chords_hint: "Wys die akkoorde bo die lettergrepe waarop hulle gespeel word, vir liedere met akkoorde."
   mode: "Uitleg"
   mode_single: "Een taal"
   mode_single_hint: "Wys die lirieke in 'n enkele taal."

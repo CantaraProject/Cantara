@@ -344,7 +344,7 @@ display:
   notes: "Notalar"
   jianpu: "Çin rakamlı notasyonunu kullan (Jianpu, 简谱)"
   jianpu_hint: "Slaytlardaki notaları, Çin'de okunduğu gibi dizinin rakamlarıyla gösterir. Bir ilahinin notalarla gösterildiği her yerde geçerlidir."
-  chords_hint: "Akorları ve melodisi olan ilahilerde akorları, çalındıkları hecelerin üzerinde gösterir."
+  chords_hint: "Akorları olan ilahilerde akorları, çalındıkları hecelerin üzerinde gösterir."
   mode: "Düzen"
   mode_single: "Tek dil"
   mode_single_hint: "Sözleri tek dilde göster."

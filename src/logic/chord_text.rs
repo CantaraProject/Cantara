@@ -1,11 +1,11 @@
 //! The chords of a song over its words.
 //!
-//! Where a chord stands is worked out by the song library, from the notes; see
-//! [`cantara_songlib::chord_text`]. A slide whose division asks for chords has
+//! Where a chord stands is known by the song library, from the notes or, for
+//! songs of SongBeamer, from the file; see [`cantara_songlib::chord_text`]. A slide whose division asks for chords has
 //! them already. What is here is for the pages that show them whatever the
 //! slides show, and for setting the lines.
 
-use cantara_songlib::chord_text::{ChordLine, ChordPiece, chords_over_lyrics};
+use cantara_songlib::chord_text::{ChordLine, ChordPiece, TextChord, chords_over_lyrics};
 use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::slides::{ComplexSlide, SlideContent, SlideRow};
 use cantara_songlib::song::{Song, SongPart, SongPartContent};
@@ -79,6 +79,54 @@ pub fn slides_with_chords(chapter: &SlideChapter) -> Vec<SlideContent> {
             })
         })
         .collect()
+}
+
+/// Gives `lyrics` other words, and leaves the chords that stand over them where
+/// they were: over the same letter of the same line.
+pub fn change_words(lyrics: &mut SongPartContent, text: &str) {
+    if !lyrics.text_chords.is_empty() {
+        // Read back from the file, the text begins with its first words.
+        let text = text.trim();
+        let before: Vec<&str> = lyrics.content.lines().collect();
+        let after: Vec<&str> = text.lines().collect();
+        let mut chords = vec![Vec::new(); after.len()];
+        let changes = similar::capture_diff_slices(similar::Algorithm::Myers, &before, &after);
+
+        for (_, old, new) in changes.iter().map(similar::DiffOp::as_tag_tuple) {
+            for (old, new) in old.zip(new) {
+                let (Some(own), Some(chords)) = (lyrics.text_chords.get(old), chords.get_mut(new))
+                else {
+                    continue;
+                };
+                *chords = own.clone();
+                move_chords(chords, before[old], after[new]);
+            }
+        }
+        lyrics.text_chords = chords;
+        lyrics.content = text.to_string();
+        return;
+    }
+    lyrics.content = text.to_string();
+}
+
+/// Moves chords over `before` to the same letters of `after`. One whose letter
+/// is gone stands where the letter was.
+fn move_chords(chords: &mut [TextChord], before: &str, after: &str) {
+    let before: Vec<char> = before.chars().collect();
+    let after: Vec<char> = after.chars().collect();
+    let changes = similar::capture_diff_slices(similar::Algorithm::Myers, &before, &after);
+
+    for chord in chords {
+        let found = changes
+            .iter()
+            .map(similar::DiffOp::as_tag_tuple)
+            .find(|(_, old, _)| old.contains(&chord.position));
+        chord.position = match found {
+            Some((_, old, new)) => new.end.min(new.start + chord.position - old.start),
+            // After the last word.
+            None => after.len(),
+        };
+    }
 }
 
 /// A slide without the chords over its words.
@@ -216,10 +264,14 @@ mod tests {
     use crate::logic::sung_parts;
     use cantara_songlib::exporter::slides::slides_from_song;
     use cantara_songlib::slides::{LanguageConfiguration, SlideElement};
+    use cantara_songlib::song::LyricLanguage;
     use std::sync::Arc;
 
     fn chapter(settings: &SlideSettings) -> SlideChapter {
-        let song = song_with_chords();
+        chapter_of(song_with_chords(), settings)
+    }
+
+    fn chapter_of(song: Song, settings: &SlideSettings) -> SlideChapter {
         let slides = slides_from_song(&song, &settings.for_songlib());
         let file = SourceFile {
             name: "Song".to_string(),
@@ -314,6 +366,105 @@ mod tests {
         }
     }
 
+    /// A song of SongBeamer, which has chords and no melody.
+    fn from_songbeamer() -> Song {
+        let bytes = std::fs::read("testfiles/Songbeamer with chords.sng").unwrap();
+        cantara_songlib::importer::songbeamer::import_from_bytes(&bytes).unwrap()
+    }
+
+    #[test]
+    fn a_songbeamer_song_has_its_chords_everywhere() {
+        let song = from_songbeamer();
+        assert!(has_chords(&song) && !song.has_voice_content());
+
+        for max_lines in [None, Some(1), Some(3)] {
+            let plain = settings(LanguageConfiguration::default(), max_lines);
+            let with = SlideSettings {
+                chords_over_text: true,
+                ..plain.clone()
+            };
+            let made: Vec<SlideContent> = chapter_of(song.clone(), &with)
+                .slides
+                .into_iter()
+                .map(|slide| slide.slide_content)
+                .collect();
+            let made = written(&made);
+            assert!(made[0][0].starts_with("[F]Großer [C/E]Gott, wir [Dm7]loben [Bb]dich,"));
+            let added = slides_with_chords(&chapter_of(song.clone(), &plain));
+            // The blank line between two paragraphs may end a slide.
+            let words = |slides: Vec<Vec<String>>| -> Vec<String> {
+                let slides = slides.concat();
+                slides
+                    .iter()
+                    .map(|slide| slide.trim_end_matches(" / ").to_string())
+                    .collect()
+            };
+            assert_eq!(words(written(&added)), words(made), "{max_lines:?}");
+        }
+
+        let chapter = chapter_of(song, &settings(LanguageConfiguration::default(), None));
+        let modes = crate::logic::team_view::TeamMode::available_for(&chapter);
+        assert!(modes.contains(&crate::logic::team_view::TeamMode::Chords));
+        assert!(!modes.contains(&crate::logic::team_view::TeamMode::Notes));
+    }
+
+    #[test]
+    fn a_songbeamer_song_can_be_played_in_another_key() {
+        use crate::logic::transposition;
+
+        let mut song = from_songbeamer();
+        assert!(transposition::is_possible(&song));
+        transposition::apply(&mut song, 2);
+        let part = &song.parts()[0];
+        let lyrics = part.lyrics_for(None, None).unwrap();
+        assert_eq!(
+            lines_of(&song, part, lyrics).unwrap()[0].to_chordpro(),
+            "[G]Großer [D/F#]Gott, wir [Em7]loben [C]dich,"
+        );
+    }
+
+    /// Somebody corrects the words of a song that was taken over from
+    /// SongBeamer.
+    #[test]
+    fn chords_stay_over_their_words_when_these_change() {
+        let changed = |text: &str| {
+            let mut song = from_songbeamer();
+            let id = song.parts()[0].id();
+            change_words(&mut song.part_mut(&id).unwrap().contents[0], text);
+            let part = song.part(&id).unwrap();
+            lines_of(&song, part, &part.contents[0])
+                .unwrap_or_default()
+                .iter()
+                .map(ChordLine::to_chordpro)
+                .collect::<Vec<String>>()
+        };
+        let corrected = changed(
+            "\nO Großer Gott, wir loben dich!\nEine neue Zeile\n\
+             Herr, wir preisen deine Stärke;\n\nvor dir neigt die Erde sich\n",
+        );
+        assert_eq!(
+            corrected[0],
+            "O [F]Großer [C/E]Gott, wir [Dm7]loben [Bb]dich!"
+        );
+        assert_eq!(corrected[1], "Eine neue Zeile");
+        assert_eq!(corrected[2], "[F]Herr, wir [Bm7b5]preisen deine [C]Stärke;");
+        assert_eq!(corrected[4], "[F]vor dir [C/E]neigt die [Dm7]Erde [Bb]sich");
+        assert_eq!(corrected.len(), 5);
+        // A word less at the end, and nothing at all.
+        assert_eq!(
+            changed("Großer Gott, wir")[0],
+            "[F]Großer [C/E]Gott, wir[Dm7][Bb]"
+        );
+        assert!(changed("").is_empty());
+
+        let mut lyrics = SongPartContent::lyrics(LyricLanguage::Default, "eins");
+        change_words(&mut lyrics, "zwei");
+        assert_eq!(
+            lyrics,
+            SongPartContent::lyrics(LyricLanguage::Default, "zwei")
+        );
+    }
+
     #[test]
     fn notes_have_the_chords_themselves() {
         let notes = LanguageConfiguration::Complex(vec![
@@ -347,7 +498,6 @@ mod tests {
     #[test]
     fn a_line_of_chinese_can_be_divided() {
         let line = |text: &str, chords: &[(usize, &str)]| {
-            use cantara_songlib::chord_text::TextChord;
             words_to_set(&ChordLine {
                 text: text.to_string(),
                 chords: chords

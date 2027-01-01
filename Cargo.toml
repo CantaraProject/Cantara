@@ -40,7 +40,7 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 sys-locale = "=0.3"
 
 # Cantara libraries
-cantara-songlib = "0.9.0"
+cantara-songlib = "0.10.0"
 # What a Cantara server and this program say to one another — see
 # `docs/specs/0008-server-version.md`. Plain data, built on every target.
 cantara-api = { path = "crates/cantara-api" }
@@ -352,3 +352,8 @@ sha1 = "0.11"
 uninlined_format_args = "warn"
 # `let … else` rather than a `match` that only returns.
 manual_let_else = "warn"
+
+# Until 0.10.0 of the song library is on crates.io. `cargo deny` refuses to let
+# this be released.
+[patch.crates-io]
+cantara-songlib = { git = "https://github.com/CantaraProject/cantara-songlib", branch = "claude/awesome-franklin-r6g4r1" }
