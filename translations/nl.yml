@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Lokale map"
   repositories_remote_dir: "Externe map"
   add_folder: "Map toevoegen"
+  install_app: "Cantara installeren"
+  install_app_description: "Cantara heeft dan een eigen venster en pictogram en start ook zonder netwerk."
   add_remote_repository: "Externe repository toevoegen"
   repositories_remote_zip: "Externe ZIP-repository"
   repositories_github: "GitHub-repository"

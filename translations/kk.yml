@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Жергілікті каталог"
   repositories_remote_dir: "Қашықтағы каталог"
   add_folder: "Қалта қосу"
+  install_app: "Cantara орнату"
+  install_app_description: "Сонда Cantara-ның өз терезесі мен белгішесі болады және ол желісіз де іске қосылады."
   add_remote_repository: "Қашықтағы қойма қосу"
   repositories_remote_zip: "Қашықтағы ZIP қоймасы"
   repositories_github: "GitHub қоймасы"

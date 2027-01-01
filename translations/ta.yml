@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "உள்ளக அடைவு"
   repositories_remote_dir: "தொலை அடைவு"
   add_folder: "கோப்புறையைச் சேர்"
+  install_app: "Cantara-வை நிறுவு"
+  install_app_description: "அப்போது Cantara-வுக்குச் சொந்தச் சாளரமும் சின்னமும் இருக்கும்; பிணையம் இல்லாமலும் தொடங்கும்."
   add_remote_repository: "தொலைக் களஞ்சியத்தைச் சேர்"
   repositories_remote_zip: "தொலை ZIP களஞ்சியம்"
   repositories_github: "GitHub களஞ்சியம்"

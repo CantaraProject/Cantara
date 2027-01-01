@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "תיקייה מקומית"
   repositories_remote_dir: "תיקייה מרוחקת"
   add_folder: "הוספת תיקייה"
+  install_app: "התקנת Cantara"
+  install_app_description: "ל-Cantara יהיו אז חלון וסמל משלה, והיא תופעל גם ללא רשת."
   add_remote_repository: "הוספת מאגר מרוחק"
   repositories_remote_zip: "מאגר ZIP מרוחק"
   repositories_github: "מאגר GitHub"

@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Pelrêça herêmî"
   repositories_remote_dir: "Pelrêça ji dûr"
   add_folder: "Peldankê lê zêde bike"
+  install_app: "Cantara saz bike"
+  install_app_description: "Wê demê pencere û îkona Cantara ya xwe heye û ew bê tor jî dest pê dike."
   add_remote_repository: "Depoya ji dûr lê zêde bike"
   repositories_remote_zip: "Depoya ZIP a ji dûr"
   repositories_github: "Depoya GitHub"

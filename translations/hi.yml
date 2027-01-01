@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "स्थानीय डायरेक्टरी"
   repositories_remote_dir: "दूरस्थ डायरेक्टरी"
   add_folder: "फ़ोल्डर जोड़ें"
+  install_app: "Cantara इंस्टॉल करें"
+  install_app_description: "तब Cantara की अपनी विंडो और अपना आइकन होता है, और यह नेटवर्क के बिना भी शुरू होता है।"
   add_remote_repository: "दूरस्थ रिपॉज़िटरी जोड़ें"
   repositories_remote_zip: "दूरस्थ ZIP रिपॉज़िटरी"
   repositories_github: "GitHub रिपॉज़िटरी"

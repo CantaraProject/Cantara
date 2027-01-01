@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Katalog lokalny"
   repositories_remote_dir: "Katalog zdalny"
   add_folder: "Dodaj folder"
+  install_app: "Zainstaluj Cantarę"
+  install_app_description: "Cantara ma wtedy własne okno i ikonę oraz uruchamia się także bez sieci."
   add_remote_repository: "Dodaj zdalne repozytorium"
   repositories_remote_zip: "Zdalne repozytorium ZIP"
   repositories_github: "Repozytorium GitHub"

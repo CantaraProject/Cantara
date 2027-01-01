@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Paikallinen hakemisto"
   repositories_remote_dir: "Etähakemisto"
   add_folder: "Lisää kansio"
+  install_app: "Asenna Cantara"
+  install_app_description: "Cantaralla on silloin oma ikkuna ja kuvake, ja se käynnistyy myös ilman verkkoa."
   add_remote_repository: "Lisää etäsäilö"
   repositories_remote_zip: "ZIP-etäsäilö"
   repositories_github: "GitHub-säilö"

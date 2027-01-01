@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "پوشهٔ محلی"
   repositories_remote_dir: "پوشهٔ دور"
   add_folder: "افزودن پوشه"
+  install_app: "نصب Cantara"
+  install_app_description: "در این صورت Cantara پنجره و نماد خودش را دارد و بدون شبکه هم اجرا می‌شود."
   add_remote_repository: "افزودن مخزن دور"
   repositories_remote_zip: "مخزن ZIP دور"
   repositories_github: "مخزن GitHub"

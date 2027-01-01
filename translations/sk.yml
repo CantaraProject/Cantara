@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Miestny adresár"
   repositories_remote_dir: "Vzdialený adresár"
   add_folder: "Pridať priečinok"
+  install_app: "Nainštalovať Cantaru"
+  install_app_description: "Cantara má potom vlastné okno a ikonu a spustí sa aj bez siete."
   add_remote_repository: "Pridať vzdialený repozitár"
   repositories_remote_zip: "Vzdialený repozitár ZIP"
   repositories_github: "Repozitár GitHub"

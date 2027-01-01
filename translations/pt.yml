@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Pasta local"
   repositories_remote_dir: "Pasta remota"
   add_folder: "Adicionar pasta"
+  install_app: "Instalar o Cantara"
+  install_app_description: "O Cantara passa a ter uma janela e um ícone próprios e inicia também sem rede."
   add_remote_repository: "Adicionar repositório remoto"
   repositories_remote_zip: "Repositório ZIP remoto"
   repositories_github: "Repositório GitHub"

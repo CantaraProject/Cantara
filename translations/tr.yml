@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Yerel dizin"
   repositories_remote_dir: "Uzak dizin"
   add_folder: "Klasör ekle"
+  install_app: "Cantara'yı yükle"
+  install_app_description: "Cantara'nın o zaman kendi penceresi ve simgesi olur ve ağ olmadan da başlar."
   add_remote_repository: "Uzak depo ekle"
   repositories_remote_zip: "Uzak ZIP deposu"
   repositories_github: "GitHub deposu"

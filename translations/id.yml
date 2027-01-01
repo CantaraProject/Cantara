@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Direktori lokal"
   repositories_remote_dir: "Direktori jarak jauh"
   add_folder: "Tambahkan folder"
+  install_app: "Instal Cantara"
+  install_app_description: "Cantara kemudian memiliki jendela dan ikon sendiri, dan juga dapat dimulai tanpa jaringan."
   add_remote_repository: "Tambahkan repositori jarak jauh"
   repositories_remote_zip: "Repositori ZIP jarak jauh"
   repositories_github: "Repositori GitHub"

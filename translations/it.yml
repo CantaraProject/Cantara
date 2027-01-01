@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Cartella locale"
   repositories_remote_dir: "Cartella remota"
   add_folder: "Aggiungi cartella"
+  install_app: "Installa Cantara"
+  install_app_description: "Cantara ha così una finestra e un'icona proprie e si avvia anche senza rete."
   add_remote_repository: "Aggiungi archivio remoto"
   repositories_remote_zip: "Archivio ZIP remoto"
   repositories_github: "Repository GitHub"

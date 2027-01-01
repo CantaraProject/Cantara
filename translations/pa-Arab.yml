@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "مقامی ڈائریکٹری"
   repositories_remote_dir: "دور دی ڈائریکٹری"
   add_folder: "فولڈر جوڑو"
+  install_app: "Cantara انسٹال کرو"
+  install_app_description: "فیر Cantara دی اپنی ونڈو تے اپنا آئیکن ہوندا اے، تے ایہ نیٹ ورک توں بغیر وی چلدا اے۔"
   add_remote_repository: "دور دا ذخیرہ جوڑو"
   repositories_remote_zip: "دور دا ZIP ذخیرہ"
   repositories_github: "GitHub ذخیرہ"

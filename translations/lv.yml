@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Lokāla mape"
   repositories_remote_dir: "Attāla mape"
   add_folder: "Pievienot mapi"
+  install_app: "Instalēt Cantara"
+  install_app_description: "Cantara tad ir savs logs un sava ikona, un tā startē arī bez tīkla."
   add_remote_repository: "Pievienot attālu krātuvi"
   repositories_remote_zip: "Attāla ZIP krātuve"
   repositories_github: "GitHub krātuve"

@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Drejtori vendore"
   repositories_remote_dir: "Drejtori në largësi"
   add_folder: "Shto dosje"
+  install_app: "Instalo Cantara-n"
+  install_app_description: "Cantara ka atëherë dritaren dhe ikonën e vet dhe niset edhe pa rrjet."
   add_remote_repository: "Shto depo në largësi"
   repositories_remote_zip: "Depo ZIP në largësi"
   repositories_github: "Depo GitHub"

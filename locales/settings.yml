@@ -37,6 +37,13 @@ settings:
   add_folder:
     en: Add Folder
     de: Verzeichnis hinzufügen
+  # Installing the web version as a program of its own.
+  install_app:
+    en: Install Cantara
+    de: Cantara installieren
+  install_app_description:
+    en: Cantara then has a window and an icon of its own, and starts without a network as well.
+    de: Cantara hat dann ein eigenes Fenster und ein eigenes Symbol und startet auch ohne Netz.
   add_remote_repository:
     en: Add Remote Repository
     de: Entferntes Repository hinzufügen

@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Локальна папка"
   repositories_remote_dir: "Віддалена папка"
   add_folder: "Додати папку"
+  install_app: "Установити Cantara"
+  install_app_description: "Тоді Cantara матиме власне вікно та значок і запускатиметься навіть без мережі."
   add_remote_repository: "Додати віддалене сховище"
   repositories_remote_zip: "Віддалене ZIP-сховище"
   repositories_github: "Сховище GitHub"

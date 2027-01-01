@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Plaaslike gids"
   repositories_remote_dir: "Afgeleë gids"
   add_folder: "Voeg vouer by"
+  install_app: "Installeer Cantara"
+  install_app_description: "Cantara het dan sy eie venster en ikoon, en begin ook sonder 'n netwerk."
   add_remote_repository: "Voeg afgeleë bewaarplek by"
   repositories_remote_zip: "Afgeleë ZIP-bewaarplek"
   repositories_github: "GitHub-bewaarplek"

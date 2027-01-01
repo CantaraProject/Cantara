@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Vietinis aplankas"
   repositories_remote_dir: "Nuotolinis aplankas"
   add_folder: "Pridėti aplanką"
+  install_app: "Įdiegti „Cantara“"
+  install_app_description: "Tada „Cantara“ turi savo langą ir piktogramą ir paleidžiama net be tinklo."
   add_remote_repository: "Pridėti nuotolinę saugyklą"
   repositories_remote_zip: "Nuotolinė ZIP saugykla"
   repositories_github: "„GitHub“ saugykla"

@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "പ്രാദേശിക ഡയറക്ടറി"
   repositories_remote_dir: "വിദൂര ഡയറക്ടറി"
   add_folder: "ഫോൾഡർ ചേർക്കുക"
+  install_app: "Cantara ഇൻസ്റ്റാൾ ചെയ്യുക"
+  install_app_description: "അപ്പോൾ Cantara-യ്ക്ക് സ്വന്തം വിൻഡോയും ഐക്കണും ഉണ്ടാകും, നെറ്റ്‌വർക്ക് ഇല്ലാതെയും ആരംഭിക്കും."
   add_remote_repository: "വിദൂര ശേഖരം ചേർക്കുക"
   repositories_remote_zip: "വിദൂര ZIP ശേഖരം"
   repositories_github: "GitHub ശേഖരം"

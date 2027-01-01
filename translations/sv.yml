@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Lokal katalog"
   repositories_remote_dir: "Fjärrkatalog"
   add_folder: "Lägg till mapp"
+  install_app: "Installera Cantara"
+  install_app_description: "Cantara får då ett eget fönster och en egen ikon och startar även utan nätverk."
   add_remote_repository: "Lägg till fjärrarkiv"
   repositories_remote_zip: "Fjärransluten ZIP-fil"
   repositories_github: "GitHub-arkiv"

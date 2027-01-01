@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "දේශීය නාමාවලිය"
   repositories_remote_dir: "දුරස්ථ නාමාවලිය"
   add_folder: "ෆෝල්ඩරයක් එක් කරන්න"
+  install_app: "Cantara ස්ථාපනය කරන්න"
+  install_app_description: "එවිට Cantara හට තමන්ගේම කවුළුවක් සහ අයිකනයක් ඇති අතර, ජාලයක් නොමැතිව ද ආරම්භ වේ."
   add_remote_repository: "දුරස්ථ ගබඩාවක් එක් කරන්න"
   repositories_remote_zip: "දුරස්ථ ZIP ගබඩාව"
   repositories_github: "GitHub ගබඩාව"

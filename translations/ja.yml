@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "ローカルディレクトリ"
   repositories_remote_dir: "リモートディレクトリ"
   add_folder: "フォルダーを追加"
+  install_app: "Cantara をインストール"
+  install_app_description: "Cantara が独自のウィンドウとアイコンを持ち、ネットワークがなくても起動します。"
   add_remote_repository: "リモートリポジトリを追加"
   repositories_remote_zip: "リモート ZIP リポジトリ"
   repositories_github: "GitHub リポジトリ"

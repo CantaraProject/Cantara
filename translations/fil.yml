@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Lokal na direktoryo"
   repositories_remote_dir: "Malayong direktoryo"
   add_folder: "Magdagdag ng folder"
+  install_app: "I-install ang Cantara"
+  install_app_description: "Magkakaroon ang Cantara ng sarili nitong window at icon, at magsisimula rin kahit walang network."
   add_remote_repository: "Magdagdag ng malayong repository"
   repositories_remote_zip: "Malayong ZIP repository"
   repositories_github: "GitHub repository"

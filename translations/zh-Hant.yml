@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "本機目錄"
   repositories_remote_dir: "遠端目錄"
   add_folder: "新增資料夾"
+  install_app: "安裝 Cantara"
+  install_app_description: "安裝後，Cantara 有自己的視窗和圖示，沒有網路也能啟動。"
   add_remote_repository: "新增遠端儲存庫"
   repositories_remote_zip: "遠端 ZIP 儲存庫"
   repositories_github: "GitHub 儲存庫"

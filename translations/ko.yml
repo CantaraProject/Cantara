@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "로컬 디렉터리"
   repositories_remote_dir: "원격 디렉터리"
   add_folder: "폴더 추가"
+  install_app: "Cantara 설치"
+  install_app_description: "Cantara가 자체 창과 아이콘을 갖게 되며 네트워크 없이도 시작됩니다."
   add_remote_repository: "원격 저장소 추가"
   repositories_remote_zip: "원격 ZIP 저장소"
   repositories_github: "GitHub 저장소"

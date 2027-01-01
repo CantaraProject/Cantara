@@ -741,6 +741,8 @@ settings:
   repositories_local_dir: "Kohalik kataloog"
   repositories_remote_dir: "Kaugkataloog"
   add_folder: "Lisa kaust"
+  install_app: "Paigalda Cantara"
+  install_app_description: "Cantaral on siis oma aken ja ikoon ning see käivitub ka ilma võrguta."
   add_remote_repository: "Lisa kaughoidla"
   repositories_remote_zip: "ZIP-kaughoidla"
   repositories_github: "GitHubi hoidla"
