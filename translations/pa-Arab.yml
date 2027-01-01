@@ -300,6 +300,8 @@ detail:
   move_up: "اُتے لے جاؤ"
   move_down: "تھلے لے جاؤ"
   remove_part: "حصہ ہٹاؤ"
+  remove_tag: "ٹیگ ہٹاؤ"
+  confirm_remove: "گیت وچوں “%{name}” ہٹانا اے؟"
   add_language: "زبان جوڑو"
   language_placeholder: "pa"
   orders: "ترتیباں"

@@ -300,6 +300,8 @@ detail:
   move_up: "W górę"
   move_down: "W dół"
   remove_part: "Usuń część"
+  remove_tag: "Usuń znacznik"
+  confirm_remove: "Usunąć „%{name}” z pieśni?"
   add_language: "Dodaj język"
   language_placeholder: "en"
   orders: "Kolejności"

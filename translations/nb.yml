@@ -300,6 +300,8 @@ detail:
   move_up: "Flytt opp"
   move_down: "Flytt ned"
   remove_part: "Fjern del"
+  remove_tag: "Fjern merkelapp"
+  confirm_remove: "Fjerne «%{name}» fra sangen?"
   add_language: "Legg til språk"
   language_placeholder: "en"
   orders: "Rekkefølger"

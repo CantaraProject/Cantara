@@ -300,6 +300,8 @@ detail:
   move_up: "Monter"
   move_down: "Descendre"
   remove_part: "Supprimer la partie"
+  remove_tag: "Supprimer la balise"
+  confirm_remove: "Retirer « %{name} » du chant ?"
   add_language: "Ajouter une langue"
   language_placeholder: "en"
   orders: "Ordres"

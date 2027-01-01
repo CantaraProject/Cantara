@@ -205,7 +205,7 @@ impl SongOptions {
     /// and the languages shown. For reading and playing from, after
     /// [`apply_to_song`](Self::apply_to_song).
     ///
-    /// A part that has its music from one that goes gets a copy of it.
+    /// The music of a part that goes stays with those sung to it.
     pub fn as_sung(&self, song: &Song, settings: &SlideSettings) -> Song {
         let languages = self.shown_languages(song, settings);
         let sung: Vec<SongPartId> = parts_of(song).iter().map(|part| part.id()).collect();
@@ -217,18 +217,10 @@ impl SongOptions {
             .collect();
 
         let mut as_sung = song.clone();
+        for id in &unsung {
+            as_sung = crate::logic::detail::editing::remove_part(&as_sung, id);
+        }
         for part in as_sung.parts_mut() {
-            if part.is_repetition_of.is_some_and(|id| unsung.contains(&id)) {
-                let music: Vec<_> = [song.voice_for_part(part), song.chords_for_part(part)]
-                    .into_iter()
-                    .flatten()
-                    .filter(|music| part.content(&music.content_type).is_none())
-                    .cloned()
-                    .collect();
-                part.contents.extend(music);
-                part.is_repetition_of = None;
-            }
-
             let is_shown = |content: &SongPartContent| match &content.content_type {
                 SongPartContentType::Lyrics { language } => languages
                     .iter()
@@ -243,9 +235,6 @@ impl SongOptions {
             {
                 part.contents.retain(is_shown);
             }
-        }
-        for id in &unsung {
-            as_sung = crate::logic::detail::editing::remove_part(&as_sung, id);
         }
         as_sung
     }

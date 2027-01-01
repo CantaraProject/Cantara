@@ -300,6 +300,8 @@ detail:
   move_up: "ऊपर ले जाएँ"
   move_down: "नीचे ले जाएँ"
   remove_part: "भाग हटाएँ"
+  remove_tag: "टैग हटाएँ"
+  confirm_remove: "गीत से “%{name}” हटाएँ?"
   add_language: "भाषा जोड़ें"
   language_placeholder: "hi"
   orders: "क्रम"

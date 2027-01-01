@@ -3,6 +3,7 @@
 use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
 use crate::components::chord_lines::ChordLines;
+use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaPlus, Icon};
 use crate::components::note_size::{NoteSizeControl, TextSizeControl};
 use crate::components::presentation_components::AbcNotationRenderer;
@@ -183,12 +184,27 @@ pub(crate) fn SongText(
                             editable,
                             on_commit: {
                                 let song = song.clone();
+                                let key = key.clone();
                                 move |new_value: String| {
                                     let mut updated = song.clone();
                                     updated.set_tag(&key, &new_value);
                                     on_changed.call(updated);
                                 }
                             },
+                        }
+                        if editable {
+                            RemoveButton {
+                                label: t!("detail.remove_tag").to_string(),
+                                name: tag_label(&key),
+                                onremove: {
+                                    let song = song.clone();
+                                    move |()| {
+                                        let mut updated = song.clone();
+                                        updated.remove_tag(&key);
+                                        on_changed.call(updated);
+                                    }
+                                },
+                            }
                         }
                     }
                 }
@@ -202,6 +218,15 @@ pub(crate) fn SongText(
                             hymnary: hymnals::hymnary_key(&tag).unwrap_or_default().to_string(),
                             number,
                             editable,
+                            on_remove: {
+                                let song = song.clone();
+                                let tag = tag.clone();
+                                move |()| {
+                                    let mut updated = song.clone();
+                                    updated.remove_tag(&tag);
+                                    on_changed.call(updated);
+                                }
+                            },
                             on_commit: {
                                 let song = song.clone();
                                 move |number: String| {
@@ -317,6 +342,7 @@ fn HymnalPlace(
     number: String,
     editable: bool,
     on_commit: EventHandler<String>,
+    on_remove: EventHandler<()>,
 ) -> Element {
     let directory = song_directory::current();
     let known = hymnals::hymnary(&directory.hymnaries, &hymnary);
@@ -336,6 +362,42 @@ fn HymnalPlace(
                     }
                 }
             }
+            if editable {
+                RemoveButton {
+                    label: t!("detail.remove_tag").to_string(),
+                    name: "{short}",
+                    onremove: on_remove,
+                }
+            }
+        }
+    }
+}
+
+/// Takes something out of the song, once the user has said yes: the file is
+/// written at once, and a click that went wrong is not to cost a verse.
+#[component]
+fn RemoveButton(
+    /// What the button does.
+    label: String,
+    /// What is about to go, as the question names it.
+    name: String,
+    onremove: EventHandler<()>,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: "outline secondary detail-remove",
+            title: "{label}",
+            aria_label: "{label}",
+            onclick: move |_| {
+                let question = t!("detail.confirm_remove", name = name).to_string();
+                async move {
+                    if confirm_box(question).await {
+                        onremove.call(());
+                    }
+                }
+            },
+            "✕"
         }
     }
 }
@@ -352,6 +414,10 @@ fn PartControls(
     let mut language = use_signal(String::new);
     let index = song.parts().iter().position(|part| part.id() == part_id);
     let last = song.parts().len().saturating_sub(1);
+    let part_name = song
+        .part(&part_id)
+        .map(|part| crate::logic::detail::part_label(&song, part))
+        .unwrap_or_default();
 
     rsx! {
         div { class: "detail-part-controls",
@@ -403,16 +469,13 @@ fn PartControls(
                 Icon { icon: FaPlus }
             }
 
-            button {
-                r#type: "button",
-                class: "outline secondary detail-remove",
-                title: t!("detail.remove_part").to_string(),
-                aria_label: t!("detail.remove_part").to_string(),
-                onclick: {
-                    let song = song;
-                    move |_| on_changed.call(editing::remove_part(&song, &part_id))
+            RemoveButton {
+                label: t!("detail.remove_part").to_string(),
+                name: part_name,
+                onremove: {
+                    let song = song.clone();
+                    move |()| on_changed.call(editing::remove_part(&song, &part_id))
                 },
-                "✕"
             }
         }
     }
@@ -450,16 +513,13 @@ fn OrderList(song: Song, on_changed: EventHandler<Song>) -> Element {
                     li { key: "{index}",
                         span { {order_label(order)} }
                         if index > 0 {
-                            button {
-                                r#type: "button",
-                                class: "outline secondary detail-remove",
-                                title: t!("detail.remove_order").to_string(),
-                                aria_label: t!("detail.remove_order").to_string(),
-                                onclick: {
+                            RemoveButton {
+                                label: t!("detail.remove_order").to_string(),
+                                name: order_label(order),
+                                onremove: {
                                     let song = song.clone();
-                                    move |_| on_changed.call(editing::remove_order(&song, index))
+                                    move |()| on_changed.call(editing::remove_order(&song, index))
                                 },
-                                "✕"
                             }
                         }
                     }
@@ -592,7 +652,7 @@ fn AddPartButton(song: Song, on_changed: EventHandler<Song>) -> Element {
     }
 }
 
-/// How a tag is headed./// How a tag is headed.
+/// How a tag is headed.
 ///
 /// The common ones get a translated name; anything else keeps the key the file
 /// used, because a song may carry tags Cantara knows nothing about and dropping
@@ -863,6 +923,31 @@ mod tests {
         assert_eq!(tag_label("arrangement_note"), "arrangement_note");
         assert_eq!(tag_label("reference.de-eg"), "Evangelisches Gesangbuch");
         assert_eq!(tag_label("reference.de-xy"), "de-xy");
+    }
+
+    /// Everything that can be added to a song can be taken out again, and
+    /// nothing of one that is only looked at.
+    #[test]
+    fn test_tags_and_parts_can_be_removed_where_the_song_can_be_edited() {
+        #[component]
+        fn Root(song: Song, editable: bool) -> Element {
+            rsx! { SongText { song, editable } }
+        }
+        let mut song = Song::new("Ein Lied");
+        song.set_tag("author", "Somebody");
+        song.set_tag("reference.de-eg", "258");
+        for _ in 0..2 {
+            song.add_part_of_type(cantara_songlib::song::SongPartType::Verse, None);
+        }
+        let buttons = |editable| {
+            let song = song.clone();
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { song, editable });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom).matches("detail-remove").count()
+        };
+        // The tag, the hymnal and both verses.
+        assert_eq!(buttons(true), 4);
+        assert_eq!(buttons(false), 0);
     }
 
     /// A number means something once it says of which hymnal.

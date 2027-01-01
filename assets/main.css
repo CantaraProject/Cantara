@@ -1576,7 +1576,28 @@ body {
     font-weight: normal;
 }
 
-.detail-song-tags dd { margin: 0; }
+.detail-song-tags dd {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.detail-song-tags dd > .inline-editable {
+    flex: 0 1 auto;
+    min-width: 0;
+    /* Room for the pencil, which is over the end of the field. */
+    padding-inline-end: 1.5rem;
+}
+
+.detail-song-tags .detail-remove,
+.detail-song-hymnals .detail-remove {
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 0 0.45rem;
+    line-height: 1.3;
+}
 
 /* The hymnals a song is in: which, and the number it has there. */
 .detail-song-hymnals {
@@ -1808,14 +1829,25 @@ body {
     display: flex;
     align-items: center;
     gap: 0.25rem;
+}
+
+/* Kept out of the way while reading, and reachable by keyboard. All but the
+   button that removes the part: nobody finds that where it cannot be seen. */
+.detail-part-controls > :not(.detail-remove) {
     opacity: 0;
     transition: opacity 0.15s ease;
 }
 
-/* Kept out of the way while reading, and reachable by keyboard. */
-.detail-song-part:hover .detail-part-controls,
-.detail-part-controls:focus-within {
+.detail-song-part:hover .detail-part-controls > *,
+.detail-part-controls:focus-within > * {
     opacity: 1;
+}
+
+/* A finger hovers over nothing. */
+@media (hover: none) {
+    .detail-part-controls > :not(.detail-remove) {
+        opacity: 1;
+    }
 }
 
 .detail-part-controls button {

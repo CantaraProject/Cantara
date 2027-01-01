@@ -300,6 +300,8 @@ detail:
   move_up: "Ngrije"
   move_down: "Ule"
   remove_part: "Hiq pjesën"
+  remove_tag: "Hiq etiketën"
+  confirm_remove: "Të hiqet “%{name}” nga kënga?"
   add_language: "Shto gjuhë"
   language_placeholder: "en"
   orders: "Renditjet"

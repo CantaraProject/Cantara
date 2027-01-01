@@ -49,6 +49,54 @@ test('a song edited here becomes a new version on the server', async ({ page }) 
     .not.toBe(before.version);
 });
 
+test('a tag and a part are taken out of a song again', async ({ page }) => {
+  await logIn(page);
+  const open = () => page.getByText('Sei nicht stolz auf das, was du bist').first().click();
+  await open();
+  const tags = page.locator('.detail-song-tags');
+  const parts = page.locator('.detail-song-part');
+  await expect(parts.first()).toBeVisible();
+  const before = await parts.count();
+
+  // Both put there first, so that the song ends as it was for other tests.
+  const add = page.locator('.detail-add-row');
+  await add.first().locator('input').first().fill('arranger');
+  await add.first().locator('input').last().fill('Somebody');
+  await add.first().getByRole('button').click();
+  await expect(tags).toContainText('Somebody');
+  await add.getByRole('button', { name: 'Bridge', exact: true }).click();
+  const bridge = parts.filter({ has: page.locator('.detail-song-part-label', { hasText: 'Bridge' }) });
+  await expect(bridge.first()).toBeVisible();
+
+  // Nothing goes without a yes.
+  const dialog = page.locator('.cantara-dialog');
+  const tag = tags.locator('dt', { hasText: 'arranger' }).locator('xpath=following-sibling::dd[1]');
+  await tag.getByRole('button', { name: 'Remove tag' }).click();
+  await expect(dialog).toContainText('arranger');
+  await dialog.getByRole('button').first().click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tags).toContainText('Somebody');
+
+  await tag.getByRole('button', { name: 'Remove tag' }).click();
+  await dialog.getByRole('button').last().click();
+  await expect(tags).not.toContainText('Somebody');
+
+  // Found without a mouse over the part.
+  const remove = bridge.first().getByRole('button', { name: 'Remove part' });
+  await page.mouse.move(0, 0);
+  await expect(remove).toHaveCSS('opacity', '1');
+  await remove.click();
+  await dialog.getByRole('button').last().click();
+  await expect(bridge).toHaveCount(0);
+  await expect(parts).toHaveCount(before);
+
+  // And it was written, not only taken from the page.
+  await page.reload();
+  await expect(parts).toHaveCount(before);
+  await expect(bridge).toHaveCount(0);
+  await expect(tags).not.toContainText('Somebody');
+});
+
 /// From the detail view to the running order, with
 /// one song in it.
 async function openRunningOrder(page, song) {

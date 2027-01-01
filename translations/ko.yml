@@ -300,6 +300,8 @@ detail:
   move_up: "위로 이동"
   move_down: "아래로 이동"
   remove_part: "부분 제거"
+  remove_tag: "태그 제거"
+  confirm_remove: "노래에서 “%{name}”을(를) 제거할까요?"
   add_language: "언어 추가"
   language_placeholder: "en"
   orders: "순서"

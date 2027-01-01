@@ -300,6 +300,8 @@ detail:
   move_up: "Nihuta üles"
   move_down: "Nihuta alla"
   remove_part: "Eemalda osa"
+  remove_tag: "Eemalda silt"
+  confirm_remove: "Kas eemaldada „%{name}“ laulust?"
   add_language: "Lisa keel"
   language_placeholder: "en"
   orders: "Järjestused"

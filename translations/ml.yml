@@ -300,6 +300,8 @@ detail:
   move_up: "മുകളിലേക്ക് നീക്കുക"
   move_down: "താഴേക്ക് നീക്കുക"
   remove_part: "ഭാഗം നീക്കംചെയ്യുക"
+  remove_tag: "ടാഗ് നീക്കംചെയ്യുക"
+  confirm_remove: "ഗാനത്തിൽനിന്ന് “%{name}” നീക്കണോ?"
   add_language: "ഭാഷ ചേർക്കുക"
   language_placeholder: "ml"
   orders: "ക്രമങ്ങൾ"

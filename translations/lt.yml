@@ -300,6 +300,8 @@ detail:
   move_up: "Perkelti aukštyn"
   move_down: "Perkelti žemyn"
   remove_part: "Pašalinti dalį"
+  remove_tag: "Pašalinti žymą"
+  confirm_remove: "Pašalinti „%{name}“ iš giesmės?"
   add_language: "Pridėti kalbą"
   language_placeholder: "en"
   orders: "Tvarkos"

@@ -300,6 +300,8 @@ detail:
   move_up: "上へ移動"
   move_down: "下へ移動"
   remove_part: "部分を削除"
+  remove_tag: "タグを削除"
+  confirm_remove: "この曲から「%{name}」を削除しますか？"
   add_language: "言語を追加"
   language_placeholder: "en"
   orders: "順序"

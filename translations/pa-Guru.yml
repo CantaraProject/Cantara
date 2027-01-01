@@ -300,6 +300,8 @@ detail:
   move_up: "ਉੱਪਰ ਲੈ ਜਾਓ"
   move_down: "ਹੇਠਾਂ ਲੈ ਜਾਓ"
   remove_part: "ਭਾਗ ਹਟਾਓ"
+  remove_tag: "ਟੈਗ ਹਟਾਓ"
+  confirm_remove: "ਗੀਤ ਵਿੱਚੋਂ “%{name}” ਹਟਾਉਣਾ ਹੈ?"
   add_language: "ਭਾਸ਼ਾ ਜੋੜੋ"
   language_placeholder: "pa"
   orders: "ਤਰਤੀਬਾਂ"

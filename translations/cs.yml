@@ -300,6 +300,8 @@ detail:
   move_up: "Nahoru"
   move_down: "Dolů"
   remove_part: "Odebrat část"
+  remove_tag: "Odebrat značku"
+  confirm_remove: "Odebrat „%{name}“ z písně?"
   add_language: "Přidat jazyk"
   language_placeholder: "en"
   orders: "Pořadí"
