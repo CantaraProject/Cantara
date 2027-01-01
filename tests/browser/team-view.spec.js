@@ -406,9 +406,11 @@ for (const width of [360, 414, 600, 768, 1000, 1280, 1440]) {
       expect(bar.right).toBeLessThanOrEqual(width);
       expect(bar.narrowest).toBeGreaterThan(90);
       // Nothing below the page.
-      await expect(page.locator('.team-stage')).toBeVisible();
-      const stage = await page.locator('.team-stage').boundingBox();
-      expect(stage.y + stage.height).toBeGreaterThan(799);
+      // Asked again while the stage is being replaced, when it has no box.
+      await expect.poll(async () => {
+        const stage = await page.locator('.team-stage').boundingBox();
+        return stage && stage.y + stage.height;
+      }).toBeGreaterThan(799);
     }
   });
 }
@@ -569,7 +571,7 @@ test('on a phone the slider for the width is behind a button', async ({ page }) 
   const slider = page.locator('.team-width input');
   const stage = page.locator('.team-stage');
   await expect(slider).toBeHidden();
-  await expect(stage).toBeVisible();
+  await expect(page.locator('.team-stage .detail-song-part').first()).toBeVisible();
   const before = await stage.boundingBox();
   await page.locator('.team-width > button').click();
   await expect(slider).toBeVisible();
