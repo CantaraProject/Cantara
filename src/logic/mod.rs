@@ -315,6 +315,10 @@ pub mod parallel;
 #[cfg(any(target_arch = "wasm32", test))]
 pub mod sync;
 
+// What the address the web build is opened with asks of it.
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod web_address;
+
 // Where a presenter console is being shown, which a handful of its
 // behaviours depend on.
 pub mod console_host;
