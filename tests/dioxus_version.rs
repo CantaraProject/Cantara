@@ -22,6 +22,7 @@ fn every_pin_of_dioxus_names_the_same_version() {
         ("Cargo.toml", "dioxus = { version = "),
         ("Cargo.toml", "dioxus-ssr = { version = "),
         ("Cargo.toml", "dioxus-liveview = { version = "),
+        ("vendor/dioxus-vdom/Cargo.toml", "version = \"="),
         (".github/workflows/dioxus.yml", "  DIOXUS_CLI_VERSION:"),
         (".github/workflows/release.yml", "  DIOXUS_CLI_VERSION:"),
         (".github/workflows/flatpak.yml", "  DIOXUS_CLI_VERSION:"),

@@ -159,3 +159,57 @@ test('a translation without the chapter is not in its heading', async ({ page })
   await page.locator('#bible-reader-book').selectOption('19');
   await expect(names).toHaveText('Bible ONE');
 });
+
+test('the first of two translations is unticked, and nothing breaks', async ({ page }) => {
+  const failures = [];
+  page.on('pageerror', (error) => failures.push(error.message));
+  page.on('console', (message) => {
+    if (message.text().includes('panicked')) failures.push(message.text());
+  });
+
+  await openPicker(page);
+  const ticks = page.locator('.bible-translations input');
+  await ticks.nth(1).check();
+  await page.locator('#bible-reference').fill('Joh 3,1-4');
+  const preview = page.locator('.bible-text').first();
+  await expect(preview).toContainText('de john 4.');
+  await expect(preview).toContainText('en john 4.');
+
+  await ticks.nth(0).uncheck();
+  await expect(preview).not.toContainText('de john');
+  await expect(preview).toContainText('en john 4.');
+  await ticks.nth(0).check();
+  await expect(preview).toContainText('de john 4.');
+  await ticks.nth(1).uncheck();
+  await expect(preview).not.toContainText('en john');
+  expect(failures).toEqual([]);
+});
+
+for (const language of ['en', 'fa', 'ar']) {
+  test(`the list of translations to compare is not cut off (${language})`, async ({ page }) => {
+    await openPicker(page);
+    await page.goto('/Cantara/settings');
+    await page.locator('#settings-language').selectOption(language);
+    await openSelection(page);
+    await page.locator('.selection-sidebar-item').last().click();
+    await page.locator('#view-mode-toggle').click();
+    await page.locator('.selection_item', { hasText: 'ONE' }).click();
+    await page.locator('.bible-beside summary').click();
+
+    // As long as the names of real translations are.
+    const list = page.locator('.bible-beside ul');
+    await list.locator('label').first().evaluate((label) => {
+      label.append(' with a name that is rather long');
+    });
+    const inside = await list.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      for (let pane = element.parentElement; pane; pane = pane.parentElement) {
+        if (getComputedStyle(pane).overflowX === 'visible') continue;
+        const edge = pane.getBoundingClientRect();
+        if (box.left < edge.left || box.right > edge.right) return false;
+      }
+      return box.left >= 0 && box.right <= innerWidth;
+    });
+    expect(inside).toBe(true);
+  });
+}

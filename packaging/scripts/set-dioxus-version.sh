@@ -24,4 +24,8 @@ sed -i.bak "s/${known//./\\.}/$version/g" \
     Cargo.toml Dockerfile README.md .github/workflows/dioxus.yml .github/workflows/release.yml .github/workflows/flatpak.yml
 rm -f Cargo.toml.bak Dockerfile.bak README.md.bak .github/workflows/{dioxus,release,flatpak}.yml.bak
 
+if [[ -d vendor/dioxus-vdom && $known != "$version" ]]; then
+    echo "vendor/dioxus-vdom is a copy of dioxus-vdom $known: remove it, and [patch.crates-io] from Cargo.toml," >&2
+    echo "or copy $version there with the same change if \`cargo test --test dioxus_placement\` fails without it." >&2
+fi
 echo "Dioxus $known -> $version. Now: cargo update -p dioxus -p dioxus-ssr -p dioxus-liveview"
