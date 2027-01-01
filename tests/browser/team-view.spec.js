@@ -564,6 +564,39 @@ test('narrow lines of notes stand beside each other', async ({ page, request }) 
   await expect(page.locator('.team-stage .abc-notation-container svg')).toHaveCount(1);
 });
 
+test('a bar that needs more than its column makes the columns wider', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await openTeam(page);
+  const staff = page.locator('.team-stage .abcjs-staff').first();
+  const height = async () => (await staff.boundingBox())?.height ?? 0;
+  await expect.poll(height).toBeGreaterThan(10);
+  const whole = await height();
+  await page.locator('.team-width > button').click();
+  await setWidth(page, 20);
+  await expect(page.locator('.team-stage .abc-system').first()).toBeVisible();
+  await expect.poll(async () => (await height()) / whole).toBeGreaterThan(0.95);
+  const stage = page.locator('.team-stage');
+  expect(await stage.evaluate((stage) => stage.scrollWidth - stage.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('numbers in a row have their melody at one height', async ({ page }) => {
+  await page.setContent('<div id="sheet" style="width: 400px"></div>');
+  for (const script of ['jianpu.js', 'engrave.js']) await page.addScriptTag({ path: `assets/${script}` });
+  const melody = await page.evaluate(() => {
+    const sheet = document.getElementById('sheet');
+    const abc = '%%jianpu\nX:1\nM:4/4\nL:1/4\nK:C\nC D E F |\n[CEG] D E F |';
+    engraveAbc(null, sheet, abc, 'sans-serif 14', 1, 1, true);
+    const systems = separateSystems(sheet.querySelector('svg'), 2);
+    sheet.replaceChildren(...systems);
+    return systems.map((system) => {
+      const y = system.querySelector('.jianpu-digits').getAttribute('y').split(' ').map(Number);
+      return { line: Math.max(...y) - system.querySelector('svg').viewBox.baseVal.y, heights: new Set(y).size };
+    });
+  });
+  expect(melody.map((one) => one.heights)).toEqual([1, 3]);
+  expect(Math.abs(melody[0].line - melody[1].line)).toBeLessThan(0.1);
+});
+
 test('on a phone the slider for the width is behind a button', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openTeam(page);

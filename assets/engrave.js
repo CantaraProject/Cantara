@@ -105,7 +105,8 @@ function separateSystems(svg, columns) {
         // A box knows nothing of how thick the lines in it are.
         part.top = Math.min.apply(null, boxes.map(function (box) { return box.y; })) - 2;
         part.bottom = Math.max.apply(null, boxes.map(function (box) { return box.y + box.height; })) + 2;
-        part.staff = staff ? staff.getBBox().y : part.top;
+        part.staff = !staff ? part.top
+            : staff.matches('.jianpu-digits') ? melodyLine(staff) : staff.getBBox().y;
     });
     var width = svg.viewBox.baseVal.width;
     return parts.map(function (part, index) {
@@ -125,6 +126,11 @@ function separateSystems(svg, columns) {
         box.appendChild(own);
         return box;
     });
+}
+
+// Where the melody stands in a system of digits. Those of a chord are above it.
+function melodyLine(digits) {
+    return Math.max.apply(null, digits.getAttribute('y').split(' ').map(Number));
 }
 
 // Whether a tune is to be shown in numbered notation, by `jianpu.js`. That

@@ -117,14 +117,17 @@
         var room = sheet.clientWidth;
         engraveAbc(window.ABCJS, sheet, __ABC_NOTATION__, __VOCAL_FONT__, __SCALE__, __ZOOM__, true);
 
-        // A bar that needs more than the column makes all of them wider, for the
-        // same reason as above, and the page too if it needs more than that.
+        // A bar that needs more than the column makes all of them wider, so that
+        // the notes keep their size. What needs more than the page is as wide
+        // as it is without columns, see above.
         var drawn = sheet.querySelector('svg').viewBox.baseVal.width;
-        var wider = room > 0 ? __SCALE__ * Math.min(1, drawn / room) : 1;
-        if (wider > 1.01) {
+        var page = element.clientWidth;
+        var needed = __SCALE__ * drawn;
+        if (needed > page) needed = Math.max(page, __SCALE__ * Math.min(page, drawn));
+        if (room > 0 && needed > room * 1.01) {
             var gap = parseFloat(getComputedStyle(element).columnGap) || 0;
-            column = (room * wider + gap) / (element.clientWidth + gap);
-            if (column > 1) element.style.width = column * 100 + '%';
+            column = (needed + gap) / (page + gap);
+            if (needed > page * 1.01) element.style.width = needed / page * 100 + '%';
             column = Math.min(column, 1);
             element.style.setProperty('--column', column);
         }

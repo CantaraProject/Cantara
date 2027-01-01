@@ -3595,7 +3595,7 @@ body {
 }
 
 @media (max-width: 700px) {
-    .bible-page .bible-parallel p {
+    .bible-page .bible-parallel:has(> .bible-version-name) p {
         text-align: start;
     }
 }

@@ -366,7 +366,7 @@ fn SourceItem(
                         menu.open(&event, source_files.peek().get(id).cloned());
                     }
                 }
-                ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
+                ItemClickAction::OpenDetail => take(),
             },
             {leading}
             SourceMark { file: source_file.clone() }
