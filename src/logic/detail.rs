@@ -493,11 +493,31 @@ pub mod editing {
         part.is_repetition_of = removed.is_repetition_of;
     }
 
+    /// Hands the music of `after` to `before`, where `before` is sung to it.
+    fn keep_music_in_front(before: &mut SongPart, after: &mut SongPart) {
+        if before.is_repetition_of != Some(after.id()) || before.part_type != after.part_type {
+            return;
+        }
+        let has_music = |part: &SongPart| part.own_voice().is_some() || part.own_chords().is_some();
+        let shares_all = !has_music(before);
+        inherit_music(before, after);
+        // One with music of its own beside that keeps a copy of the rest.
+        if shares_all && has_music(after) {
+            after
+                .contents
+                .retain(|content| content.content_type.is_lyrics());
+            after.is_repetition_of = Some(before.id());
+        }
+    }
+
     /// Moves a part one place towards the front or the back.
     ///
     /// Reorders the *stored* parts. A rule-based order derives the sung
     /// sequence from them, so this changes what is sung; an explicit order
     /// names its parts and is left alone.
+    ///
+    /// The music goes to whichever part of a type comes first: a file has it
+    /// there, and a part before the one it has its music from would lose it.
     pub fn move_part(song: &Song, id: &SongPartId, towards_end: bool) -> Song {
         let mut moved = song.clone();
         let parts = moved.parts_mut();
@@ -520,6 +540,9 @@ pub mod editing {
         }
 
         parts.swap(index, target);
+        if let [before, after] = &mut parts[index.min(target)..=index.max(target)] {
+            keep_music_in_front(before, after);
+        }
         moved
     }
 
@@ -588,7 +611,8 @@ pub mod editing {
 mod editing_tests {
     use super::editing::*;
     use crate::logic::export::song_from_content;
-    use cantara_songlib::song::{PartOrderRule, Song, SongPartType};
+    use cantara_songlib::song::{PartOrderRule, Song, SongPartContent, SongPartType};
+    use std::collections::BTreeMap;
 
     fn song_with_three_parts() -> Song {
         let content = "\
@@ -711,6 +735,59 @@ parts:
 
         assert_eq!(moved.parts()[0].id(), second);
         assert_eq!(moved.parts()[1].id(), first);
+    }
+
+    /// The melody is stored with the first verse. Whichever verse comes first
+    /// after a move has to have it, or the file loses the notes of the others.
+    #[test]
+    fn test_moving_the_part_with_the_melody_keeps_it_for_all() {
+        for name in [
+            "Amazing Grace.song.yml",
+            "Tochter Zion.song.yml",
+            "Sei nicht stolz auf das, was du bist.song.yml",
+        ] {
+            let content = std::fs::read_to_string(format!("testfiles/{name}")).unwrap();
+            let song = song_from_content(name, &content).unwrap();
+            let first = song.parts()[0].id();
+            let music_of = |song: &Song| {
+                song.parts()
+                    .iter()
+                    .map(|part| {
+                        let text = |content: Option<&SongPartContent>| {
+                            content.map(|content| content.content.trim().to_string())
+                        };
+                        let voice = text(song.voice_for_part(part));
+                        (part.id(), (voice, text(song.chords_for_part(part))))
+                    })
+                    .collect::<BTreeMap<_, _>>()
+            };
+            let order_of = |song: &Song| -> Vec<_> {
+                let verses = song.parts_of_type(SongPartType::Verse);
+                verses.map(|part| part.id()).collect()
+            };
+
+            // All the way down, and up again.
+            let mut moved = song.clone();
+            for towards_end in [true, true, true, false, false, false] {
+                moved = move_part(&moved, &first, towards_end);
+                let yml = cantara_songlib::exporter::song_yml::song_yml_from_song(&moved).unwrap();
+                let reloaded = song_from_content(name, &yml).unwrap();
+                assert_eq!(music_of(&moved), music_of(&song), "{name}");
+                assert_eq!(
+                    music_of(&reloaded),
+                    music_of(&song),
+                    "{name}, saved as\n{yml}"
+                );
+                assert_eq!(order_of(&reloaded), order_of(&moved), "{name}");
+                let melodies = |song: &Song| {
+                    song.parts()
+                        .iter()
+                        .filter(|p| p.own_voice().is_some())
+                        .count()
+                };
+                assert_eq!(melodies(&reloaded), melodies(&song), "stored once: {name}");
+            }
+        }
     }
 
     /// Moving past either end must leave the song exactly as it was.
