@@ -54,7 +54,7 @@
     // with that of all verses.
     function frame(words) {
         var svg = words.length && words[0].ownerSVGElement;
-        var sheet = svg && svg.closest('.abc-notation-container');
+        var sheet = svg && svg.closest('.abc-system, .abc-notation-container');
         var view = svg && svg.viewBox.baseVal;
         if (!sheet || !view || !view.width || !view.height) return;
         var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -75,11 +75,11 @@
         if (right <= left) return;
         left = Math.max(left - 5, 0);
         right = Math.min(right + 5, view.width);
-        bottom = Math.min(bottom, view.height);
+        bottom = Math.min(bottom, view.y + view.height);
         var box = document.createElement('div');
         box.className = 'team-sung-frame';
         box.style.left = left / view.width * 100 + '%';
-        box.style.top = top / view.height * 100 + '%';
+        box.style.top = (top - view.y) / view.height * 100 + '%';
         box.style.width = (right - left) / view.width * 100 + '%';
         box.style.height = (bottom - top) / view.height * 100 + '%';
         sheet.appendChild(box);

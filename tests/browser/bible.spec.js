@@ -98,3 +98,64 @@ test('a chapter is read, and the size of its text is kept', async ({ page }) => 
   await page.reload();
   await expect(page.locator('.bible-page')).toHaveAttribute('style', larger);
 });
+
+test('translations compared are all named and chosen, until one is clicked', async ({ page }) => {
+  await openPicker(page);
+  await page.locator('#view-mode-toggle').click();
+  await page.locator('.selection_item', { hasText: 'ONE' }).click();
+  await page.locator('#bible-reader-book').selectOption('43');
+  await page.locator('.bible-beside summary').click();
+  await page.locator('.bible-beside input').first().check();
+  await page.locator('.bible-beside summary').click();
+
+  const header = page.locator('.bible-page > header');
+  // The translations here have no other chapter of John, so it is cited as
+  // the whole book — in the language of each.
+  await expect(header.locator('h2')).toHaveText('Johannes / John');
+  await expect(header.locator('h2 span[lang="en"]')).toHaveText('John');
+  await expect(header.locator('.bible-page-translation')).toContainText('Bible ONE');
+  await expect(header.locator('.bible-page-translation')).toContainText('Bible TWO');
+  await expect(page.locator('.selection_item-active')).toHaveCount(2);
+
+  // On a narrow screen the columns are ragged. Below each other the
+  // translations have the whole width, and are justified as one alone is.
+  await page.setViewportSize({ width: 600, height: 800 });
+  const verse = page.locator('.bible-parallel p').first();
+  await expect(verse).toHaveCSS('text-align', 'start');
+  await page.locator('.bible-reader-tools > select').last().selectOption('stacked');
+  await expect(verse).toHaveCSS('text-align', 'justify');
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // The one that is open, with the other button: it is alone again.
+  await page.locator('.selection_item', { hasText: 'ONE' }).click({ button: 'right' });
+  await expect(page.locator('.selection_item-active')).toHaveCount(1);
+  await expect(header.locator('.bible-page-translation')).toHaveText('Bible ONE');
+
+  await page.locator('.selection_item', { hasText: 'TWO' }).click();
+  await expect(page.locator('.selection_item-active')).toHaveCount(1);
+  await expect(header.locator('h2')).toHaveText('John');
+  await expect(header.locator('.bible-page-translation')).toHaveText('Bible TWO');
+});
+
+test('a translation without the chapter is not in its heading', async ({ page }) => {
+  await openPicker(page);
+  await page.goto('/Cantara/settings');
+  const gospel = translation('NEW', 'en', 0);
+  const content = JSON.parse(gospel.buffer.toString());
+  content.verses = content.verses.filter((verse) => verse.book_num === 43);
+  await page.locator('#bible-file').setInputFiles([{ ...gospel, buffer: Buffer.from(JSON.stringify(content)) }]);
+  await expect(page.locator('.bible-modules li')).toHaveCount(3);
+  await openSelection(page);
+  await page.locator('.selection-sidebar-item').last().click();
+  await page.locator('#view-mode-toggle').click();
+  await page.locator('.selection_item', { hasText: 'ONE' }).click();
+  await page.locator('.bible-beside summary').click();
+  await page.locator('.bible-beside label', { hasText: 'NEW' }).locator('input').check();
+  await page.locator('.bible-beside summary').click();
+
+  const names = page.locator('.bible-page-translation');
+  await page.locator('#bible-reader-book').selectOption('43');
+  await expect(names).toContainText('Bible NEW');
+  await page.locator('#bible-reader-book').selectOption('19');
+  await expect(names).toHaveText('Bible ONE');
+});

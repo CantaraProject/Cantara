@@ -1,11 +1,13 @@
 use super::element_menu::ElementMenu;
-use crate::components::bible_components::{BibleName, BiblePicker, NoBibleHint, take_in};
+use crate::components::bible_components::{
+    BibleName, BiblePicker, NoBibleHint, take_in, use_modules,
+};
 use crate::components::icons::{FaCloud, FaLaptop, Icon, TrebleClef};
 use crate::components::shared_components::{SourceTypeIcon, VideoIcon, element_type_name};
 use crate::components::unsaved_text::may_leave;
 use crate::logic::contexts::{use_library_copies, use_library_loading};
 use crate::logic::library::{Place, is_same_element};
-use crate::logic::settings::SelectionSidebarType;
+use crate::logic::settings::{SelectionSidebarType, use_settings};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::html::HasFileData;
@@ -180,10 +182,28 @@ fn BibleSourceItems(
     selected_items: Signal<Vec<SelectedItemRepresentation>>,
     click_action: ItemClickAction,
 ) -> Element {
+    let modules = use_modules();
+    let mut settings = use_settings();
+    let positions = positions_of(&source_files.read(), SelectionSidebarType::Bible);
+    // The translations read beside the open one are chosen with it — as long
+    // as it is a translation that is open.
+    let compared: Vec<SourceFile> =
+        if active_detailed_item_id().is_some_and(|open| positions.contains(&open)) {
+            let beside = settings.read().bible.beside.clone();
+            modules()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|module| beside.iter().any(|id| id == module.id()))
+                .map(|module| module.file)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
     rsx! {
         div { class: "scrollable-container",
             NoBibleHint {}
-            for id in positions_of(&source_files.read(), SelectionSidebarType::Bible) {
+            for id in positions {
                 SourceItem {
                     key: "{id}",
                     id,
@@ -191,6 +211,14 @@ fn BibleSourceItems(
                     active_detailed_item_id,
                     selected_items,
                     click_action,
+                    also_active: source_files.read().get(id).is_some_and(|file| compared.contains(file)),
+                    // A translation clicked on is read on its own again.
+                    on_open: move |_| {
+                        if !settings.peek().bible.beside.is_empty() {
+                            settings.write().bible.beside.clear();
+                            settings.peek().save();
+                        }
+                    },
                     if let Some(file) = source_files.read().get(id).cloned() {
                         BibleName { file }
                     }
@@ -279,6 +307,11 @@ fn SourceItem(
     leading: Option<Element>,
     /// What stands below the name.
     children: Element,
+    /// Shown as chosen although another element is the one that is open.
+    #[props(default)]
+    also_active: bool,
+    /// Called when it is clicked to be opened.
+    on_open: Option<EventHandler<()>>,
 ) -> Element {
     let menu = use_hook(try_consume_context::<ElementMenu>);
 
@@ -295,13 +328,18 @@ fn SourceItem(
                     .push(SelectedItemRepresentation::new_with_sourcefile(file));
             }
         }
-        ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
+        ItemClickAction::OpenDetail => {
+            if let Some(on_open) = on_open {
+                on_open.call(());
+            }
+            open_in_detail(active_detailed_item_id, id);
+        }
     };
 
     rsx! {
         div {
             role: "button",
-            class: if active_detailed_item_id() == Some(id) {
+            class: if also_active || active_detailed_item_id() == Some(id) {
                 "outline secondary selection_item selection_item-active"
             } else {
                 "outline secondary selection_item"
@@ -328,7 +366,7 @@ fn SourceItem(
                         menu.open(&event, source_files.peek().get(id).cloned());
                     }
                 }
-                ItemClickAction::OpenDetail => open_in_detail(active_detailed_item_id, id),
+                ItemClickAction::OpenDetail => take(),
             },
             {leading}
             SourceMark { file: source_file.clone() }

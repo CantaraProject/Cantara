@@ -71,6 +71,15 @@ bible:
   beside:
     en: Compare
     de: Vergleichen
+  # Names listed as in a sentence: all but the last one, joined by
+  # `names_between`, and the last one.
+  names_and:
+    en: "%{names} and %{last}"
+    de: "%{names} und %{last}"
+  # What stands between the names of such a list but the last two.
+  names_between:
+    en: ", "
+    de: ", "
   unreadable:
     en: This file cannot be read as a Bible.
     de: Diese Datei lässt sich nicht als Bibel lesen.

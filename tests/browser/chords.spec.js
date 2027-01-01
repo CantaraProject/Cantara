@@ -245,6 +245,17 @@ test('the team can play from them', async ({ page }) => {
   expect(await faults(stage)).toEqual([]);
   await expectNearer(stage, 'in this view');
 
+  // Narrow verses stand beside each other with their chords too.
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.locator('.team-width input').fill('50');
+  await expect.poll(() => stage.locator('.detail-song-part').evaluateAll((found) => {
+    const tops = found.map((one) => one.getBoundingClientRect().top);
+    return tops.filter((top) => Math.abs(top - tops[0]) < 2).length;
+  })).toBe(2);
+  expect(await faults(stage)).toEqual([]);
+  // The distances are measured to every line above, so in one column only.
+  await page.locator('.team-width input').fill('100');
+
   // As large as it goes, on a phone.
   await page.setViewportSize({ width: 360, height: 740 });
   const larger = page.getByRole('button', { name: 'Larger' });

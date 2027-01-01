@@ -83,10 +83,29 @@ page, by [`team_follow_inline.js`](../../assets/team_follow_inline.js).
 The page belongs to the notes, so the controls take two lines at most, on a phone
 as well, and none below the page. The first is the way through the presentation:
 back, the list of elements, where one is, and on. The second is what is shown:
-following, the way of looking and the size.
+following, the way of looking, the width and the size.
 
 Where the bar is narrow, the way of looking and the way the notes are written are
 one list ("Notes · Compact"). From 75rem on both are buttons.
+
+## The width
+
+Notes and text, with or without chords, can be made narrower than the page, with
+a slider like the one of the overview in the presenter console. What is narrow
+enough stands beside each other, in as many columns as there is room for: the
+verses of the text and of the notes as they are sung, and in the compact notes the lines of the staff.
+The width is a part of the page and not a number of pixels, so that half stays
+half when a tablet is turned. Slides have none, and the size of the overview is
+its width already.
+
+The columns are those of a grid (`--column` in
+[`team_view.css`](../../assets/team_view.css)). A tune is drawn as one picture,
+so its systems are engraved for the width of a column and then taken apart
+(`separateSystems` in `engrave.js`). A bar that needs more than its column makes
+the columns wider.
+
+From 90rem on the slider is in the bar. Below that there is only a button for it,
+and the slider opens over the page, on a phone as wide as the screen.
 
 ## The overview
 
@@ -109,6 +128,6 @@ a login asks for it here too. There is no separate password.
 
 ## What a device remembers
 
-The way of looking, how notes are written and the size of each are kept in the browser's
+The way of looking, how notes are written, and the size and width of each are kept in the browser's
 `localStorage`. They are not settings of Cantara: those belong to the computer
 at the front, and every music stand has a screen of its own.

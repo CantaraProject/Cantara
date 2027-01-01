@@ -3585,6 +3585,21 @@ body {
     color: inherit;
 }
 
+/* In the reader the text is set as in a book: justified and hyphenated. Where
+   a column is too narrow for that, the gaps between words would grow too wide,
+   so it stays ragged there. */
+.bible-page .bible-text p {
+    text-align: justify;
+    text-align-last: start;
+    hyphenate-limit-chars: 6 3 2;
+}
+
+@media (max-width: 700px) {
+    .bible-page .bible-parallel:has(> .bible-version-name) p {
+        text-align: start;
+    }
+}
+
 .bible-text .verse-number {
     font-family: var(--pico-font-family, sans-serif);
     font-size: 0.6em;

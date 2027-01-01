@@ -153,6 +153,56 @@ impl TeamSizes {
     }
 }
 
+/// How wide a verse or a line of notes is drawn, in percent of the page. What is
+/// narrow enough stands beside each other, in as many columns as there is room
+/// for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TeamWidths {
+    pub notes: u16,
+    pub chords: u16,
+    pub text: u16,
+}
+
+impl Default for TeamWidths {
+    fn default() -> Self {
+        TeamWidths {
+            notes: Self::WIDEST,
+            chords: Self::WIDEST,
+            text: Self::WIDEST,
+        }
+    }
+}
+
+impl TeamWidths {
+    /// Five columns.
+    pub const NARROWEST: u16 = 20;
+    pub const WIDEST: u16 = 100;
+
+    /// [`None`] where there is nothing to be put beside each other: a slide is
+    /// alone on its page, and the size of the overview is its width already.
+    pub fn of(self, mode: TeamMode) -> Option<u16> {
+        let width = match mode {
+            TeamMode::Notes => self.notes,
+            TeamMode::Chords => self.chords,
+            TeamMode::Text => self.text,
+            TeamMode::Slides | TeamMode::Overview => return None,
+        };
+        // What a browser has kept may be anything.
+        Some(width.clamp(Self::NARROWEST, Self::WIDEST))
+    }
+
+    pub fn set(&mut self, mode: TeamMode, width: u16) {
+        let width = width.clamp(Self::NARROWEST, Self::WIDEST);
+        match mode {
+            TeamMode::Notes => self.notes = width,
+            TeamMode::Chords => self.chords = width,
+            TeamMode::Text => self.text = width,
+            TeamMode::Slides | TeamMode::Overview => {}
+        }
+    }
+}
+
 /// What a device remembers for the next time the view is opened on it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -160,6 +210,7 @@ pub struct TeamPreferences {
     pub mode: TeamMode,
     pub notes: NotesLayout,
     pub sizes: TeamSizes,
+    pub widths: TeamWidths,
 }
 
 /// A slide of an element, both counted from nought.
@@ -473,6 +524,24 @@ mod tests {
         assert_eq!(kept.sizes.of(TeamMode::Notes), TeamSizes::LARGEST);
         assert_eq!(kept.sizes.of(TeamMode::Slides), 100);
         assert_eq!(kept.sizes.of(TeamMode::Overview), 100, "older than it");
+    }
+
+    #[test]
+    fn widths_stay_within_the_page() {
+        let older: TeamPreferences = serde_json::from_str(r#"{"mode": "text"}"#).unwrap();
+        assert_eq!(older.widths.of(TeamMode::Notes), Some(100));
+        let mut kept: TeamPreferences =
+            serde_json::from_str(r#"{"widths": {"notes": 1, "text": 900}}"#).unwrap();
+        assert_eq!(kept.widths.of(TeamMode::Notes), Some(TeamWidths::NARROWEST));
+        assert_eq!(kept.widths.of(TeamMode::Text), Some(TeamWidths::WIDEST));
+        kept.widths.set(TeamMode::Text, 50);
+        assert_eq!(kept.widths.of(TeamMode::Text), Some(50));
+        assert_eq!(kept.widths.of(TeamMode::Chords), Some(100));
+        kept.widths.set(TeamMode::Chords, 30);
+        assert_eq!(kept.widths.of(TeamMode::Chords), Some(30));
+        assert_eq!(kept.widths.of(TeamMode::Text), Some(50));
+        assert_eq!(kept.widths.of(TeamMode::Slides), None);
+        assert_eq!(kept.widths.of(TeamMode::Overview), None);
     }
 
     #[test]

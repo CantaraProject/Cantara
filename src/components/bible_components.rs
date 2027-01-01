@@ -585,6 +585,34 @@ fn PassageText(passage: Passage, stacked: bool) -> Element {
     }
 }
 
+/// Names one after the other, as a sentence lists them: “A, B and C”.
+fn names_in_a_row(mut names: Vec<String>) -> String {
+    let Some(last) = names.pop() else {
+        return String::new();
+    };
+    if names.is_empty() {
+        return last;
+    }
+    let names = names.join(&t!("bible.names_between"));
+    t!("bible.names_and", names = names, last = last).to_string()
+}
+
+/// What a chapter is called in the translations it is shown in, each name once
+/// and with its language, and what these are called.
+fn heading_of(versions: &[cantara_bible::passage::Version]) -> (Vec<(String, String)>, String) {
+    let mut references: Vec<(String, String)> = Vec::new();
+    for version in versions {
+        if !references
+            .iter()
+            .any(|(known, _)| *known == version.reference)
+        {
+            references.push((version.reference.clone(), version.language.clone()));
+        }
+    }
+    let names = versions.iter().map(|version| version.name.clone());
+    (references, names_in_a_row(names.collect()))
+}
+
 /// What one translation has in a chapter: its headings, and its paragraphs.
 #[derive(Clone, PartialEq, Default)]
 struct Paragraph {
@@ -702,6 +730,16 @@ pub(crate) fn BibleReader(file: SourceFile) -> Element {
         })
         .flatten();
     let language = bible.translation.language.clone();
+    // The heading names the chapter as each translation calls it — the same
+    // name once — and every translation that is shown. One that does not have
+    // the chapter is not, and another may count it differently.
+    let (references, names) = match &passage {
+        Some(passage) => heading_of(&passage.versions),
+        None => (
+            vec![(cite(&bible, (book, chapter)), language.clone())],
+            opened.name().to_string(),
+        ),
+    };
     let others: Vec<(String, String)> = modules
         .iter()
         .filter(|module| module.id() != opened.id())
@@ -782,8 +820,15 @@ pub(crate) fn BibleReader(file: SourceFile) -> Element {
 
             article { class: "bible-page", style: "font-size: {reading.text_size}%;",
                 header {
-                    h2 { lang: "{language}", dir: "auto", {cite(&bible, (book, chapter))} }
-                    p { class: "bible-page-translation", "{opened.name()}" }
+                    h2 {
+                        for (index , (reference , language)) in references.into_iter().enumerate() {
+                            Fragment { key: "{index}",
+                                if index > 0 { " / " }
+                                span { lang: "{language}", dir: "auto", "{reference}" }
+                            }
+                        }
+                    }
+                    p { class: "bible-page-translation", "{names}" }
                 }
                 if let Some(passage) = passage {
                     PassageText { passage, stacked: reading.stacked }
@@ -1275,6 +1320,50 @@ mod tests {
         let verses: Vec<usize> = found.iter().map(|part| part.verses.len()).collect();
         assert_eq!(verses, [1, 2, 1]);
         assert_eq!(found[0].heading.as_deref(), Some("Trust"));
+    }
+
+    /// Each as it counts, and a name two of them share only once.
+    #[test]
+    fn a_heading_cites_the_chapter_as_every_translation_counts_it() {
+        let version =
+            |name: &str, language: &str, reference: &str| cantara_bible::passage::Version {
+                name: name.to_string(),
+                language: language.to_string(),
+                reference: reference.to_string(),
+                ..Default::default()
+            };
+        let (references, names) = heading_of(&[
+            version("One", "en", "Psalm 51"),
+            version("Two", "el", "Psalm 50"),
+            version("Three", "de", "Psalm 51"),
+        ]);
+        let both = [("Psalm 51", "en"), ("Psalm 50", "el")];
+        assert_eq!(
+            references,
+            both.map(|(cited, language)| (cited.to_string(), language.to_string()))
+        );
+        for name in ["One", "Two", "Three"] {
+            assert!(names.contains(name), "{name} in {names}");
+        }
+    }
+
+    #[test]
+    fn names_are_listed_as_in_a_sentence() {
+        let names =
+            |names: &[&str]| names_in_a_row(names.iter().map(|name| name.to_string()).collect());
+        let between = t!("bible.names_between");
+        let two = t!("bible.names_and", names = "KJV", last = "HFA").to_string();
+        let three = t!(
+            "bible.names_and",
+            names = format!("KJV{between}HFA"),
+            last = "CUVS"
+        )
+        .to_string();
+        assert_eq!(names(&[]), "");
+        assert_eq!(names(&["KJV"]), "KJV");
+        assert_eq!(names(&["KJV", "HFA"]), two);
+        assert_eq!(names(&["KJV", "HFA", "CUVS"]), three);
+        assert!(three.contains("KJV") && three.contains("HFA") && three.contains("CUVS"));
     }
 
     #[test]

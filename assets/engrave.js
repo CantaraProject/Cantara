@@ -80,6 +80,59 @@ function engraveAbc(ABCJS, element, abc, vocalFont, scale, zoom, breaks) {
     });
 }
 
+// Takes a drawn tune apart into boxes with a system each, for a page that has
+// `columns` of them beside each other. Those in one row have their staff at the
+// same height, whatever stands above it.
+function separateSystems(svg, columns) {
+    var parts = [{ nodes: [] }];
+    Array.from(svg.children).forEach(function (node) {
+        var isSystem = node.matches('.abcjs-staff-wrapper');
+        var part = parts[parts.length - 1];
+        if (isSystem && part.system) {
+            part = { nodes: [] };
+            parts.push(part);
+        }
+        part.nodes.push(node);
+        if (isSystem) part.system = node;
+    });
+    parts = parts.filter(function (part) { return part.system; });
+    parts.forEach(function (part) {
+        // The composer stands beside the first system and not in it.
+        var boxes = part.nodes.filter(function (node) { return node.getBBox; })
+            .map(function (node) { return node.getBBox(); })
+            .filter(function (box) { return box.height > 0; });
+        var staff = part.system.querySelector('.abcjs-staff, .jianpu-digits');
+        // A box knows nothing of how thick the lines in it are.
+        part.top = Math.min.apply(null, boxes.map(function (box) { return box.y; })) - 2;
+        part.bottom = Math.max.apply(null, boxes.map(function (box) { return box.y + box.height; })) + 2;
+        part.staff = !staff ? part.top
+            : staff.matches('.jianpu-digits') ? melodyLine(staff) : staff.getBBox().y;
+    });
+    var width = svg.viewBox.baseVal.width;
+    return parts.map(function (part, index) {
+        var first = index - index % columns;
+        var above = Math.max.apply(null, parts.slice(first, first + columns).map(function (other) {
+            return other.staff - other.top;
+        }));
+        var top = part.staff - above;
+        var own = svg.cloneNode(false);
+        own.setAttribute('viewBox', [0, top, width, part.bottom - top].join(' '));
+        own.removeAttribute('width');
+        own.removeAttribute('height');
+        own.setAttribute('style', 'display:block;width:100%;height:auto');
+        part.nodes.forEach(function (node) { own.appendChild(node); });
+        var box = document.createElement('div');
+        box.className = 'abc-system';
+        box.appendChild(own);
+        return box;
+    });
+}
+
+// Where the melody stands in a system of digits. Those of a chord are above it.
+function melodyLine(digits) {
+    return Math.max.apply(null, digits.getAttribute('y').split(' ').map(Number));
+}
+
 // Whether a tune is to be shown in numbered notation, by `jianpu.js`. That
 // needs no abcjs, so ask before loading it.
 function isJianpu(abc) {

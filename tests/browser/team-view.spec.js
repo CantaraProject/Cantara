@@ -384,7 +384,7 @@ test('another element is read from its beginning', async ({ page }) => {
   await expect.poll(() => stage.evaluate((stage) => stage.scrollTop)).toBe(0);
 });
 
-for (const width of [360, 414, 600, 768, 1000, 1280]) {
+for (const width of [360, 414, 600, 768, 1000, 1280, 1440]) {
   test(`the controls take two lines at most at a width of ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openTeam(page);
@@ -406,8 +406,11 @@ for (const width of [360, 414, 600, 768, 1000, 1280]) {
       expect(bar.right).toBeLessThanOrEqual(width);
       expect(bar.narrowest).toBeGreaterThan(90);
       // Nothing below the page.
-      const stage = await page.locator('.team-stage').boundingBox();
-      expect(stage.y + stage.height).toBeGreaterThan(799);
+      // Asked again while the stage is being replaced, when it has no box.
+      await expect.poll(async () => {
+        const stage = await page.locator('.team-stage').boundingBox();
+        return stage && stage.y + stage.height;
+      }).toBeGreaterThan(799);
     }
   });
 }
@@ -462,4 +465,156 @@ test('the lines are broken anew when the page becomes narrower', async ({ page }
   await expect.poll(lines).toBeGreaterThan(wide);
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect.poll(lines).toBe(wide);
+});
+
+/// Moves the slider for the width, which a narrow bar has behind a button.
+async function setWidth(page, percent) {
+  const slider = page.locator('.team-width input');
+  if (!await slider.isVisible()) await page.locator('.team-width > button').click();
+  await slider.fill(String(percent));
+}
+
+/// How many of these stand beside each other in the first row.
+const beside = (page, selector) => page.locator(selector).evaluateAll((found) => {
+  const boxes = found.map((one) => one.getBoundingClientRect());
+  return boxes.filter((box) => Math.abs(box.top - boxes[0].top) < 2).length;
+});
+
+test('narrow verses stand beside each other', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await openTeam(page);
+  await showAs(page, /Text/);
+  const verses = '.team-stage .detail-song-part';
+  await expect.poll(() => beside(page, verses)).toBe(1);
+  await expect(page.locator('.team-width > button')).toBeHidden();
+  await setWidth(page, 50);
+  await expect.poll(() => beside(page, verses)).toBe(2);
+  const [title, verse] = [
+    await page.locator('.detail-song-text h4').boundingBox(), await page.locator(verses).first().boundingBox()];
+  expect(title.width).toBeGreaterThan(verse.width * 1.9);
+
+  // Notes have a width of their own, and both are remembered.
+  await showAs(page, /Notation|Noten/);
+  await showAs(page, /As sung|Wie gesungen/);
+  await expect(page.locator('.team-width input')).toHaveValue('100');
+  await setWidth(page, 50);
+  await expect.poll(() => beside(page, '.team-part')).toBe(2);
+  await page.reload();
+  await expect(page.locator('.team-width input')).toHaveValue('50');
+  await expect.poll(() => beside(page, '.team-part')).toBe(2);
+  // A slide has none.
+  await showAs(page, /Folien|Slides/);
+  await expect(page.locator('.team-slide')).toBeVisible();
+  await expect(page.locator('.team-width')).toHaveCount(0);
+});
+
+test('narrow lines of notes stand beside each other', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await openTeam(page);
+  const systems = '.team-stage .abc-system';
+  const words = async () => (await page.locator('.team-stage .abcjs-lyric tspan').allTextContents())
+    .map((word) => word.trim()).filter(Boolean).sort();
+  await expect(page.locator('.team-stage .abc-notation-container svg')).toHaveCount(1);
+  const sung = await words();
+  for (const [width, columns] of [[50, 2], [33, 3]]) {
+    await setWidth(page, width);
+    await expect.poll(() => beside(page, systems)).toBe(columns);
+    expect(await words()).toEqual(sung);
+    // The staffs of a row are at one height, and nothing is cut off.
+    const row = await page.locator(systems).evaluateAll((boxes, columns) => boxes.slice(0, columns).map((box) => {
+      const outer = box.getBoundingClientRect();
+      const inner = box.querySelector('.abcjs-staff-wrapper').getBoundingClientRect();
+      return {
+        staff: box.querySelector('.abcjs-staff').getBoundingClientRect().top,
+        above: inner.top - outer.top,
+        below: outer.bottom - inner.bottom,
+      };
+    }), columns);
+    for (const system of row) {
+      expect(Math.abs(system.staff - row[0].staff)).toBeLessThan(1);
+      expect(system.above).toBeGreaterThan(-1);
+      expect(system.below).toBeGreaterThan(-1);
+    }
+  }
+
+  // Every system has its frame, around the words and nothing else.
+  await next(request);
+  await expect(page.locator('.team-sung-frame')).toHaveCount(await page.locator(systems).count());
+  const outside = await page.locator(systems).evaluateAll((boxes) => boxes.filter((box) => {
+    const frame = box.querySelector('.team-sung-frame').getBoundingClientRect();
+    return [...box.querySelectorAll('.team-sung')].some((word) => {
+      const letters = word.getBoundingClientRect();
+      const middle = letters.top + letters.height / 2;
+      return letters.width > 0 && (middle < frame.top || middle > frame.bottom);
+    });
+  }).length);
+  expect(outside).toBe(0);
+
+  // A page that has just changed its size is drawn anew a moment later, and
+  // not as it was before the slider was moved.
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.waitForTimeout(60);
+  await setWidth(page, 50);
+  await page.waitForTimeout(500);
+  expect(await beside(page, systems)).toBe(2);
+
+  // Back in one piece.
+  await setWidth(page, 100);
+  await expect(page.locator(systems)).toHaveCount(0);
+  await expect(page.locator('.team-stage .abc-notation-container svg')).toHaveCount(1);
+});
+
+test('a bar that needs more than its column makes the columns wider', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await openTeam(page);
+  const staff = page.locator('.team-stage .abcjs-staff').first();
+  const height = async () => (await staff.boundingBox())?.height ?? 0;
+  await expect.poll(height).toBeGreaterThan(10);
+  const whole = await height();
+  await page.locator('.team-width > button').click();
+  await setWidth(page, 20);
+  await expect(page.locator('.team-stage .abc-system').first()).toBeVisible();
+  await expect.poll(async () => (await height()) / whole).toBeGreaterThan(0.95);
+  const stage = page.locator('.team-stage');
+  expect(await stage.evaluate((stage) => stage.scrollWidth - stage.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('numbers in a row have their melody at one height', async ({ page }) => {
+  await page.setContent('<div id="sheet" style="width: 400px"></div>');
+  for (const script of ['jianpu.js', 'engrave.js']) await page.addScriptTag({ path: `assets/${script}` });
+  const melody = await page.evaluate(() => {
+    const sheet = document.getElementById('sheet');
+    const abc = '%%jianpu\nX:1\nM:4/4\nL:1/4\nK:C\nC D E F |\n[CEG] D E F |';
+    engraveAbc(null, sheet, abc, 'sans-serif 14', 1, 1, true);
+    const systems = separateSystems(sheet.querySelector('svg'), 2);
+    sheet.replaceChildren(...systems);
+    return systems.map((system) => {
+      const y = system.querySelector('.jianpu-digits').getAttribute('y').split(' ').map(Number);
+      return { line: Math.max(...y) - system.querySelector('svg').viewBox.baseVal.y, heights: new Set(y).size };
+    });
+  });
+  expect(melody.map((one) => one.heights)).toEqual([1, 3]);
+  expect(Math.abs(melody[0].line - melody[1].line)).toBeLessThan(0.1);
+});
+
+test('on a phone the slider for the width is behind a button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openTeam(page);
+  await showAs(page, /Text/);
+  const slider = page.locator('.team-width input');
+  const stage = page.locator('.team-stage');
+  await expect(slider).toBeHidden();
+  await expect(page.locator('.team-stage .detail-song-part').first()).toBeVisible();
+  const before = await stage.boundingBox();
+  await page.locator('.team-width > button').click();
+  await expect(slider).toBeVisible();
+  expect((await slider.boundingBox()).width).toBeGreaterThan(250);
+  // Over the page, which stays where it was.
+  expect(await stage.boundingBox()).toEqual(before);
+  await setWidth(page, 50);
+  await expect.poll(() => beside(page, '.team-stage .detail-song-part')).toBe(2);
+  expect(await stage.evaluate((stage) => stage.scrollWidth - stage.clientWidth)).toBeLessThanOrEqual(0);
+
+  await stage.click({ position: { x: 100, y: 500 } });
+  await expect(slider).toBeHidden();
 });

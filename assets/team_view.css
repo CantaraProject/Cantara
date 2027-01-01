@@ -89,6 +89,83 @@
     flex: 0 1 auto;
 }
 
+/* How wide the columns are. The slider is in the bar where there is room for it,
+   and below the bar otherwise, behind a button. */
+.team-width {
+    flex: none;
+    margin-inline-start: auto;
+}
+
+.team-width + .team-size {
+    margin-inline-start: 0 !important;
+}
+
+.team-width > button {
+    display: flex;
+    align-items: center;
+    /* As high as the buttons with a letter in them. */
+    min-height: calc(1em * var(--pico-line-height) + 0.7rem);
+}
+
+.team-width-choice {
+    display: none;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.team-width-choice > input {
+    flex: 1 1 auto;
+    width: 7.5rem;
+    margin: 0;
+}
+
+.team-width-now {
+    flex: none;
+    min-width: 3.5rem;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Over the page and not above it, so that nothing moves but what the slider
+   changes. As wide as the bar, for a finger. */
+.team-width[data-open] > .team-width-choice {
+    display: flex;
+    position: absolute;
+    z-index: 6;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    padding: 0.6rem 0.75rem;
+    background-color: var(--pico-background-color);
+    border-bottom: 1px solid var(--pico-muted-border-color);
+    box-shadow: 0 0.35rem 0.5rem rgba(0, 0, 0, 0.15);
+}
+
+@media (min-width: 40rem) {
+    .team-width[data-open] > .team-width-choice {
+        inset-inline: auto 0.75rem;
+        width: 20rem;
+        border: 1px solid var(--pico-muted-border-color);
+        border-radius: var(--pico-border-radius);
+    }
+}
+
+@media (min-width: 90rem) {
+    .team-width > button,
+    .team-width-now {
+        display: none;
+    }
+
+    .team-width > .team-width-choice,
+    .team-width[data-open] > .team-width-choice {
+        display: flex;
+        position: static;
+        width: auto;
+        padding: 0;
+        border: none;
+        box-shadow: none;
+    }
+}
+
 .team-size-now {
     min-width: 4.5rem;
     font-variant-numeric: tabular-nums;
@@ -194,7 +271,49 @@
 }
 
 .team-part {
+    min-width: 0;
     margin-bottom: 1rem;
+}
+
+/* Columns as wide as was chosen (`--column` is a part of the page), as many as
+   there is room for, in the middle of the page. Without the last tenth of a
+   pixel two halves are now and then too much for the whole. */
+.team-columns,
+.team-text > .detail-song-text,
+.team-stage .abc-columns {
+    --column-gap: 1rem;
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill,
+        calc((100% + var(--column-gap)) * var(--column) - var(--column-gap) - 0.1px)
+    );
+    column-gap: var(--column-gap);
+    justify-content: center;
+    align-items: start;
+}
+
+.team-stage .abc-columns {
+    --column-gap: 2rem;
+    row-gap: 1.5rem;
+}
+
+.team-stage .abc-system {
+    position: relative;
+    min-width: 0;
+}
+
+/* Only the verses are beside each other, not what is said about the song. */
+.team-text > .detail-song-text > :not(.detail-song-part) {
+    grid-column: 1 / -1;
+}
+
+.team-stage .detail-song-part {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.team-stage .detail-song-languages {
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
 }
 
 .team-part pre {
@@ -257,12 +376,29 @@
         padding: 0.4rem 0.5rem;
     }
 
+    /* Five controls, of which the list is to keep some words: the others give
+       up what they can spare of their room. */
+    .team-options {
+        column-gap: 0.3rem;
+    }
+
     .team-bar button {
         padding: 0.3rem 0.5rem;
     }
 
-    .team-size-now {
-        min-width: 3.75rem;
+    /* The gap of the label is room enough beside the switch. */
+    .team-sync > input {
+        margin-inline-end: 0;
+    }
+
+    .team-width > button,
+    .team-size > button {
+        padding-inline: 0.4rem;
+    }
+
+    .team-size > .team-size-now {
+        min-width: 0;
+        padding-inline: 0.3rem;
     }
 
     /* The list beside it says which element it is. */
