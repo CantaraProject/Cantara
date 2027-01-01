@@ -300,6 +300,8 @@ detail:
   move_up: "Naikkan"
   move_down: "Turunkan"
   remove_part: "Hapus bagian"
+  remove_tag: "Hapus tag"
+  confirm_remove: "Hapus “%{name}” dari lagu?"
   add_language: "Tambahkan bahasa"
   language_placeholder: "en"
   orders: "Urutan"

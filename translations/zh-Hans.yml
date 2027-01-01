@@ -300,6 +300,8 @@ detail:
   move_up: "上移"
   move_down: "下移"
   remove_part: "移除部分"
+  remove_tag: "移除标签"
+  confirm_remove: "要从歌曲中移除“%{name}”吗？"
   add_language: "添加语言"
   language_placeholder: "en"
   orders: "顺序"

@@ -238,6 +238,11 @@ pub struct Settings {
     #[serde(default)]
     pub notation_title: bool,
 
+    /// Whether the notes in the detail view are compact or written out as they
+    /// are sung.
+    #[serde(default)]
+    pub notation_layout: crate::logic::song_notation::NotesLayout,
+
     /// The paper of the last export, offered again for the next one.
     #[serde(default)]
     pub print: crate::logic::paper::PrintSettings,
@@ -357,6 +362,7 @@ impl Default for Settings {
             bible: Default::default(),
             jianpu: false,
             notation_title: false,
+            notation_layout: Default::default(),
             print: Default::default(),
             tag_mappings: Vec::new(),
             transpositions: BTreeMap::new(),

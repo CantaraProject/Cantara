@@ -300,6 +300,8 @@ detail:
   move_up: "Skuif op"
   move_down: "Skuif af"
   remove_part: "Verwyder deel"
+  remove_tag: "Verwyder etiket"
+  confirm_remove: "Verwyder “%{name}” uit die lied?"
   add_language: "Voeg taal by"
   language_placeholder: "af"
   orders: "Volgordes"

@@ -300,6 +300,8 @@ detail:
   move_up: "הזזה למעלה"
   move_down: "הזזה למטה"
   remove_part: "הסרת החלק"
+  remove_tag: "הסרת התגית"
+  confirm_remove: "להסיר את “%{name}” מהשיר?"
   add_language: "הוספת שפה"
   language_placeholder: "en"
   orders: "סדרים"

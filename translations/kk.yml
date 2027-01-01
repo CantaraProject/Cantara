@@ -300,6 +300,8 @@ detail:
   move_up: "Жоғары жылжыту"
   move_down: "Төмен жылжыту"
   remove_part: "Бөлікті алып тастау"
+  remove_tag: "Тегті алып тастау"
+  confirm_remove: "“%{name}” әннен алып тасталсын ба?"
   add_language: "Тіл қосу"
   language_placeholder: "en"
   orders: "Реттер"

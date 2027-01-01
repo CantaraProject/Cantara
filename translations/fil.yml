@@ -300,6 +300,8 @@ detail:
   move_up: "Itaas"
   move_down: "Ibaba"
   remove_part: "Alisin ang bahagi"
+  remove_tag: "Alisin ang tag"
+  confirm_remove: "Alisin ang “%{name}” sa awit?"
   add_language: "Magdagdag ng wika"
   language_placeholder: "fil"
   orders: "Mga pagkakasunod-sunod"

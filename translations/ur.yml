@@ -300,6 +300,8 @@ detail:
   move_up: "اوپر لے جائیں"
   move_down: "نیچے لے جائیں"
   remove_part: "حصہ ہٹائیں"
+  remove_tag: "ٹیگ ہٹائیں"
+  confirm_remove: "گیت سے “%{name}” ہٹا دیا جائے؟"
   add_language: "زبان شامل کریں"
   language_placeholder: "en"
   orders: "ترتیبیں"

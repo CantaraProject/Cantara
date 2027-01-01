@@ -300,6 +300,8 @@ detail:
   move_up: "Omhoog"
   move_down: "Omlaag"
   remove_part: "Deel verwijderen"
+  remove_tag: "Tag verwijderen"
+  confirm_remove: "“%{name}” uit het lied verwijderen?"
   add_language: "Taal toevoegen"
   language_placeholder: "nl"
   orders: "Volgordes"

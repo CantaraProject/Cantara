@@ -300,6 +300,8 @@ detail:
   move_up: "Nahor"
   move_down: "Nadol"
   remove_part: "Odstrániť časť"
+  remove_tag: "Odstrániť značku"
+  confirm_remove: "Odstrániť „%{name}“ z piesne?"
   add_language: "Pridať jazyk"
   language_placeholder: "en"
   orders: "Poradia"

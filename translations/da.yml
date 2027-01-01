@@ -300,6 +300,8 @@ detail:
   move_up: "Flyt op"
   move_down: "Flyt ned"
   remove_part: "Fjern del"
+  remove_tag: "Fjern mærke"
+  confirm_remove: "Fjern \"%{name}\" fra sangen?"
   add_language: "Tilføj sprog"
   language_placeholder: "en"
   orders: "Rækkefølger"

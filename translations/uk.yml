@@ -300,6 +300,8 @@ detail:
   move_up: "Перемістити вгору"
   move_down: "Перемістити вниз"
   remove_part: "Вилучити частину"
+  remove_tag: "Вилучити тег"
+  confirm_remove: "Вилучити «%{name}» з пісні?"
   add_language: "Додати мову"
   language_placeholder: "en"
   orders: "Порядки"

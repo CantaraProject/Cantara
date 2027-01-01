@@ -300,6 +300,8 @@ detail:
   move_up: "Pārvietot augšup"
   move_down: "Pārvietot lejup"
   remove_part: "Noņemt daļu"
+  remove_tag: "Noņemt birku"
+  confirm_remove: "Vai noņemt “%{name}” no dziesmas?"
   add_language: "Pievienot valodu"
   language_placeholder: "en"
   orders: "Secības"

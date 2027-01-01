@@ -300,6 +300,8 @@ detail:
   move_up: "Bibe jor"
   move_down: "Bibe jêr"
   remove_part: "Beşê rake"
+  remove_tag: "Etîketê rake"
+  confirm_remove: "“%{name}” ji stranê were rakirin?"
   add_language: "Zimanekî lê zêde bike"
   language_placeholder: "ku"
   orders: "Rêzkirin"

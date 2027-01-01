@@ -300,6 +300,8 @@ detail:
   move_up: "Yukarı taşı"
   move_down: "Aşağı taşı"
   remove_part: "Bölümü kaldır"
+  remove_tag: "Etiketi kaldır"
+  confirm_remove: "“%{name}” ilahiden kaldırılsın mı?"
   add_language: "Dil ekle"
   language_placeholder: "en"
   orders: "Sıralamalar"

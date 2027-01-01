@@ -300,6 +300,8 @@ detail:
   move_up: "Sposta su"
   move_down: "Sposta giù"
   remove_part: "Rimuovi parte"
+  remove_tag: "Rimuovi tag"
+  confirm_remove: "Rimuovere «%{name}» dal canto?"
   add_language: "Aggiungi lingua"
   language_placeholder: "en"
   orders: "Ordini"

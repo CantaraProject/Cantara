@@ -300,6 +300,8 @@ detail:
   move_up: "மேலே நகர்த்து"
   move_down: "கீழே நகர்த்து"
   remove_part: "பகுதியை அகற்று"
+  remove_tag: "குறிச்சொல்லை அகற்று"
+  confirm_remove: "பாடலிலிருந்து “%{name}” ஐ அகற்றவா?"
   add_language: "மொழியைச் சேர்"
   language_placeholder: "ta"
   orders: "வரிசைகள்"

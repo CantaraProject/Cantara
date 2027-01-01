@@ -300,6 +300,8 @@ detail:
   move_up: "Flytta upp"
   move_down: "Flytta ner"
   remove_part: "Ta bort del"
+  remove_tag: "Ta bort tagg"
+  confirm_remove: "Ta bort ”%{name}” ur sången?"
   add_language: "Lägg till språk"
   language_placeholder: "en"
   orders: "Ordningar"

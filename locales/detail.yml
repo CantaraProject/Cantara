@@ -458,6 +458,12 @@ detail:
   remove_part:
     en: Remove part
     de: Teil entfernen
+  remove_tag:
+    en: Remove tag
+    de: Tag entfernen
+  confirm_remove:
+    en: "Remove “%{name}” from the song?"
+    de: "„%{name}“ aus dem Lied entfernen?"
   add_language:
     en: Add language
     de: Sprache hinzufügen

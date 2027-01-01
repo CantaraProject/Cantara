@@ -300,6 +300,8 @@ detail:
   move_up: "ඉහළට ගෙන යන්න"
   move_down: "පහළට ගෙන යන්න"
   remove_part: "කොටස ඉවත් කරන්න"
+  remove_tag: "ටැගය ඉවත් කරන්න"
+  confirm_remove: "ගීතයෙන් “%{name}” ඉවත් කරන්නද?"
   add_language: "භාෂාවක් එක් කරන්න"
   language_placeholder: "en"
   orders: "පිළිවෙළවල්"

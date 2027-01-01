@@ -300,6 +300,8 @@ detail:
   move_up: "تحريك لأعلى"
   move_down: "تحريك لأسفل"
   remove_part: "إزالة الجزء"
+  remove_tag: "إزالة الوسم"
+  confirm_remove: "هل تريد إزالة “%{name}” من الترنيمة؟"
   add_language: "إضافة لغة"
   language_placeholder: "en"
   orders: "الترتيبات"

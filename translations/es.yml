@@ -300,6 +300,8 @@ detail:
   move_up: "Subir"
   move_down: "Bajar"
   remove_part: "Quitar parte"
+  remove_tag: "Quitar etiqueta"
+  confirm_remove: "¿Quitar «%{name}» de la canción?"
   add_language: "Añadir idioma"
   language_placeholder: "en"
   orders: "Órdenes"

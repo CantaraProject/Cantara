@@ -415,10 +415,15 @@ pub fn order_label(order: &cantara_songlib::song::PartOrder) -> String {
 /// longer exists would drop silently out of the sung sequence.
 pub mod editing {
     use cantara_songlib::song::{
-        LyricLanguage, PartOrder, PartOrderName, PartOrderRule, Song, SongPartContent, SongPartId,
+        LyricLanguage, PartOrder, PartOrderName, PartOrderRule, Song, SongPart, SongPartContent,
+        SongPartContentType, SongPartId, SongPartType,
     };
+    use std::collections::BTreeMap;
 
     /// Removes a part and every reference to it.
+    ///
+    /// The melody and the chords stay with the parts that are sung to them:
+    /// they are stored with the first verse, and would be gone for all.
     ///
     /// The song library has no `remove_part`, so the song is rebuilt from the
     /// parts that stay. Everything else about it is carried over.
@@ -431,10 +436,25 @@ pub mod editing {
             rebuilt.set_tag(key, value);
         }
 
-        for part in song.parts() {
-            if &part.id() != id {
-                let _ = rebuilt.add_part(part.clone());
+        let removed = song.part(id);
+        // Who sings the melody of the removed part from now on, for each type:
+        // a file keeps one melody for all parts of a type that share it.
+        let mut heirs: BTreeMap<SongPartType, SongPartId> = BTreeMap::new();
+        for part in song.parts().iter().filter(|part| &part.id() != id) {
+            let mut part = part.clone();
+            if let Some(removed) = removed.filter(|_| part.is_repetition_of == Some(*id)) {
+                let has_music = part.own_voice().is_some() || part.own_chords().is_some();
+                match heirs.get(&part.part_type) {
+                    Some(heir) if !has_music => part.is_repetition_of = Some(*heir),
+                    _ => {
+                        inherit_music(&mut part, removed);
+                        if !has_music {
+                            heirs.insert(part.part_type, part.id());
+                        }
+                    }
+                }
             }
+            let _ = rebuilt.add_part(part);
         }
 
         // An explicit order naming the removed part would otherwise point into
@@ -454,6 +474,23 @@ pub mod editing {
             .collect();
 
         rebuilt
+    }
+
+    /// Gives `part`, which was sung to the music of `removed`, that music.
+    fn inherit_music(part: &mut SongPart, removed: &SongPart) {
+        let (no_voice, no_chords) = (part.own_voice().is_none(), part.own_chords().is_none());
+        part.contents.extend(
+            removed
+                .contents
+                .iter()
+                .filter(|content| match content.content_type {
+                    SongPartContentType::Lyrics { .. } => false,
+                    SongPartContentType::Chords => no_chords,
+                    _ => no_voice,
+                })
+                .cloned(),
+        );
+        part.is_repetition_of = removed.is_repetition_of;
     }
 
     /// Moves a part one place towards the front or the back.
@@ -628,6 +665,39 @@ parts:
                     "the order still names the removed part"
                 );
             }
+        }
+    }
+
+    /// The melody is stored with the first verse. Whoever removes that one
+    /// wants to keep the notes of the others, in the file as well.
+    #[test]
+    fn test_removing_the_part_with_the_melody_keeps_it_for_the_others() {
+        let name = "Amazing Grace.song.yml";
+        let content = std::fs::read_to_string(format!("testfiles/{name}")).unwrap();
+        let song = song_from_content(name, &content).unwrap();
+        let first = song.parts()[0].id();
+        let melody = song.parts()[0].own_voice().expect("a melody").clone();
+        assert!(song.parts()[1].own_voice().is_none(), "it is stored once");
+
+        let reduced = remove_part(&song, &first);
+        let yml = cantara_songlib::exporter::song_yml::song_yml_from_song(&reduced).unwrap();
+        let reloaded = song_from_content(name, &yml).unwrap();
+
+        for song in [&reduced, &reloaded] {
+            assert_eq!(song.parts().len(), 2);
+            for part in song.parts() {
+                assert_eq!(
+                    song.voice_for_part(part).map(|voice| voice.content.trim()),
+                    Some(melody.content.trim()),
+                    "{} has lost its melody",
+                    part.id()
+                );
+            }
+            let stored = song
+                .parts()
+                .iter()
+                .filter(|part| part.own_voice().is_some());
+            assert_eq!(stored.count(), 1, "still stored once");
         }
     }
 

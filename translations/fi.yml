@@ -300,6 +300,8 @@ detail:
   move_up: "Siirrä ylös"
   move_down: "Siirrä alas"
   remove_part: "Poista osa"
+  remove_tag: "Poista tunniste"
+  confirm_remove: "Poistetaanko ”%{name}” laulusta?"
   add_language: "Lisää kieli"
   language_placeholder: "en"
   orders: "Järjestykset"

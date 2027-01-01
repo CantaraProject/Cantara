@@ -300,6 +300,8 @@ detail:
   move_up: "Mover para cima"
   move_down: "Mover para baixo"
   remove_part: "Remover parte"
+  remove_tag: "Remover etiqueta"
+  confirm_remove: "Remover “%{name}” do cântico?"
   add_language: "Adicionar idioma"
   language_placeholder: "en"
   orders: "Ordens"

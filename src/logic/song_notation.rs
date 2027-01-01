@@ -2,8 +2,37 @@
 
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::song::{Song, SongPart, SongPartId, SongPartType};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
+
+/// How the notes of a song are written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotesLayout {
+    /// Every melody once, with all verses under it.
+    #[default]
+    Whole,
+    /// Part after part as it is sung, with every repetition.
+    AsSung,
+}
+
+impl NotesLayout {
+    pub const ALL: [NotesLayout; 2] = [NotesLayout::Whole, NotesLayout::AsSung];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole",
+            NotesLayout::AsSung => "team.notes_as_sung",
+        }
+    }
+
+    pub fn help_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole_help",
+            NotesLayout::AsSung => "team.notes_as_sung_help",
+        }
+    }
+}
 
 /// The whole song as one ABC tune, without its title and with every verse
 /// numbered as the song numbers it.
@@ -49,7 +78,8 @@ fn with_verse_number(line: &str, numbers: &[u32]) -> String {
 ///
 /// [`None`] for a part that has no melody.
 pub fn staff_of_part(song: &Song, part: &SongPart) -> Option<Result<String, String>> {
-    let voice = song.voice_for_part(part)?;
+    let sung_to = sung_to(song, part)?;
+    let voice = song.voice_for_part(sung_to)?;
 
     // As the only verse of a song of its own, because the song library sets a
     // refrain or a bridge apart from the verses, even where there are none.
@@ -58,7 +88,10 @@ pub fn staff_of_part(song: &Song, part: &SongPart) -> Option<Result<String, Stri
     alone.score = song.score.clone();
     let mut verse = SongPart::new(SongPartId::new(SongPartType::Verse, 1));
     verse.contents = std::iter::once(voice)
-        .chain(song.chords_for_part(part))
+        .chain(
+            song.chords_for_part(part)
+                .or_else(|| song.chords_for_part(sung_to)),
+        )
         .chain(
             part.contents
                 .iter()
@@ -81,6 +114,25 @@ pub fn staff_of_part(song: &Song, part: &SongPart) -> Option<Result<String, Stri
             .collect::<Vec<String>>()
             .join("\n")
     }))
+}
+
+/// The part whose melody `part` is sung to, mostly itself.
+///
+/// A refrain that names none is sung to that of another refrain or else of the
+/// verses, as the song library has it in the notes of the whole song.
+fn sung_to<'a>(song: &'a Song, part: &'a SongPart) -> Option<&'a SongPart> {
+    if song.voice_for_part(part).is_some() {
+        return Some(part);
+    }
+    if !part.part_type.is_chorus_like() {
+        return None;
+    }
+    song.chorus_like_parts()
+        .find(|other| other.own_voice().is_some())
+        .or_else(|| {
+            song.parts_of_type(SongPartType::Verse)
+                .find(|verse| song.voice_for_part(verse).is_some())
+        })
 }
 
 /// `w:1.~Text` as `w:Text`.
@@ -304,5 +356,32 @@ mod tests {
             assert!(systems_of(&abc).iter().all(|(section, _)| *section == 0));
             assert!(!abc.contains("Refrain"), "{abc}");
         }
+    }
+
+    #[test]
+    fn a_refrain_without_a_melody_has_that_of_the_verses() {
+        let mut song = grace();
+        let words = |text: &str| {
+            cantara_songlib::song::SongPartContent::lyrics(
+                cantara_songlib::song::LyricLanguage::Default,
+                text,
+            )
+        };
+        for (part_type, text) in [
+            (SongPartType::Refrain, "Praise him"),
+            (SongPartType::Bridge, "Spoken"),
+        ] {
+            let id = song.add_part_of_type(part_type, None);
+            song.part_mut(&id).unwrap().add_content(words(text));
+        }
+        let of = |part_type| {
+            let part = song.parts_of_type(part_type).next().unwrap();
+            staff_of_part(&song, part).map(Result::unwrap)
+        };
+        assert!(staff_of(&song).unwrap().contains("R.~Praise"));
+        let refrain = of(SongPartType::Refrain).expect("notes as in the compact ones");
+        assert!(refrain.contains("w:Praise him"), "{refrain}");
+        assert!(refrain.contains("F2 (A/ F/)"), "{refrain}");
+        assert_eq!(of(SongPartType::Bridge), None, "nobody wrote one down");
     }
 }

@@ -3,6 +3,7 @@
 use super::editing::{OpenElement, said};
 use super::inline_editable::InlineEditable;
 use crate::components::chord_lines::ChordLines;
+use crate::components::dialogs::confirm_box;
 use crate::components::icons::{FaPlus, Icon};
 use crate::components::note_size::{NoteSizeControl, TextSizeControl};
 use crate::components::presentation_components::AbcNotationRenderer;
@@ -11,9 +12,10 @@ use crate::logic::chord_text;
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
 use crate::logic::hymnals;
-use crate::logic::settings::use_settings;
+use crate::logic::jianpu::{marked, octave_of};
+use crate::logic::settings::{try_settings, use_settings};
 use crate::logic::song_directory;
-use crate::logic::song_notation::staff_of;
+use crate::logic::song_notation::{NotesLayout, staff_of, staff_of_part};
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
@@ -183,12 +185,27 @@ pub(crate) fn SongText(
                             editable,
                             on_commit: {
                                 let song = song.clone();
+                                let key = key.clone();
                                 move |new_value: String| {
                                     let mut updated = song.clone();
                                     updated.set_tag(&key, &new_value);
                                     on_changed.call(updated);
                                 }
                             },
+                        }
+                        if editable {
+                            RemoveButton {
+                                label: t!("detail.remove_tag").to_string(),
+                                name: tag_label(&key),
+                                onremove: {
+                                    let song = song.clone();
+                                    move |()| {
+                                        let mut updated = song.clone();
+                                        updated.remove_tag(&key);
+                                        on_changed.call(updated);
+                                    }
+                                },
+                            }
                         }
                     }
                 }
@@ -202,6 +219,15 @@ pub(crate) fn SongText(
                             hymnary: hymnals::hymnary_key(&tag).unwrap_or_default().to_string(),
                             number,
                             editable,
+                            on_remove: {
+                                let song = song.clone();
+                                let tag = tag.clone();
+                                move |()| {
+                                    let mut updated = song.clone();
+                                    updated.remove_tag(&tag);
+                                    on_changed.call(updated);
+                                }
+                            },
                             on_commit: {
                                 let song = song.clone();
                                 move |number: String| {
@@ -317,6 +343,7 @@ fn HymnalPlace(
     number: String,
     editable: bool,
     on_commit: EventHandler<String>,
+    on_remove: EventHandler<()>,
 ) -> Element {
     let directory = song_directory::current();
     let known = hymnals::hymnary(&directory.hymnaries, &hymnary);
@@ -336,6 +363,42 @@ fn HymnalPlace(
                     }
                 }
             }
+            if editable {
+                RemoveButton {
+                    label: t!("detail.remove_tag").to_string(),
+                    name: "{short}",
+                    onremove: on_remove,
+                }
+            }
+        }
+    }
+}
+
+/// Takes something out of the song, once the user has said yes: the file is
+/// written at once, and a click that went wrong is not to cost a verse.
+#[component]
+fn RemoveButton(
+    /// What the button does.
+    label: String,
+    /// What is about to go, as the question names it.
+    name: String,
+    onremove: EventHandler<()>,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: "outline secondary detail-remove",
+            title: "{label}",
+            aria_label: "{label}",
+            onclick: move |_| {
+                let question = t!("detail.confirm_remove", name = name).to_string();
+                async move {
+                    if confirm_box(question).await {
+                        onremove.call(());
+                    }
+                }
+            },
+            "✕"
         }
     }
 }
@@ -352,6 +415,10 @@ fn PartControls(
     let mut language = use_signal(String::new);
     let index = song.parts().iter().position(|part| part.id() == part_id);
     let last = song.parts().len().saturating_sub(1);
+    let part_name = song
+        .part(&part_id)
+        .map(|part| crate::logic::detail::part_label(&song, part))
+        .unwrap_or_default();
 
     rsx! {
         div { class: "detail-part-controls",
@@ -403,16 +470,13 @@ fn PartControls(
                 Icon { icon: FaPlus }
             }
 
-            button {
-                r#type: "button",
-                class: "outline secondary detail-remove",
-                title: t!("detail.remove_part").to_string(),
-                aria_label: t!("detail.remove_part").to_string(),
-                onclick: {
-                    let song = song;
-                    move |_| on_changed.call(editing::remove_part(&song, &part_id))
+            RemoveButton {
+                label: t!("detail.remove_part").to_string(),
+                name: part_name,
+                onremove: {
+                    let song = song.clone();
+                    move |()| on_changed.call(editing::remove_part(&song, &part_id))
                 },
-                "✕"
             }
         }
     }
@@ -450,16 +514,13 @@ fn OrderList(song: Song, on_changed: EventHandler<Song>) -> Element {
                     li { key: "{index}",
                         span { {order_label(order)} }
                         if index > 0 {
-                            button {
-                                r#type: "button",
-                                class: "outline secondary detail-remove",
-                                title: t!("detail.remove_order").to_string(),
-                                aria_label: t!("detail.remove_order").to_string(),
-                                onclick: {
+                            RemoveButton {
+                                label: t!("detail.remove_order").to_string(),
+                                name: order_label(order),
+                                onremove: {
                                     let song = song.clone();
-                                    move |_| on_changed.call(editing::remove_order(&song, index))
+                                    move |()| on_changed.call(editing::remove_order(&song, index))
                                 },
-                                "✕"
                             }
                         }
                     }
@@ -592,7 +653,7 @@ fn AddPartButton(song: Song, on_changed: EventHandler<Song>) -> Element {
     }
 }
 
-/// How a tag is headed./// How a tag is headed.
+/// How a tag is headed.
 ///
 /// The common ones get a translated name; anything else keeps the key the file
 /// used, because a song may carry tags Cantara knows nothing about and dropping
@@ -675,6 +736,8 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
     let semitones =
         chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
     let size = settings.read().notation_size;
+    let layout = settings.read().notation_layout;
+    let zoom = crate::logic::paper::factor(size);
 
     rsx! {
         TransposeControl {
@@ -684,6 +747,13 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
             onchange: move |chosen: Option<i8>| look_at(&file, chosen),
         }
         if song.has_voice_content() {
+            NotesLayoutChoice {
+                layout,
+                onchange: move |layout| {
+                    settings.write().notation_layout = layout;
+                    settings.peek().save();
+                },
+            }
             NoteSizeControl {
                 size,
                 onchange: move |size: u16| {
@@ -701,7 +771,14 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
         // comes to be empty and a component right after it changes what it
         // consists of in the same step.
         div {
-            SongStaff { song, semitones, zoom: crate::logic::paper::factor(size) }
+            match layout {
+                NotesLayout::Whole => rsx! {
+                    SongStaff { song, semitones, zoom }
+                },
+                NotesLayout::AsSung => rsx! {
+                    SungStaffs { song, semitones, zoom }
+                },
+            }
         }
     }
 }
@@ -732,6 +809,94 @@ pub(crate) fn SongStaff(
 
     rsx! {
         Staff { abc: engraved.read().clone(), size, zoom, column }
+    }
+}
+
+/// The notes of a song written out: every part as often and in the order it is
+/// sung, each with its own words.
+#[component]
+pub(crate) fn SungStaffs(
+    song: Song,
+    #[props(default)] semitones: i8,
+    /// See [`SongStaff`] for both.
+    #[props(default = 1.0)]
+    size: f32,
+    #[props(default = 1.0)] zoom: f64,
+    /// The part to mark as the one being sung, as its position in the order.
+    #[props(default)]
+    current: Option<usize>,
+) -> Element {
+    let settings = use_hook(try_settings);
+    let jianpu = use_memo(move || settings.is_some_and(|settings| settings.read().jianpu));
+    let parts = use_memo(use_reactive!(|(song, semitones)| {
+        let mut song = song;
+        crate::logic::transposition::apply(&mut song, semitones);
+        // Of the whole song, so that a digit is the same note in every part.
+        let octave = jianpu().then(|| octave_of(&song)).flatten();
+        song.ordered_parts()
+            .into_iter()
+            .map(|part| {
+                let words: Vec<String> = part
+                    .all_lyrics()
+                    .map(|(_, words)| lyrics_for_reading(&words.content))
+                    .collect();
+                (
+                    crate::logic::detail::part_label(&song, part),
+                    staff_of_part(&song, part).map(|staff| staff.map(|abc| marked(&abc, octave))),
+                    words,
+                )
+            })
+            .collect::<Vec<_>>()
+    }));
+
+    let text_size = (f64::from(size) * zoom * 100.0).round();
+
+    rsx! {
+        for (index , (label , staff , words)) in parts.read().iter().cloned().enumerate() {
+            section {
+                key: "{index}",
+                class: "sung-part",
+                "data-current": (current == Some(index)).then_some("true"),
+                div { class: "detail-song-part-label", "{label}" }
+                match staff {
+                    Some(abc) => rsx! {
+                        Staff { abc, size, zoom }
+                    },
+                    // Spoken, or sung to a melody that nobody wrote down.
+                    None => rsx! {
+                        for text in words {
+                            pre { style: "font-size: {text_size}%;", "{text}" }
+                        }
+                    },
+                }
+            }
+        }
+    }
+}
+
+/// Whether the notes are compact or written out as they are sung.
+#[component]
+pub(crate) fn NotesLayoutChoice(
+    layout: NotesLayout,
+    /// What the place it stands in has to say about its looks.
+    #[props(default)]
+    class: String,
+    onchange: EventHandler<NotesLayout>,
+) -> Element {
+    rsx! {
+        div { role: "group", class: "detail-tabs notes-layout {class}",
+            for offered in NotesLayout::ALL {
+                button {
+                    key: "{offered.label_key()}",
+                    r#type: "button",
+                    class: if offered != layout { "outline" },
+                    aria_pressed: if offered == layout { "true" } else { "false" },
+                    title: t!(offered.help_key()).to_string(),
+                    onclick: move |_| onchange.call(offered),
+                    { t!(offered.label_key()).to_string() }
+                }
+            }
+        }
     }
 }
 
@@ -863,6 +1028,76 @@ mod tests {
         assert_eq!(tag_label("arrangement_note"), "arrangement_note");
         assert_eq!(tag_label("reference.de-eg"), "Evangelisches Gesangbuch");
         assert_eq!(tag_label("reference.de-xy"), "de-xy");
+    }
+
+    /// Everything that can be added to a song can be taken out again, and
+    /// nothing of one that is only looked at.
+    #[test]
+    fn test_tags_and_parts_can_be_removed_where_the_song_can_be_edited() {
+        #[component]
+        fn Root(song: Song, editable: bool) -> Element {
+            rsx! { SongText { song, editable } }
+        }
+        let mut song = Song::new("Ein Lied");
+        song.set_tag("author", "Somebody");
+        song.set_tag("reference.de-eg", "258");
+        for _ in 0..2 {
+            song.add_part_of_type(cantara_songlib::song::SongPartType::Verse, None);
+        }
+        let buttons = |editable| {
+            let song = song.clone();
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { song, editable });
+            dom.rebuild_in_place();
+            dioxus_ssr::render(&dom).matches("detail-remove").count()
+        };
+        // The tag, the hymnal and both verses.
+        assert_eq!(buttons(true), 4);
+        assert_eq!(buttons(false), 0);
+    }
+
+    /// The choice in the settings decides how the detail view writes notes, and
+    /// the key they are looked at in holds for both ways.
+    #[test]
+    fn test_the_notes_are_compact_or_as_they_are_sung() {
+        #[component]
+        fn Root(layout: NotesLayout, semitones: i8) -> Element {
+            use_context_provider(|| {
+                let settings = crate::logic::settings::Settings {
+                    notation_layout: layout,
+                    ..Default::default()
+                };
+                crate::logic::settings::SettingsContext(Signal::new(settings))
+            });
+            let name = "Amazing Grace.song.yml";
+            let content = std::fs::read_to_string(format!("testfiles/{name}")).unwrap();
+            let song = crate::logic::export::song_from_content(name, &content).unwrap();
+            let file = SourceFile {
+                name: name.to_string(),
+                path: format!("testfiles/{name}").into(),
+                file_type: crate::logic::sourcefiles::SourceFileType::Song,
+                md5_hash: None,
+                relative_path: None,
+            };
+            rsx! {
+                SongNotation { file, song: song.clone() }
+                div { id: "moved", SungStaffs { song, semitones } }
+            }
+        }
+        let drawn = |layout, semitones| {
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { layout, semitones });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            let (view, moved) = html.split_once("id=\"moved\"").unwrap();
+            (view.to_string(), moved.to_string())
+        };
+        let (compact, as_it_is) = drawn(NotesLayout::Whole, 0);
+        assert_eq!(compact.matches("data-abc=").count(), 1);
+        assert!(!compact.contains("sung-part"));
+
+        let (sung, moved) = drawn(NotesLayout::AsSung, 2);
+        assert_eq!(sung.matches("data-abc=").count(), 3, "a staff per verse");
+        assert_eq!(sung.matches("class=\"sung-part\"").count(), 3);
+        assert_ne!(as_it_is, moved, "in another key");
     }
 
     /// A number means something once it says of which hymnal.

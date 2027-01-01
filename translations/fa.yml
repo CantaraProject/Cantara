@@ -300,6 +300,8 @@ detail:
   move_up: "بالا بردن"
   move_down: "پایین بردن"
   remove_part: "حذف بخش"
+  remove_tag: "حذف برچسب"
+  confirm_remove: "“%{name}” از سرود حذف شود؟"
   add_language: "افزودن زبان"
   language_placeholder: "en"
   orders: "ترتیب‌ها"
