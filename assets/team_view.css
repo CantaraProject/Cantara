@@ -264,15 +264,10 @@
 }
 
 .team-stage .detail-song-part,
-.team-part {
+.team-stage .sung-part {
     border: 0.15rem solid transparent;
     border-radius: var(--pico-border-radius);
     padding: 0.5rem 0.75rem;
-}
-
-.team-part {
-    min-width: 0;
-    margin-bottom: 1rem;
 }
 
 /* Columns as wide as was chosen (`--column` is a part of the page), as many as
@@ -316,19 +311,13 @@
     grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
 }
 
-.team-part pre {
-    font-family: inherit;
-    background: none;
-    padding: 0;
-}
-
 .team-stage .detail-song-part[data-current],
-.team-part[data-current] {
+.sung-part[data-current] {
     border-color: var(--team-current);
 }
 
 /* The staff has a frame already, of another colour. */
-.team-part[data-current] .detail-song-notation {
+.sung-part[data-current] .detail-song-notation {
     border-color: transparent;
 }
 

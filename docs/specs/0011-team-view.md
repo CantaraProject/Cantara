@@ -69,6 +69,10 @@ The notes are written in one of two ways, chosen in the view:
 - **As sung**: every verse and refrain with its own staff, as often and in the
   order it is sung.
 
+The detail view offers the same two, drawn by the same components (`SungStaffs`,
+`NotesLayoutChoice`). There the choice is a setting of the program
+(`Settings::notation_layout`), as the size of its notes is.
+
 The notes have one size, whatever the length of the lines: a system that needs more
 than the page goes on in another one, from a bar on (`renderBroken` in
 [`engrave.js`](../../assets/engrave.js)). So it is wherever notes are read on a page,

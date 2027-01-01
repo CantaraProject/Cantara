@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::chord_text;
+use super::song_notation::NotesLayout;
 use super::sourcefiles::SourceFileType;
 use super::states::SlideChapter;
 
@@ -68,35 +69,6 @@ impl TeamMode {
             return TeamMode::Text;
         }
         available.first().copied().unwrap_or(TeamMode::Slides)
-    }
-}
-
-/// How the notes of a song are written.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NotesLayout {
-    /// Every melody once, with all verses under it.
-    #[default]
-    Whole,
-    /// Part after part as it is sung, with every repetition.
-    AsSung,
-}
-
-impl NotesLayout {
-    pub const ALL: [NotesLayout; 2] = [NotesLayout::Whole, NotesLayout::AsSung];
-
-    pub fn label_key(self) -> &'static str {
-        match self {
-            NotesLayout::Whole => "team.notes_whole",
-            NotesLayout::AsSung => "team.notes_as_sung",
-        }
-    }
-
-    pub fn help_key(self) -> &'static str {
-        match self {
-            NotesLayout::Whole => "team.notes_whole_help",
-            NotesLayout::AsSung => "team.notes_as_sung_help",
-        }
     }
 }
 

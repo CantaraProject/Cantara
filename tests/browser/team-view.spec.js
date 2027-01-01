@@ -16,7 +16,7 @@ async function showAs(page, name) {
   if (await list.isVisible()) {
     await list.selectOption(await list.locator('option', { hasText: name }).first().getAttribute('value'));
   } else {
-    await page.locator('.team-modes, .team-notes-layout').getByRole('button', { name }).click();
+    await page.locator('.team-modes, .notes-layout').getByRole('button', { name }).click();
   }
 }
 
@@ -341,20 +341,20 @@ test('the notes can be written out as they are sung', async ({ page, request }) 
   await openTeam(page);
   await expect(page.locator('.team-stage svg')).toHaveCount(1);
   await showAs(page, /Wie gesungen|As sung/);
-  await expect(page.locator('.team-part svg')).toHaveCount(2);
+  await expect(page.locator('.sung-part svg')).toHaveCount(2);
 
   await next(request);
   await next(request);
-  const marked = page.locator('.team-part[data-current="true"]');
+  const marked = page.locator('.sung-part[data-current="true"]');
   await expect(marked).toHaveCount(1);
   await expect(marked.locator('svg')).toContainText('Through');
-  await expect.poll(() => inView(page, '.team-part[data-current="true"]')).toBe(true);
+  await expect.poll(() => inView(page, '.sung-part[data-current="true"]')).toBe(true);
   expect(await page.locator('.team-stage').evaluate((stage) => stage.scrollTop)).toBeGreaterThan(0);
 
   // Remembered on the device, and in the right place from the start.
   await page.reload();
-  await expect(page.locator('.team-part svg')).toHaveCount(2);
-  await expect.poll(() => inView(page, '.team-part[data-current="true"]')).toBe(true);
+  await expect(page.locator('.sung-part svg')).toHaveCount(2);
+  await expect.poll(() => inView(page, '.sung-part[data-current="true"]')).toBe(true);
 });
 
 test('the slide in the room is marked', async ({ page, request }) => {
@@ -421,7 +421,7 @@ test('a narrow bar has one list for what is shown', async ({ page }) => {
   const list = page.locator('.team-mode-choice');
   await expect(list.locator('option:checked')).toHaveText(/Compact|Kompakt/);
   await showAs(page, /As sung|Wie gesungen/);
-  await expect(page.locator('.team-part svg')).toHaveCount(2);
+  await expect(page.locator('.sung-part svg')).toHaveCount(2);
   await showAs(page, /Text/);
   await expect(page.locator('.team-stage .detail-song-text')).toBeVisible();
 
@@ -498,10 +498,10 @@ test('narrow verses stand beside each other', async ({ page }) => {
   await showAs(page, /As sung|Wie gesungen/);
   await expect(page.locator('.team-width input')).toHaveValue('100');
   await setWidth(page, 50);
-  await expect.poll(() => beside(page, '.team-part')).toBe(2);
+  await expect.poll(() => beside(page, '.sung-part')).toBe(2);
   await page.reload();
   await expect(page.locator('.team-width input')).toHaveValue('50');
-  await expect.poll(() => beside(page, '.team-part')).toBe(2);
+  await expect.poll(() => beside(page, '.sung-part')).toBe(2);
   // A slide has none.
   await showAs(page, /Folien|Slides/);
   await expect(page.locator('.team-slide')).toBeVisible();

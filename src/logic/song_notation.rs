@@ -2,8 +2,37 @@
 
 use cantara_songlib::exporter::abc::{AbcSettings, abc_from_song};
 use cantara_songlib::song::{Song, SongPart, SongPartId, SongPartType};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
+
+/// How the notes of a song are written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotesLayout {
+    /// Every melody once, with all verses under it.
+    #[default]
+    Whole,
+    /// Part after part as it is sung, with every repetition.
+    AsSung,
+}
+
+impl NotesLayout {
+    pub const ALL: [NotesLayout; 2] = [NotesLayout::Whole, NotesLayout::AsSung];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole",
+            NotesLayout::AsSung => "team.notes_as_sung",
+        }
+    }
+
+    pub fn help_key(self) -> &'static str {
+        match self {
+            NotesLayout::Whole => "team.notes_whole_help",
+            NotesLayout::AsSung => "team.notes_as_sung_help",
+        }
+    }
+}
 
 /// The whole song as one ABC tune, without its title and with every verse
 /// numbered as the song numbers it.

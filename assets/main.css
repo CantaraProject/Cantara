@@ -1422,6 +1422,20 @@ body {
 
 .detail-tabs { margin: 0.75rem 0 1rem; }
 .detail-tabs button { width: auto; margin: 0; }
+/* As high as the tabs above it. */
+.detail-pane .notes-layout button { height: 2.5em; padding-block: 0; }
+
+/* A part of a song in the notes that are written out as they are sung. */
+.sung-part {
+    min-width: 0;
+    margin-bottom: 1rem;
+}
+
+.sung-part pre {
+    font-family: inherit;
+    background: none;
+    padding: 0;
+}
 
 .detail-empty,
 .detail-song-empty { color: var(--pico-muted-color); }

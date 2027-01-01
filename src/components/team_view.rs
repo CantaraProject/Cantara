@@ -7,24 +7,20 @@
 //! presentations and never writes to them, so nobody can move the slides in
 //! the room from here.
 
-use crate::components::detail_components::{SongStaff, SongText, Staff};
+use crate::components::detail_components::{NotesLayoutChoice, SongStaff, SongText, SungStaffs};
 use crate::components::icons::{FaArrowsLeftRight, FaChevronLeft, FaChevronRight, FaXmark, Icon};
 use crate::components::jump_sidebar::{JumpSidebar, JumpTarget};
 use crate::components::presentation_components::{SlideStep, StaticSlideRendererComponent};
 use crate::components::presenter_console_components::{Tiles, slide_tiles};
 use crate::components::swipe::{SwipeArea, use_swipe};
 use crate::logic::contexts::{use_selected_items, use_shared_presentations};
-use crate::logic::jianpu::{marked, octave_of};
 use crate::logic::presentation::PresentationPlan;
-use crate::logic::settings::{try_settings, use_settings};
-use crate::logic::song_notation::{WordLines, lines_of_part, staff_of, staff_of_part};
+use crate::logic::settings::use_settings;
+use crate::logic::song_notation::{NotesLayout, WordLines, lines_of_part, staff_of};
 use crate::logic::states::{RunningPresentation, SlideChapter};
 use crate::logic::team_view::{
-    NotesLayout, Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes, TeamWidths,
-    part_being_sung,
+    Place, Step, TeamMode, TeamPreferences, TeamReader, TeamSizes, TeamWidths, part_being_sung,
 };
-use cantara_songlib::exporter::slides::lyrics_for_reading;
-use cantara_songlib::song::Song;
 use dioxus::prelude::*;
 use rust_i18n::t;
 
@@ -338,18 +334,10 @@ pub fn TeamView(
                         }
                     }
                     if mode == TeamMode::Notes {
-                        div { role: "group", class: "detail-tabs team-wide team-notes-layout",
-                            for offered in NotesLayout::ALL {
-                                button {
-                                    key: "{offered.label_key()}",
-                                    r#type: "button",
-                                    class: if offered != notes { "outline" },
-                                    aria_pressed: if offered == notes { "true" } else { "false" },
-                                    title: t!(offered.help_key()).to_string(),
-                                    onclick: move |_| preferences.write().notes = offered,
-                                    { t!(offered.label_key()).to_string() }
-                                }
-                            }
+                        NotesLayoutChoice {
+                            class: "team-wide",
+                            layout: notes,
+                            onchange: move |layout| preferences.write().notes = layout,
                         }
                     }
                     // Both groups of buttons in one list, where they have no
@@ -516,7 +504,11 @@ pub fn TeamView(
                                         },
                                         NotesLayout::AsSung => rsx! {
                                             div { class: "team-columns", style: "--column: {column};",
-                                                SungStaffs { song: (**song).clone(), size, current: sung }
+                                                SungStaffs {
+                                                    song: (**song).clone(),
+                                                    size: f32::from(size) / 100.0,
+                                                    current: sung,
+                                                }
                                             }
                                         },
                                     }
@@ -600,54 +592,6 @@ fn use_following(
             .replace("__FOLLOW__", &follow.to_string());
         document::eval(&script);
     });
-}
-
-/// The notes of a song written out: every part as often and in the order it is
-/// sung, each with its own words.
-#[component]
-fn SungStaffs(song: Song, size: u16, current: Option<usize>) -> Element {
-    let settings = use_hook(try_settings);
-    let jianpu = use_memo(move || settings.is_some_and(|settings| settings.read().jianpu));
-    let parts = use_memo(use_reactive!(|song| {
-        // Of the whole song, so that a digit is the same note in every part.
-        let octave = jianpu().then(|| octave_of(&song)).flatten();
-        song.ordered_parts()
-            .into_iter()
-            .map(|part| {
-                let words: Vec<String> = part
-                    .all_lyrics()
-                    .map(|(_, words)| lyrics_for_reading(&words.content))
-                    .collect();
-                (
-                    crate::logic::detail::part_label(&song, part),
-                    staff_of_part(&song, part).map(|staff| staff.map(|abc| marked(&abc, octave))),
-                    words,
-                )
-            })
-            .collect::<Vec<_>>()
-    }));
-
-    rsx! {
-        for (index , (label , staff , words)) in parts.read().iter().cloned().enumerate() {
-            section {
-                key: "{index}",
-                class: "team-part",
-                "data-current": (current == Some(index)).then_some("true"),
-                div { class: "detail-song-part-label", "{label}" }
-                match staff {
-                    Some(abc) => rsx! {
-                        Staff { abc, size: f32::from(size) / 100.0 }
-                    },
-                    // Spoken, or sung to a melody that nobody wrote down.
-                    None => rsx! {
-                        for text in words {
-                            pre { style: "font-size: {size}%;", "{text}" }
-                        }
-                    },
-                }
-            }
-        }
-    }
 }
 
 /// The size slides are laid out at, which is the room's while there is one.
@@ -760,6 +704,7 @@ mod tests {
     use super::*;
     use crate::logic::contexts::SharedPresentations;
     use crate::logic::fixtures;
+    use cantara_songlib::song::Song;
 
     /// The team view of a presentation that is running, as HTML.
     fn drawn(running: Option<RunningPresentation>) -> String {
@@ -842,7 +787,7 @@ mod tests {
         #[component]
         fn Root(song: Song, current: Option<usize>) -> Element {
             rsx! {
-                SungStaffs { song: song.clone(), size: 100, current }
+                SungStaffs { song: song.clone(), current }
                 SongText { song, editable: false, current }
             }
         }

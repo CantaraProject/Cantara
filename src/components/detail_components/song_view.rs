@@ -12,9 +12,10 @@ use crate::logic::chord_text;
 use crate::logic::detail::DetailTab;
 use crate::logic::element_files::{ElementFileError, is_editable_in_place};
 use crate::logic::hymnals;
-use crate::logic::settings::use_settings;
+use crate::logic::jianpu::{marked, octave_of};
+use crate::logic::settings::{try_settings, use_settings};
 use crate::logic::song_directory;
-use crate::logic::song_notation::staff_of;
+use crate::logic::song_notation::{NotesLayout, staff_of, staff_of_part};
 use crate::logic::sourcefiles::{SourceFile, read_source_file};
 use cantara_songlib::exporter::slides::lyrics_for_reading;
 use cantara_songlib::exporter::song_yml::song_yml_from_song;
@@ -735,6 +736,8 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
     let semitones =
         chosen.unwrap_or_else(|| crate::logic::transposition::saved(&settings.read(), &file));
     let size = settings.read().notation_size;
+    let layout = settings.read().notation_layout;
+    let zoom = crate::logic::paper::factor(size);
 
     rsx! {
         TransposeControl {
@@ -744,6 +747,13 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
             onchange: move |chosen: Option<i8>| look_at(&file, chosen),
         }
         if song.has_voice_content() {
+            NotesLayoutChoice {
+                layout,
+                onchange: move |layout| {
+                    settings.write().notation_layout = layout;
+                    settings.peek().save();
+                },
+            }
             NoteSizeControl {
                 size,
                 onchange: move |size: u16| {
@@ -761,7 +771,14 @@ pub(super) fn SongNotation(file: SourceFile, song: Song) -> Element {
         // comes to be empty and a component right after it changes what it
         // consists of in the same step.
         div {
-            SongStaff { song, semitones, zoom: crate::logic::paper::factor(size) }
+            match layout {
+                NotesLayout::Whole => rsx! {
+                    SongStaff { song, semitones, zoom }
+                },
+                NotesLayout::AsSung => rsx! {
+                    SungStaffs { song, semitones, zoom }
+                },
+            }
         }
     }
 }
@@ -792,6 +809,94 @@ pub(crate) fn SongStaff(
 
     rsx! {
         Staff { abc: engraved.read().clone(), size, zoom, column }
+    }
+}
+
+/// The notes of a song written out: every part as often and in the order it is
+/// sung, each with its own words.
+#[component]
+pub(crate) fn SungStaffs(
+    song: Song,
+    #[props(default)] semitones: i8,
+    /// See [`SongStaff`] for both.
+    #[props(default = 1.0)]
+    size: f32,
+    #[props(default = 1.0)] zoom: f64,
+    /// The part to mark as the one being sung, as its position in the order.
+    #[props(default)]
+    current: Option<usize>,
+) -> Element {
+    let settings = use_hook(try_settings);
+    let jianpu = use_memo(move || settings.is_some_and(|settings| settings.read().jianpu));
+    let parts = use_memo(use_reactive!(|(song, semitones)| {
+        let mut song = song;
+        crate::logic::transposition::apply(&mut song, semitones);
+        // Of the whole song, so that a digit is the same note in every part.
+        let octave = jianpu().then(|| octave_of(&song)).flatten();
+        song.ordered_parts()
+            .into_iter()
+            .map(|part| {
+                let words: Vec<String> = part
+                    .all_lyrics()
+                    .map(|(_, words)| lyrics_for_reading(&words.content))
+                    .collect();
+                (
+                    crate::logic::detail::part_label(&song, part),
+                    staff_of_part(&song, part).map(|staff| staff.map(|abc| marked(&abc, octave))),
+                    words,
+                )
+            })
+            .collect::<Vec<_>>()
+    }));
+
+    let text_size = (f64::from(size) * zoom * 100.0).round();
+
+    rsx! {
+        for (index , (label , staff , words)) in parts.read().iter().cloned().enumerate() {
+            section {
+                key: "{index}",
+                class: "sung-part",
+                "data-current": (current == Some(index)).then_some("true"),
+                div { class: "detail-song-part-label", "{label}" }
+                match staff {
+                    Some(abc) => rsx! {
+                        Staff { abc, size, zoom }
+                    },
+                    // Spoken, or sung to a melody that nobody wrote down.
+                    None => rsx! {
+                        for text in words {
+                            pre { style: "font-size: {text_size}%;", "{text}" }
+                        }
+                    },
+                }
+            }
+        }
+    }
+}
+
+/// Whether the notes are compact or written out as they are sung.
+#[component]
+pub(crate) fn NotesLayoutChoice(
+    layout: NotesLayout,
+    /// What the place it stands in has to say about its looks.
+    #[props(default)]
+    class: String,
+    onchange: EventHandler<NotesLayout>,
+) -> Element {
+    rsx! {
+        div { role: "group", class: "detail-tabs notes-layout {class}",
+            for offered in NotesLayout::ALL {
+                button {
+                    key: "{offered.label_key()}",
+                    r#type: "button",
+                    class: if offered != layout { "outline" },
+                    aria_pressed: if offered == layout { "true" } else { "false" },
+                    title: t!(offered.help_key()).to_string(),
+                    onclick: move |_| onchange.call(offered),
+                    { t!(offered.label_key()).to_string() }
+                }
+            }
+        }
     }
 }
 
@@ -948,6 +1053,51 @@ mod tests {
         // The tag, the hymnal and both verses.
         assert_eq!(buttons(true), 4);
         assert_eq!(buttons(false), 0);
+    }
+
+    /// The choice in the settings decides how the detail view writes notes, and
+    /// the key they are looked at in holds for both ways.
+    #[test]
+    fn test_the_notes_are_compact_or_as_they_are_sung() {
+        #[component]
+        fn Root(layout: NotesLayout, semitones: i8) -> Element {
+            use_context_provider(|| {
+                let settings = crate::logic::settings::Settings {
+                    notation_layout: layout,
+                    ..Default::default()
+                };
+                crate::logic::settings::SettingsContext(Signal::new(settings))
+            });
+            let name = "Amazing Grace.song.yml";
+            let content = std::fs::read_to_string(format!("testfiles/{name}")).unwrap();
+            let song = crate::logic::export::song_from_content(name, &content).unwrap();
+            let file = SourceFile {
+                name: name.to_string(),
+                path: format!("testfiles/{name}").into(),
+                file_type: crate::logic::sourcefiles::SourceFileType::Song,
+                md5_hash: None,
+                relative_path: None,
+            };
+            rsx! {
+                SongNotation { file, song: song.clone() }
+                div { id: "moved", SungStaffs { song, semitones } }
+            }
+        }
+        let drawn = |layout, semitones| {
+            let mut dom = VirtualDom::new_with_props(Root, RootProps { layout, semitones });
+            dom.rebuild_in_place();
+            let html = dioxus_ssr::render(&dom);
+            let (view, moved) = html.split_once("id=\"moved\"").unwrap();
+            (view.to_string(), moved.to_string())
+        };
+        let (compact, as_it_is) = drawn(NotesLayout::Whole, 0);
+        assert_eq!(compact.matches("data-abc=").count(), 1);
+        assert!(!compact.contains("sung-part"));
+
+        let (sung, moved) = drawn(NotesLayout::AsSung, 2);
+        assert_eq!(sung.matches("data-abc=").count(), 3, "a staff per verse");
+        assert_eq!(sung.matches("class=\"sung-part\"").count(), 3);
+        assert_ne!(as_it_is, moved, "in another key");
     }
 
     /// A number means something once it says of which hymnal.
