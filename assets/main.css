@@ -1422,8 +1422,14 @@ body {
 
 .detail-tabs { margin: 0.75rem 0 1rem; }
 .detail-tabs button { width: auto; margin: 0; }
-/* As high as the tabs above it. */
-.detail-pane .notes-layout button { height: 2.5em; padding-block: 0; }
+/* A choice within a tab, and so smaller than the tabs: no wider than its words. */
+.detail-pane .notes-layout { width: fit-content; }
+.detail-pane .notes-layout button {
+    flex: none;
+    padding: 0.2rem 0.7rem;
+    font-size: 0.85em;
+    line-height: 1.4;
+}
 
 /* A part of a song in the notes that are written out as they are sung. */
 .sung-part {
