@@ -1940,12 +1940,12 @@ body {
     gap: 1rem;
 }
 
-.share-panel {
+.other-devices-panel {
     margin-top: 1.5rem;
 }
 
 /* Two lines in a narrow column, which Pico sets too tightly. */
-.share-panel > summary {
+.other-devices-panel > summary {
     line-height: 1.4;
 }
 
