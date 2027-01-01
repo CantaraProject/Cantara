@@ -47,8 +47,8 @@ use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{
-    SYNC_KEY_ACTIVE, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_PRESENTATION,
-    SYNC_KEY_QUIT,
+    SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
+    SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
@@ -786,7 +786,12 @@ fn show_presentation(
     settings_read: &Settings,
     nav: dioxus::router::Navigator,
 ) {
-    if settings_read.show_presenter_console {
+    #[cfg(target_arch = "wasm32")]
+    let same_tab = crate::logic::web_address::presents_in_same_tab();
+    #[cfg(not(target_arch = "wasm32"))]
+    let same_tab = false;
+
+    if settings_read.show_presenter_console && !same_tab {
         // Store the presentation data in localStorage for the new-tab presentation
         #[cfg(target_arch = "wasm32")]
         {
@@ -850,6 +855,19 @@ Please open the presentation tab manually.",
         nav.push(crate::Route::PresenterConsolePage {});
     } else {
         // No presenter console: write to signal and start presentation in same tab
+
+        // A presentation in two tabs that was never ended has left its state
+        // behind. This page would take it for the other tab's and show it.
+        #[cfg(target_arch = "wasm32")]
+        web_storage::remove_all(&[
+            SYNC_KEY_ACTIVE,
+            SYNC_KEY_PRESENTATION,
+            SYNC_KEY_QUIT,
+            SYNC_KEY_POSITION,
+            SYNC_KEY_POSITION_FROM_CONSOLE,
+            SYNC_KEY_FILES,
+        ]);
+
         running_presentations.write().clear();
         running_presentations.write().push(rp);
         nav.push(crate::Route::PresentationPage {});
