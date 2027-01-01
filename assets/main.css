@@ -3628,7 +3628,11 @@ body {
     margin: 0;
 }
 
-.bible-beside ul {
+/* Pico opens the list from the left edge of its button, and from the right one
+   only if the list itself has a `dir`. In a language written from the right it
+   then ran out of the pane, which cut it off. */
+.bible-beside > summary + ul {
+    inset-inline: 0 auto;
     max-height: 50vh;
     overflow-y: auto;
 }

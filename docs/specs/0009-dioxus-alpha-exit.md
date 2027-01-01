@@ -21,6 +21,7 @@ What is pinned to the alpha:
 | `dioxus` | `Cargo.toml` | `=0.8.0-alpha.4` |
 | `dioxus-ssr` (network stream) | `Cargo.toml` | `=0.8.0-alpha.4` |
 | `dioxus-liveview` (remote console) | `Cargo.toml` | `=0.8.0-alpha.4` |
+| `dioxus-vdom`, a copy with one change (see below) | `vendor/dioxus-vdom`, `[patch.crates-io]` in `Cargo.toml` | `0.8.0-alpha.4` |
 | `dx`, the build tool | `DIOXUS_CLI_VERSION` in `.github/workflows/*.yml`, the README, the `Dockerfile` | `0.8.0-alpha.4` |
 
 The `=` pins are deliberate. An alpha is allowed to break its API between
@@ -60,6 +61,22 @@ code it concerns.
 3. **The asset handler is registered per window.** See
    `video_host::VideoAssetHost`. This is how wry works, not a Dioxus defect,
    and it stays.
+4. **`dioxus-vdom` is a copy of our own**, in
+   [`vendor/dioxus-vdom`](../../vendor/dioxus-vdom). `alpha.4` panics when a
+   part of a page disappears (an `if` or a `for`, say) and a component right
+   after it is built differently in the same step. Unticking the first of two
+   translations of the Bible was enough to end the program. Looking for the
+   element to draw after, it goes through the parent's old content, but asks
+   mounts that hold the new content already. The change is a single one, in
+   `dynamic_node_edge_element` of `src/diff/node.rs` and marked `Cantara:`
+   there: each child is looked at as its mount knows it. Only the tests, the
+   benchmarks and their dependencies were left out of the copy.
+   About forty places in Cantara are written in a way that can run into this,
+   which is why it is mended in Dioxus rather than in each of them. On
+   1 January 2027 the main branch of Dioxus still had the defect.
+   *Check with a release:* remove `vendor/dioxus-vdom` and
+   `[patch.crates-io]`, and run `cargo test --test dioxus_placement`. If it
+   passes, they stay removed.
 
 ## The steps to a release
 

@@ -22,7 +22,13 @@ default-members = ["."]
 # metadata` in one of them, which refuses a crate that lies inside a workspace
 # and is not part of it. For this to work "." must not be listed as a member
 # above: it would claim everything below it. The package here is one anyway.
-exclude = [".flatpak"]
+exclude = [".flatpak", "vendor"]
+
+# Dioxus 0.8.0-alpha.4 panics when a part of a page disappears and what comes
+# after it is built differently in the same step. The copy differs from the
+# release in one place; see docs/specs/0009-dioxus-alpha-exit.md.
+[patch.crates-io]
+dioxus-vdom = { path = "vendor/dioxus-vdom" }
 
 [dependencies]
 dioxus = { version = "=0.8.0-alpha.4", features = ["router"] }

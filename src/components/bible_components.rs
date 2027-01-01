@@ -1372,4 +1372,73 @@ mod tests {
         assert_eq!(direction_of("ar-EG"), "rtl");
         assert_eq!(direction_of("de"), "ltr");
     }
+
+    /// A translation with the first verses of John 3.
+    fn small_bible(id: &str) -> bible::Bible {
+        let verses = (1..=4).map(|verse| cantara_bible::Verse {
+            book: 43,
+            chapter: 3,
+            verse,
+            text: format!("{id} {verse}"),
+            ..Default::default()
+        });
+        let translation = cantara_bible::Translation {
+            id: id.to_string(),
+            name: id.to_string(),
+            language: id.to_string(),
+            ..Default::default()
+        };
+        bible::Bible::new(translation, Default::default(), verses.collect())
+    }
+
+    /// The translations ticked in the selection, and whether they stand below
+    /// each other.
+    static TICKED: GlobalSignal<(Vec<&'static str>, bool)> = Signal::global(Default::default);
+
+    /// Unticking the first of two translations panicked once, see
+    /// `tests/dioxus_placement.rs`.
+    #[test]
+    fn translations_come_and_go_beside_a_passage() {
+        fn page() -> Element {
+            let (ids, stacked) = TICKED();
+            let bibles: Vec<_> = ids.iter().map(|id| small_bible(id)).collect();
+            let stretch = Stretch {
+                book: 43,
+                from: (3, 1),
+                to: (3, 4),
+            };
+            let refs: Vec<_> = bibles.iter().collect();
+            let passage = Passage::of(&refs, stretch, Display::default()).expect("John 3");
+            rsx! {
+                PassageText { passage, stacked }
+            }
+        }
+
+        let choices: [&[&'static str]; 5] = [
+            &["de"],
+            &["en"],
+            &["de", "en"],
+            &["en", "de"],
+            &["de", "en", "fr"],
+        ];
+        for stacked in [true, false] {
+            for before in choices {
+                for after in choices {
+                    let tick = |dom: &VirtualDom, ids: &[&'static str]| {
+                        dom.in_scope(ScopeId::ROOT, || *TICKED.write() = (ids.to_vec(), stacked));
+                    };
+                    let mut dom = VirtualDom::new(page);
+                    tick(&dom, before);
+                    dom.rebuild_in_place();
+                    tick(&dom, after);
+                    dom.render_immediate(&mut dioxus::dioxus_vdom::NoOpMutations);
+
+                    let text = dioxus_ssr::render(&dom);
+                    for id in ["de", "en", "fr"] {
+                        assert_eq!(text.contains(&format!("{id} 4")), after.contains(&id));
+                    }
+                }
+            }
+        }
+    }
 }
