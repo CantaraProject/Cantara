@@ -535,6 +535,7 @@ selection:
   file_information: "Informácie o súbore"
   detail_view: "Podrobné zobrazenie..."
   library_loading: "Načítava sa knižnica …"
+  library_indexing: "Pripravuje sa vyhľadávanie …"
   song_options:
     order: "Poradie"
     order_custom: "Vlastné poradie"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Prezentácia sa zdieľa v miestnej sieti"
 search: "Hľadať..."
 search.results: "Výsledky hľadania"
+search.incomplete: "Ešte nie sú načítané všetky texty. Môžu pribudnúť ďalšie výsledky."
+search.more: "Zobraziť ďalšie (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Strana %{number}"
 settings:

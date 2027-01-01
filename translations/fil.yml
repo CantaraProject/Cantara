@@ -535,6 +535,7 @@ selection:
   file_information: "Impormasyon ng file"
   detail_view: "Detalyadong view..."
   library_loading: "Nilo-load ang aklatan …"
+  library_indexing: "Inihahanda ang paghahanap …"
   song_options:
     order: "Pagkakasunod-sunod"
     order_custom: "Sariling pagkakasunod-sunod"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Ibinabahagi ang presentasyon sa lokal na network"
 search: "Maghanap..."
 search.results: "Mga resulta ng paghahanap"
+search.incomplete: "Hindi pa nababasa ang lahat ng teksto. Maaaring may dumating pang resulta."
+search.more: "Magpakita pa (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Pahina %{number}"
 settings:

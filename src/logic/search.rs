@@ -6,42 +6,37 @@
 //!
 //! The text of every element is held in an index that
 //! [`refresh_search_cache`] fills after the library has been scanned, so that
-//! typing never waits for a file to be read or a PDF to be parsed.
+//! typing never waits for a file to be read or a PDF to be parsed. While it is
+//! being filled, a search finds the names, and the texts that are in it so far.
 
 use crate::logic::hymnals::{self, Reference};
+use crate::logic::library_progress::Progress;
+use crate::logic::parallel::map_beside_the_window;
 use crate::logic::song_directory::{self, Hymnary};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, read_source_file};
 use cantara_songlib::exporter::text::{TextSettings, text_from_song};
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
-// The indexed text of every element, keyed by file path.
-static SONG_CONTENT_CACHE: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
+// What the index holds of every element, keyed by file path. Shared rather than
+// copied out: a search looks at all of them with every letter.
+static INDEX: OnceLock<Mutex<HashMap<PathBuf, Arc<Indexed>>>> = OnceLock::new();
 
-// Where each element's text falls into named sections, keyed by file path.
-static SECTION_CACHE: OnceLock<Mutex<HashMap<PathBuf, Vec<Section>>>> = OnceLock::new();
+// How many times the index has begun to be filled. Only the latest fills it.
+static FILLINGS: AtomicU64 = AtomicU64::new(0);
 
-// The hymnals each song says it is in, keyed by file path. As the songs have
-// them: what a hymnal is called is looked up when somebody searches, so that a
-// newer list of hymnals needs no new scan.
-static REFERENCE_CACHE: OnceLock<Mutex<HashMap<PathBuf, Vec<Reference>>>> = OnceLock::new();
+// How many are at it now.
+static FILLING: AtomicUsize = AtomicUsize::new(0);
 
 // Dedicated cache for per-page PDF text, keyed by "{path}#page={N}" strings.
 static PDF_PAGE_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
-fn cache() -> &'static Mutex<HashMap<PathBuf, String>> {
-    SONG_CONTENT_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn section_cache() -> &'static Mutex<HashMap<PathBuf, Vec<Section>>> {
-    SECTION_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn reference_cache() -> &'static Mutex<HashMap<PathBuf, Vec<Reference>>> {
-    REFERENCE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+fn index() -> &'static Mutex<HashMap<PathBuf, Arc<Indexed>>> {
+    INDEX.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// A named stretch of an element's text: a verse of a song, whatever stands
@@ -78,27 +73,15 @@ fn pdf_page_cache() -> &'static Mutex<HashMap<String, String>> {
 
 /// Drops everything the index holds.
 ///
-/// Only the tests need this: in the app the index is replaced wholesale by
-/// [`refresh_search_cache`] whenever the library is scanned, but the tests
+/// Only the tests need this: in the app [`refresh_search_cache`] brings the
+/// index up to date whenever the library is scanned, but the tests
 /// share one process and have to start from a known state.
 #[cfg(test)]
 pub fn invalidate_search_cache() {
-    if let Some(m) = SONG_CONTENT_CACHE.get()
-        && let Ok(mut map) = m.lock()
-    {
+    if let Ok(mut map) = index().lock() {
         map.clear();
     }
     if let Some(m) = PDF_PAGE_CACHE.get()
-        && let Ok(mut map) = m.lock()
-    {
-        map.clear();
-    }
-    if let Some(m) = SECTION_CACHE.get()
-        && let Ok(mut map) = m.lock()
-    {
-        map.clear();
-    }
-    if let Some(m) = REFERENCE_CACHE.get()
         && let Ok(mut map) = m.lock()
     {
         map.clear();
@@ -163,11 +146,25 @@ pub fn extract_pdf_page_text_from_bytes(
 /// What the index holds of one element.
 #[derive(Default)]
 struct Indexed {
-    /// The text the search matches against.
     text: String,
+    /// The text as the search matches against it, see [`fold`].
+    folded: String,
     sections: Vec<Section>,
-    /// The hymnals a song is in.
+    /// The hymnals a song says it is in. As the song has them: what a hymnal is
+    /// called is looked up when somebody searches, so that a newer list of
+    /// hymnals needs no new scan.
     references: Vec<Reference>,
+}
+
+impl Indexed {
+    fn new(text: String, sections: Vec<Section>, references: Vec<Reference>) -> Indexed {
+        Indexed {
+            folded: fold(&text),
+            text,
+            sections,
+            references,
+        }
+    }
 }
 
 /// What a file contributes to the index.
@@ -201,20 +198,12 @@ fn index_text(file: &SourceFile) -> Option<Indexed> {
                 .as_ref()
                 .and_then(lyrics_of)
                 .unwrap_or((content, Vec::new()));
-            Some(Indexed {
-                text,
-                sections,
-                references,
-            })
+            Some(Indexed::new(text, sections, references))
         }
         SourceFileType::Markdown => {
             let content = read_source_file(file).ok()?;
             let sections = markdown_sections(&content);
-            Some(Indexed {
-                text: content,
-                sections,
-                ..Indexed::default()
-            })
+            Some(Indexed::new(content, sections, Vec::new()))
         }
         SourceFileType::Presentation => {
             // Not kept: a library is gone through once, and few of its
@@ -230,11 +219,7 @@ fn index_text(file: &SourceFile) -> Option<Indexed> {
                 text.push_str(&page.text);
                 text.push('\n');
             }
-            Some(Indexed {
-                text,
-                sections,
-                ..Indexed::default()
-            })
+            Some(Indexed::new(text, sections, Vec::new()))
         }
         _ => None,
     }
@@ -291,12 +276,7 @@ fn index_pdf(path: &std::path::Path) -> IndexedFile {
         .map(|(_, text)| text.as_str())
         .collect::<Vec<&str>>()
         .join("\n");
-    let indexed = Indexed {
-        text,
-        sections,
-        ..Indexed::default()
-    };
-    (Some(indexed), pages)
+    (Some(Indexed::new(text, sections, Vec::new())), pages)
 }
 
 /// The lyrics of a song file, as plain text, and which verse each passage of
@@ -400,71 +380,112 @@ fn markdown_sections(text: &str) -> Vec<Section> {
 }
 
 /// Reads every file of the library into the index.
-///
-/// Both the reading and the parsing happen outside the lock, which is taken
-/// once at the end to swap the whole index in one go — a search running in
-/// parallel is never blocked for longer than that. The files are independent
-/// of one another, so on the desktop they are read a handful at a time; see
-/// [`crate::logic::parallel`].
+#[cfg(test)]
 pub fn refresh_search_cache(source_files: &[SourceFile]) {
-    // What each file contributes: its indexed text, and — for a PDF — the
-    // text of each of its pages.
-    #[cfg(not(target_arch = "wasm32"))]
-    let indexed: Vec<IndexedFile> = crate::logic::parallel::map_parallel(source_files, |file| {
-        if file.file_type == SourceFileType::Pdf {
-            index_pdf(&file.path)
-        } else {
-            (index_text(file), Vec::new())
+    Filling::begin().fill(source_files, &Progress::default());
+}
+
+/// The index being filled. From [`begin`](Self::begin) until this is dropped a
+/// search reads no file itself: they are all on their way.
+pub struct Filling {
+    number: u64,
+}
+
+impl Filling {
+    /// Whatever was still filling the index gives up.
+    pub fn begin() -> Filling {
+        FILLING.fetch_add(1, Ordering::SeqCst);
+        Filling {
+            number: FILLINGS.fetch_add(1, Ordering::SeqCst) + 1,
         }
-    });
+    }
 
-    // The web build has neither threads to read in parallel with nor a
-    // document to parse: its libraries are already in memory.
-    #[cfg(target_arch = "wasm32")]
-    let indexed: Vec<IndexedFile> = source_files
-        .iter()
-        .map(|file| (index_text(file), Vec::new()))
-        .collect();
+    fn is_latest(&self) -> bool {
+        FILLINGS.load(Ordering::SeqCst) == self.number
+    }
 
-    let mut entries: Vec<(PathBuf, String)> = Vec::with_capacity(source_files.len());
-    let mut sections: Vec<(PathBuf, Vec<Section>)> = Vec::new();
-    let mut references: Vec<(PathBuf, Vec<Reference>)> = Vec::new();
-    let mut pages: Vec<(String, String)> = Vec::new();
-    for (file, (indexed, file_pages)) in source_files.iter().zip(indexed) {
-        if let Some(indexed) = indexed {
-            entries.push((file.path.clone(), indexed.text));
-            sections.push((file.path.clone(), indexed.sections));
-            references.push((file.path.clone(), indexed.references));
+    /// Reads every file of the library, one step of `progress` for each.
+    ///
+    /// Each is put into the index as soon as it has been read, so that it can
+    /// be found while the others are still to come. The reading and the parsing
+    /// happen outside the lock, so a search is never blocked by them. The files
+    /// are independent of one another and read a handful at a time; see
+    /// [`crate::logic::parallel`].
+    pub fn fill(self, source_files: &[SourceFile], progress: &Progress) {
+        progress.expect(source_files.len());
+
+        // Documents last: one of them takes as long as a hundred songs.
+        let mut files: Vec<&SourceFile> = source_files.iter().collect();
+        files.sort_by_key(|file| {
+            matches!(
+                file.file_type,
+                SourceFileType::Pdf | SourceFileType::Presentation
+            )
+        });
+
+        let pages: Vec<Vec<String>> = map_beside_the_window(&files, |file| {
+            if !self.is_latest() {
+                return Vec::new();
+            }
+            let (indexed, pages) = index_file(file);
+            let keys = pages.iter().map(|(key, _)| key.clone()).collect();
+            if !self.is_latest() {
+                return Vec::new();
+            }
+            match indexed {
+                Some(indexed) => {
+                    store(file, indexed);
+                }
+                // What was there is of a file that cannot be read any more.
+                None => {
+                    if let Ok(mut map) = index().lock() {
+                        map.remove(&file.path);
+                    }
+                }
+            }
+            if !pages.is_empty()
+                && let Ok(mut map) = pdf_page_cache().lock()
+            {
+                map.extend(pages);
+            }
+            progress.step();
+            keys
+        });
+
+        // What belongs to a repository the user has removed does not stay
+        // behind.
+        if !self.is_latest() {
+            return;
         }
-        pages.extend(file_pages);
+        let paths: HashSet<&PathBuf> = source_files.iter().map(|file| &file.path).collect();
+        if let Ok(mut map) = index().lock() {
+            map.retain(|path, _| paths.contains(path));
+        }
+        // The web build caches the single page it is shown, see
+        // `extract_pdf_page_text_from_bytes`, and none are read here.
+        if cfg!(not(target_arch = "wasm32"))
+            && let Ok(mut map) = pdf_page_cache().lock()
+        {
+            let keys: HashSet<&String> = pages.iter().flatten().collect();
+            map.retain(|key, _| keys.contains(key));
+        }
     }
+}
 
-    if let Ok(mut map) = cache().lock() {
-        map.clear();
-        map.extend(entries);
+impl Drop for Filling {
+    fn drop(&mut self) {
+        FILLING.fetch_sub(1, Ordering::SeqCst);
     }
+}
 
-    if let Ok(mut map) = section_cache().lock() {
-        map.clear();
-        map.extend(sections);
-    }
-
-    if let Ok(mut map) = reference_cache().lock() {
-        map.clear();
-        map.extend(references);
-    }
-
-    // The page index is replaced rather than added to, so that the pages of a
-    // repository the user has removed do not stay behind. It is filled here
-    // only where a document can be parsed; the web build caches the single
-    // page it is shown, see [`extract_pdf_page_text_from_bytes`].
+/// What one file contributes. The web build parses no document: a page of one
+/// is read when it is shown.
+fn index_file(file: &SourceFile) -> IndexedFile {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(mut map) = pdf_page_cache().lock() {
-        map.clear();
-        map.extend(pages);
+    if file.file_type == SourceFileType::Pdf {
+        return index_pdf(&file.path);
     }
-    #[cfg(target_arch = "wasm32")]
-    drop(pages);
+    (index_text(file), Vec::new())
 }
 
 /// Indexes a song or a document again after it has been changed here, without
@@ -476,65 +497,36 @@ pub fn refresh_entry(file: &SourceFile) {
 }
 
 /// Puts what one element contributes into the index.
-fn store(file: &SourceFile, indexed: Indexed) {
-    if let Ok(mut map) = cache().lock() {
-        map.insert(file.path.clone(), indexed.text);
+fn store(file: &SourceFile, indexed: Indexed) -> Arc<Indexed> {
+    let indexed = Arc::new(indexed);
+    if let Ok(mut map) = index().lock() {
+        map.insert(file.path.clone(), indexed.clone());
     }
-    if let Ok(mut map) = section_cache().lock() {
-        map.insert(file.path.clone(), indexed.sections);
-    }
-    if let Ok(mut map) = reference_cache().lock() {
-        map.insert(file.path.clone(), indexed.references);
-    }
+    indexed
 }
 
-/// The indexed text of a file, from the index if it is there.
+/// What the index holds of a file.
 ///
-/// A file that has not been indexed yet is read on the spot — except for a
-/// PDF or a presentation, which is left to [`refresh_search_cache`]: parsing
-/// one takes long enough to be felt between two keystrokes.
-pub fn read_source_file_content(source_file: &SourceFile) -> Option<String> {
-    if let Ok(map) = cache().lock()
-        && let Some(cached) = map.get(&source_file.path)
+/// A file that has not been indexed yet is read on the spot — except while the
+/// index is being filled, which will come to it, and except for a PDF or a
+/// presentation: parsing one takes long enough to be felt between two
+/// keystrokes.
+fn indexed(source_file: &SourceFile) -> Option<Arc<Indexed>> {
+    if let Ok(map) = index().lock()
+        && let Some(known) = map.get(&source_file.path)
     {
-        return Some(cached.clone());
+        return Some(known.clone());
     }
 
     if matches!(
         source_file.file_type,
         SourceFileType::Pdf | SourceFileType::Presentation
-    ) {
+    ) || FILLING.load(Ordering::SeqCst) > 0
+    {
         return None;
     }
 
-    let indexed = index_text(source_file)?;
-    let text = indexed.text.clone();
-    store(source_file, indexed);
-    Some(text)
-}
-
-/// The hymnals a song is in, as the index holds them.
-fn references_of(source_file: &SourceFile) -> Vec<Reference> {
-    // Reads the song if it has not been indexed yet.
-    if source_file.file_type != SourceFileType::Song
-        || read_source_file_content(source_file).is_none()
-    {
-        return Vec::new();
-    }
-    reference_cache()
-        .lock()
-        .ok()
-        .and_then(|map| map.get(&source_file.path).cloned())
-        .unwrap_or_default()
-}
-
-/// Where an element's text falls into named sections, as the index holds them.
-fn sections_of(source_file: &SourceFile) -> Vec<Section> {
-    section_cache()
-        .lock()
-        .ok()
-        .and_then(|map| map.get(&source_file.path).cloned())
-        .unwrap_or_default()
+    Some(store(source_file, index_text(source_file)?))
 }
 
 /// A passage of an element's text that matched, ready to be shown.
@@ -643,58 +635,106 @@ const MAX_EXCERPT: usize = 480;
 ///
 /// A query naming a place in a hymnal, "EG 258", finds the song that is there
 /// before anything else. See [`crate::logic::hymnals`].
+#[cfg(test)]
 pub fn search_source_files(source_files: &[SourceFile], query: &str) -> Vec<SearchResult> {
-    search_with_hymnals(source_files, query, &song_directory::current().hymnaries)
+    search_while(source_files, query, || true).unwrap_or_default()
 }
 
-fn search_with_hymnals(
+/// Searches the library for `query`, see above, for as long as `wanted` says
+/// so: with the next letter nobody waits for this answer any more, and `None`
+/// is what comes back.
+///
+/// The elements are looked at several at a time. Not for the window to call
+/// itself: in a large library this takes longer than it may stand still.
+pub fn search_while(
     source_files: &[SourceFile],
     query: &str,
-    hymnaries: &[Hymnary],
-) -> Vec<SearchResult> {
+    wanted: impl Fn() -> bool + Sync,
+) -> Option<Vec<SearchResult>> {
     let query = query.trim();
     if query.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
+    }
+    let directory = song_directory::current();
+    let search = Search {
+        query,
+        matcher: SkimMatcherV2::default(),
+        words: query.split_whitespace().map(fold).collect(),
+        places: hymnals::places_named_by(query, &directory.hymnaries),
+        hymnaries: &directory.hymnaries,
+    };
+
+    // Handed out in pieces: one element alone is too little work for that.
+    const PIECE: usize = 64;
+    let pieces: Vec<&[SourceFile]> = source_files.chunks(PIECE).collect();
+    let found = map_beside_the_window(&pieces, |piece| {
+        let mut found = Vec::new();
+        for file in *piece {
+            if !wanted() {
+                break;
+            }
+            found.extend(search.find_in(file));
+        }
+        found
+    });
+    if !wanted() {
+        return None;
     }
 
-    let matcher = SkimMatcherV2::default();
-    let words: Vec<Vec<char>> = query.split_whitespace().map(fold).collect();
+    // Best first; among equally good hits the alphabet decides, so the list
+    // does not reshuffle itself for no visible reason.
+    let mut results: Vec<SearchResult> = found.into_iter().flatten().collect();
+    results.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then_with(|| a.source_file.name.cmp(&b.source_file.name))
+    });
+    Some(results)
+}
 
-    let places = hymnals::places_named_by(query, hymnaries);
+/// What is searched for, prepared once for all elements.
+struct Search<'a> {
+    query: &'a str,
+    matcher: SkimMatcherV2,
+    words: Vec<String>,
+    places: Vec<Reference>,
+    hymnaries: &'a [Hymnary],
+}
 
-    let mut results: Vec<SearchResult> = Vec::new();
-
-    for source_file in source_files {
+impl Search<'_> {
+    fn find_in(&self, source_file: &SourceFile) -> Option<SearchResult> {
         // A whole Bible is not an element to be added or shown on its own.
         if source_file.file_type == SourceFileType::Bible {
-            continue;
+            return None;
         }
-        if !places.is_empty()
-            && let Some(found) = hymnals::at_one_of(&references_of(source_file), &places)
+        let result = |score| SearchResult {
+            source_file: source_file.clone(),
+            title_highlights: Vec::new(),
+            excerpt: None,
+            hymnal: None,
+            score,
+        };
+
+        if !self.places.is_empty()
+            && source_file.file_type == SourceFileType::Song
+            && let Some(indexed) = indexed(source_file)
+            && let Some(found) = hymnals::at_one_of(&indexed.references, &self.places)
         {
-            results.push(SearchResult {
-                source_file: source_file.clone(),
-                title_highlights: Vec::new(),
-                excerpt: None,
+            return Some(SearchResult {
                 hymnal: Some(format!(
                     "{} {}",
-                    hymnals::short_name(hymnaries, &found.hymnary),
+                    hymnals::short_name(self.hymnaries, &found.hymnary),
                     found.number
                 )),
-                score: HYMNAL_SCORE,
+                ..result(HYMNAL_SCORE)
             });
-            continue;
         }
 
-        if let Some((score, indices)) = matcher.fuzzy_indices(&source_file.name, query) {
-            results.push(SearchResult {
-                source_file: source_file.clone(),
+        if let Some((score, indices)) = self.matcher.fuzzy_indices(&source_file.name, self.query) {
+            return Some(SearchResult {
                 title_highlights: indices,
-                excerpt: None,
-                hymnal: None,
-                score: score * TITLE_WEIGHT,
+                ..result(score * TITLE_WEIGHT)
             });
-            continue;
         }
 
         let searchable = matches!(
@@ -705,35 +745,16 @@ fn search_with_hymnals(
                 | SourceFileType::Presentation
         );
         if !searchable {
-            continue;
+            return None;
         }
 
-        let Some(content) = read_source_file_content(source_file) else {
-            continue;
-        };
-        let sections = sections_of(source_file);
-        let Some((excerpt, matched_words)) = content_match(&content, &words, &sections) else {
-            continue;
-        };
-
-        results.push(SearchResult {
-            source_file: source_file.clone(),
-            title_highlights: Vec::new(),
+        let indexed = indexed(source_file)?;
+        let (excerpt, matched_words) = content_match(&indexed, &self.words)?;
+        Some(SearchResult {
             excerpt: Some(excerpt),
-            hymnal: None,
-            score: CONTENT_BASE_SCORE * matched_words as i64,
-        });
+            ..result(CONTENT_BASE_SCORE * matched_words as i64)
+        })
     }
-
-    // Best first; among equally good hits the alphabet decides, so the list
-    // does not reshuffle itself for no visible reason.
-    results.sort_by(|a, b| {
-        b.score
-            .cmp(&a.score)
-            .then_with(|| a.source_file.name.cmp(&b.source_file.name))
-    });
-
-    results
 }
 
 /// Lower-cases a text, one character per character.
@@ -748,7 +769,7 @@ fn search_with_hymnals(
 /// Where a character has no single-character lower case, the first character
 /// of its expansion is used, which is the letter itself; the mark that would
 /// have followed is not something anyone types into the search field.
-fn fold(text: &str) -> Vec<char> {
+fn fold(text: &str) -> String {
     text.chars()
         .map(|character| character.to_lowercase().next().unwrap_or(character))
         .collect()
@@ -759,43 +780,50 @@ fn starts_word(text: &[char], at: usize) -> bool {
     at == 0 || !text[at - 1].is_alphanumeric()
 }
 
-/// The first position at which `needle` begins a word in `haystack`.
+/// The first position, in bytes, at which `needle` begins a word in `haystack`.
 ///
 /// A word of the query may be cut short — someone typing `wretc` is on their
 /// way to `wretch` and should see the song before they get there — but it has
 /// to *begin* where a word begins. Without that, `he` is found inside `the`
 /// and a two-letter query brings back the whole library.
-fn find_word(haystack: &[char], needle: &[char]) -> Option<usize> {
-    if needle.is_empty() {
-        return None;
+fn find_word(haystack: &str, needle: &str) -> Option<usize> {
+    let first = needle.chars().next()?;
+    let mut from = 0;
+    while let Some(found) = haystack[from..].find(needle) {
+        let at = from + found;
+        let begins = haystack[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|before| !before.is_alphanumeric());
+        if begins {
+            return Some(at);
+        }
+        from = at + first.len_utf8();
     }
-    (0..haystack.len())
-        .find(|start| starts_word(haystack, *start) && haystack[*start..].starts_with(needle))
+    None
 }
 
-/// Looks for every word of the query in `content` and cuts out the passage
-/// around the first of them.
+/// Looks for every word of the query in the text of an element and cuts out the
+/// passage around the first of them.
 ///
 /// Returns the passage and how many of the words were found — all of them, or
 /// nothing: a query is a description of one line, and a text that holds only
 /// half of its words is not that line.
-fn content_match(
-    content: &str,
-    words: &[Vec<char>],
-    sections: &[Section],
-) -> Option<(Excerpt, usize)> {
-    let original: Vec<char> = content.chars().collect();
-    let haystack: Vec<char> = fold(content);
-    debug_assert_eq!(haystack.len(), original.len());
-
-    // Where each word turns up, in characters. One occurrence per word is
-    // enough to place the excerpt; the rest are found again below, inside it.
+fn content_match(indexed: &Indexed, words: &[String]) -> Option<(Excerpt, usize)> {
+    // Where each word turns up. One occurrence per word is enough to place the
+    // excerpt; the rest are found again below, inside it. Most texts are done
+    // with here, which is why nothing is taken apart before.
     let mut hits: Vec<usize> = Vec::with_capacity(words.len());
     for needle in words {
-        hits.push(find_word(&haystack, needle)?);
+        hits.push(find_word(&indexed.folded, needle)?);
     }
-
     let first = hits.into_iter().min()?;
+    let first = indexed.folded[..first].chars().count();
+
+    let content = indexed.text.as_str();
+    let original: Vec<char> = content.chars().collect();
+    let haystack: Vec<char> = indexed.folded.chars().collect();
+    debug_assert_eq!(haystack.len(), original.len());
 
     // The block the hit sits in — the verse, the paragraph — rather than a
     // fixed number of characters either side of it, which cuts lines in half
@@ -817,7 +845,7 @@ fn content_match(
     };
     let cut_before = start > block_start;
     let cut_after = end < block_end;
-    let label = label_at(sections, first);
+    let label = label_at(&indexed.sections, first);
     let excerpt: String = original[start..end].iter().collect();
 
     // Highlight every occurrence of every word that falls inside the excerpt,
@@ -827,11 +855,13 @@ fn content_match(
     let excerpt_lower = &haystack[start..end];
     let mut highlights: Vec<usize> = Vec::new();
     for needle in words {
+        let needle: Vec<char> = needle.chars().collect();
         if needle.is_empty() {
             continue;
         }
         for offset in 0..excerpt_lower.len() {
-            if starts_word(&haystack, start + offset) && excerpt_lower[offset..].starts_with(needle)
+            if starts_word(&haystack, start + offset)
+                && excerpt_lower[offset..].starts_with(&needle)
             {
                 highlights.extend(offset..offset + needle.len());
             }
@@ -871,8 +901,11 @@ pub fn highlight_in_html(html: &str, needles: &[String]) -> String {
     }
 
     let characters: Vec<char> = html.chars().collect();
-    let lowered: Vec<char> = fold(html);
-    let folded: Vec<Vec<char>> = needles.iter().map(|word| fold(word)).collect();
+    let lowered: Vec<char> = fold(html).chars().collect();
+    let folded: Vec<Vec<char>> = needles
+        .iter()
+        .map(|word| fold(word).chars().collect())
+        .collect();
 
     let mut result = String::with_capacity(html.len());
     let mut index = 0;
@@ -925,6 +958,16 @@ mod tests {
             md5_hash: None,
             relative_path: None,
         }
+    }
+
+    /// A search of `content` alone.
+    fn content_match(
+        content: &str,
+        words: &[String],
+        sections: &[Section],
+    ) -> Option<(Excerpt, usize)> {
+        let indexed = Indexed::new(content.to_string(), sections.to_vec(), Vec::new());
+        super::content_match(&indexed, words)
     }
 
     fn song(name: &str, path: &str) -> SourceFile {
@@ -1341,7 +1384,7 @@ mod tests {
     fn a_character_whose_lower_case_is_longer_does_not_shift_the_passage() {
         let content = format!("{} Amazing grace", "İ".repeat(50));
         let content = content.as_str();
-        assert_eq!(fold(content).len(), content.chars().count());
+        assert_eq!(fold(content).chars().count(), content.chars().count());
         assert!(
             content.to_lowercase().chars().count() > content.chars().count(),
             "the fixture no longer reproduces the mismatch"
@@ -1459,7 +1502,7 @@ mod tests {
         invalidate_search_cache();
         refresh_search_cache(std::slice::from_ref(&sf));
 
-        let content = read_source_file_content(&sf);
+        let content = indexed(&sf).map(|indexed| indexed.text.clone());
 
         assert!(content.is_some(), "Markdown content should be cached");
         assert!(
@@ -1476,7 +1519,7 @@ mod tests {
         invalidate_search_cache();
         refresh_search_cache(std::slice::from_ref(&sf));
 
-        let content = read_source_file_content(&sf);
+        let content = indexed(&sf).map(|indexed| indexed.text.clone());
 
         assert!(
             content.is_some(),
@@ -1486,5 +1529,61 @@ mod tests {
             content.unwrap().contains("Page"),
             "Cached PDF content should contain 'Page'"
         );
+    }
+
+    /// A word is looked for at every place, also right behind one that was
+    /// inside another word.
+    #[test]
+    fn a_word_is_found_behind_one_that_only_looks_like_it() {
+        assert_eq!(find_word("anana ana", "ana"), Some(0));
+        assert_eq!(find_word("banana ana", "ana"), Some(7));
+        assert_eq!(find_word("über-äther", "äther"), Some(6));
+        assert_eq!(find_word("xää ä", "ä"), Some(6));
+        assert_eq!(find_word("text", ""), None);
+    }
+
+    #[test]
+    fn a_search_nobody_waits_for_is_given_up() {
+        let library = [song("Lied", "nowhere/Lied.song")];
+        assert!(search_while(&library, "lied", || false).is_none());
+        assert_eq!(
+            search_while(&library, "lied", || true).map(|found| found.len()),
+            Some(1)
+        );
+    }
+
+    /// While the index is being filled a search finds what is in it, and does
+    /// not read the rest itself.
+    #[test]
+    fn a_search_does_not_wait_for_the_index() {
+        let _one_at_a_time = one_search_at_a_time();
+        invalidate_search_cache();
+        let library = [song("Amazing Grace", "testfiles/Amazing Grace.song.yml")];
+
+        let filling = Filling::begin();
+        assert!(search_source_files(&library, "wretch").is_empty());
+        assert_eq!(search_source_files(&library, "amazing").len(), 1);
+
+        let progress = Progress::default();
+        filling.fill(&library, &progress);
+        assert_eq!(search_source_files(&library, "wretch").len(), 1);
+        let now = progress.now().unwrap();
+        assert_eq!((now.done, now.total), (1, 1));
+    }
+
+    /// What is overtaken by a newer scan must not put the old library back.
+    #[test]
+    fn only_the_latest_scan_fills_the_index() {
+        let _one_at_a_time = one_search_at_a_time();
+        invalidate_search_cache();
+        let old = song("Amazing Grace", "testfiles/Amazing Grace.song.yml");
+        let new = file("example", "testfiles/example.md", SourceFileType::Markdown);
+
+        let overtaken = Filling::begin();
+        Filling::begin().fill(std::slice::from_ref(&new), &Progress::default());
+        overtaken.fill(std::slice::from_ref(&old), &Progress::default());
+
+        let map = index().lock().unwrap();
+        assert!(map.contains_key(&new.path) && !map.contains_key(&old.path));
     }
 }

@@ -5,8 +5,9 @@ use crate::components::bible_components::{
 use crate::components::icons::{FaCloud, FaLaptop, Icon, TrebleClef};
 use crate::components::shared_components::{SourceTypeIcon, VideoIcon, element_type_name};
 use crate::components::unsaved_text::may_leave;
-use crate::logic::contexts::{use_library_copies, use_library_loading};
+use crate::logic::contexts::{use_library_copies, use_library_loading, use_library_progress};
 use crate::logic::library::{Place, is_same_element};
+use crate::logic::library_progress::Stage;
 use crate::logic::settings::{SelectionSidebarType, use_settings};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
@@ -70,15 +71,53 @@ pub(crate) fn SourceMark(file: SourceFile) -> Element {
     }
 }
 
-/// Says that the library is still being read, above what is known of it.
+/// How far reading the library is. Moves without saying how far until it is
+/// known how much there is to read.
+#[component]
+pub(crate) fn LibraryProgressBar() -> Element {
+    let progress = use_library_progress();
+    let known = progress().filter(|now| now.total > 0);
+    let label = match progress().map(|now| now.stage) {
+        Some(Stage::Indexing) => t!("selection.library_indexing"),
+        _ => t!("selection.library_loading"),
+    }
+    .to_string();
+
+    rsx! {
+        if let Some(now) = known {
+            progress {
+                class: "library-progress",
+                aria_label: "{label}",
+                value: now.done as f64,
+                max: now.total as f64,
+            }
+        } else {
+            progress { class: "library-progress", aria_label: "{label}" }
+        }
+    }
+}
+
+/// Says that the library is still being read, above what is known of it, and
+/// after that the texts for the search.
 #[component]
 pub(crate) fn LibraryLoadingNotice() -> Element {
     let loading = use_library_loading();
+    let progress = use_library_progress();
+    // Not with every step, or the words would be read out as often.
+    let indexing = use_memo(move || progress().is_some_and(|now| now.stage == Stage::Indexing));
     // Always there, so that a screen reader is told when it gets its words.
     rsx! {
         div { class: "library-loading", role: "status",
             if loading() {
-                span { aria_busy: "true", {t!("selection.library_loading").to_string()} }
+                div { class: "library-loading-notice",
+                    span { aria_busy: "true", {t!("selection.library_loading").to_string()} }
+                    LibraryProgressBar {}
+                }
+            } else if indexing() {
+                div { class: "library-loading-notice",
+                    span { {t!("selection.library_indexing").to_string()} }
+                    LibraryProgressBar {}
+                }
             }
         }
     }
@@ -121,33 +160,117 @@ pub(crate) fn SourceItems(
     }
 
     rsx! {
+        // A list of another kind is another one, and starts at its top. A loop
+        // over the one there is, because a key counts for nothing elsewhere.
+        for kind in [kind] {
+            PlainSourceItems {
+                key: "{kind:?}",
+                kind,
+                source_files,
+                active_detailed_item_id,
+                selected_items,
+                click_action,
+            }
+        }
+    }
+}
+
+/// How many elements of a list are drawn in one go.
+///
+/// A library has thousands of them, and the window stands still for as long as
+/// it takes to draw what it is given. So it is given more than fits on a
+/// screen, and the rest piece by piece, with time to answer in between.
+const DRAWN_AT_ONCE: usize = 200;
+
+/// The elements of a list that shows their names and nothing below them.
+#[component]
+fn PlainSourceItems(
+    kind: SelectionSidebarType,
+    source_files: Signal<Vec<SourceFile>>,
+    active_detailed_item_id: Signal<Option<usize>>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
+    click_action: ItemClickAction,
+) -> Element {
+    let positions = use_memo(move || positions_of(&source_files.read(), kind));
+    let mut drawn: Signal<usize> = use_signal(|| DRAWN_AT_ONCE);
+    let mut drawing = use_signal(|| false);
+    use_effect(move || {
+        if *drawing.peek() || *drawn.peek() >= positions.read().len() {
+            return;
+        }
+        drawing.set(true);
+        spawn(async move {
+            while *drawn.peek() < positions.peek().len() {
+                // Waited for in the page, which is through with the last piece
+                // when it answers: one that is slower than this thread would
+                // otherwise be given more and more and get round to nothing.
+                let _ = document::eval("await new Promise(r => setTimeout(r, 30))").await;
+                drawn += DRAWN_AT_ONCE;
+            }
+            drawing.set(false);
+        });
+    });
+
+    let positions = positions.read();
+    // The open element is scrolled to, so it has to be there.
+    let open = active_detailed_item_id()
+        .and_then(|open| positions.iter().position(|id| *id == open))
+        .map_or(0, |at| at + 1);
+
+    rsx! {
         div {
-            // A list of another kind starts at its top.
-            key: "{kind:?}",
             class: "scrollable-container",
-            for id in positions_of(&source_files.read(), kind) {
-                SourceItem {
-                    key: "{id}",
-                    id,
+            for (index, ids) in positions.chunks(DRAWN_AT_ONCE).enumerate()
+                .take(drawn().max(open).div_ceil(DRAWN_AT_ONCE))
+            {
+                SourceItemsPiece {
+                    key: "{index}",
+                    ids: ids.to_vec(),
+                    kind,
                     source_files,
                     active_detailed_item_id,
                     selected_items,
                     click_action,
-                    // A plain list of names rather than a strip of preview
-                    // frames, as the pictures have. Making a still from a
-                    // video means decoding it, and Cantara decodes no video
-                    // itself — the web view does that, and only for the one
-                    // that is playing.
-                    leading: match kind {
-                        SelectionSidebarType::Videos => Some(rsx! {
-                            span { class: "selected-item-type", VideoIcon {} }
-                        }),
-                        SelectionSidebarType::Presentations => Some(rsx! {
-                            FormatMark { source_files, id }
-                        }),
-                        _ => None,
-                    },
                 }
+            }
+        }
+    }
+}
+
+/// Some of the elements of a list. A component of its own, so that those that
+/// are there are left alone when more are added.
+#[component]
+fn SourceItemsPiece(
+    ids: Vec<usize>,
+    kind: SelectionSidebarType,
+    source_files: Signal<Vec<SourceFile>>,
+    active_detailed_item_id: Signal<Option<usize>>,
+    selected_items: Signal<Vec<SelectedItemRepresentation>>,
+    click_action: ItemClickAction,
+) -> Element {
+    rsx! {
+        for id in ids {
+            SourceItem {
+                key: "{id}",
+                id,
+                source_files,
+                active_detailed_item_id,
+                selected_items,
+                click_action,
+                // A plain list of names rather than a strip of preview
+                // frames, as the pictures have. Making a still from a
+                // video means decoding it, and Cantara decodes no video
+                // itself — the web view does that, and only for the one
+                // that is playing.
+                leading: match kind {
+                    SelectionSidebarType::Videos => Some(rsx! {
+                        span { class: "selected-item-type", VideoIcon {} }
+                    }),
+                    SelectionSidebarType::Presentations => Some(rsx! {
+                        FormatMark { source_files, id }
+                    }),
+                    _ => None,
+                },
             }
         }
     }

@@ -535,6 +535,7 @@ selection:
   file_information: "Informações do ficheiro"
   detail_view: "Vista detalhada..."
   library_loading: "A carregar a biblioteca …"
+  library_indexing: "A preparar a pesquisa …"
   song_options:
     order: "Ordem"
     order_custom: "Ordem personalizada"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "A apresentação está partilhada na rede local"
 search: "Procurar..."
 search.results: "Resultados da pesquisa"
+search.incomplete: "Ainda não foram lidos todos os textos. Podem surgir mais resultados."
+search.more: "Mostrar mais (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Página %{number}"
 settings:

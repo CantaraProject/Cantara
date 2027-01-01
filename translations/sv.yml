@@ -535,6 +535,7 @@ selection:
   file_information: "Filinformation"
   detail_view: "Detaljvy..."
   library_loading: "Läser in biblioteket …"
+  library_indexing: "Förbereder sökningen …"
   song_options:
     order: "Ordning"
     order_custom: "Egen ordning"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Presentationen delas i det lokala nätverket"
 search: "Sök..."
 search.results: "Sökresultat"
+search.incomplete: "Alla texter är inte inlästa än. Fler resultat kan tillkomma."
+search.more: "Visa fler (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Sida %{number}"
 settings:

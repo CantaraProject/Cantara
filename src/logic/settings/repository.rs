@@ -290,7 +290,7 @@ impl RepositoryType {
     ///
     /// Whatever lies on the network is kept on this device as well, and read
     /// from there when the network cannot be reached.
-    pub async fn get_files_async(&self) -> Vec<SourceFile> {
+    pub async fn get_files_async(&self, progress: &Progress) -> Vec<SourceFile> {
         #[cfg(not(target_arch = "wasm32"))]
         use crate::logic::server::cache as server_library;
         #[cfg(target_arch = "wasm32")]
@@ -299,16 +299,16 @@ impl RepositoryType {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             RepositoryType::LocaleFilePath(path_string) => {
-                get_source_files(Path::new(&path_string))
+                get_source_files_in_background(PathBuf::from(path_string), progress).await
             }
             RepositoryType::Server {
                 instance,
                 tenant,
                 library,
                 offline,
-            } => server_library::files_of(*instance, *tenant, *library, *offline).await,
+            } => server_library::files_of(*instance, *tenant, *library, *offline, progress).await,
             _ => match self.download() {
-                Some(download) => downloads::files_of(&download).await,
+                Some(download) => downloads::files_of(&download, progress).await,
                 None => vec![],
             },
         }
@@ -327,7 +327,10 @@ impl RepositoryType {
         {
             match self {
                 RepositoryType::LocaleFilePath(path_string) => {
-                    return count_source_files(Path::new(&path_string));
+                    let folder = PathBuf::from(path_string);
+                    return in_background(move || count_source_files(&folder))
+                        .await
+                        .unwrap_or(0);
                 }
                 RepositoryType::Server {
                     instance, library, ..
@@ -342,14 +345,15 @@ impl RepositoryType {
                     let Some(download) = self.download() else {
                         return 0;
                     };
-                    if let Some(count) = downloads::count(&download) {
+                    let count = in_background(move || downloads::count(&download)).await;
+                    if let Some(count) = count.flatten() {
                         return count;
                     }
                 }
             }
         }
 
-        self.get_files_async().await.len()
+        self.get_files_async(&Progress::default()).await.len()
     }
 
     /// Reads a file from the web VFS by its virtual path.

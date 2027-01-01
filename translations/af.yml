@@ -535,6 +535,7 @@ selection:
   file_information: "Lêerinligting"
   detail_view: "Detailaansig..."
   library_loading: "Laai tans die biblioteek …"
+  library_indexing: "Soektog word voorberei …"
   song_options:
     order: "Volgorde"
     order_custom: "Eie volgorde"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Aanbieding word in die plaaslike netwerk gedeel"
 search: "Soek..."
 search.results: "Soekresultate"
+search.incomplete: "Nog nie alle tekste is gelees nie. Meer resultate kan volg."
+search.more: "Wys meer (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Bladsy %{number}"
 settings:

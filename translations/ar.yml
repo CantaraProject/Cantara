@@ -535,6 +535,7 @@ selection:
   file_information: "معلومات الملف"
   detail_view: "العرض المفصّل..."
   library_loading: "جارٍ تحميل المكتبة …"
+  library_indexing: "جارٍ تحضير البحث …"
   song_options:
     order: "الترتيب"
     order_custom: "ترتيب مخصص"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "العرض مشارَك على الشبكة المحلية"
 search: "بحث..."
 search.results: "نتائج البحث"
+search.incomplete: "لم تُقرأ جميع النصوص بعد. قد تظهر نتائج أخرى."
+search.more: "عرض المزيد (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "الصفحة %{number}"
 settings:

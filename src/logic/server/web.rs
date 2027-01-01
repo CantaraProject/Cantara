@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::{ClientError, ServerItem, client_for, remember_item};
+use crate::logic::library_progress::Progress;
 use crate::logic::settings::RepositoryType;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::web_database;
@@ -137,6 +138,7 @@ pub async fn files_of(
     tenant: Uuid,
     library: Uuid,
     offline: bool,
+    _progress: &Progress,
 ) -> Vec<SourceFile> {
     let Some(client) = client_for(instance) else {
         return Vec::new();

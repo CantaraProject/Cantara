@@ -535,6 +535,7 @@ selection:
   file_information: "फ़ाइल की जानकारी"
   detail_view: "विस्तृत दृश्य..."
   library_loading: "लाइब्रेरी लोड हो रही है …"
+  library_indexing: "खोज तैयार की जा रही है …"
   song_options:
     order: "क्रम"
     order_custom: "अपना क्रम"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "प्रस्तुति स्थानीय नेटवर्क में साझा की जा रही है"
 search: "खोजें..."
 search.results: "खोज के परिणाम"
+search.incomplete: "अभी सभी पाठ नहीं पढ़े गए हैं। और परिणाम आ सकते हैं।"
+search.more: "और दिखाएँ (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "पृष्ठ %{number}"
 settings:

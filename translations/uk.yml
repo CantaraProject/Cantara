@@ -535,6 +535,7 @@ selection:
   file_information: "Відомості про файл"
   detail_view: "Детальний перегляд..."
   library_loading: "Завантаження бібліотеки …"
+  library_indexing: "Підготовка пошуку …"
   song_options:
     order: "Порядок"
     order_custom: "Власний порядок"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Презентація доступна в локальній мережі"
 search: "Пошук..."
 search.results: "Результати пошуку"
+search.incomplete: "Ще не всі тексти прочитано. Можуть з'явитися нові результати."
+search.more: "Показати ще (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Сторінка %{number}"
 settings:

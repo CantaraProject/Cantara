@@ -535,6 +535,7 @@ selection:
   file_information: "Informasi berkas"
   detail_view: "Tampilan rinci..."
   library_loading: "Memuat pustaka …"
+  library_indexing: "Menyiapkan pencarian …"
   song_options:
     order: "Urutan"
     order_custom: "Urutan khusus"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Presentasi dibagikan di jaringan lokal"
 search: "Cari..."
 search.results: "Hasil pencarian"
+search.incomplete: "Belum semua teks dibaca. Hasil lain mungkin menyusul."
+search.more: "Tampilkan lebih banyak (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Halaman %{number}"
 settings:

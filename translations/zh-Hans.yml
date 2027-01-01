@@ -535,6 +535,7 @@ selection:
   file_information: "文件信息"
   detail_view: "详细视图..."
   library_loading: "正在加载资料库 …"
+  library_indexing: "正在准备搜索 …"
   song_options:
     order: "顺序"
     order_custom: "自定义顺序"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "演示正在本地网络中分享"
 search: "搜索..."
 search.results: "搜索结果"
+search.incomplete: "尚未读取全部文本，可能还会有更多结果。"
+search.more: "显示更多 (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "第 %{number} 页"
 settings:

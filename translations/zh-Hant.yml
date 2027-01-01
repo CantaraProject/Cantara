@@ -535,6 +535,7 @@ selection:
   file_information: "檔案資訊"
   detail_view: "詳細檢視..."
   library_loading: "正在載入資料庫 …"
+  library_indexing: "正在準備搜尋 …"
   song_options:
     order: "順序"
     order_custom: "自訂順序"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "簡報正在區域網路中分享"
 search: "搜尋..."
 search.results: "搜尋結果"
+search.incomplete: "尚未讀取全部文字，可能還會有更多結果。"
+search.more: "顯示更多 (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "第 %{number} 頁"
 settings:

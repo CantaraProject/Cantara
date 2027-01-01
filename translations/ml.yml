@@ -535,6 +535,7 @@ selection:
   file_information: "ഫയൽ വിവരങ്ങൾ"
   detail_view: "വിശദമായ കാഴ്ച..."
   library_loading: "ലൈബ്രറി ലോഡ് ചെയ്യുന്നു …"
+  library_indexing: "തിരയൽ തയ്യാറാക്കുന്നു …"
   song_options:
     order: "ക്രമം"
     order_custom: "സ്വന്തം ക്രമം"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "അവതരണം പ്രാദേശിക നെറ്റ്‌വർക്കിൽ പങ്കിടുന്നു"
 search: "തിരയുക..."
 search.results: "തിരയൽ ഫലങ്ങൾ"
+search.incomplete: "എല്ലാ പാഠങ്ങളും ഇതുവരെ വായിച്ചിട്ടില്ല. കൂടുതൽ ഫലങ്ങൾ വന്നേക്കാം."
+search.more: "കൂടുതൽ കാണിക്കുക (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "പേജ് %{number}"
 settings:

@@ -535,6 +535,7 @@ selection:
   file_information: "Filinformasjon"
   detail_view: "Detaljvisning..."
   library_loading: "Laster biblioteket …"
+  library_indexing: "Forbereder søket …"
   song_options:
     order: "Rekkefølge"
     order_custom: "Egendefinert rekkefølge"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Presentasjonen deles i det lokale nettverket"
 search: "Søk..."
 search.results: "Søkeresultater"
+search.incomplete: "Ikke alle tekster er lest ennå. Det kan komme flere resultater."
+search.more: "Vis flere (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Side %{number}"
 settings:
