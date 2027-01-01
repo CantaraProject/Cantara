@@ -339,6 +339,8 @@ fn main() {
     fn launch_app() {
         #[cfg(feature = "network")]
         logic::console_events::pool();
+        #[cfg(target_arch = "wasm32")]
+        logic::web_address::remember();
         dioxus::launch(App);
     }
 
