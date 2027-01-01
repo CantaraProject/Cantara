@@ -156,6 +156,9 @@ selection:
   library_loading:
     en: Loading the library …
     de: Bibliothek wird geladen …
+  library_indexing:
+    en: Preparing the search …
+    de: Suche wird vorbereitet …
   song_options:
     order:
       en: Order
@@ -721,6 +724,12 @@ search:
   results:
     en: Search Results
     de: Suchergebnisse
+  incomplete:
+    en: Not all texts have been read yet. More results may follow.
+    de: Noch sind nicht alle Texte eingelesen. Es können weitere Treffer dazukommen.
+  more:
+    en: "Show more (%{count})"
+    de: "Mehr anzeigen (%{count})"
   result_number:
     en: "Alt+%{number}"
     de: "Alt+%{number}"

@@ -14,6 +14,7 @@
 use dioxus::prelude::*;
 
 use super::library::CopyIndex;
+use super::library_progress::Snapshot;
 use super::sourcefiles::SourceFile;
 use super::states::{RunningPresentation, SelectedItemRepresentation};
 
@@ -59,6 +60,16 @@ pub struct LibraryLoading(pub Signal<bool>);
 /// Whether the library is being read.
 pub fn use_library_loading() -> Signal<bool> {
     use_context::<LibraryLoading>().0
+}
+
+/// How far reading the library is, for a view to show: first the library, then
+/// its texts for the search. `None` while nothing is being read.
+#[derive(Clone, Copy)]
+pub struct LibraryProgress(pub Signal<Option<Snapshot>>);
+
+/// How far reading the library is.
+pub fn use_library_progress() -> Signal<Option<Snapshot>> {
+    use_context::<LibraryProgress>().0
 }
 
 /// The running order: what has been chosen for the next presentation.

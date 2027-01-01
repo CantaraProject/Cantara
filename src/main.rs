@@ -242,6 +242,12 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("library") {
                 logic::library_check::run();
             }
+            // With `responsive`, a large library is read and searched in it —
+            // see [`logic::responsive_check`].
+            if arguments.get(2).map(String::as_str) == Some("responsive") {
+                let songs = arguments.get(3).and_then(|songs| songs.parse().ok());
+                logic::responsive_check::run(songs);
+            }
             // With `stress`, the program is started for the test in
             // `tests/stress/` to operate — see [`logic::stress`].
             if arguments.get(2).map(String::as_str) == Some("stress") {
@@ -419,6 +425,8 @@ fn App() -> Element {
         use_context_provider(|| logic::contexts::LibraryCopies(Signal::default())).0;
     let library_loading =
         use_context_provider(|| logic::contexts::LibraryLoading(Signal::new(true))).0;
+    let library_progress =
+        use_context_provider(|| logic::contexts::LibraryProgress(Signal::new(None))).0;
     let selected_items: Signal<Vec<SelectedItemRepresentation>> =
         use_context_provider(|| logic::contexts::SelectedItems(Signal::new(vec![]))).0;
 
@@ -476,6 +484,7 @@ fn App() -> Element {
         source_files,
         library_copies,
         library_loading,
+        library_progress,
         library_refresh,
     );
 

@@ -535,6 +535,7 @@ selection:
   file_information: "מידע על הקובץ"
   detail_view: "תצוגה מפורטת..."
   library_loading: "בטעינת הספרייה …"
+  library_indexing: "החיפוש בהכנה …"
   song_options:
     order: "סדר"
     order_custom: "סדר מותאם אישית"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "המצגת משותפת ברשת המקומית"
 search: "חיפוש..."
 search.results: "תוצאות החיפוש"
+search.incomplete: "עדיין לא נקראו כל הטקסטים. ייתכן שיתווספו תוצאות."
+search.more: "הצגת עוד (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "עמוד %{number}"
 settings:

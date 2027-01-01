@@ -2,6 +2,8 @@
 
 use crate::logic::css::{CssFontFamily, CssString};
 use crate::logic::library::{LibraryCopy, Origin};
+use crate::logic::library_progress::Progress;
+use crate::logic::parallel::in_background;
 use crate::logic::reorder;
 use crate::logic::sourcefiles::{ImageSourceFile, SourceFile, SourceFileType, read_source_file};
 use crate::logic::tag_mapping::TagMapping;
@@ -9,15 +11,13 @@ use std::collections::{BTreeMap, HashSet};
 // The directory scan and the paths it works on exist on the desktop only; the
 // web build reads its repositories from an in-memory VFS instead.
 #[cfg(not(target_arch = "wasm32"))]
-use crate::logic::sourcefiles::{count_source_files, get_source_files};
+use crate::logic::sourcefiles::{count_source_files, get_source_files_in_background};
 // `Path` goes with the directory scan above and so is desktop-only; `PathBuf`
 // is not — `repository_folder` hands one back on every target.
 use dioxus::prelude::*;
 use rgb::*;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::Path;
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{fs, io};
@@ -723,32 +723,50 @@ impl Settings {
     /// depend on just those: the scan reads every file to fingerprint it and
     /// parses every PDF for the search cache, so it must not be triggered by an
     /// unrelated setting.
-    pub async fn library_of_async(repositories: &[Repository]) -> Vec<LibraryCopy> {
-        let mut copies: Vec<LibraryCopy> = vec![];
-
+    ///
+    /// The reading itself happens on other threads: this is awaited by the
+    /// window, which has to go on answering. `progress` is told how far it is.
+    pub async fn library_of_async(
+        repositories: &[Repository],
+        progress: &Progress,
+    ) -> Vec<LibraryCopy> {
+        let mut found: Vec<(Origin, Vec<SourceFile>)> = vec![];
         for repository in repositories {
-            let mut files = repository.repository_type.get_files_async().await;
-            // In a fixed order: the web build keeps its files in a hash map.
-            files.sort();
-            let origin = Origin::of(repository);
-            copies.extend(files.into_iter().map(|mut file| {
-                // The index of a server says what the server has. A change
-                // that has not arrived there yet makes the file here differ
-                // from that.
-                let path = file.path.to_string_lossy();
-                if crate::logic::server::pending::state_of(&path).is_some()
-                    && let Ok(content) = read_source_file(&file)
-                {
-                    file.md5_hash = Some(format!("{:x}", md5::compute(content.as_bytes())));
-                }
-                LibraryCopy::new(file, origin.clone())
-            }));
+            let files = repository.repository_type.get_files_async(progress).await;
+            found.push((Origin::of(repository), files));
         }
         // The translations of the Bible that belong to no repository.
-        copies.extend(crate::logic::bible::own::copies().await);
-        crate::logic::library::identify(&mut copies);
+        let own_bibles = crate::logic::bible::own::copies().await;
 
-        copies
+        let progress = progress.clone();
+        let copies = in_background(move || {
+            let mut copies: Vec<LibraryCopy> = vec![];
+            for (origin, mut files) in found {
+                // In a fixed order: the web build keeps its files in a hash map.
+                files.sort();
+                copies.extend(files.into_iter().map(|mut file| {
+                    // The index of a server says what the server has. A change
+                    // that has not arrived there yet makes the file here differ
+                    // from that.
+                    let path = file.path.to_string_lossy();
+                    if crate::logic::server::pending::state_of(&path).is_some()
+                        && let Ok(content) = read_source_file(&file)
+                    {
+                        file.md5_hash = Some(format!("{:x}", md5::compute(content.as_bytes())));
+                    }
+                    LibraryCopy::new(file, origin.clone())
+                }));
+            }
+            copies.extend(own_bibles);
+            crate::logic::library::identify_counted(&mut copies, &progress);
+            copies
+        })
+        .await;
+
+        copies.unwrap_or_else(|| {
+            log::error!("the files of the library could not be compared");
+            vec![]
+        })
     }
 
     /// Ensures that at least one presentation design exists.

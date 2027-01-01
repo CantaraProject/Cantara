@@ -8,6 +8,10 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::library_progress::Progress;
+#[cfg(not(target_arch = "wasm32"))]
+use super::parallel::{in_background, map_beside_the_window};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -308,7 +312,7 @@ pub struct SourceFile {
     pub relative_path: Option<String>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 /// This function will get all source files in a given directory which can be imported and used by Cantara
 ///
 /// # Parameters
@@ -321,14 +325,43 @@ pub struct SourceFile {
 /// # Hint
 /// To prevent infinitive recursion (e.g. if there are symbolic links causing a loop) the maximum depth for recursive search is determined by [MAX_DEPTH].
 pub fn get_source_files(start_dir: &Path) -> Vec<SourceFile> {
+    get_source_files_counted(start_dir, &Progress::default())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Every file below `start_dir` that Cantara can use, each listed once, with its
+/// fingerprint. Read on a thread of its own, for everything that runs in
+/// the window: a large folder on a slow disk takes many seconds to read.
+pub async fn get_source_files_in_background(
+    start_dir: PathBuf,
+    progress: &Progress,
+) -> Vec<SourceFile> {
+    let progress = progress.clone();
+    in_background(move || get_source_files_counted(&start_dir, &progress))
+        .await
+        .unwrap_or_else(|| {
+            log::error!("a folder of the library could not be read");
+            Vec::new()
+        })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Counts two steps for each file and does the first of them. The second is
+/// [`crate::logic::library::identify`]'s, which reads the songs again.
+fn get_source_files_counted(start_dir: &Path, progress: &Progress) -> Vec<SourceFile> {
     let paths = find_supported_files(start_dir);
+    progress.expect(2 * paths.len());
 
     // Fingerprinting is what makes a scan expensive — a file that is
     // fingerprinted is read from beginning to end — and each file's
     // fingerprint is independent of the others, so they are computed a handful
     // at a time. Everything else here is string work on names that are already
     // in memory.
-    let hashes = crate::logic::parallel::map_parallel(&paths, |path| fingerprint(path));
+    let hashes = map_beside_the_window(&paths, |path| {
+        let hash = fingerprint(path);
+        progress.step();
+        hash
+    });
 
     paths
         .into_iter()
@@ -352,7 +385,7 @@ pub fn get_source_files(start_dir: &Path) -> Vec<SourceFile> {
 /// How many files below `start_dir` Cantara can read.
 ///
 /// Nothing but the names is looked at, which is what the settings page needs
-/// to say how large a repository is. Going through [`get_source_files`] for
+/// to say how large a repository is. Going through the whole scan for
 /// that read and hashed every file in the library — including videos and
 /// scanned PDFs — every time the page was drawn.
 pub fn count_source_files(start_dir: &Path) -> usize {

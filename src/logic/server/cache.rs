@@ -16,11 +16,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use cantara_api::LibraryIndex;
+use cantara_api::{IndexEntry, LibraryIndex};
 use uuid::Uuid;
 
 use super::{Client, ServerItem, client_for, display_name, remember_item};
 use crate::logic::disk_cache;
+use crate::logic::library_progress::Progress;
+use crate::logic::parallel::in_background;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 
 /// How long a version nothing refers to any more is kept.
@@ -157,38 +159,19 @@ fn collect_garbage(dir: &Path, index: &LibraryIndex, offline: bool) {
     }
 }
 
-/// The files of a server library: brought up to date where the server can be
-/// reached, from the cache where it cannot.
-pub async fn files_of(
-    instance: Uuid,
-    tenant: Uuid,
-    library: Uuid,
-    offline: bool,
-) -> Vec<SourceFile> {
-    let Some(dir) = library_dir(instance, library) else {
-        return Vec::new();
-    };
-    let mut index = disk_cache::read_index::<LibraryIndex>(&dir);
-    let client = client_for(instance);
+/// An element of a library, and the file that is to be it here.
+struct Listed {
+    entry: IndexEntry,
+    file_type: SourceFileType,
+    version: Uuid,
+    path: PathBuf,
+    is_there: bool,
+}
 
-    if let Some(client) = &client {
-        match client
-            .index(tenant, library, index.as_ref().map(|index| index.revision))
-            .await
-        {
-            Ok(answer) => {
-                let merged = merge(index.take(), answer);
-                disk_cache::write_index(&dir, &merged);
-                index = Some(merged);
-            }
-            Err(error) => log::warn!("{}: {error}; using what is cached", client.base()),
-        }
-    }
-    let Some(index) = index else {
-        return Vec::new();
-    };
-
-    let mut files = Vec::with_capacity(index.entries.len());
+/// What `index` lists, and which of it lies here already. Asks the disk about
+/// every file, which for a large library is nothing to do in the window.
+fn listed_files(dir: &Path, instance: Uuid, index: &LibraryIndex) -> Vec<Listed> {
+    let mut listed = Vec::with_capacity(index.entries.len());
     for entry in &index.entries {
         let Some(file_type) = SourceFileType::of(&entry.file_name) else {
             continue;
@@ -210,10 +193,77 @@ pub async fn files_of(
             },
             |change| PathBuf::from(change.path),
         );
+        listed.push(Listed {
+            is_there: path.exists(),
+            entry: entry.clone(),
+            file_type,
+            version,
+            path,
+        });
+    }
+    listed
+}
+
+/// The files of a server library: brought up to date where the server can be
+/// reached, from the cache where it cannot.
+pub async fn files_of(
+    instance: Uuid,
+    tenant: Uuid,
+    library: Uuid,
+    offline: bool,
+    progress: &Progress,
+) -> Vec<SourceFile> {
+    let Some(dir) = library_dir(instance, library) else {
+        return Vec::new();
+    };
+    let kept = dir.clone();
+    let mut index = in_background(move || disk_cache::read_index::<LibraryIndex>(&kept))
+        .await
+        .flatten();
+    let client = client_for(instance);
+
+    if let Some(client) = &client {
+        match client
+            .index(tenant, library, index.as_ref().map(|index| index.revision))
+            .await
+        {
+            Ok(answer) => {
+                let merged = merge(index.take(), answer);
+                disk_cache::write_index(&dir, &merged);
+                index = Some(merged);
+            }
+            Err(error) => log::warn!("{}: {error}; using what is cached", client.base()),
+        }
+    }
+    let Some(index) = index else {
+        return Vec::new();
+    };
+
+    let folder = dir.clone();
+    let Some((index, listed)) = in_background(move || {
+        let listed = listed_files(&folder, instance, &index);
+        (index, listed)
+    })
+    .await
+    else {
+        return Vec::new();
+    };
+    progress.expect(2 * listed.len());
+
+    let mut files = Vec::with_capacity(listed.len());
+    for listed in listed {
+        progress.step();
+        let Listed {
+            entry,
+            file_type,
+            version,
+            path,
+            is_there,
+        } = listed;
         // A picture, a PDF or a video of a library that is not kept whole is
         // listed, and fetched when it is first used — see `ensure_local`.
         let lazy = !offline && !entry.kind.is_text();
-        if lazy && !path.exists() {
+        if lazy && !is_there {
             super::remember_lazy(
                 &path.to_string_lossy(),
                 super::Lazy {
@@ -223,7 +273,7 @@ pub async fn files_of(
                     sha256: entry.sha256.clone(),
                 },
             );
-        } else if !path.exists() {
+        } else if !is_there {
             let Some(client) = &client else { continue };
             if let Err(error) = download(client, tenant, entry.version, &entry.sha256, &path).await
             {
@@ -249,7 +299,7 @@ pub async fn files_of(
             relative_path: Some(entry.relative_path.clone()),
         });
     }
-    collect_garbage(&dir, &index, offline);
+    in_background(move || collect_garbage(&dir, &index, offline)).await;
     files
 }
 
@@ -297,7 +347,7 @@ pub fn cached_count(instance: Uuid, library: Uuid) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cantara_api::{IndexEntry, ItemKind};
+    use cantara_api::ItemKind;
 
     fn entry(lineage: u128, version: u128, path: &str) -> IndexEntry {
         IndexEntry {

@@ -25,8 +25,10 @@ use zip::ZipArchive;
 use super::{Download, unpack};
 use crate::logic::archive::Limits;
 use crate::logic::disk_cache;
+use crate::logic::library_progress::Progress;
+use crate::logic::parallel::in_background;
 use crate::logic::settings::http_client_builder;
-use crate::logic::sourcefiles::{SourceFile, count_source_files, get_source_files};
+use crate::logic::sourcefiles::{SourceFile, count_source_files, get_source_files_in_background};
 
 /// How long to wait for the next piece of an archive. GitHub puts it together
 /// when it is asked for, which takes a while for a large repository.
@@ -87,14 +89,14 @@ fn kept(dir: &Path) -> Option<Index> {
 
 /// The files of a downloaded repository: brought up to date where the network
 /// can be reached, from the cache where it cannot.
-pub async fn files_of(download: &Download) -> Vec<SourceFile> {
+pub async fn files_of(download: &Download, progress: &Progress) -> Vec<SourceFile> {
     match directory(download) {
-        Some(dir) => files_in(&dir, download).await,
+        Some(dir) => files_in(&dir, download, progress).await,
         None => Vec::new(),
     }
 }
 
-async fn files_in(dir: &Path, download: &Download) -> Vec<SourceFile> {
+async fn files_in(dir: &Path, download: &Download, progress: &Progress) -> Vec<SourceFile> {
     let mut index = kept(dir);
     if index.is_none() || !is_up_to_date(dir) {
         match update(dir, download, index.as_ref()).await {
@@ -105,9 +107,12 @@ async fn files_in(dir: &Path, download: &Download) -> Vec<SourceFile> {
             Err(error) => log::warn!("{}: {error}; using what is cached", download.key),
         }
     }
-    index.map_or_else(Vec::new, |index| {
-        get_source_files(&version_dir(dir, &index.version))
-    })
+    match index {
+        Some(index) => {
+            get_source_files_in_background(version_dir(dir, &index.version), progress).await
+        }
+        None => Vec::new(),
+    }
 }
 
 /// How many files the cached copy of a repository holds, without asking the
@@ -174,7 +179,10 @@ async fn update(dir: &Path, download: &Download, known: Option<&Index>) -> Resul
     let target = version_dir(dir, &version);
     if !target.is_dir() {
         let unpacked = temporary.path().join("files");
-        unpack_into(&archive, &unpacked)?;
+        let destination = unpacked.clone();
+        in_background(move || unpack_into(&archive, &destination))
+            .await
+            .unwrap_or_else(|| Err("the archive could not be unpacked".to_string()))?;
         std::fs::rename(&unpacked, &target).map_err(|error| error.to_string())?;
     }
 
@@ -191,7 +199,8 @@ async fn update(dir: &Path, download: &Download, known: Option<&Index>) -> Resul
         etag,
     };
     disk_cache::write_index(dir, &index);
-    collect_garbage(&versions, &index);
+    let kept = index.clone();
+    in_background(move || collect_garbage(&versions, &kept)).await;
     Ok(index)
 }
 
@@ -323,7 +332,7 @@ mod tests {
     }
 
     async fn names_in(dir: &Path, download: &Download) -> Vec<String> {
-        let mut names: Vec<String> = files_in(dir, download)
+        let mut names: Vec<String> = files_in(dir, download, &Progress::default())
             .await
             .into_iter()
             .filter_map(|file| file.relative_path)

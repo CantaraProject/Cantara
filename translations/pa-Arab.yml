@@ -535,6 +535,7 @@ selection:
   file_information: "فائل دی جانکاری"
   detail_view: "تفصیلی منظر..."
   library_loading: "لائبریری لوڈ ہو رہی اے …"
+  library_indexing: "کھوج تیار ہو رہی اے …"
   song_options:
     order: "ترتیب"
     order_custom: "اپنی ترتیب"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "پیشکاری مقامی نیٹ ورک وچ سانجھی کیتی جا رہی اے"
 search: "لبھو..."
 search.results: "لبھت دے نتیجے"
+search.incomplete: "اجے ساریاں لکھتاں نہیں پڑھیاں گئیاں۔ ہور نتیجے آ سکدے نیں۔"
+search.more: "ہور وکھاؤ (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "صفحہ %{number}"
 settings:

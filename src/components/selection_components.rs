@@ -2,6 +2,7 @@
 //!
 //! Internal structure:
 //! - `search_ui`: search input and result rendering
+//! - `library_search`: searching while somebody types
 //! - `source_items`: source lists, detail modal, and drop-file ingestion
 //! - `selected_list`: selected item list and reordering UI
 //! - `sidebar`: source-category sidebar and ordering
@@ -13,6 +14,7 @@ mod element_menu;
 pub(crate) mod export_ui;
 mod import_elements;
 mod import_ui;
+pub(crate) mod library_search;
 pub(crate) mod presentation_options;
 pub(crate) mod search_ui;
 mod selected_list;
@@ -22,6 +24,7 @@ pub(crate) mod source_items;
 
 use self::element_menu::{ElementMenu, ElementMenuHost};
 use self::export_ui::ExportMenu;
+use self::library_search::use_library_search;
 use self::presentation_options::PresentationOptions;
 use self::search_ui::{ResultPicker, SearchInput, SearchResults};
 use self::selected_list::SelectedItems;
@@ -37,7 +40,6 @@ use crate::logic::contexts::use_shared_presentations;
 use crate::logic::contexts::use_source_files;
 use crate::logic::export::{ExportError, ExportFormat, ExportedFile, song_from_content};
 use crate::logic::presentation::{self, PresentationPlan};
-use crate::logic::search::{SearchResult, search_source_files};
 use crate::logic::settings::SelectionSidebarType;
 use crate::logic::settings::Settings;
 use crate::logic::settings::use_settings;
@@ -93,13 +95,9 @@ pub fn Selection() -> Element {
 
     let source_files: Signal<Vec<SourceFile>> = use_source_files();
     let selected_items: Signal<Vec<SelectedItemRepresentation>> = use_selected_items();
-    let LibrarySearch {
-        query: filter_string,
-        results: search_results,
-        open: mut search_open,
-        active: active_result,
-    } = use_library_search(source_files);
-    let remote = crate::components::remote_offers::use_remote_search(filter_string);
+    let search = use_library_search(source_files);
+    let mut search_open = search.open;
+    let remote = crate::components::remote_offers::use_remote_search(search.query);
     let active_selected_item_id: Signal<Option<usize>> = use_signal(|| None);
     let active_detailed_item_id: Signal<Option<usize>> = use_signal(|| None);
     // Shared with the detail view and kept across mounts — see
@@ -126,9 +124,8 @@ pub fn Selection() -> Element {
     // The one way a hit is taken, whether it was clicked, pressed Enter on or
     // named by its shortcut.
     let picker = ResultPicker {
-        results: search_results,
+        search,
         remote,
-        query: filter_string,
         action: ItemClickAction::AddToSelection,
         selected_items,
         source_files,
@@ -197,25 +194,22 @@ pub fn Selection() -> Element {
                     return;
                 };
                 let index = if digit == 0 { 9 } else { (digit as usize) - 1 };
-                if index >= picker.count() {
+                if !picker.take_typed(index) {
                     return;
                 }
-                picker.take(index);
                 event.prevent_default();
                 event.stop_propagation();
             },
             header { class: "top-bar no-padding",
                 SearchInput {
-                    input_signal: filter_string,
                     element_signal: input_element_signal,
                     picker,
-                    active_result,
                 }
 
                 // Inside the bar, so that the list can be hung off its bottom
                 // edge rather than off a guess at how tall it is.
                 if search_visible() {
-                    SearchResults { picker, active_result }
+                    SearchResults { picker }
                 }
             }
 
@@ -469,46 +463,6 @@ pub fn Selection() -> Element {
         if show_export_menu() {
             ExportMenu { show_export_menu, selected_items }
         }
-    }
-}
-
-/// The library search: what is typed, what it finds, and which hit the keyboard is on, so that Enter takes one without
-/// a click.
-struct LibrarySearch {
-    query: Signal<String>,
-    results: Signal<Vec<SearchResult>>,
-    /// Whether what is found is shown, which it is until somebody clicks
-    /// beside it, and again when the search changes.
-    open: Signal<bool>,
-    active: Signal<usize>,
-}
-
-/// Searches the library whenever the query changes.
-fn use_library_search(source_files: Signal<Vec<SourceFile>>) -> LibrarySearch {
-    let filter_string: Signal<String> = use_signal(|| "".to_string());
-    let mut search_results: Signal<Vec<SearchResult>> = use_signal(Vec::new);
-    let mut search_open: Signal<bool> = use_signal(|| false);
-    let mut active_result: Signal<usize> = use_signal(|| 0);
-
-    use_effect(move || {
-        let query = filter_string.read().clone();
-        // A changed query is a different list, so the keyboard starts at its
-        // best hit again — which is what lets a search just typed be taken with
-        // Enter alone.
-        active_result.set(0);
-        search_open.set(!query.is_empty());
-        if !query.is_empty() {
-            search_results.set(search_source_files(&source_files.read(), &query));
-        } else {
-            search_results.set(Vec::new());
-        }
-    });
-
-    LibrarySearch {
-        query: filter_string,
-        results: search_results,
-        open: search_open,
-        active: active_result,
     }
 }
 

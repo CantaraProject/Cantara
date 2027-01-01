@@ -535,6 +535,7 @@ selection:
   file_information: "Tiedoston tiedot"
   detail_view: "Yksityiskohdat..."
   library_loading: "Ladataan kirjastoa …"
+  library_indexing: "Valmistellaan hakua …"
   song_options:
     order: "Järjestys"
     order_custom: "Oma järjestys"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Esitys on jaettu lähiverkossa"
 search: "Hae..."
 search.results: "Hakutulokset"
+search.incomplete: "Kaikkia tekstejä ei ole vielä luettu. Tuloksia voi tulla lisää."
+search.more: "Näytä lisää (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Sivu %{number}"
 settings:

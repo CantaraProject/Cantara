@@ -740,6 +740,32 @@ body {
  *
  * `100%` is the bar's height, so the list runs from there to the bottom of the
  * window. */
+/* On the bottom edge of the bar, over its border, so that nothing moves. Only
+   after a moment: most searches are through before. */
+.search-busy {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    margin: 0;
+    border-radius: 0;
+    animation: start-notice 0.15s 0.25s backwards;
+}
+
+.search-busy:indeterminate {
+    animation:
+        start-notice 0.15s 0.25s backwards,
+        progress-indeterminate 1s linear infinite;
+}
+
+.search-note {
+    margin: 0 0 0.5rem;
+    font-size: 0.85em;
+}
+
+.search-more {
+    margin: 0.75rem 0;
+}
+
 .search-results {
     position: absolute;
     z-index: 1000;
@@ -2524,15 +2550,22 @@ body {
     pointer-events: none;
 }
 
-.library-loading span {
+.library-loading-notice {
     display: inline-block;
     margin: 0.5rem;
     padding: 0.35rem 0.9rem;
-    border-radius: 999px;
+    border-radius: 0.9rem;
     background: var(--pico-primary-background);
     color: var(--pico-primary-inverse);
     font-size: 0.85em;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.library-loading-notice .library-progress {
+    height: 0.3rem;
+    margin: 0.3rem 0 0.15rem;
+    --pico-progress-background-color: color-mix(in srgb, var(--pico-primary-inverse) 30%, transparent);
+    --pico-progress-color: var(--pico-primary-inverse);
 }
 
 .pdf-pages-problem {

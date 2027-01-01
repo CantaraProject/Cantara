@@ -743,6 +743,9 @@ fn RepositorySettings() -> Element {
                 }
             }
         }
+        if refreshing() {
+            crate::components::selection_components::source_items::LibraryProgressBar {}
+        }
     }
 }
 

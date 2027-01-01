@@ -535,6 +535,7 @@ selection:
   file_information: "파일 정보"
   detail_view: "상세 보기..."
   library_loading: "라이브러리를 불러오는 중 …"
+  library_indexing: "검색을 준비하는 중 …"
   song_options:
     order: "순서"
     order_custom: "사용자 지정 순서"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "프레젠테이션을 로컬 네트워크에서 공유하는 중"
 search: "검색..."
 search.results: "검색 결과"
+search.incomplete: "아직 모든 텍스트를 읽지 않았습니다. 결과가 더 추가될 수 있습니다."
+search.more: "더 보기 (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "%{number}쪽"
 settings:

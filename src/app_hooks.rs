@@ -7,6 +7,8 @@
 
 use crate::logic;
 use crate::logic::library::{self, CopyIndex};
+use crate::logic::library_progress::{Progress, Snapshot};
+use crate::logic::parallel::in_background;
 use crate::logic::states::{LibraryRefresh, RunningPresentation, SelectedItemRepresentation};
 use crate::logic::{settings::Settings, sourcefiles::SourceFile};
 use dioxus::prelude::*;
@@ -488,6 +490,7 @@ pub fn use_library_scan(
     mut source_files: Signal<Vec<SourceFile>>,
     mut library_copies: Signal<CopyIndex>,
     mut library_loading: Signal<bool>,
+    mut library_progress: Signal<Option<Snapshot>>,
     library_refresh: LibraryRefresh,
 ) {
     // Read the library here rather than in a view. Loaded by the selection
@@ -519,10 +522,18 @@ pub fn use_library_scan(
         scan_generation.set(generation);
         library_loading.set(true);
 
+        let progress = Progress::default();
+        spawn(show_progress(
+            progress.clone(),
+            library_progress,
+            move || *scan_generation.peek() == generation,
+        ));
+
         spawn(async move {
             let (files, mut copies) = loop {
                 let edits = library_copies.peek().edits;
-                let found = Settings::library_of_async(&repositories).await;
+                let found = Settings::library_of_async(&repositories, &progress).await;
+                let grouped = in_background(move || library::group(found)).await;
                 if *scan_generation.peek() != generation {
                     return;
                 }
@@ -530,10 +541,17 @@ pub fn use_library_scan(
                 // been read before the change, and what is the same element
                 // would be decided by what is no longer in it.
                 if library_copies.peek().edits == edits {
-                    break library::group(found);
+                    break grouped.unwrap_or_else(|| {
+                        log::error!("the library could not be put together");
+                        Default::default()
+                    });
                 }
             };
             copies.edits = library_copies.peek().edits;
+            // Before anybody can search for what is new.
+            let filling = crate::logic::search::Filling::begin();
+            progress.begin_indexing();
+            library_progress.set(None);
             library_copies.set(copies);
             source_files.set(files.clone());
             library_loading.set(false);
@@ -550,14 +568,36 @@ pub fn use_library_scan(
                     .collect(),
             );
 
-            #[cfg(not(target_arch = "wasm32"))]
-            std::thread::spawn(move || {
-                crate::logic::search::refresh_search_cache(&files);
-            });
-            #[cfg(target_arch = "wasm32")]
-            crate::logic::search::refresh_search_cache(&files);
+            let counted = progress.clone();
+            in_background(move || filling.fill(&files, &counted)).await;
+            progress.finish();
+            if *scan_generation.peek() == generation {
+                library_progress.set(None);
+            }
         });
     });
+}
+
+/// Tells the views how far a scan is, a few times a second and until it is over
+/// or `is_current` no longer. What is done sooner than that shows nothing,
+/// rather than a bar that flashes up.
+async fn show_progress(
+    progress: Progress,
+    mut shown: Signal<Option<Snapshot>>,
+    is_current: impl Fn() -> bool,
+) {
+    loop {
+        logic::timer::sleep(std::time::Duration::from_millis(200)).await;
+        if !is_current() {
+            return;
+        }
+        let Some(now) = progress.now() else {
+            return;
+        };
+        if *shown.peek() != Some(now) {
+            shown.set(Some(now));
+        }
+    }
 }
 
 /// A picture, as bytes a browser can be handed.

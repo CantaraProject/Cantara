@@ -28,6 +28,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::library_progress::Progress;
+#[cfg(not(target_arch = "wasm32"))]
+use super::parallel::map_beside_the_window;
 use super::settings::{Repository, RepositoryType};
 use super::song_facts::{self, SongFacts};
 use super::sourcefiles::{SourceFile, SourceFileType, read_source_file};
@@ -244,6 +247,12 @@ pub fn position_of(entries: &[SourceFile], file: &SourceFile) -> Option<usize> {
 /// once more to leave its `uuid` tag out, but only if there is another file of
 /// that name: there is nothing to compare the rest with.
 pub fn identify(copies: &mut [LibraryCopy]) {
+    identify_counted(copies, &Progress::default());
+}
+
+/// [`identify`], counting one step for each copy.
+pub fn identify_counted(copies: &mut [LibraryCopy], progress: &Progress) {
+    progress.expect_only(copies.len());
     let mut named: HashMap<String, usize> = HashMap::new();
     for copy in copies.iter() {
         *named.entry(copy.file.file_name().to_string()).or_default() += 1;
@@ -262,14 +271,14 @@ pub fn identify(copies: &mut [LibraryCopy]) {
     };
 
     #[cfg(not(target_arch = "wasm32"))]
-    let contents = crate::logic::parallel::map_parallel(copies, content_of);
+    let contents = map_beside_the_window(copies, content_of);
     #[cfg(target_arch = "wasm32")]
     let contents: Vec<Option<String>> = copies.iter().map(content_of).collect();
 
     for (copy, content) in copies.iter_mut().zip(contents) {
         copy.content = content;
     }
-    identify_songs(copies);
+    identify_songs(copies, progress);
 }
 
 /// The two formats a song can lie side by side in.
@@ -292,7 +301,7 @@ fn song_format(file: &SourceFile) -> Option<SongFormat> {
 
 /// Finds out which songs have notes, and which classic ones a `.song.yml` of
 /// the same name has made redundant.
-fn identify_songs(copies: &mut [LibraryCopy]) {
+fn identify_songs(copies: &mut [LibraryCopy], progress: &Progress) {
     let names_of_yml: HashSet<String> = copies
         .iter()
         .filter(|copy| song_format(&copy.file) == Some(SongFormat::Yml))
@@ -300,15 +309,20 @@ fn identify_songs(copies: &mut [LibraryCopy]) {
         .collect();
     // No other format can hold notes, so a classic song is only read where
     // there is something to compare it with.
-    let facts_of = |copy: &LibraryCopy| match song_format(&copy.file)? {
+    let compared_by = |copy: &LibraryCopy| match song_format(&copy.file)? {
         SongFormat::Yml => song_facts::of_file(&copy.file),
         SongFormat::Classic => names_of_yml
             .contains(&SourceFileType::display_name(copy.file.file_name()))
             .then(|| song_facts::of_file(&copy.file))
             .flatten(),
     };
+    let facts_of = |copy: &LibraryCopy| {
+        let facts = compared_by(copy);
+        progress.step();
+        facts
+    };
     #[cfg(not(target_arch = "wasm32"))]
-    let facts = crate::logic::parallel::map_parallel(copies, facts_of);
+    let facts = map_beside_the_window(copies, facts_of);
     #[cfg(target_arch = "wasm32")]
     let facts: Vec<Option<Arc<SongFacts>>> = copies.iter().map(facts_of).collect();
 

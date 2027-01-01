@@ -535,6 +535,7 @@ selection:
   file_information: "கோப்புத் தகவல்"
   detail_view: "விரிவான காட்சி..."
   library_loading: "நூலகத்தை ஏற்றுகிறது …"
+  library_indexing: "தேடல் தயாராகிறது …"
   song_options:
     order: "வரிசை"
     order_custom: "சொந்த வரிசை"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "விளக்கக்காட்சி உள்ளகப் பிணையத்தில் பகிரப்படுகிறது"
 search: "தேடு..."
 search.results: "தேடல் முடிவுகள்"
+search.incomplete: "எல்லா உரைகளும் இன்னும் படிக்கப்படவில்லை. மேலும் முடிவுகள் வரலாம்."
+search.more: "மேலும் காட்டு (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "பக்கம் %{number}"
 settings:

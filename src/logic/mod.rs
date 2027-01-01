@@ -53,7 +53,8 @@
 //! let settings = Settings::load();
 //!
 //! // Read the library of every configured repository
-//! let copies = Settings::library_of_async(&settings.repositories).await;
+//! let progress = library_progress::Progress::default();
+//! let copies = Settings::library_of_async(&settings.repositories, &progress).await;
 //! let (source_files, _) = library::group(copies);
 //! ```
 
@@ -138,6 +139,7 @@ pub mod element_files;
 // Which files of the repositories are the same element, and where it lies.
 pub mod images;
 pub mod library;
+pub mod library_progress;
 pub mod pdf;
 
 // The paper they are made for.
@@ -280,6 +282,11 @@ pub mod remote_check;
 // Checking, in the whole program, what the detail view does to the files.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod library_check;
+
+// Checking, in the whole program, that the window answers while a large library
+// is read and searched.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod responsive_check;
 
 // The whole program under the control of the long-running test in
 // `tests/stress/`.

@@ -30,6 +30,7 @@ cargo build --features test-harness
 ./target/debug/cantara --test-harness timer     # the slides move on by themselves
 ./target/debug/cantara --test-harness timer-alone   # … with only the console on a screen
 ./target/debug/cantara --test-harness library   # converting and deleting songs in a folder
+./target/debug/cantara --test-harness responsive   # a large library, read and searched while the window goes on answering
 ./target/debug/cantara --test-harness pdf       # how a PDF gets into the window (needs `dx build`)
 ./target/debug/cantara --test-harness office    # a PowerPoint file and its effects (needs `dx build`)
 ```

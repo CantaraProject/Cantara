@@ -474,9 +474,13 @@ pub mod own {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn copies() -> Vec<LibraryCopy> {
-        folder()
-            .map(|folder| crate::logic::sourcefiles::get_source_files(&folder))
-            .unwrap_or_default()
+        let Some(folder) = folder() else {
+            return Vec::new();
+        };
+        // Counted by nobody: they are few.
+        let progress = crate::logic::library_progress::Progress::default();
+        crate::logic::sourcefiles::get_source_files_in_background(folder, &progress)
+            .await
             .into_iter()
             .filter(|file| file.file_type == SourceFileType::Bible)
             .map(|file| LibraryCopy::new(file, origin()))

@@ -4,13 +4,15 @@
 //! presentation, the detail view opens it. What is searched and how is decided
 //! in [`crate::logic::search`]; this module only shows the result.
 
+use crate::components::selection_components::library_search::{HITS_AT_A_TIME, LibrarySearch};
 use crate::components::selection_components::source_items::{
     ItemClickAction, SourceMark, open_in_detail,
 };
 use crate::components::shared_components::{SourceTypeIcon, element_type_name};
+use crate::logic::contexts::use_library_progress;
 use crate::logic::presentation::markdown_to_html;
 use crate::logic::remote::discover::Found;
-use crate::logic::search::{Excerpt, SearchResult, highlight_in_html};
+use crate::logic::search::{Excerpt, highlight_in_html};
 use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::SelectedItemRepresentation;
 use dioxus::prelude::*;
@@ -104,11 +106,10 @@ fn ResultContext(excerpt: Excerpt, file_type: SourceFileType) -> Element {
 pub(crate) fn SearchResults(
     /// Which hits there are, and what taking one means.
     picker: ResultPicker,
-
-    /// Which hit the keyboard is on — see [`SearchInput`], which moves it.
-    active_result: Signal<usize>,
 ) -> Element {
-    let search_results = picker.results;
+    // Which hit the keyboard is on — see [`SearchInput`], which moves it.
+    let active_result = picker.search.active;
+    let mut shown = picker.search.shown;
     // Walking the list with the arrow keys past its bottom edge has to bring
     // the hit into view, or the selection is somewhere the user cannot see.
     // `nearest` so that a hit already on screen is left where it is.
@@ -122,7 +123,11 @@ pub(crate) fn SearchResults(
         );
     });
 
-    let results = search_results.read().clone();
+    let all_results = picker.search.results.read();
+    let results = &all_results[..all_results.len().min(shown())];
+    let more = all_results.len() - results.len();
+    // Texts that have not been read yet cannot be found.
+    let incomplete = use_library_progress().read().is_some();
     // What an address leads to comes first, and is counted along.
     let before = picker.remote.read().offers().len();
 
@@ -138,6 +143,9 @@ pub(crate) fn SearchResults(
             crate::components::remote_offers::RemoteResults { picker, active_result }
             if !results.is_empty() {
                 h3 { {t!("search.results").to_string()} }
+                if incomplete {
+                    p { class: "search-note muted", {t!("search.incomplete").to_string()} }
+                }
             }
 
             for (index , result) in results.iter().enumerate().map(|(index, result)| (before + index, result)) {
@@ -207,7 +215,31 @@ pub(crate) fn SearchResults(
                     }
                 }
             }
+
+            if more > 0 {
+                button {
+                    r#type: "button",
+                    class: "outline secondary search-more",
+                    // The field keeps the focus, as for the hits.
+                    tabindex: -1,
+                    onclick: move |_| shown += HITS_AT_A_TIME,
+                    {t!("search.more", count => more).to_string()}
+                }
+            }
         }
+    }
+}
+
+/// Shows that what was typed is being searched for, once that takes a moment
+/// (see `.search-busy`): a bar flashing up with every letter would be worse
+/// than none.
+#[component]
+fn SearchBusy(search: LibrarySearch) -> Element {
+    if search.is_settled() {
+        return rsx! {};
+    }
+    rsx! {
+        progress { class: "search-busy", aria_hidden: true }
     }
 }
 
@@ -224,16 +256,14 @@ pub(crate) fn SearchResults(
 /// to the field or the list, which is why this travels as a value.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct ResultPicker {
-    /// The hits, so one can be named by its position in the list.
-    pub(crate) results: Signal<Vec<SearchResult>>,
+    /// The query, the hits, so one can be named by its position in the list,
+    /// and which of them the keyboard is on. The query is emptied once a hit
+    /// has been taken — the search is over, and what was looked for should not
+    /// be left standing in the way of the next search.
+    pub(crate) search: LibrarySearch,
 
     /// What there is at the address that was typed, if it was one.
     pub(crate) remote: Signal<Found>,
-
-    /// The query, which is emptied once a hit has been taken — the search is
-    /// over, and what was looked for should not be left standing in the way of
-    /// the next search.
-    pub(crate) query: Signal<String>,
 
     /// What taking a hit means. The detail view opens it; the selection view
     /// collects it. Without this a search in the detail view quietly added the
@@ -253,12 +283,37 @@ pub(crate) struct ResultPicker {
 impl ResultPicker {
     /// How many hits there are to walk through.
     pub(crate) fn count(&self) -> usize {
-        self.remote.read().offers().len() + self.results.read().len()
+        let listed = self
+            .search
+            .results
+            .read()
+            .len()
+            .min(*self.search.shown.read());
+        self.remote.read().offers().len() + listed
     }
 
     /// Whether there is anything to show under the field.
     pub(crate) fn is_open(&self) -> bool {
-        *self.remote.read() != Found::NoAddress || !self.results.read().is_empty()
+        *self.remote.read() != Found::NoAddress || !self.search.results.read().is_empty()
+    }
+
+    /// Takes the hit at `index` for somebody who named it by a key. Says
+    /// whether there is such a hit.
+    ///
+    /// The keys are often faster than the search: what is listed is then still
+    /// the answer to what was typed before, and its first hit is not the one
+    /// that was meant. So it is noted down, and taken when the answer is there
+    /// — see [`SearchInput`].
+    pub(crate) fn take_typed(mut self, index: usize) -> bool {
+        if !self.search.is_settled() {
+            self.search.wanted.set(Some(index));
+            return true;
+        }
+        if index >= self.count() {
+            return false;
+        }
+        self.take(index);
+        true
     }
 
     /// Takes the hit at `index`, and has done with the search.
@@ -273,7 +328,7 @@ impl ResultPicker {
             return;
         }
         let index = index - self.remote.read().offers().len();
-        let Some(result) = self.results.read().get(index).cloned() else {
+        let Some(result) = self.search.results.read().get(index).cloned() else {
             return;
         };
 
@@ -302,7 +357,8 @@ impl ResultPicker {
     /// of binding it that way, so it has to be told separately on the rare
     /// occasion that something other than the user empties it.
     pub(crate) fn clear_query(&mut self) {
-        self.query.set(String::new());
+        self.search.wanted.set(None);
+        self.search.query.set(String::new());
         let _ = document::eval(
             "var field = document.getElementById('searchinput');
              if (field) { field.value = ''; }",
@@ -339,19 +395,30 @@ const FIND_KEY_JS: &str = r#"
 /// arrow keys arrive here, and nowhere else.
 #[component]
 pub(crate) fn SearchInput(
-    input_signal: Signal<String>,
     element_signal: Signal<Option<Rc<MountedData>>>,
 
     /// Which hits there are, and what taking one means — Enter takes the one
     /// the keyboard is on.
     picker: ResultPicker,
-
-    /// Which hit the keyboard is on. Shared with [`SearchResults`], which marks
-    /// it, and reset to the first hit by the view whenever the query changes —
-    /// so a search that has just been typed can be taken with Enter alone.
-    mut active_result: Signal<usize>,
 ) -> Element {
+    let mut search = picker.search;
+    // Which hit the keyboard is on. Shared with [`SearchResults`], which marks
+    // it, and reset to the first hit whenever the query changes — so a search
+    // that has just been typed can be taken with Enter alone.
+    let mut active_result = search.active;
     let result_count = picker.count();
+
+    // What was named before the search was through is taken now.
+    use_effect(move || {
+        if search.is_settled()
+            && let Some(index) = *search.wanted.read()
+        {
+            spawn(async move {
+                search.wanted.set(None);
+                picker.take_typed(index);
+            });
+        }
+    });
     use_effect(|| {
         let _ = document::eval(FIND_KEY_JS);
     });
@@ -378,9 +445,10 @@ pub(crate) fn SearchInput(
                 // lost letters, the more so the longer the search took. With
                 // `initial_value` the element keeps what was typed into it and
                 // the signal follows along.
-                initial_value: input_signal(),
+                initial_value: search.query.read().clone(),
                 oninput: move |event| {
-                    input_signal.set(event.value());
+                    search.wanted.set(None);
+                    search.query.set(event.value());
                 },
                 onkeydown: move |event: Event<KeyboardData>| {
                     match event.key() {
@@ -397,6 +465,11 @@ pub(crate) fn SearchInput(
                         // outright is the only version of this the two can
                         // agree on — and it is what the user sees happen.
                         Key::Named(NamedKey::Escape) => picker.clear_query(),
+                        // Before the hits are there, see `take_typed`.
+                        Key::Named(NamedKey::Enter) if !search.is_settled() => {
+                            event.prevent_default();
+                            picker.take_typed(active_result());
+                        }
                         // Nothing to walk through and nothing to take: every
                         // other key is the query's.
                         _ if result_count == 0 => {}
@@ -425,6 +498,7 @@ pub(crate) fn SearchInput(
                 },
             }
         }
+        SearchBusy { search }
     }
 }
 

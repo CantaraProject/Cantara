@@ -597,7 +597,10 @@ mod library {
 
     fn scan() -> Result<(Vec<SourceFile>, CopyIndex), String> {
         let repositories = REPOSITORIES.lock().map_err(|_| "confused")?.clone();
-        let copies = runtime()?.block_on(Settings::library_of_async(&repositories));
+        let copies = runtime()?.block_on(Settings::library_of_async(
+            &repositories,
+            &crate::logic::library_progress::Progress::default(),
+        ));
         Ok(library::group(copies))
     }
 

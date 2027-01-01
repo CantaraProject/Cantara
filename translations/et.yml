@@ -535,6 +535,7 @@ selection:
   file_information: "Faili teave"
   detail_view: "Üksikasjad..."
   library_loading: "Teegi laadimine …"
+  library_indexing: "Otsingu ettevalmistamine …"
   song_options:
     order: "Järjestus"
     order_custom: "Kohandatud järjestus"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Esitlust jagatakse kohtvõrgus"
 search: "Otsi..."
 search.results: "Otsingutulemused"
+search.incomplete: "Kõiki tekste pole veel loetud. Tulemusi võib lisanduda."
+search.more: "Näita rohkem (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Lehekülg %{number}"
 settings:

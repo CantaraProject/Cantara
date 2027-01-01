@@ -245,40 +245,22 @@ pub fn Detail(element: Vec<String>) -> Element {
 
     // The search is the selection view's, so a library is searched the same way
     // whichever view the user is in.
-    let filter_string: Signal<String> = use_signal(String::new);
-    let mut search_results: Signal<Vec<crate::logic::search::SearchResult>> = use_signal(Vec::new);
-    let remote = crate::components::remote_offers::use_remote_search(filter_string);
+    let search =
+        crate::components::selection_components::library_search::use_library_search(source_files);
+    let remote = crate::components::remote_offers::use_remote_search(search.query);
     let input_element_signal: Signal<Option<std::rc::Rc<MountedData>>> = use_signal(|| None);
-    // Which hit the keyboard is on, so that Enter opens one without a click.
-    let mut active_result: Signal<usize> = use_signal(|| 0);
 
     // The one way a hit is taken, whether it was clicked or pressed Enter on.
     // Here a hit is opened rather than collected — the search itself is the
     // selection view's, only what a hit means differs.
     let picker = crate::components::selection_components::search_ui::ResultPicker {
-        results: search_results,
+        search,
         remote,
-        query: filter_string,
         action: ItemClickAction::OpenDetail,
         selected_items,
         source_files,
         active_detailed_item_id,
     };
-
-    use_effect(move || {
-        let query = filter_string.read().clone();
-        // A changed query is a different list, so the keyboard starts at its
-        // best hit again.
-        active_result.set(0);
-        if query.is_empty() {
-            search_results.set(Vec::new());
-        } else {
-            search_results.set(crate::logic::search::search_source_files(
-                &source_files.read(),
-                &query,
-            ));
-        }
-    });
 
     // Bring the open element into view. Opening a song from the search would
     // otherwise leave the list wherever it happened to be scrolled to. Done
@@ -331,16 +313,14 @@ pub fn Detail(element: Vec<String>) -> Element {
         div { class: "wrapper",
             header { class: "top-bar no-padding",
                 SearchInput {
-                    input_signal: filter_string,
                     element_signal: input_element_signal,
                     picker,
-                    active_result,
                 }
 
                 // Inside the bar, so that the list can be hung off its bottom
                 // edge rather than off a guess at how tall it is.
                 if picker.is_open() {
-                    SearchResults { picker, active_result }
+                    SearchResults { picker }
                 }
             }
 

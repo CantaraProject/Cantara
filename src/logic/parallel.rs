@@ -92,6 +92,20 @@ where
     produced.into_iter().map(|(_, value)| value).collect()
 }
 
+/// [`map_parallel`] for work that goes on while the window is in use: one core
+/// is left for the window to be drawn and to answer on. With all of them taken
+/// a computer with two or four stutters, even though nothing waits for the
+/// work.
+pub fn map_beside_the_window<T, R, F>(items: &[T], work: F) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> R + Sync,
+{
+    let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+    map_parallel_within(items, cores.saturating_sub(1).clamp(1, MAX_WORKERS), work)
+}
+
 /// Does `work` on a thread of its own, so that the window goes on being drawn
 /// and answers clicks in the meantime. `None` if the work panicked.
 ///

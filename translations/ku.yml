@@ -535,6 +535,7 @@ selection:
   file_information: "Agahiyên pelê"
   detail_view: "Dîtina bi hûrgilî..."
   library_loading: "Pirtûkxane tê barkirin …"
+  library_indexing: "Lêgerîn tê amadekirin …"
   song_options:
     order: "Rêzkirin"
     order_custom: "Rêzkirina xwerû"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Pêşkêşî di tora herêmî de tê parvekirin"
 search: "Bigere..."
 search.results: "Encamên lêgerînê"
+search.incomplete: "Hê hemû nivîs nehatine xwendin. Dibe ku encamên din jî werin."
+search.more: "Bêtir nîşan bide (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "Rûpel %{number}"
 settings:

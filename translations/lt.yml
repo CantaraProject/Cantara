@@ -535,6 +535,7 @@ selection:
   file_information: "Informacija apie failą"
   detail_view: "Išsamus rodinys..."
   library_loading: "Įkeliama biblioteka …"
+  library_indexing: "Ruošiama paieška …"
   song_options:
     order: "Tvarka"
     order_custom: "Pasirinktinė tvarka"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Pateiktimi dalijamasi vietiniame tinkle"
 search: "Ieškoti..."
 search.results: "Paieškos rezultatai"
+search.incomplete: "Dar ne visi tekstai perskaityti. Rezultatų gali padaugėti."
+search.more: "Rodyti daugiau (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "%{number} puslapis"
 settings:

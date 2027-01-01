@@ -535,6 +535,7 @@ selection:
   file_information: "Informācija par failu"
   detail_view: "Detalizēts skats..."
   library_loading: "Ielādē bibliotēku …"
+  library_indexing: "Sagatavo meklēšanu …"
   song_options:
     order: "Secība"
     order_custom: "Pielāgota secība"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "Prezentācija ir kopīgota lokālajā tīklā"
 search: "Meklēt..."
 search.results: "Meklēšanas rezultāti"
+search.incomplete: "Vēl nav nolasīti visi teksti. Rezultātu var kļūt vairāk."
+search.more: "Rādīt vairāk (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "%{number}. lapa"
 settings:

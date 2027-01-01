@@ -535,6 +535,7 @@ selection:
   file_information: "فائل کی معلومات"
   detail_view: "تفصیلی منظر..."
   library_loading: "لائبریری لوڈ ہو رہی ہے …"
+  library_indexing: "تلاش تیار کی جا رہی ہے …"
   song_options:
     order: "ترتیب"
     order_custom: "حسب ضرورت ترتیب"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "پیشکش مقامی نیٹ ورک پر مشترک ہے"
 search: "تلاش..."
 search.results: "تلاش کے نتائج"
+search.incomplete: "ابھی تمام متن نہیں پڑھے گئے۔ مزید نتائج آ سکتے ہیں۔"
+search.more: "مزید دکھائیں (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "صفحہ %{number}"
 settings:

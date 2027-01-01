@@ -535,6 +535,7 @@ selection:
   file_information: "ファイル情報"
   detail_view: "詳細表示..."
   library_loading: "ライブラリを読み込み中 …"
+  library_indexing: "検索を準備中 …"
   song_options:
     order: "順序"
     order_custom: "カスタムの順序"
@@ -727,6 +728,8 @@ selection:
   share_local_notification: "プレゼンテーションはローカルネットワークで共有されています"
 search: "検索..."
 search.results: "検索結果"
+search.incomplete: "まだすべてのテキストを読み込んでいません。結果が増えることがあります。"
+search.more: "さらに表示 (%{count})"
 search.result_number: "Alt+%{number}"
 search.page: "%{number} ページ"
 settings:

@@ -22,6 +22,7 @@ use zip::ZipArchive;
 
 use super::github::{FetchError, Source};
 use super::{Download, unpack};
+use crate::logic::library_progress::Progress;
 use crate::logic::settings::WEB_FILES;
 use crate::logic::sourcefiles::SourceFile;
 use crate::logic::web_database;
@@ -86,7 +87,7 @@ impl Drop for Turn {
 }
 
 /// The files of a downloaded repository, unpacked into the VFS.
-pub async fn files_of(download: &Download) -> Vec<SourceFile> {
+pub async fn files_of(download: &Download, _progress: &Progress) -> Vec<SourceFile> {
     loop {
         let held = held_files(&download.key);
         if !held.is_empty() {
