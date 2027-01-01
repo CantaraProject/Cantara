@@ -921,6 +921,7 @@ dependencies = [
  "typst-pdf",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "webbrowser",
  "webkit2gtk",

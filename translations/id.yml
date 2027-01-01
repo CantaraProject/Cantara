@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Direktori lokal"
   repositories_remote_dir: "Direktori jarak jauh"
   add_folder: "Tambahkan folder"
+  folder_not_supported: "Peramban ini tidak mengizinkan Cantara membaca folder. Chrome dan Edge mengizinkannya melalui koneksi aman (HTTPS)."
   install_app: "Instal Cantara"
   install_app_description: "Cantara kemudian memiliki jendela dan ikon sendiri, dan juga dapat dimulai tanpa jaringan."
   add_remote_repository: "Tambahkan repositori jarak jauh"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Akses ke berkas Anda"
   explanation: "Android mengizinkan Cantara melihat folder Anda, tetapi tidak lagu, PDF, dan berkas lain di dalamnya. Untuk membaca pustaka Anda, Cantara memerlukan akses ke semua berkas."
+  browser_explanation: "Pustaka Anda mencakup folder di komputer ini. Peramban baru mengizinkan Cantara membacanya lagi setelah Anda menyetujuinya:"
   how: "Tombol ini membuka pengaturan Android. Nyalakan “Izinkan akses untuk mengelola semua file” di sana, lalu kembali ke Cantara."
   grant: "Izinkan akses"
   later: "Nanti"

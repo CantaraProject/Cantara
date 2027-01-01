@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "ローカルディレクトリ"
   repositories_remote_dir: "リモートディレクトリ"
   add_folder: "フォルダーを追加"
+  folder_not_supported: "このブラウザーでは Cantara がフォルダーを読み取れません。Chrome と Edge では、安全な接続 (HTTPS) を使えば読み取れます。"
   install_app: "Cantara をインストール"
   install_app_description: "Cantara が独自のウィンドウとアイコンを持ち、ネットワークがなくても起動します。"
   add_remote_repository: "リモートリポジトリを追加"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "ファイルへのアクセス"
   explanation: "Android では、Cantara はフォルダーを見ることができますが、中の曲、PDF、その他のファイルは見られません。ライブラリを読み込むには、すべてのファイルへのアクセスが必要です。"
+  browser_explanation: "ライブラリにはこのコンピューターのフォルダーが含まれています。許可すると、Cantara が再び読み取れるようになります："
   how: "ボタンを押すと Android の設定が開きます。そこで「全ファイルの管理権を付与」をオンにして、Cantara に戻ってください。"
   grant: "アクセスを許可"
   later: "後で"

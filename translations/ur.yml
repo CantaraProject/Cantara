@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "مقامی ڈائریکٹری"
   repositories_remote_dir: "دور کی ڈائریکٹری"
   add_folder: "فولڈر شامل کریں"
+  folder_not_supported: "یہ براؤزر Cantara کو فولڈر پڑھنے نہیں دیتا۔ Chrome اور Edge محفوظ کنکشن (HTTPS) پر اس کی اجازت دیتے ہیں۔"
   install_app: "Cantara انسٹال کریں"
   install_app_description: "پھر Cantara کی اپنی ونڈو اور اپنا آئیکن ہوتا ہے، اور یہ نیٹ ورک کے بغیر بھی شروع ہوتا ہے۔"
   add_remote_repository: "دور کا ذخیرہ شامل کریں"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "آپ کی فائلوں تک رسائی"
   explanation: "Android آپ کے فولڈر Cantara کو دکھاتا ہے، مگر ان میں موجود گیت، PDF اور دوسری فائلیں نہیں۔ آپ کی لائبریری پڑھنے کے لیے Cantara کو تمام فائلوں تک رسائی درکار ہے۔"
+  browser_explanation: "آپ کی لائبریری میں اس کمپیوٹر کے فولڈر شامل ہیں۔ براؤزر آپ کی رضامندی کے بعد ہی Cantara کو انہیں دوبارہ پڑھنے دے گا:"
   how: "یہ بٹن Android کی ترتیبات کھولتا ہے۔ وہاں “سبھی فائلوں کا نظم کرنے کے لیے رسائی کی اجازت دیں” چالو کریں، پھر Cantara پر واپس آئیں۔"
   grant: "رسائی کی اجازت دیں"
   later: "بعد میں"

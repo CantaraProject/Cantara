@@ -75,6 +75,10 @@ pub mod file_input;
 // Starting the web build without a network.
 #[cfg(target_arch = "wasm32")]
 pub mod offline_app;
+
+// Folders of this computer, which a browser lends to the page.
+#[cfg(target_arch = "wasm32")]
+pub mod web_folders;
 // Two versions of an element side by side.
 pub mod compare_dialog;
 pub mod detail_components;

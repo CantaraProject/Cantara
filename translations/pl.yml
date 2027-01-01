@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Katalog lokalny"
   repositories_remote_dir: "Katalog zdalny"
   add_folder: "Dodaj folder"
+  folder_not_supported: "Ta przeglądarka nie pozwala Cantarze odczytać folderu. Chrome i Edge na to pozwalają, przez bezpieczne połączenie (HTTPS)."
   install_app: "Zainstaluj Cantarę"
   install_app_description: "Cantara ma wtedy własne okno i ikonę oraz uruchamia się także bez sieci."
   add_remote_repository: "Dodaj zdalne repozytorium"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Dostęp do Twoich plików"
   explanation: "Android pozwala programowi Cantara widzieć foldery, ale nie pieśni, PDF-y i inne pliki, które się w nich znajdują. Aby odczytać bibliotekę, Cantara potrzebuje dostępu do wszystkich plików."
+  browser_explanation: "Do Twojej biblioteki należą foldery na tym komputerze. Przeglądarka pozwoli Cantarze ponownie je odczytać dopiero po wyrażeniu zgody:"
   how: "Przycisk otwiera ustawienia Androida. Włącz tam „Zezwól na zarządzanie wszystkimi plikami”, a potem wróć do programu Cantara."
   grant: "Zezwól na dostęp"
   later: "Później"

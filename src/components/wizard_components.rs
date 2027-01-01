@@ -152,18 +152,14 @@ fn SecondStep() -> Element {
     let mut wizard_status: WizardStatus = use_context::<WizardStatus>();
     let mut settings_signal: Signal<Settings> = use_settings();
     use_effect(move || {
-        wizard_status.is_done.set(false);
+        // A browser may have no folders to offer, and everybody who uses it
+        // may have their songs elsewhere.
+        wizard_status.is_done.set(cfg!(target_arch = "wasm32"));
     });
     let mut chosen_directory = use_signal(|| "".to_string());
     let mut show_dir_browser: Signal<bool> = use_signal(|| false);
 
     let mut choose_directory = move || {
-        // Without a native folder picker (the web, Android) there is nothing
-        // to choose here, and the wizard moves on.
-        if !file_dialogs::has_file_dialog() {
-            wizard_status.is_done.set(true);
-            return;
-        }
         if let Some(path) = file_dialogs::pick_folder()
             && path.is_dir()
         {
@@ -222,18 +218,7 @@ fn SecondStep() -> Element {
                             }
                         }
                     }
-                    if !cfg!(feature = "desktop") && !cfg!(feature = "mobile") {
-                        div {
-                            role: "group",
-                            button {
-                                class: "primary",
-                                onclick: move |_| {
-                                    choose_directory();
-                                },
-                                { t!("wizard.second_step.chose_directory").to_string() }
-                            }
-                        }
-                    }
+                    {choose_web_folder(move |name| chosen_directory.set(name))}
                     if chosen_directory.read().is_empty().ne(&true) {
                         {
                             rsx! {
@@ -244,6 +229,29 @@ fn SecondStep() -> Element {
                 }
             }
         }
+    }
+}
+
+/// Choosing a folder in a browser, which has a way of its own to ask for one.
+fn choose_web_folder(on_added: impl FnMut(String) + 'static) -> Element {
+    #[cfg(target_arch = "wasm32")]
+    return rsx! {
+        div {
+            role: "group",
+            super::web_folders::AddWebFolderButton {
+                class: "primary",
+                label: t!("wizard.second_step.chose_directory").to_string(),
+                on_added,
+            }
+        }
+        if !crate::logic::web_folder::is_supported() {
+            p { small { { t!("settings.folder_not_supported").to_string() } } }
+        }
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = on_added;
+        rsx! {}
     }
 }
 

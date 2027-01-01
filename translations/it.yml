@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Cartella locale"
   repositories_remote_dir: "Cartella remota"
   add_folder: "Aggiungi cartella"
+  folder_not_supported: "Questo browser non permette a Cantara di leggere una cartella. Chrome ed Edge lo permettono, con una connessione sicura (HTTPS)."
   install_app: "Installa Cantara"
   install_app_description: "Cantara ha così una finestra e un'icona proprie e si avvia anche senza rete."
   add_remote_repository: "Aggiungi archivio remoto"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Accesso ai tuoi file"
   explanation: "Android permette a Cantara di vedere le tue cartelle, ma non i canti, i PDF e gli altri file al loro interno. Per leggere la tua raccolta, Cantara ha bisogno dell'accesso a tutti i file."
+  browser_explanation: "La tua raccolta comprende cartelle di questo computer. Il browser permette a Cantara di leggerle di nuovo solo dopo il tuo consenso:"
   how: "Il pulsante apre le impostazioni di Android. Attiva lì «Consenti accesso per gestire tutti i file», poi torna a Cantara."
   grant: "Consenti accesso"
   later: "Più tardi"

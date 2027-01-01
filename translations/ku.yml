@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Pelrêça herêmî"
   repositories_remote_dir: "Pelrêça ji dûr"
   add_folder: "Peldankê lê zêde bike"
+  folder_not_supported: "Ev gerok nahêle ku Cantara peldankekê bixwîne. Chrome û Edge bi girêdaneke ewle (HTTPS) dihêlin."
   install_app: "Cantara saz bike"
   install_app_description: "Wê demê pencere û îkona Cantara ya xwe heye û ew bê tor jî dest pê dike."
   add_remote_repository: "Depoya ji dûr lê zêde bike"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Gihîştina pelên we"
   explanation: "Android dihêle ku Cantara peldankên we bibîne, lê ne stran, PDF û pelên din ên di wan de. Ji bo xwendina pirtûkxaneya we, gihîştina hemû pelan ji Cantarayê re pêwîst e."
+  browser_explanation: "Di pirtûkxaneya te de peldankên li ser vê komputerê hene. Gerok tenê piştî razîbûna te dihêle ku Cantara wan dîsa bixwîne:"
   how: "Bişkok sazkariyên Androidê vedike. Li wir “Destûrê bide gihîştinê ji bo birêvebirina hemû pelan” çalak bikin, paşê vegerin Cantarayê."
   grant: "Destûrê bide gihîştinê"
   later: "Paşê"

@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Lokale map"
   repositories_remote_dir: "Externe map"
   add_folder: "Map toevoegen"
+  folder_not_supported: "Deze browser laat Cantara geen map lezen. Chrome en Edge doen dat wel, via een beveiligde verbinding (HTTPS)."
   install_app: "Cantara installeren"
   install_app_description: "Cantara heeft dan een eigen venster en pictogram en start ook zonder netwerk."
   add_remote_repository: "Externe repository toevoegen"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Toegang tot uw bestanden"
   explanation: "Android laat Cantara uw mappen zien, maar niet de liederen, PDF's en andere bestanden erin. Om uw bibliotheek te lezen, heeft Cantara toegang tot alle bestanden nodig."
+  browser_explanation: "Uw bibliotheek bevat mappen op deze computer. De browser laat Cantara ze pas weer lezen als u daarmee hebt ingestemd:"
   how: "De knop opent de instellingen van Android. Schakel daar “Toegang toestaan om alle bestanden te beheren” in en keer terug naar Cantara."
   grant: "Toegang toestaan"
   later: "Later"

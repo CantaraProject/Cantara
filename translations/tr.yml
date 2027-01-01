@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Yerel dizin"
   repositories_remote_dir: "Uzak dizin"
   add_folder: "Klasör ekle"
+  folder_not_supported: "Bu tarayıcı Cantara'nın klasör okumasına izin vermiyor. Chrome ve Edge, güvenli bir bağlantı (HTTPS) üzerinden izin verir."
   install_app: "Cantara'yı yükle"
   install_app_description: "Cantara'nın o zaman kendi penceresi ve simgesi olur ve ağ olmadan da başlar."
   add_remote_repository: "Uzak depo ekle"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Dosyalarınıza erişim"
   explanation: "Android, Cantara'nın klasörlerinizi görmesine izin verir, ancak içlerindeki ilahileri, PDF'leri ve diğer dosyaları görmesine izin vermez. Cantara'nın kitaplığınızı okumak için tüm dosyalara erişmesi gerekir."
+  browser_explanation: "Kitaplığınızda bu bilgisayardaki klasörler var. Tarayıcı, Cantara'nın bunları yeniden okumasına ancak siz onay verdikten sonra izin verir:"
   how: "Düğme Android ayarlarını açar. Orada “Tüm dosyaları yönetme erişimine izin ver” seçeneğini açın, sonra Cantara'ya dönün."
   grant: "Erişime izin ver"
   later: "Daha sonra"

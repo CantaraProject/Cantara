@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "ਸਥਾਨਕ ਡਾਇਰੈਕਟਰੀ"
   repositories_remote_dir: "ਰਿਮੋਟ ਡਾਇਰੈਕਟਰੀ"
   add_folder: "ਫੋਲਡਰ ਜੋੜੋ"
+  folder_not_supported: "ਇਹ ਬ੍ਰਾਊਜ਼ਰ Cantara ਨੂੰ ਫੋਲਡਰ ਪੜ੍ਹਨ ਨਹੀਂ ਦਿੰਦਾ। Chrome ਅਤੇ Edge ਸੁਰੱਖਿਅਤ ਕਨੈਕਸ਼ਨ (HTTPS) ਰਾਹੀਂ ਪੜ੍ਹਨ ਦਿੰਦੇ ਹਨ।"
   install_app: "Cantara ਇੰਸਟਾਲ ਕਰੋ"
   install_app_description: "ਫਿਰ Cantara ਦੀ ਆਪਣੀ ਵਿੰਡੋ ਅਤੇ ਆਪਣਾ ਆਈਕਨ ਹੁੰਦਾ ਹੈ, ਅਤੇ ਇਹ ਨੈੱਟਵਰਕ ਤੋਂ ਬਿਨਾਂ ਵੀ ਚੱਲਦਾ ਹੈ।"
   add_remote_repository: "ਰਿਮੋਟ ਰਿਪੌਜ਼ਟਰੀ ਜੋੜੋ"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "ਤੁਹਾਡੀਆਂ ਫ਼ਾਈਲਾਂ ਤੱਕ ਪਹੁੰਚ"
   explanation: "Android, Cantara ਨੂੰ ਤੁਹਾਡੇ ਫੋਲਡਰ ਦੇਖਣ ਦਿੰਦਾ ਹੈ, ਪਰ ਉਨ੍ਹਾਂ ਵਿਚਲੇ ਗੀਤ, PDF ਅਤੇ ਹੋਰ ਫ਼ਾਈਲਾਂ ਨਹੀਂ। ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਪੜ੍ਹਨ ਲਈ Cantara ਨੂੰ ਸਾਰੀਆਂ ਫ਼ਾਈਲਾਂ ਤੱਕ ਪਹੁੰਚ ਚਾਹੀਦੀ ਹੈ।"
+  browser_explanation: "ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਇਸ ਕੰਪਿਊਟਰ ਦੇ ਫੋਲਡਰ ਸ਼ਾਮਲ ਹਨ। ਬ੍ਰਾਊਜ਼ਰ ਤੁਹਾਡੀ ਸਹਿਮਤੀ ਤੋਂ ਬਾਅਦ ਹੀ Cantara ਨੂੰ ਇਹ ਦੁਬਾਰਾ ਪੜ੍ਹਨ ਦੇਵੇਗਾ:"
   how: "ਬਟਨ Android ਦੀਆਂ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹਦਾ ਹੈ। ਉੱਥੇ “ਸਾਰੀਆਂ ਫ਼ਾਈਲਾਂ ਦੇ ਪ੍ਰਬੰਧ ਲਈ ਪਹੁੰਚ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ” ਚਾਲੂ ਕਰੋ, ਫਿਰ Cantara ਉੱਤੇ ਵਾਪਸ ਆਓ।"
   grant: "ਪਹੁੰਚ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ"
   later: "ਬਾਅਦ ਵਿੱਚ"

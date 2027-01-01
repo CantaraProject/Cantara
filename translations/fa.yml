@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "پوشهٔ محلی"
   repositories_remote_dir: "پوشهٔ دور"
   add_folder: "افزودن پوشه"
+  folder_not_supported: "این مرورگر به Cantara اجازهٔ خواندن پوشه را نمی‌دهد. Chrome و Edge از طریق اتصال امن (HTTPS) این اجازه را می‌دهند."
   install_app: "نصب Cantara"
   install_app_description: "در این صورت Cantara پنجره و نماد خودش را دارد و بدون شبکه هم اجرا می‌شود."
   add_remote_repository: "افزودن مخزن دور"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "دسترسی به پرونده‌های شما"
   explanation: "Android اجازه می‌دهد Cantara پوشه‌های شما را ببیند، اما نه سرودها، PDFها و پرونده‌های دیگر درون آن‌ها را. برای خواندن کتابخانهٔ شما، Cantara به دسترسی به همهٔ پرونده‌ها نیاز دارد."
+  browser_explanation: "کتابخانهٔ شما شامل پوشه‌هایی در این رایانه است. مرورگر تنها پس از موافقت شما به Cantara اجازه می‌دهد دوباره آن‌ها را بخواند:"
   how: "این دکمه تنظیمات Android را باز می‌کند. در آنجا “اجازه برای دسترسی به مدیریت همهٔ فایل‌ها” را روشن کنید و سپس به Cantara بازگردید."
   grant: "اجازهٔ دسترسی"
   later: "بعداً"

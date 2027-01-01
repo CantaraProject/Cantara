@@ -37,6 +37,9 @@ settings:
   add_folder:
     en: Add Folder
     de: Verzeichnis hinzufügen
+  folder_not_supported:
+    en: This browser does not let Cantara read a folder. Chrome and Edge do, over a secure connection (HTTPS).
+    de: Dieser Browser lässt Cantara keine Ordner lesen. Mit Chrome und Edge geht es, über eine sichere Verbindung (HTTPS).
   # Installing the web version as a program of its own.
   install_app:
     en: Install Cantara

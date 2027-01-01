@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Miestny adresár"
   repositories_remote_dir: "Vzdialený adresár"
   add_folder: "Pridať priečinok"
+  folder_not_supported: "Tento prehliadač nedovoľuje Cantare čítať priečinok. Chrome a Edge áno, cez zabezpečené pripojenie (HTTPS)."
   install_app: "Nainštalovať Cantaru"
   install_app_description: "Cantara má potom vlastné okno a ikonu a spustí sa aj bez siete."
   add_remote_repository: "Pridať vzdialený repozitár"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Prístup k vašim súborom"
   explanation: "Android dovoľuje programu Cantara vidieť vaše priečinky, ale nie piesne, PDF a ďalšie súbory v nich. Na čítanie vašej knižnice potrebuje Cantara prístup ku všetkým súborom."
+  browser_explanation: "K vašej knižnici patria priečinky v tomto počítači. Prehliadač ich Cantare dovolí znova čítať, až keď s tým budete súhlasiť:"
   how: "Tlačidlo otvorí nastavenia Androidu. Zapnite tam „Povoliť prístup na správu všetkých súborov“ a vráťte sa do programu Cantara."
   grant: "Povoliť prístup"
   later: "Neskôr"

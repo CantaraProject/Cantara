@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "مقامی ڈائریکٹری"
   repositories_remote_dir: "دور دی ڈائریکٹری"
   add_folder: "فولڈر جوڑو"
+  folder_not_supported: "ایہ براؤزر Cantara نوں فولڈر پڑھن نہیں دیندا۔ Chrome تے Edge محفوظ کنکشن (HTTPS) راہیں پڑھن دیندے نیں۔"
   install_app: "Cantara انسٹال کرو"
   install_app_description: "فیر Cantara دی اپنی ونڈو تے اپنا آئیکن ہوندا اے، تے ایہ نیٹ ورک توں بغیر وی چلدا اے۔"
   add_remote_repository: "دور دا ذخیرہ جوڑو"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "تہاڈیاں فائلاں تک رسائی"
   explanation: "Android، Cantara نوں تہاڈے فولڈر ویکھن دیندا اے، پر اوہناں وچلے گیت، PDF تے ہور فائلاں نہیں۔ تہاڈی لائبریری پڑھن لئی Cantara نوں ساریاں فائلاں تک رسائی چاہیدی اے۔"
+  browser_explanation: "تہاڈی لائبریری وچ ایس کمپیوٹر دے فولڈر شامل نیں۔ براؤزر تہاڈی اجازت توں بعد ای Cantara نوں ایہ دوبارہ پڑھن دیوے گا:"
   how: "بٹن Android دیاں سیٹنگاں کھولدا اے۔ اوتھے “ساریاں فائلاں دے انتظام لئی رسائی دی اجازت دیو” چالو کرو، فیر Cantara تے واپس آؤ۔"
   grant: "رسائی دی اجازت دیو"
   later: "مگروں"

@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Plaaslike gids"
   repositories_remote_dir: "Afgeleë gids"
   add_folder: "Voeg vouer by"
+  folder_not_supported: "Hierdie blaaier laat Cantara nie toe om 'n vouer te lees nie. Chrome en Edge doen dit, oor 'n veilige verbinding (HTTPS)."
   install_app: "Installeer Cantara"
   install_app_description: "Cantara het dan sy eie venster en ikoon, en begin ook sonder 'n netwerk."
   add_remote_repository: "Voeg afgeleë bewaarplek by"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Toegang tot u lêers"
   explanation: "Android laat Cantara u vouers sien, maar nie die liedere, PDF's en ander lêers daarin nie. Om u biblioteek te lees, het Cantara toegang tot alle lêers nodig."
+  browser_explanation: "Jou biblioteek bevat vouers op hierdie rekenaar. Die blaaier laat Cantara dit eers weer lees wanneer jy ingestem het:"
   how: "Die knoppie maak die Android-instellings oop. Skakel “Laat toegang toe om alle lêers te bestuur” daar aan en kom dan terug na Cantara."
   grant: "Laat toegang toe"
   later: "Later"

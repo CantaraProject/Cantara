@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "දේශීය නාමාවලිය"
   repositories_remote_dir: "දුරස්ථ නාමාවලිය"
   add_folder: "ෆෝල්ඩරයක් එක් කරන්න"
+  folder_not_supported: "මෙම බ්‍රව්සරය Cantara හට ෆෝල්ඩරයක් කියවීමට ඉඩ නොදේ. Chrome සහ Edge ආරක්ෂිත සම්බන්ධතාවක් (HTTPS) හරහා ඉඩ දෙයි."
   install_app: "Cantara ස්ථාපනය කරන්න"
   install_app_description: "එවිට Cantara හට තමන්ගේම කවුළුවක් සහ අයිකනයක් ඇති අතර, ජාලයක් නොමැතිව ද ආරම්භ වේ."
   add_remote_repository: "දුරස්ථ ගබඩාවක් එක් කරන්න"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "ඔබේ ගොනුවලට ප්‍රවේශය"
   explanation: "Android මගින් Cantara හට ඔබේ ෆෝල්ඩර දැකිය හැකි නමුත් ඒවායේ ඇති ගීත, PDF සහ වෙනත් ගොනු දැකිය නොහැක. ඔබේ පුස්තකාලය කියවීමට Cantara හට සියලු ගොනුවලට ප්‍රවේශය අවශ්‍යය."
+  browser_explanation: "ඔබේ පුස්තකාලයට මෙම පරිගණකයේ ෆෝල්ඩර ඇතුළත් වේ. ඔබ එකඟ වූ පසු පමණක් ඒවා නැවත කියවීමට බ්‍රව්සරය Cantara හට ඉඩ දෙයි:"
   how: "බොත්තම Android සැකසුම් විවෘත කරයි. එහි “සියලු ගොනු කළමනාකරණයට ප්‍රවේශයට ඉඩ දෙන්න” සක්‍රිය කර Cantara වෙත ආපසු එන්න."
   grant: "ප්‍රවේශයට ඉඩ දෙන්න"
   later: "පසුව"

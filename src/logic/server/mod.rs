@@ -1186,8 +1186,13 @@ fn lazy_of(path: &str) -> Option<Lazy> {
     LAZY.read().ok()?.as_ref()?.get(path).cloned()
 }
 
-/// Whether the file at `path` is one from a server that has not been fetched.
+/// Whether the file at `path` is one that is listed and not there yet: from a
+/// server, or in the browser build from a large folder of this computer.
 pub fn needs_fetch(path: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if crate::logic::web_folder::is_waiting(path) {
+        return true;
+    }
     lazy_of(path).is_some() && !is_local(path)
 }
 
@@ -1202,13 +1207,18 @@ fn is_local(path: &str) -> bool {
     }
 }
 
-/// Fetches whichever of `paths` are server files not fetched yet. Called when
+/// Fetches whichever of `paths` are files not fetched yet, see [`needs_fetch`]. Called when
 /// an element is put into the running order or opened, so that a library
 /// that is not kept whole still has what the service needs. Returns how many
 /// were fetched.
 pub async fn ensure_local(paths: &[String]) -> usize {
     let mut fetched = 0;
     for path in paths {
+        #[cfg(target_arch = "wasm32")]
+        if crate::logic::web_folder::is_waiting(path) {
+            fetched += usize::from(crate::logic::web_folder::read(path).await);
+            continue;
+        }
         let Some(lazy) = lazy_of(path) else { continue };
         #[cfg(not(target_arch = "wasm32"))]
         let result = cache::fetch(path, &lazy).await;

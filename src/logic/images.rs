@@ -246,6 +246,17 @@ pub fn prepare_image_data_urls(paths: Vec<PathBuf>) {
     std::thread::spawn(move || encode(todo));
 }
 
+/// Forgets what was made of a picture that has changed since.
+#[cfg(target_arch = "wasm32")]
+pub fn forget(path: &str) {
+    if let Ok(mut map) = cache().lock() {
+        map.remove(path);
+    }
+    if let Ok(mut map) = thumbnails().lock() {
+        map.remove(Path::new(path));
+    }
+}
+
 // ── Thumbnails for the list of pictures ──────────────────────────────────────
 //
 // The list is a different problem from a single picture on a slide. It shows

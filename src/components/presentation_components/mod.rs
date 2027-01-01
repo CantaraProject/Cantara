@@ -58,31 +58,57 @@ pub(crate) use slide_timer::use_timer_without_a_screen;
 pub use text::*;
 pub use video::*;
 
-/// Puts the files a synced presentation needs — PDFs, so far — into this tab's
-/// virtual file system, and forgets them again.
-///
-/// The presentation tab has no disk to read from: whatever it is to show came
-/// across in local storage, base64-encoded, and has to be unpacked before the
-/// first render. Forgotten afterwards because local storage is small and a PDF
-/// is not, and because the tab that wrote it writes it again whenever it
-/// changes.
 #[cfg(target_arch = "wasm32")]
-fn restore_synced_files() {
+thread_local! {
+    /// The addresses [`fetch_synced_files`] has been to. An address leads to
+    /// the same content for as long as it leads anywhere.
+    static FETCHED: std::cell::RefCell<std::collections::HashSet<String>> =
+        std::cell::RefCell::default();
+}
+
+/// Puts the files a synced presentation needs into this tab's virtual file
+/// system, unless they are there.
+///
+/// The presentation tab has no disk to read from: whatever it is to show is
+/// fetched from the tab it was started in, which has left the addresses in
+/// local storage. See
+/// [`hand_files_to_presentation_tab`](crate::logic::presentation::hand_files_to_presentation_tab).
+#[cfg(target_arch = "wasm32")]
+async fn fetch_synced_files() {
     use crate::logic::settings::RepositoryType;
     use std::collections::HashMap;
 
-    let Some(files) = web_storage::read::<HashMap<String, String>>(SYNC_KEY_FILES) else {
-        return;
-    };
-
-    for (path, encoded) in &files {
-        if let Ok(bytes) =
-            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
-        {
-            RepositoryType::store_web_file(path, bytes);
+    let files: HashMap<String, String> = web_storage::read(SYNC_KEY_FILES).unwrap_or_default();
+    for (path, address) in files {
+        if cantara_api::is_video(&path) {
+            crate::logic::server::register_media_url(&path, address);
+            continue;
+        }
+        if FETCHED.with(|fetched| fetched.borrow().contains(&address)) {
+            continue;
+        }
+        match fetch_address(&address).await {
+            Ok(bytes) => {
+                crate::logic::images::forget(&path);
+                RepositoryType::store_web_file(&path, bytes);
+                FETCHED.with(|fetched| fetched.borrow_mut().insert(address));
+            }
+            Err(error) => log::warn!("{path} did not reach the presentation: {error:?}"),
         }
     }
-    web_storage::remove(SYNC_KEY_FILES);
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn fetch_address(address: &str) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+
+    let window = web_sys::window().ok_or("there is no window")?;
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_str(address))
+        .await?
+        .unchecked_into();
+    let content = JsFuture::from(response.array_buffer()?).await?;
+    Ok(js_sys::Uint8Array::new(&content).to_vec())
 }
 
 /// The stylesheet and the scripts of the presentation.
@@ -141,8 +167,29 @@ const ABCJS_LIB: Asset = asset!(
 /// The presentation page as the entry point for the presentation window.
 /// Works as a standalone desktop window, an in-app routed page, or a synced
 /// new-tab presentation on the web target.
+///
+/// A synced tab draws nothing before it has the files it was handed.
 #[component]
 pub fn PresentationPage() -> Element {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let shared = use_shared_presentations();
+        let mut ready = use_signal(|| !shared.peek().is_empty());
+        use_future(move || async move {
+            if !*ready.peek() {
+                fetch_synced_files().await;
+                ready.set(true);
+            }
+        });
+        if !ready() {
+            return rsx! {};
+        }
+    }
+    rsx! { PresentationView {} }
+}
+
+#[component]
+fn PresentationView() -> Element {
     let mut running_presentations: Signal<Vec<RunningPresentation>> = use_shared_presentations();
 
     // On web, check if this is a synced new-tab presentation (opened by the presenter console).
@@ -153,11 +200,6 @@ pub fn PresentationPage() -> Element {
     #[cfg(target_arch = "wasm32")]
     let synced_rp: Option<RunningPresentation> = {
         if running_presentations.peek().is_empty() {
-            // Restore VFS file data (e.g. PDFs) from localStorage so that
-            // PdfPageCanvas can read them. This must happen before the
-            // presentation renders.
-            restore_synced_files();
-
             // A tab that was reloaded carries on where the presentation is.
             newest_synced_state()
                 .map(|state| state.presentation)

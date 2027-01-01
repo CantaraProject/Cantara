@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Lokal mappe"
   repositories_remote_dir: "Fjernmappe"
   add_folder: "Tilføj mappe"
+  folder_not_supported: "Denne browser lader ikke Cantara læse en mappe. Det gør Chrome og Edge over en sikker forbindelse (HTTPS)."
   install_app: "Installer Cantara"
   install_app_description: "Cantara får så sit eget vindue og ikon og starter også uden netværk."
   add_remote_repository: "Tilføj fjernarkiv"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Adgang til dine filer"
   explanation: "Android lader Cantara se dine mapper, men ikke sangene, PDF'erne og de andre filer i dem. Cantara skal have adgang til alle filer for at læse dit bibliotek."
+  browser_explanation: "Dit bibliotek indeholder mapper på denne computer. Browseren lader først Cantara læse dem igen, når du har givet lov:"
   how: "Knappen åbner Android-indstillingerne. Slå \"Tillad adgang til at administrere alle filer\" til der, og vend så tilbage til Cantara."
   grant: "Tillad adgang"
   later: "Senere"

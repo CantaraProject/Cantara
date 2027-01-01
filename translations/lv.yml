@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Lokāla mape"
   repositories_remote_dir: "Attāla mape"
   add_folder: "Pievienot mapi"
+  folder_not_supported: "Šī pārlūkprogramma neļauj Cantara lasīt mapi. Chrome un Edge to ļauj, izmantojot drošu savienojumu (HTTPS)."
   install_app: "Instalēt Cantara"
   install_app_description: "Cantara tad ir savs logs un sava ikona, un tā startē arī bez tīkla."
   add_remote_repository: "Pievienot attālu krātuvi"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Piekļuve jūsu failiem"
   explanation: "Android ļauj Cantara redzēt jūsu mapes, bet ne dziesmas, PDF un citus failus tajās. Lai lasītu jūsu bibliotēku, Cantara vajadzīga piekļuve visiem failiem."
+  browser_explanation: "Jūsu bibliotēkā ir mapes šajā datorā. Pārlūkprogramma ļaus Cantara tās atkal lasīt tikai pēc jūsu piekrišanas:"
   how: "Poga atver Android iestatījumus. Ieslēdziet tur “Atļaut piekļuvi visu failu pārvaldībai” un atgriezieties programmā Cantara."
   grant: "Atļaut piekļuvi"
   later: "Vēlāk"

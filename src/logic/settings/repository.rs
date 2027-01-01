@@ -66,6 +66,18 @@ impl Repository {
         }
     }
 
+    /// A folder of this computer that the browser lets this page read, see
+    /// `logic::web_folder`.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub fn new_web_folder(folder: uuid::Uuid, name: String) -> Self {
+        Repository {
+            name: name.clone(),
+            removable: true,
+            writing_permissions: false,
+            repository_type: RepositoryType::WebFolder { folder, name },
+        }
+    }
+
     /// How many files this repository holds, for the settings page to show.
     ///
     /// Deliberately *not* the length of [`RepositoryType::get_files_async`]:
@@ -119,6 +131,15 @@ pub enum RepositoryType {
         repo: String,
         /// An optional personal access token for authenticating with private repositories
         token: Option<String>,
+    },
+
+    /// A folder of this computer, in the browser build. A page is given no
+    /// path, only a handle, which the browser's database keeps under `folder`.
+    /// Anywhere else there is nothing behind it. See `logic::web_folder`.
+    WebFolder {
+        folder: uuid::Uuid,
+        /// What the folder itself is called.
+        name: String,
     },
 }
 
@@ -213,10 +234,15 @@ impl RepositoryType {
         }
     }
 
-    /// Forgets what is kept on this device of a downloaded repository.
+    /// Forgets what is kept on this device of a downloaded repository, or the
+    /// way to a folder in the browser build.
     pub async fn forget_download(&self) {
         if let Some(download) = self.download() {
             downloads::forget(&download).await;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let RepositoryType::WebFolder { folder, .. } = self {
+            crate::logic::web_folder::forget(*folder).await;
         }
     }
 
@@ -307,6 +333,10 @@ impl RepositoryType {
                 library,
                 offline,
             } => server_library::files_of(*instance, *tenant, *library, *offline, progress).await,
+            #[cfg(target_arch = "wasm32")]
+            RepositoryType::WebFolder { folder, .. } => {
+                crate::logic::web_folder::files_of(*folder, progress).await
+            }
             _ => match self.download() {
                 Some(download) => downloads::files_of(&download, progress).await,
                 None => vec![],
@@ -353,6 +383,11 @@ impl RepositoryType {
             }
         }
 
+        #[cfg(target_arch = "wasm32")]
+        if let RepositoryType::WebFolder { folder, .. } = self {
+            return crate::logic::web_folder::count(*folder).await;
+        }
+
         self.get_files_async(&Progress::default()).await.len()
     }
 
@@ -374,5 +409,24 @@ impl RepositoryType {
         WEB_FILES.with(|files| {
             files.borrow_mut().insert(path.to_string(), content);
         });
+    }
+
+    /// Takes a file out of the web VFS.
+    #[cfg(target_arch = "wasm32")]
+    pub fn forget_web_file(path: &str) {
+        WEB_FILES.with(|files| files.borrow_mut().remove(path));
+    }
+
+    /// An address the content of a file in the web VFS can be fetched from, by
+    /// every tab of this browser and for as long as this one is open. Takes up
+    /// memory until it is revoked.
+    #[cfg(target_arch = "wasm32")]
+    pub fn web_file_address(path: &str) -> Option<String> {
+        let content = WEB_FILES.with(|files| {
+            let files = files.borrow();
+            Some(js_sys::Uint8Array::from(files.get(path)?.as_slice()))
+        })?;
+        let blob = web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&content)).ok()?;
+        web_sys::Url::create_object_url_with_blob(&blob).ok()
     }
 }

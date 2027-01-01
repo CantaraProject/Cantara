@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "Kohalik kataloog"
   repositories_remote_dir: "Kaugkataloog"
   add_folder: "Lisa kaust"
+  folder_not_supported: "See brauser ei luba Cantaral kausta lugeda. Chrome ja Edge lubavad seda turvalise ühenduse (HTTPS) kaudu."
   install_app: "Paigalda Cantara"
   install_app_description: "Cantaral on siis oma aken ja ikoon ning see käivitub ka ilma võrguta."
   add_remote_repository: "Lisa kaughoidla"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Ligipääs sinu failidele"
   explanation: "Android laseb Cantaral näha sinu kaustu, aga mitte neis olevaid laule, PDF-e ja muid faile. Sinu teegi lugemiseks vajab Cantara ligipääsu kõigile failidele."
+  browser_explanation: "Teie kogusse kuuluvad kaustad selles arvutis. Brauser lubab Cantaral neid uuesti lugeda alles siis, kui olete nõustunud:"
   how: "Nupp avab Androidi seaded. Lülita seal sisse „Luba kõigi failide haldamine“ ja tule siis Cantarasse tagasi."
   grant: "Luba ligipääs"
   later: "Hiljem"

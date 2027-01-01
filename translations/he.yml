@@ -741,6 +741,7 @@ settings:
   repositories_local_dir: "תיקייה מקומית"
   repositories_remote_dir: "תיקייה מרוחקת"
   add_folder: "הוספת תיקייה"
+  folder_not_supported: "הדפדפן הזה אינו מאפשר ל-Cantara לקרוא תיקייה. Chrome ו-Edge מאפשרים זאת, בחיבור מאובטח (HTTPS)."
   install_app: "התקנת Cantara"
   install_app_description: "ל-Cantara יהיו אז חלון וסמל משלה, והיא תופעל גם ללא רשת."
   add_remote_repository: "הוספת מאגר מרוחק"
@@ -1056,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "גישה לקבצים שלכם"
   explanation: "Android מאפשרת ל-Cantara לראות את התיקיות שלכם, אך לא את השירים, קובצי ה-PDF והקבצים האחרים שבהן. כדי לקרוא את הספרייה שלכם, Cantara צריכה גישה לכל הקבצים."
+  browser_explanation: "הספרייה שלך כוללת תיקיות במחשב הזה. הדפדפן יאפשר ל-Cantara לקרוא אותן שוב רק לאחר הסכמתך:"
   how: "הכפתור פותח את ההגדרות של Android. הפעילו שם את “אישור גישה לניהול כל הקבצים”, ואז חזרו אל Cantara."
   grant: "אישור גישה"
   later: "אחר כך"

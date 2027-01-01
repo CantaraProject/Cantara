@@ -33,8 +33,8 @@ pub const SYNC_KEY_POSITION: &str = "cantara-sync-position";
 /// localStorage key holding the last [`SyncedState`] the presenter console sent.
 pub const SYNC_KEY_POSITION_FROM_CONSOLE: &str = "cantara-sync-position-from-console";
 
-/// localStorage key holding base64-encoded VFS file data (e.g. PDFs) needed by
-/// the presentation tab. The value is a JSON map of `{ path: base64_data }`.
+/// localStorage key holding where the presentation tab gets the files it needs
+/// (e.g. PDFs). The value is a JSON map of `{ path: address }`.
 pub const SYNC_KEY_FILES: &str = "cantara-sync-files";
 
 /// The two tabs that are kept in step.
