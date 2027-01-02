@@ -65,6 +65,38 @@ static KNOWN: LazyLock<HashMap<&'static str, ReferenceLanguage>> = LazyLock::new
         .collect()
 });
 
+/// The names of the books in each of the languages, long and short, as
+/// [`folded`] writes them.
+static BOOKS: LazyLock<HashMap<&'static str, HashMap<String, u8>>> = LazyLock::new(|| {
+    KNOWN
+        .iter()
+        .map(|(code, language)| {
+            let mut books = HashMap::new();
+            // The long names first: a short one never takes the place of one.
+            for names in [&language.long_names, &language.short_names] {
+                for number in 1..=66 {
+                    let Some(book) = get_bible_book_by_number(number) else {
+                        continue;
+                    };
+                    for name in names.get(&book).into_iter().flatten() {
+                        books.entry(folded(name)).or_insert(number);
+                    }
+                }
+            }
+            (*code, books)
+        })
+        .collect()
+});
+
+/// A name of a book without what nobody heeds when typing: capitals, spaces
+/// and dots. *1. Mose* and *1mose* are the same.
+fn folded(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_whitespace() && *c != '.')
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn primary(language: &str) -> &str {
     let subtag = language.split(['-', '_']).next().unwrap_or(language);
     if subtag != "zh" {
@@ -239,7 +271,7 @@ pub fn sign(language: &str) -> &'static str {
 
 /// Reads what somebody has typed: *Joh 3,16-18*, *1. Mose 1*, *Psalm 51:3 –
 /// 52:2*, in any language `bibleref` knows or by the name the text itself
-/// has. The numbers are those of the text.
+/// has. Capitals do not matter. The numbers are those of the text.
 pub fn parse(typed: &str, bible: &Bible) -> Option<Stretch> {
     let typed = typed.trim();
     let name_end = typed
@@ -259,24 +291,25 @@ pub fn parse(typed: &str, bible: &Bible) -> Option<Stretch> {
 }
 
 fn book_of(name: &str, bible: &Bible) -> Option<u8> {
+    let name = folded(name);
     // The singular of the psalms is ours.
-    if PSALM
-        .iter()
-        .any(|(_, psalm)| psalm.to_lowercase() == name.to_lowercase())
-    {
+    if PSALM.iter().any(|(_, psalm)| folded(psalm) == name) {
         return Some(crate::PSALMS);
     }
-    if let Ok(BibleReferenceRepresentation::Single(BibleReference::BibleBook(book))) =
-        bibleref::parse(name)
-    {
-        return Some(book.book().number());
+    // Not with `bibleref::parse`, which takes *Rom* and refuses *rom*. What is
+    // short for two books is that of the language at hand.
+    let own_language = primary(&bible.translation.language);
+    let book = std::iter::once(own_language)
+        .chain(LANGUAGES.iter().map(|(code, _)| *code))
+        .find_map(|code| BOOKS.get(code)?.get(&name));
+    if let Some(book) = book {
+        return Some(*book);
     }
-    let name = name.to_lowercase();
     if name.chars().count() < 2 {
         return None;
     }
     let mut own = bible.book_names.iter();
-    own.find(|(_, own)| own.to_lowercase().starts_with(&name))
+    own.find(|(_, own)| folded(own).starts_with(&name))
         .map(|(book, _)| *book)
 }
 
@@ -379,6 +412,36 @@ mod tests {
         assert_eq!(cited(&german, "1. Mose 1-2"), "1. Mose 1–2");
         assert_eq!(cited(&german, "Judas"), "Judas");
         assert_eq!(cited(&german, "Judas 1,3"), "Judas 1,3");
+    }
+
+    #[test]
+    fn capitals_do_not_matter() {
+        let german = in_language(hebrew(), "de");
+        let english = in_language(bible_with(&[]), "en");
+        for typed in ["rom3", "Rom3", "ROM 3", "röm 3", "RÖM. 3", "römer 3"] {
+            assert_eq!(cited(&german, typed), "Römer 3", "{typed}");
+            assert_eq!(cited(&english, typed), "Romans 3", "{typed}");
+        }
+        assert_eq!(cited(&german, "joh 3,16"), "Johannes 3,16");
+        assert_eq!(cited(&german, "1. mose 1,1"), "1. Mose 1,1");
+        assert_eq!(cited(&german, "1mose 1,1"), "1. Mose 1,1");
+        assert_eq!(cited(&german, "1KOR 13"), "1. Korinther 13");
+        assert_eq!(cited(&german, "PSALM 23"), "Psalm 23");
+        assert_eq!(cited(&english, "1 cor 13"), "1 Corinthians 13");
+    }
+
+    /// Every name is understood in its own language, however it is written.
+    #[test]
+    fn every_name_of_a_book_is_understood() {
+        for (code, _) in LANGUAGES {
+            let bible = in_language(bible_with(&[]), code);
+            for book in 1..=66 {
+                let name = book_name(code, book, None);
+                for typed in [name.clone(), name.to_lowercase(), name.to_uppercase()] {
+                    assert_eq!(book_of(&typed, &bible), Some(book), "{code}: {typed}");
+                }
+            }
+        }
     }
 
     /// `bibleref` refuses these, because they are not in its numbering.

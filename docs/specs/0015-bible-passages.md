@@ -73,6 +73,10 @@ there all the same, as in print; because the file does not say where a title
 ends, the first verse is then *1–3* in Psalm 51. All 32 entries of the
 catalogue were read and compared this way.
 
+What is typed as a passage is understood without regard to capitals, spaces
+and dots: *rom3* is *Rom 3*. The names of the books are looked for in the
+language of the first translation, then in all others.
+
 ## The element holds its text
 
 A passage in a running order is saved with its verses (`bible` in the
