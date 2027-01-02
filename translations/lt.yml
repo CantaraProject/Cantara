@@ -136,6 +136,7 @@ bible:
   show_reference: "Rodyti nuorodą"
   show_translation: "Rodyti vertimo pavadinimą"
   show_numbers: "Rodyti eilučių numerius"
+  without_brackets: "Pašalinti laužtinius skliaustus iš teksto"
   most_verses: "Daugiausia eilučių skaidrėje"
   title_slide: "Pavadinimas (atskiroje skaidrėje)"
   heading: "Antraštė (virš teksto)"

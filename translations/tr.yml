@@ -136,6 +136,7 @@ bible:
   show_reference: "Ayet yerini göster"
   show_translation: "Çevirinin adını göster"
   show_numbers: "Ayet numaralarını göster"
+  without_brackets: "Köşeli parantezleri metinden kaldır"
   most_verses: "Slayt başına en çok ayet"
   title_slide: "Başlık (ayrı bir slaytta)"
   heading: "Üst başlık (metnin üzerinde)"

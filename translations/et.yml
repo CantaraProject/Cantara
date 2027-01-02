@@ -136,6 +136,7 @@ bible:
   show_reference: "Näita viidet"
   show_translation: "Näita tõlke nime"
   show_numbers: "Näita salminumbreid"
+  without_brackets: "Eemalda tekstist nurksulud"
   most_verses: "Kõige rohkem salme slaidil"
   title_slide: "Pealkiri (eraldi slaidil)"
   heading: "Päis (teksti kohal)"

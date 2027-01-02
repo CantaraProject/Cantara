@@ -136,6 +136,7 @@ bible:
   show_reference: "显示经文出处"
   show_translation: "显示译本名称"
   show_numbers: "显示节号"
+  without_brackets: "去除经文中的方括号"
   most_verses: "每张幻灯片最多节数"
   title_slide: "标题（单独一张幻灯片）"
   heading: "小标题（经文上方）"

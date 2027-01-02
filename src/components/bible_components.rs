@@ -406,6 +406,13 @@ pub(crate) fn DisplayChoice(
                 checked: display.numbers,
                 onchange: move |numbers| onchange.call(Display { numbers, ..display }),
             }
+            Toggle {
+                label: t!("bible.without_brackets").to_string(),
+                checked: display.without_brackets,
+                onchange: move |without_brackets| {
+                    onchange.call(Display { without_brackets, ..display })
+                },
+            }
             label {
                 {t!("bible.most_verses").to_string()}
                 input {
@@ -527,13 +534,17 @@ pub(crate) fn PassageOptions(
 
 /// Verses as running text.
 #[component]
-fn Verses(verses: Vec<PassageVerse>, language: String) -> Element {
+fn Verses(
+    verses: Vec<PassageVerse>,
+    language: String,
+    #[props(default)] display: Display,
+) -> Element {
     let between = between_verses(&language);
     rsx! {
         for (index , verse) in verses.iter().enumerate() {
             if index > 0 { {between} }
             if verse.verse == 0 {
-                em { "{verse.text}" }
+                em { {display.shown(&verse.text)} }
             } else {
                 // The number stays with the first word.
                 sup { class: "verse-number",
@@ -542,7 +553,7 @@ fn Verses(verses: Vec<PassageVerse>, language: String) -> Element {
                         None => verse.verse.to_string(),
                     }
                 }
-                "\u{2060}{verse.text}"
+                {format!("\u{2060}{}", display.shown(&verse.text))}
             }
         }
     }
@@ -575,7 +586,11 @@ fn PassageText(passage: Passage, stacked: bool) -> Element {
                                 if stacked && several {
                                     small { class: "bible-abbreviation", "{version.abbreviation} " }
                                 }
-                                Verses { verses: verses.clone(), language: version.language.clone() }
+                                Verses {
+                                    verses: verses.clone(),
+                                    language: version.language.clone(),
+                                    display: passage.display,
+                                }
                             }
                         }
                     }
@@ -1025,12 +1040,17 @@ pub(crate) fn BibleSection() -> Element {
             said.write().clear();
             busy.set(true);
             spawn(async move {
+                let mut any = false;
                 for file in files {
                     let kept = match file.read_bytes().await {
                         Ok(bytes) => keep(&file.name(), &bytes, place.clone()).await,
                         Err(error) => Err(error.to_string()),
                     };
+                    any |= kept.is_ok();
                     arrived((file.name(), kept));
+                }
+                if any && let Place::Server(library) = &place {
+                    library_target::put_to_use(settings, library).await;
                 }
                 refresh.request();
                 busy.set(false);
@@ -1168,6 +1188,7 @@ fn DownloadButton(
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut refresh: LibraryRefresh = use_context();
+        let settings = use_settings();
         rsx! {
             button {
                 id: "bible-download",
@@ -1182,10 +1203,15 @@ fn DownloadButton(
                             Ok(bytes) => {
                                 let name = entry.address();
                                 let name = name.rsplit('/').next().unwrap_or(&name).to_string();
-                                keep(&name, &bytes, place).await
+                                keep(&name, &bytes, place.clone()).await
                             }
                             Err(error) => Err(error.to_string()),
                         };
+                        if kept.is_ok()
+                            && let Place::Server(library) = &place
+                        {
+                            library_target::put_to_use(settings, library).await;
+                        }
                         arrived.call((entry.name.to_string(), kept));
                         refresh.request();
                         busy.set(false);

@@ -8,8 +8,8 @@
 
 use cantara_api::{
     AccountInfo, CreateGrant, CreateInvitation, CreateTenant, GrantInfo, Grantee, GroupInfo,
-    GroupMemberInfo, GroupRole, ItemKind, LibraryInfo, MemberInfo, Role, SaveGroupMember,
-    SaveLibrary, SaveUploadLimit, SessionPermission, TenantInfo, UploadLimit,
+    GroupMemberInfo, GroupRole, ImportReport, ItemKind, LibraryInfo, MemberInfo, Role,
+    SaveGroupMember, SaveLibrary, SaveUploadLimit, SessionPermission, TenantInfo, UploadLimit,
 };
 use dioxus::prelude::*;
 use rust_i18n::t;
@@ -18,8 +18,9 @@ use uuid::Uuid;
 use super::dialogs::{confirm_box, prompt_box};
 use super::session_permissions::{SessionPermissions, Whom};
 use crate::Route;
-use crate::logic::server::{Client, ClientError, client_for};
+use crate::logic::server::{Client, ClientError, SAME_ORIGIN, client_for};
 use crate::logic::settings::use_settings;
+use crate::logic::states::LibraryRefresh;
 
 /// Which server, and which organisation on it, the page administers.
 #[derive(Clone, Copy, PartialEq)]
@@ -839,6 +840,33 @@ fn role_label(role: Role) -> String {
     }
 }
 
+/// Puts a file into a library. An archive is unpacked there, unless it is a
+/// translation of the Bible, whose books would each become one of their own.
+async fn upload_file(
+    client: &Client,
+    tenant: Uuid,
+    library: Uuid,
+    file: &dioxus::html::FileData,
+) -> Result<(), String> {
+    let name = file.name();
+    let bytes = file.read_bytes().await.map_err(|error| error.to_string())?;
+    let bible =
+        crate::logic::bible::prepare_if_bible(&name, &bytes).map_err(|error| error.to_string())?;
+    let import = bible.is_none() && name.to_lowercase().ends_with(".zip");
+    let (name, bytes) = bible.unwrap_or_else(|| (name, bytes.to_vec()));
+    let answer = client
+        .upload(tenant, library, &name, bytes, import)
+        .await
+        .map_err(|error| error.to_string())?;
+    if import
+        && let Ok(report) = serde_json::from_value::<ImportReport>(answer)
+        && report.created + report.new_versions + report.unchanged == 0
+    {
+        return Err(t!("detail.add_unknown_kind").to_string());
+    }
+    Ok(())
+}
+
 #[component]
 fn LibraryAdmin(
     target: Target,
@@ -861,41 +889,57 @@ fn LibraryAdmin(
         }
     });
     let mut uploading = use_signal(|| false);
+    let mut library_refresh: LibraryRefresh = use_context();
+    let mut settings = use_settings();
+    let offered = library.clone();
     let mut grantee: Signal<Option<Grantee>> = use_signal(|| None);
     let mut role = use_signal(|| Role::Read);
 
-    let upload = move |files: Vec<dioxus::html::FileData>| async move {
-        if files.is_empty() {
-            return;
-        }
-        let Some(client) = target.client() else {
-            return;
-        };
-        uploading.set(true);
-        let mut stored = 0;
-        let mut problems = Vec::new();
-        for file in files {
-            let name = file.name();
-            let import = name.to_lowercase().ends_with(".zip");
-            match file.read_bytes().await {
-                Ok(bytes) => match client
-                    .upload(target.tenant, uuid, &name, bytes.to_vec(), import)
-                    .await
-                {
-                    Ok(_) => stored += 1,
-                    Err(error) => problems.push(format!("{name}: {error}")),
-                },
-                Err(error) => problems.push(format!("{name}: {error}")),
+    let upload = move |files: Vec<dioxus::html::FileData>| {
+        let offered = offered.clone();
+        async move {
+            if files.is_empty() {
+                return;
             }
+            let Some(client) = target.client() else {
+                return;
+            };
+            uploading.set(true);
+            let mut stored = 0;
+            let mut problems = Vec::new();
+            for file in files {
+                let name = file.name();
+                match upload_file(&client, target.tenant, uuid, &file).await {
+                    Ok(()) => stored += 1,
+                    Err(error) => problems.push(format!("{name}: {error}")),
+                }
+            }
+            uploading.set(false);
+            message.set(Some(if problems.is_empty() {
+                t!("admin.uploaded", count = stored).to_string()
+            } else {
+                problems.join("; ")
+            }));
+            if stored > 0 {
+                // The web build uses every library of its organisation, but
+                // knows only those there were when it was loaded. That of
+                // another one is administered here and no more.
+                let new_here = target.instance == SAME_ORIGIN
+                    && settings
+                        .peek()
+                        .server_instance(SAME_ORIGIN)
+                        .is_some_and(|instance| instance.tenant == Some(target.tenant))
+                    && !settings.peek().uses_server_library(target.instance, uuid);
+                if new_here {
+                    let mut settings = settings.write();
+                    settings.use_server_library(target.instance, target.tenant, &offered, true);
+                    settings.save();
+                }
+                library_refresh.request();
+            }
+            let mut generation = generation;
+            generation += 1;
         }
-        uploading.set(false);
-        message.set(Some(if problems.is_empty() {
-            t!("admin.uploaded", count = stored).to_string()
-        } else {
-            problems.join("; ")
-        }));
-        let mut generation = generation;
-        generation += 1;
     };
 
     let add_grant = move |_| {

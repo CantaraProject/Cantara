@@ -136,6 +136,7 @@ bible:
   show_reference: "Cihê ayetê nîşan bide"
   show_translation: "Navê wergerê nîşan bide"
   show_numbers: "Hejmarên ayetan nîşan bide"
+  without_brackets: "Kevanên goşeyî ji nivîsê rake"
   most_verses: "Herî zêde ayet di her slaydê de"
   title_slide: "Sernav (li ser slaydeke cuda)"
   heading: "Serenivîs (li jor nivîsê)"

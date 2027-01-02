@@ -352,9 +352,12 @@ fn read_already(file: &SourceFile) -> Option<Option<Arc<Bible>>> {
 
 fn read(file: &SourceFile) -> Option<Arc<Bible>> {
     let name = crate::logic::library_target::file_name_of(file);
-    let bible = crate::logic::sourcefiles::read_source_file_bytes(file)
-        .map_err(|error| error.to_string())
-        .and_then(|bytes| formats::read(&bytes, &name).map_err(|error| error.to_string()))
+    // Not remembered as unreadable: what a server could not send this time may
+    // be there the next.
+    let bytes = crate::logic::sourcefiles::read_source_file_bytes(file)
+        .map_err(|error| log::warn!("{name} cannot be read: {error}"))
+        .ok()?;
+    let bible = formats::read(&bytes, &name)
         .map_err(|error| log::warn!("{name} cannot be read as a Bible: {error}"))
         .ok()
         .map(Arc::new);
@@ -375,11 +378,9 @@ pub async fn modules_of(library: &[SourceFile]) -> Vec<Module> {
     let paths: Vec<String> = files
         .iter()
         .map(|file| file.path.to_string_lossy().to_string())
-        .filter(|path| crate::logic::server::needs_fetch(path))
         .collect();
-    if !paths.is_empty() {
-        crate::logic::server::ensure_local(&paths).await;
-    }
+    // Also those that are there, which marks them as used.
+    crate::logic::server::ensure_local(&paths).await;
 
     let new: Vec<SourceFile> = files
         .iter()
@@ -451,6 +452,33 @@ pub fn prepare(file_name: &str, bytes: &[u8]) -> Result<(String, Vec<u8>), forma
     let id = id.trim().trim_start_matches('.');
     let id = if id.is_empty() { "Bible" } else { id };
     Ok((format!("{id}.bible.json"), kept))
+}
+
+/// The same for a file that is about to be put into a library and may be
+/// something else. `None` is a file that is no translation, by its name and by
+/// what is in it.
+///
+/// A library knows a translation by its ending, and tools that make one often
+/// call it just `.json`, `.xml` or `.zip`.
+pub fn prepare_if_bible(
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<Option<(String, Vec<u8>)>, formats::FormatError> {
+    if SourceFileType::of(file_name) == Some(SourceFileType::Bible) {
+        return prepare(file_name, bytes).map(Some);
+    }
+    let lower = file_name.to_lowercase();
+    let may_be = if lower.ends_with(".zip") {
+        // An archive of a whole library can have a translation among its songs.
+        let kinds: Vec<SourceFileType> = formats::names_in_archive(bytes)
+            .iter()
+            .filter_map(|name| SourceFileType::of(name))
+            .collect();
+        !kinds.is_empty() && kinds.iter().all(|kind| *kind == SourceFileType::Bible)
+    } else {
+        lower.ends_with(".json") || lower.ends_with(".xml")
+    };
+    Ok(may_be.then(|| prepare(file_name, bytes).ok()).flatten())
 }
 
 /// The translations kept on this device, outside of every repository.
@@ -714,6 +742,20 @@ pub(crate) mod tests {
             formats::read(&bytes, &name).unwrap().translation.id,
             "A/B: c"
         );
+    }
+
+    #[test]
+    fn a_translation_is_known_by_its_content_where_its_name_says_nothing() {
+        let json = br#"{"translation":{"id":"ONE"},"verses":[{"book_num":1,"chapter":1,"verse":1,"text":"x"}]}"#;
+        let xml = br#"<osis><osisText osisIDWork="TWO"><div type="book" osisID="Gen"><chapter osisID="Gen.1"><verse osisID="Gen.1.1">x</verse></chapter></div></osisText></osis>"#;
+        let name_of =
+            |name: &str, bytes: &[u8]| prepare_if_bible(name, bytes).unwrap().map(|(name, _)| name);
+        assert_eq!(name_of("x.json", json).as_deref(), Some("ONE.bible.json"));
+        assert!(name_of("Two.xml", xml).is_some());
+        assert_eq!(name_of("x.json", b"{}"), None);
+        assert_eq!(name_of("a.song", json), None);
+        assert_eq!(name_of("songs.zip", b"PK nothing"), None);
+        assert!(prepare_if_bible("x.bible.json", b"{}").is_err());
     }
 
     /// Whether the catalogue is still right.

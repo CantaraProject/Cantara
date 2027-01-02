@@ -6,6 +6,7 @@
 //! is ever replaced. A server would keep the old version of it, but the entry
 //! everybody else sees would be another one from then on.
 
+use dioxus::prelude::{ReadableExt, Signal, WritableExt};
 use uuid::Uuid;
 
 use super::server::{ClientError, client_for};
@@ -168,6 +169,30 @@ pub async fn upload(
         )
         .await?;
     Ok(())
+}
+
+/// Makes a library one of the repositories, if it is not yet: what somebody
+/// puts there for use here would not be found otherwise.
+pub async fn put_to_use(mut settings: Signal<Settings>, library: &ServerLibrary) {
+    let used = settings
+        .peek()
+        .uses_server_library(library.instance, library.library);
+    if used {
+        return;
+    }
+    let Some(client) = client_for(library.instance) else {
+        return;
+    };
+    match client.libraries(library.tenant).await {
+        Ok(libraries) => {
+            if let Some(info) = libraries.iter().find(|info| info.uuid == library.library) {
+                let mut settings = settings.write();
+                settings.use_server_library(library.instance, library.tenant, info, true);
+                settings.save();
+            }
+        }
+        Err(error) => log::warn!("{} is not put to use: {error}", library.label),
+    }
 }
 
 /// The name a file of the library has, wherever this program keeps it: what a

@@ -136,6 +136,7 @@ bible:
   show_reference: "Vis bibelhenvisningen"
   show_translation: "Vis oversættelsens navn"
   show_numbers: "Vis versnumre"
+  without_brackets: "Fjern kantede parenteser fra teksten"
   most_verses: "Højst antal vers pr. dias"
   title_slide: "Titel (på sit eget dias)"
   heading: "Overskrift (over teksten)"

@@ -136,6 +136,7 @@ bible:
   show_reference: "حوالہ دکھائیں"
   show_translation: "ترجمے کا نام دکھائیں"
   show_numbers: "آیات کے نمبر دکھائیں"
+  without_brackets: "متن سے مربع قوسین ہٹائیں"
   most_verses: "فی سلائیڈ زیادہ سے زیادہ آیات"
   title_slide: "عنوان (الگ سلائیڈ پر)"
   heading: "سرخی (متن کے اوپر)"

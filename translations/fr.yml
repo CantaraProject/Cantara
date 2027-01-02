@@ -136,6 +136,7 @@ bible:
   show_reference: "Afficher la référence"
   show_translation: "Afficher le nom de la traduction"
   show_numbers: "Afficher les numéros des versets"
+  without_brackets: "Supprimer les crochets du texte"
   most_verses: "Versets par diapositive au maximum"
   title_slide: "Titre (sur sa propre diapositive)"
   heading: "En-tête (au-dessus du texte)"

@@ -263,7 +263,9 @@ pub async fn files_of(
         // A picture, a PDF or a video of a library that is not kept whole is
         // listed, and fetched when it is first used — see `ensure_local`.
         let lazy = !offline && !entry.kind.is_text();
-        if lazy && !is_there {
+        // Also if it is there: `collect_garbage` may let go of it below, and it
+        // would be listed without a way to get it back.
+        if lazy {
             super::remember_lazy(
                 &path.to_string_lossy(),
                 super::Lazy {

@@ -136,6 +136,7 @@ bible:
   show_reference: "Wys die verwysing"
   show_translation: "Wys die naam van die vertaling"
   show_numbers: "Wys versnommers"
+  without_brackets: "Verwyder blokhakies uit die teks"
   most_verses: "Hoogstens verse per skyfie"
   title_slide: "Titel (op sy eie skyfie)"
   heading: "Opskrif (bo die teks)"

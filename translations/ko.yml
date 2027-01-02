@@ -136,6 +136,7 @@ bible:
   show_reference: "성경 구절 표시"
   show_translation: "번역본 이름 표시"
   show_numbers: "절 번호 표시"
+  without_brackets: "본문에서 대괄호 제거"
   most_verses: "슬라이드당 최대 절 수"
   title_slide: "제목 (별도 슬라이드)"
   heading: "머리글 (본문 위)"

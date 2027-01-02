@@ -136,6 +136,7 @@ bible:
   show_reference: "نمایش نشانی آیه"
   show_translation: "نمایش نام ترجمه"
   show_numbers: "نمایش شمارهٔ آیه‌ها"
+  without_brackets: "حذف کروشه‌ها از متن"
   most_verses: "بیشترین تعداد آیه در هر اسلاید"
   title_slide: "عنوان (در اسلایدی جداگانه)"
   heading: "سرتیتر (بالای متن)"

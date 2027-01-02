@@ -136,6 +136,7 @@ bible:
   show_reference: "संदर्भ दिखाएँ"
   show_translation: "अनुवाद का नाम दिखाएँ"
   show_numbers: "पद संख्याएँ दिखाएँ"
+  without_brackets: "पाठ से वर्गाकार कोष्ठक हटाएँ"
   most_verses: "प्रति स्लाइड अधिकतम पद"
   title_slide: "शीर्षक (अलग स्लाइड पर)"
   heading: "उपशीर्षक (पाठ के ऊपर)"

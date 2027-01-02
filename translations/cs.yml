@@ -136,6 +136,7 @@ bible:
   show_reference: "Zobrazit odkaz"
   show_translation: "Zobrazit název překladu"
   show_numbers: "Zobrazit čísla veršů"
+  without_brackets: "Odstranit hranaté závorky z textu"
   most_verses: "Nejvýše veršů na snímek"
   title_slide: "Název (na samostatném snímku)"
   heading: "Nadpis (nad textem)"

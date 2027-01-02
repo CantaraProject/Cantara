@@ -50,6 +50,9 @@ bible:
   show_numbers:
     en: Show verse numbers
     de: Versnummern anzeigen
+  without_brackets:
+    en: Remove square brackets from the text
+    de: Eckige Klammern aus dem Text entfernen
   most_verses:
     en: Verses per slide at most
     de: Maximale Verse pro Folie

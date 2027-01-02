@@ -83,6 +83,37 @@ test('what is no passage is said to be none', async ({ page }) => {
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await field.fill('Joh 3,16');
   await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await field.fill('joh3');
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await field.fill('JOH 3,17');
+  await page.locator('#bible-add').click();
+  await expect(page.locator('#selected-items-list > .selected-item')).toContainText('Johannes 3,17');
+});
+
+test('square brackets are left out of the text where that is chosen', async ({ page }) => {
+  await page.goto('/Cantara/settings');
+  const verses = [{ book_num: 43, chapter: 3, verse: 16, text: 'Also [hat] Gott' }];
+  await page.locator('#bible-file').setInputFiles({
+    name: 'THREE.bible.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ translation: { id: 'THREE', language: 'de' }, verses })),
+  });
+  await expect(page.locator('.bible-modules li')).toHaveCount(1);
+  await openSelection(page);
+  await page.locator('.selection-sidebar-item').last().click();
+  const preview = page.locator('.bible-picker .bible-text');
+  await expect(preview).toContainText('Also [hat] Gott');
+  const box = page.locator('.bible-display label', { hasText: /square brackets|Eckige Klammern/ }).locator('input');
+  await box.check();
+  await expect(preview).toContainText('Also hat Gott');
+
+  await page.locator('#bible-add').click();
+  await page.locator('#selected-items-list > .selected-item').click();
+  const slide = page.locator('.bible-slide').first();
+  await expect(slide).toContainText('Also hat Gott');
+  // And back, in the running order.
+  await box.last().uncheck();
+  await expect(slide).toContainText('Also [hat] Gott');
 });
 
 test('a chapter is read, and the size of its text is kept', async ({ page }) => {

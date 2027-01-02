@@ -136,6 +136,7 @@ bible:
   show_reference: "Mostra il riferimento"
   show_translation: "Mostra il nome della traduzione"
   show_numbers: "Mostra i numeri dei versetti"
+  without_brackets: "Rimuovi le parentesi quadre dal testo"
   most_verses: "Versetti per diapositiva al massimo"
   title_slide: "Titolo (su una diapositiva propria)"
   heading: "Intestazione (sopra il testo)"

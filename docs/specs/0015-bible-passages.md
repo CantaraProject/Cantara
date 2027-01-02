@@ -43,6 +43,12 @@ different file of the same name gets a number, and the same one is not added
 twice. It is stored as `.bible.json`: an archive of USFM files does not say
 what the translation is called.
 
+The administration of a server takes files of every kind. There a translation
+is recognised by what is in the file, because tools call them just `.json`,
+`.xml` or `.zip`, and is stored the same way. Otherwise the server would refuse
+the first two, and unpack an archive into a translation for each book. What was
+uploaded is in the library at once.
+
 A whole Bible is not an element of a running order. So a dropped one is added
 to the library and not to the order, and the search finds none.
 
@@ -73,6 +79,10 @@ there all the same, as in print; because the file does not say where a title
 ends, the first verse is then *1–3* in Psalm 51. All 32 entries of the
 catalogue were read and compared this way.
 
+What is typed as a passage is understood without regard to capitals, spaces
+and dots: *rom3* is *Rom 3*. The names of the books are looked for in the
+language of the first translation, then in all others.
+
 ## The element holds its text
 
 A passage in a running order is saved with its verses (`bible` in the
@@ -80,6 +90,10 @@ A passage in a running order is saved with its verses (`bible` in the
 the translation, and after the translation has been removed. For a slide, it
 is a text slide whose text is a mark and JSON, like a Markdown slide, because
 the slides of the song library know no columns.
+
+Square brackets, which mark words the translators added, can be left out. They
+are so when the slides are made, not when the passage is added: its text keeps
+them, and they can be shown again in the running order.
 
 ## Fonts, title and heading
 

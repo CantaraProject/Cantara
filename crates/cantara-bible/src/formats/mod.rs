@@ -75,6 +75,17 @@ pub fn read(bytes: &[u8], file_name: &str) -> Result<Bible, FormatError> {
     }
 }
 
+/// The names of the files in an archive; none, if it is not one.
+pub fn names_in_archive(bytes: &[u8]) -> Vec<String> {
+    let Ok(archive) = zip::ZipArchive::new(Cursor::new(bytes)) else {
+        return Vec::new();
+    };
+    archive
+        .file_names()
+        .filter_map(|name| Some(name.ok()?.into_owned()))
+        .collect()
+}
+
 /// The books of an archive one after another, in the order of their names,
 /// which begin with a number.
 fn usfm_of_zip(bytes: &[u8]) -> Result<String, FormatError> {

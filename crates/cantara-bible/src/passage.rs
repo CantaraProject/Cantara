@@ -33,6 +33,28 @@ pub struct Display {
     /// The most verses on a slide. Without it, as many as there is room for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_verses: Option<usize>,
+    /// Leaves out the square brackets in the text, which mark words the
+    /// translators have added. The words stay.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub without_brackets: bool,
+}
+
+impl Display {
+    /// The text of a verse as it is shown.
+    pub fn shown(&self, text: &str) -> String {
+        const BRACKETS: [char; 6] = ['[', ']', '［', '］', '⟦', '⟧'];
+        if !self.without_brackets || !text.contains(BRACKETS) {
+            return text.to_string();
+        }
+        let mut shown = String::with_capacity(text.len());
+        for c in text.chars().filter(|c| !BRACKETS.contains(c)) {
+            // A bracket between two spaces would leave both.
+            if c != ' ' || !shown.ends_with(' ') {
+                shown.push(c);
+            }
+        }
+        shown.trim().to_string()
+    }
 }
 
 impl Default for Display {
@@ -43,6 +65,7 @@ impl Default for Display {
             translation: true,
             numbers: true,
             max_verses: None,
+            without_brackets: false,
         }
     }
 }
@@ -244,6 +267,15 @@ mod tests {
     fn passage(bibles: &[&Bible], typed: &str) -> Passage {
         let stretch = parse(typed, bibles[0]).unwrap();
         Passage::of(bibles, stretch, Display::default()).unwrap()
+    }
+
+    #[test]
+    fn square_brackets_are_left_out_where_wanted() {
+        let text = "Und [es] war [ sehr ] gut (wirklich). ［A］ ⟦B⟧ [C]";
+        let mut display = Display::default();
+        assert_eq!(display.shown(text), text);
+        display.without_brackets = true;
+        assert_eq!(display.shown(text), "Und es war sehr gut (wirklich). A B C");
     }
 
     #[test]
