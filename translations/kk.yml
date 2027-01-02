@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Жергілікті каталог"
   repositories_remote_dir: "Қашықтағы каталог"
   add_folder: "Қалта қосу"
+  folder_not_supported: "Бұл браузер Cantara-ға қалтаны оқуға рұқсат бермейді. Chrome мен Edge қауіпсіз байланыс (HTTPS) арқылы рұқсат береді."
+  install_app: "Cantara орнату"
+  install_app_description: "Сонда Cantara-ның өз терезесі мен белгішесі болады және ол желісіз де іске қосылады."
   add_remote_repository: "Қашықтағы қойма қосу"
   repositories_remote_zip: "Қашықтағы ZIP қоймасы"
   repositories_github: "GitHub қоймасы"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Файлдарыңызға қатынау"
   explanation: "Android жүйесі Cantara бағдарламасына қалталарыңызды көрсетеді, бірақ олардағы әндерді, PDF және басқа файлдарды көрсетпейді. Кітапханаңызды оқу үшін Cantara барлық файлға қатынауы керек."
+  browser_explanation: "Кітапханаңызда осы компьютердегі қалталар бар. Браузер оларды қайта оқуға Cantara-ға сіз келіскеннен кейін ғана рұқсат береді:"
   how: "Түйме Android баптауларын ашады. Ол жерде “Барлық файлдарды басқаруға рұқсат беру” дегенді қосып, Cantara бағдарламасына оралыңыз."
   grant: "Қатынауға рұқсат беру"
   later: "Кейін"

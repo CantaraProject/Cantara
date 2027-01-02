@@ -806,15 +806,9 @@ fn show_presentation(
             }
 
             // Collect the VFS files the presentation needs — PDFs and the
-            // designs' background pictures — and store them in localStorage so
-            // the new tab can populate its own VFS.
-            {
-                let files =
-                    crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
-                if !files.is_empty() {
-                    web_storage::write(SYNC_KEY_FILES, &files);
-                }
-            }
+            // designs' background pictures — so that the new tab can populate
+            // its own VFS.
+            crate::logic::presentation::hand_files_to_presentation_tab(&rp.presentation);
             // Open the presentation in a new browser tab.
             // This MUST happen before the signal write below — see comment above.
             // Derive the URL from window.location at runtime so that any deployment

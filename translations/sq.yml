@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Drejtori vendore"
   repositories_remote_dir: "Drejtori në largësi"
   add_folder: "Shto dosje"
+  folder_not_supported: "Ky shfletues nuk e lejon Cantara-n të lexojë një dosje. Chrome dhe Edge e lejojnë, përmes një lidhjeje të sigurt (HTTPS)."
+  install_app: "Instalo Cantara-n"
+  install_app_description: "Cantara ka atëherë dritaren dhe ikonën e vet dhe niset edhe pa rrjet."
   add_remote_repository: "Shto depo në largësi"
   repositories_remote_zip: "Depo ZIP në largësi"
   repositories_github: "Depo GitHub"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Hyrja te skedarët tuaj"
   explanation: "Android-i e lejon Cantara-n t'i shohë dosjet tuaja, por jo këngët, PDF-të dhe skedarët e tjerë në to. Për të lexuar bibliotekën tuaj, Cantara-s i duhet hyrje te të gjithë skedarët."
+  browser_explanation: "Biblioteka juaj përfshin dosje në këtë kompjuter. Shfletuesi e lejon Cantara-n t'i lexojë përsëri vetëm pasi të keni dhënë pëlqimin:"
   how: "Butoni hap cilësimet e Android-it. Ndizni atje “Lejo hyrjen për të menaxhuar të gjithë skedarët”, pastaj kthehuni te Cantara."
   grant: "Lejo hyrjen"
   later: "Më vonë"

@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Místní adresář"
   repositories_remote_dir: "Vzdálený adresář"
   add_folder: "Přidat složku"
+  folder_not_supported: "Tento prohlížeč nedovoluje Cantaře číst složky. Chrome a Edge ano, přes zabezpečené připojení (HTTPS)."
+  install_app: "Nainstalovat Cantaru"
+  install_app_description: "Cantara pak má vlastní okno a ikonu a spustí se i bez sítě."
   add_remote_repository: "Přidat vzdálený repozitář"
   repositories_remote_zip: "Vzdálený repozitář ZIP"
   repositories_github: "Repozitář GitHub"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Přístup k vašim souborům"
   explanation: "Android dovoluje programu Cantara vidět vaše složky, ale ne písně, PDF a další soubory v nich. Ke čtení vaší knihovny potřebuje Cantara přístup ke všem souborům."
+  browser_explanation: "K vaší knihovně patří složky v tomto počítači. Prohlížeč je Cantaře dovolí znovu číst, až když s tím budete souhlasit:"
   how: "Tlačítko otevře nastavení Androidu. Zapněte tam „Povolit přístup ke správě všech souborů“ a vraťte se do programu Cantara."
   grant: "Povolit přístup"
   later: "Později"

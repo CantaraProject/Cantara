@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "مجلد محلي"
   repositories_remote_dir: "مجلد بعيد"
   add_folder: "إضافة مجلد"
+  folder_not_supported: "لا يسمح هذا المتصفح لـ Cantara بقراءة مجلد. يسمح بذلك Chrome وEdge عبر اتصال آمن (HTTPS)."
+  install_app: "تثبيت Cantara"
+  install_app_description: "يصبح لـ Cantara عندئذ نافذة وأيقونة خاصتان به، ويبدأ أيضًا دون شبكة."
   add_remote_repository: "إضافة مستودع بعيد"
   repositories_remote_zip: "مستودع ZIP بعيد"
   repositories_github: "مستودع GitHub"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "الوصول إلى ملفاتك"
   explanation: "يسمح Android لـ Cantara برؤية مجلداتك، لكن ليس الترانيم وملفات PDF والملفات الأخرى فيها. لقراءة مكتبتك يحتاج Cantara إلى الوصول إلى كل الملفات."
+  browser_explanation: "تتضمن مكتبتك مجلدات على هذا الحاسوب. لن يسمح المتصفح لـ Cantara بقراءتها مجددًا إلا بعد موافقتك:"
   how: "يفتح الزر إعدادات Android. شغّل هناك “السماح بالوصول لإدارة جميع الملفات”، ثم عُد إلى Cantara."
   grant: "السماح بالوصول"
   later: "لاحقًا"

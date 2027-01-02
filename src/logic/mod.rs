@@ -372,6 +372,9 @@ pub mod web_storage;
 // The browser's database, which keeps the library between two visits.
 #[cfg(target_arch = "wasm32")]
 pub mod web_database;
+// Folders of this computer, where the browser lets a page read them.
+#[cfg(target_arch = "wasm32")]
+pub mod web_folder;
 
 #[cfg(feature = "screens")]
 pub mod screens;

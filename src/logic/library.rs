@@ -75,6 +75,9 @@ impl Origin {
             RepositoryType::RemoteZip(url) | RepositoryType::Remote(url) => {
                 (format!("remote:{url}"), true, false)
             }
+            RepositoryType::WebFolder { folder, .. } => {
+                (format!("web-folder:{folder}"), false, false)
+            }
         };
         Origin {
             repository: repository.name.clone(),

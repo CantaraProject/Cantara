@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Pasta local"
   repositories_remote_dir: "Pasta remota"
   add_folder: "Adicionar pasta"
+  folder_not_supported: "Este navegador não permite que o Cantara leia uma pasta. O Chrome e o Edge permitem, com uma ligação segura (HTTPS)."
+  install_app: "Instalar o Cantara"
+  install_app_description: "O Cantara passa a ter uma janela e um ícone próprios e inicia também sem rede."
   add_remote_repository: "Adicionar repositório remoto"
   repositories_remote_zip: "Repositório ZIP remoto"
   repositories_github: "Repositório GitHub"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Acesso aos seus ficheiros"
   explanation: "O Android permite que o Cantara veja as suas pastas, mas não os cânticos, PDF e outros ficheiros que contêm. Para ler a sua biblioteca, o Cantara precisa de acesso a todos os ficheiros."
+  browser_explanation: "A sua biblioteca inclui pastas neste computador. O navegador só deixa o Cantara voltar a lê-las depois de dar o seu consentimento:"
   how: "O botão abre as definições do Android. Ligue aí “Permitir acesso para gerir todos os ficheiros” e volte ao Cantara."
   grant: "Permitir acesso"
   later: "Mais tarde"

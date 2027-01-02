@@ -34,11 +34,12 @@ pub const MARKDOWN_HTML_PREFIX: &str = "<!--md-->";
 /// The files a presentation opened in a tab of its own needs carried over.
 ///
 /// In the browser build that tab is a fresh page with an empty VFS: whatever
-/// it is to show from a file has to come across in local storage, and this is
-/// the list of what. The PDFs and presentations of picture slides, and the background picture of
-/// every design the presentation is shown in — the chapters' own and those a
-/// view was given. Without the background a design that showed its picture in
-/// the editor's preview put nothing behind the text on the wall.
+/// it is to show from a file has to be handed to it, and this is the list of
+/// what. The pictures, videos, PDFs and presentations of the slides, and the
+/// background picture of every design the presentation is shown in — the
+/// chapters' own and those a view was given. Without the background a design
+/// that showed its picture in the editor's preview put nothing behind the text
+/// on the wall.
 ///
 /// Every path once, in the order first met.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -52,14 +53,20 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
 
     for chapter in presentation {
         for slide in &chapter.slides {
-            if let SlideContent::SimplePicture(ref picture) = slide.slide_content {
-                let path = get_picture_path(picture);
-                let base_path = path.split('#').next().unwrap_or(&path).to_string();
-                if base_path.to_lowercase().ends_with(".pdf") {
-                    add(base_path);
-                } else if let Some(place) = crate::logic::office::Place::of(&path) {
-                    add(place.path);
+            match slide.slide_content {
+                SlideContent::SimplePicture(ref picture) => {
+                    let path = get_picture_path(picture);
+                    let base_path = path.split('#').next().unwrap_or(&path).to_string();
+                    if base_path.to_lowercase().ends_with(".pdf") {
+                        add(base_path);
+                    } else if let Some(place) = crate::logic::office::Place::of(&path) {
+                        add(place.path);
+                    } else {
+                        add(path);
+                    }
                 }
+                SlideContent::Video(ref video) => add(video.video_path.clone()),
+                _ => {}
             }
         }
 
@@ -71,30 +78,45 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
     paths
 }
 
-/// The files of [`paths_for_presentation_tab`] that this tab's VFS holds,
-/// base64-encoded, as the presentation tab reads them back from local storage
-/// (see `restore_synced_files`).
+/// Hands the files of [`paths_for_presentation_tab`] to the presentation tab,
+/// as the addresses it fetches them from (see `fetch_synced_files`).
+///
+/// Addresses, because local storage holds five megabytes: a PDF with pictures
+/// in it, put there whole, did not fit, and the wall stayed empty.
 ///
 /// One function for the two moments they are handed over — when the
 /// presentation is opened and whenever it is updated — so that a design's
 /// background reaches the tab both times. The update used to hand over PDFs
 /// only, and a chapter added in another design showed its plain colour.
 #[cfg(target_arch = "wasm32")]
-pub fn files_for_presentation_tab(
-    presentation: &[SlideChapter],
-) -> std::collections::HashMap<String, String> {
+pub fn hand_files_to_presentation_tab(presentation: &[SlideChapter]) {
     use super::settings::RepositoryType;
+    use super::{sync::SYNC_KEY_FILES, web_storage};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
 
-    paths_for_presentation_tab(presentation)
+    thread_local! {
+        /// What was handed over last, which nobody asks for any more.
+        static HANDED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    let mut made = Vec::new();
+    let addresses: HashMap<String, String> = paths_for_presentation_tab(presentation)
         .into_iter()
         .filter_map(|path| {
-            let bytes = RepositoryType::web_read_file(&path)?;
-            Some((
-                path,
-                base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
-            ))
+            // A video is not in the VFS. It has an address already.
+            let address = crate::logic::server::media_url(&path).or_else(|| {
+                let address = RepositoryType::web_file_address(&path)?;
+                made.push(address.clone());
+                Some(address)
+            })?;
+            Some((path, address))
         })
-        .collect()
+        .collect();
+    web_storage::write(SYNC_KEY_FILES, &addresses);
+    for old in HANDED.with(|handed| handed.replace(made)) {
+        let _ = web_sys::Url::revoke_object_url(&old);
+    }
 }
 
 /// Extracts the picture path from a [SimplePictureSlide] using serde,
@@ -1274,18 +1296,15 @@ pub fn update_presentation(
     // is, so the change is sent from here, as the newest state there is.
     #[cfg(target_arch = "wasm32")]
     {
-        use super::sync::{SYNC_KEY_FILES, SYNC_KEY_POSITION_FROM_CONSOLE, Side, SyncedState};
+        use super::sync::{SYNC_KEY_POSITION_FROM_CONSOLE, Side, SyncedState};
         use super::web_storage;
         use crate::components::presentation_components::newest_synced_state;
 
         if let Some(rp) = running_presentations.peek().first() {
-            // The files go first: the synced tab unpacks them when it
+            // The files go first: the synced tab fetches them when it
             // sees the new state, and a state that arrived before its
             // files was drawn without them.
-            let files = files_for_presentation_tab(&rp.presentation);
-            if !files.is_empty() {
-                web_storage::write(SYNC_KEY_FILES, &files);
-            }
+            hand_files_to_presentation_tab(&rp.presentation);
             let state =
                 SyncedState::after(newest_synced_state().as_ref(), Side::Console, rp.clone());
             web_storage::write(SYNC_KEY_POSITION_FROM_CONSOLE, &state);
@@ -2905,6 +2924,37 @@ parts:
                 "web-server://library/Wall.png".to_string(),
                 "web-server://library/Phones.jpg".to_string(),
             ]
+        );
+    }
+
+    /// Nor does it have the pictures and videos that are slides themselves.
+    #[test]
+    fn a_presentation_tab_is_handed_what_its_slides_show() {
+        let mut chapter = create_amazing_grace_presentation(
+            &PresentationDesign::default(),
+            &SlideSettings::default(),
+        )
+        .presentation
+        .remove(0);
+        chapter.slides = ["a/Photo.jpg", "a/Notes.pdf#page=1", "a/Notes.pdf#page=2"]
+            .into_iter()
+            .map(|path| Slide {
+                slide_content: SlideContent::SimplePicture(
+                    serde_json::from_value(serde_json::json!({ "picture_path": path }))
+                        .expect("a picture slide"),
+                ),
+                linked_file: None,
+            })
+            .chain([Slide::new_video_slide(
+                "a/Clip.mp4".to_string(),
+                false,
+                false,
+            )])
+            .collect();
+
+        assert_eq!(
+            paths_for_presentation_tab(&[chapter]),
+            ["a/Photo.jpg", "a/Notes.pdf", "a/Clip.mp4"]
         );
     }
 }

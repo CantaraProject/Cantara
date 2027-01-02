@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Paikallinen hakemisto"
   repositories_remote_dir: "Etähakemisto"
   add_folder: "Lisää kansio"
+  folder_not_supported: "Tämä selain ei anna Cantaran lukea kansiota. Chrome ja Edge antavat, suojatun yhteyden (HTTPS) kautta."
+  install_app: "Asenna Cantara"
+  install_app_description: "Cantaralla on silloin oma ikkuna ja kuvake, ja se käynnistyy myös ilman verkkoa."
   add_remote_repository: "Lisää etäsäilö"
   repositories_remote_zip: "ZIP-etäsäilö"
   repositories_github: "GitHub-säilö"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Pääsy tiedostoihisi"
   explanation: "Android antaa Cantaran nähdä kansiosi, mutta ei niissä olevia lauluja, PDF:iä ja muita tiedostoja. Kirjastosi lukemiseen Cantara tarvitsee pääsyn kaikkiin tiedostoihin."
+  browser_explanation: "Kirjastoosi kuuluu kansioita tällä tietokoneella. Selain antaa Cantaran lukea ne uudelleen vasta, kun olet hyväksynyt sen:"
   how: "Painike avaa Androidin asetukset. Ota siellä käyttöön ”Salli kaikkien tiedostojen hallinta” ja palaa sitten Cantaraan."
   grant: "Salli pääsy"
   later: "Myöhemmin"

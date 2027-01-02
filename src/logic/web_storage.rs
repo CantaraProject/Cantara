@@ -60,13 +60,6 @@ pub fn write<T: Serialize>(key: &str, value: &T) {
     }
 }
 
-/// Forgets a key.
-pub fn remove(key: &str) {
-    if let Some(storage) = storage() {
-        let _ = storage.remove_item(key);
-    }
-}
-
 /// Forgets several keys.
 ///
 /// Ending a synced session clears a handful at once, and a list reads better

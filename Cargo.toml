@@ -217,7 +217,9 @@ wry = { version = "=0.57.1", default-features = false }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "WebSocket", "MessageEvent", "BinaryType", "CloseEvent",
     # The browser's database, where the library is kept between two visits.
-    "Event", "EventTarget", "IdbDatabase", "IdbFactory", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode"] }
+    "Event", "EventTarget", "IdbDatabase", "IdbFactory", "IdbKeyRange", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode",
+    # Folders of this computer, and handing their files to the presentation tab.
+    "Blob", "File", "Response", "Url"] }
 lopdf = { version = "0.44", default-features = false }
 # getrandom needs wasm_js feature to use browser's crypto API on WASM
 # Both v0.3 and v0.4 are needed because transitive deps use different major versions:
@@ -241,6 +243,8 @@ sha1 = "0.11"
 # The callbacks of the browser's `WebSocket`, for a presentation shared through
 # a server. Already in the tree under web-sys.
 wasm-bindgen = "0.2"
+# Waiting for what the browser promises. Already in the tree under dioxus-web.
+wasm-bindgen-futures = "0.4"
 # Asking the browser what language the reader speaks.
 #
 # Without the `js` feature, `sys-locale` compiles an empty provider on wasm:

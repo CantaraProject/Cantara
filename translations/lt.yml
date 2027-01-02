@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Vietinis aplankas"
   repositories_remote_dir: "Nuotolinis aplankas"
   add_folder: "Pridėti aplanką"
+  folder_not_supported: "Ši naršyklė neleidžia „Cantara“ skaityti aplanko. „Chrome“ ir „Edge“ leidžia, naudojant saugų ryšį (HTTPS)."
+  install_app: "Įdiegti „Cantara“"
+  install_app_description: "Tada „Cantara“ turi savo langą ir piktogramą ir paleidžiama net be tinklo."
   add_remote_repository: "Pridėti nuotolinę saugyklą"
   repositories_remote_zip: "Nuotolinė ZIP saugykla"
   repositories_github: "„GitHub“ saugykla"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Prieiga prie jūsų failų"
   explanation: "„Android“ leidžia „Cantara“ matyti jūsų aplankus, bet ne juose esančias giesmes, PDF ir kitus failus. Kad perskaitytų jūsų biblioteką, „Cantara“ reikia prieigos prie visų failų."
+  browser_explanation: "Jūsų bibliotekoje yra šio kompiuterio aplankų. Naršyklė leis „Cantara“ vėl juos skaityti tik jums sutikus:"
   how: "Mygtukas atveria „Android“ nuostatas. Įjunkite ten „Leisti prieigą tvarkyti visus failus“ ir grįžkite į „Cantara“."
   grant: "Leisti prieigą"
   later: "Vėliau"

@@ -192,6 +192,27 @@ fn SettingsContent() -> Element {
     }
 }
 
+/// Adding a folder in a browser, which has a way of its own to ask for one.
+fn add_web_folder() -> Element {
+    #[cfg(target_arch = "wasm32")]
+    return rsx! {
+        super::web_folders::AddWebFolderButton {
+            class: "smaller-buttons",
+            label: t!("settings.add_folder").to_string(),
+        }
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    rsx! {}
+}
+
+/// Installing the page as a program, which only a browser can offer.
+fn install_offer() -> Element {
+    #[cfg(target_arch = "wasm32")]
+    return rsx! { super::offline_app::InstallOffer {} };
+    #[cfg(not(target_arch = "wasm32"))]
+    rsx! {}
+}
+
 /// What the program itself looks like, as against what it presents.
 #[component]
 fn InterfaceSection() -> Element {
@@ -203,6 +224,7 @@ fn InterfaceSection() -> Element {
         hgroup {
             h3 { { t!("settings.interface_headline").to_string() } }
         }
+        {install_offer()}
         label {
             { t!("settings.interface_language").to_string() }
             select {
@@ -579,6 +601,14 @@ fn RepositorySettings() -> Element {
                             }
                         }
                     }
+                    RepositoryType::WebFolder { name, .. } => {
+                        rsx! {
+                            div { { t!("settings.repositories_local_dir").to_string() }
+                                br {}
+                                pre { { name.clone() } }
+                            }
+                        }
+                    }
                     RepositoryType::Remote(string) => {
                         rsx! {
                             div { { t!("settings.repositories_remote_dir").to_string() }
@@ -662,6 +692,7 @@ fn RepositorySettings() -> Element {
                     }
                 }
             }
+            {add_web_folder()}
             button {
                 class: "smaller-buttons",
                 onclick: move |_| {

@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "本地目录"
   repositories_remote_dir: "远程目录"
   add_folder: "添加文件夹"
+  folder_not_supported: "此浏览器不允许 Cantara 读取文件夹。Chrome 和 Edge 可以通过安全连接 (HTTPS) 读取。"
+  install_app: "安装 Cantara"
+  install_app_description: "安装后，Cantara 有自己的窗口和图标，没有网络也能启动。"
   add_remote_repository: "添加远程存储库"
   repositories_remote_zip: "远程 ZIP 存储库"
   repositories_github: "GitHub 存储库"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "访问您的文件"
   explanation: "Android 允许 Cantara 看到您的文件夹，但看不到其中的歌曲、PDF 和其他文件。要读取您的资料库，Cantara 需要访问所有文件的权限。"
+  browser_explanation: "您的曲库包含此电脑上的文件夹。只有在您同意后，浏览器才允许 Cantara 再次读取它们："
   how: "按钮会打开 Android 设置。请在那里开启“允许管理所有文件”，然后返回 Cantara。"
   grant: "允许访问"
   later: "以后再说"

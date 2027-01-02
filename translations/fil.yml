@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Lokal na direktoryo"
   repositories_remote_dir: "Malayong direktoryo"
   add_folder: "Magdagdag ng folder"
+  folder_not_supported: "Hindi pinapayagan ng browser na ito ang Cantara na magbasa ng folder. Pinapayagan ito ng Chrome at Edge sa ligtas na koneksyon (HTTPS)."
+  install_app: "I-install ang Cantara"
+  install_app_description: "Magkakaroon ang Cantara ng sarili nitong window at icon, at magsisimula rin kahit walang network."
   add_remote_repository: "Magdagdag ng malayong repository"
   repositories_remote_zip: "Malayong ZIP repository"
   repositories_github: "GitHub repository"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Access sa mga file ninyo"
   explanation: "Hinahayaan ng Android ang Cantara na makita ang mga folder ninyo, pero hindi ang mga awit, PDF, at ibang file na nasa loob. Para mabasa ang aklatan ninyo, kailangan ng Cantara ng access sa lahat ng file."
+  browser_explanation: "May mga folder sa computer na ito ang iyong aklatan. Papayagan lang ng browser ang Cantara na basahin muli ang mga ito kapag pumayag ka:"
   how: "Binubuksan ng button ang mga setting ng Android. I-on doon ang “Payagan ang access para pamahalaan ang lahat ng file”, saka bumalik sa Cantara."
   grant: "Payagan ang access"
   later: "Mamaya"

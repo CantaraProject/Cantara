@@ -878,6 +878,8 @@ The web build keeps its libraries in the browser's database
 (`logic::web_database`) and fetches only versions it does not have; logging out
 empties it. `public/service-worker.js` keeps the program itself, so that it
 starts without a network — over HTTPS, which browsers require for that.
+It can be installed from there as well, see
+[0017](0017-installable-web-build.md).
 The desktop's scan, saving and queue of changes run against a server in
 `tests/server/local-and-cloud.spec.js`.
 

@@ -14,9 +14,8 @@ use super::library_progress::Progress;
 use super::parallel::{in_background, map_beside_the_window};
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
 /// The maximal depth for recursive file searching. Implemented as a constant to prevent loops.
-const MAX_DEPTH: usize = 6;
+pub(super) const MAX_DEPTH: usize = 6;
 
 #[cfg(not(target_arch = "wasm32"))]
 /// Recursively collects every file below `dir` whose name `accept` says yes to,

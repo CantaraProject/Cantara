@@ -92,6 +92,12 @@ fn logged<T>(what: &str, result: Result<T, JsValue>) -> Option<T> {
 
 /// What is kept under a key.
 pub async fn get(key: &str) -> Option<Vec<u8>> {
+    let value = get_value(key).await?;
+    Some(js_sys::Uint8Array::new(&value).to_vec())
+}
+
+/// What is kept under a key that is not bytes, see [`put_value`].
+pub async fn get_value(key: &str) -> Option<JsValue> {
     let read = async {
         let request = store(IdbTransactionMode::Readonly)
             .await?
@@ -102,7 +108,7 @@ pub async fn get(key: &str) -> Option<Vec<u8>> {
         "nothing can be read from the browser's database",
         read.await,
     )?;
-    (!value.is_undefined()).then(|| js_sys::Uint8Array::new(&value).to_vec())
+    (!value.is_undefined()).then_some(value)
 }
 
 /// Everything whose key starts with `prefix`, under the rest of its key.
@@ -138,13 +144,20 @@ pub async fn all(prefix: &str) -> HashMap<String, Vec<u8>> {
 
 /// Keeps something under a key.
 pub async fn put(key: &str, bytes: &[u8]) {
+    put_value(key, &js_sys::Uint8Array::from(bytes)).await;
+}
+
+/// Keeps something of the browser's own, such as the handle of a folder, and
+/// says whether it is kept. Under a key no [`all`] asks for, which takes
+/// everything for bytes.
+pub async fn put_value(key: &str, value: &JsValue) -> bool {
     let written = async {
         let request = store(IdbTransactionMode::Readwrite)
             .await?
-            .put_with_key(&js_sys::Uint8Array::from(bytes), &JsValue::from_str(key))?;
+            .put_with_key(value, &JsValue::from_str(key))?;
         answer(&request).await
     };
-    logged("the browser's database keeps nothing", written.await);
+    logged("the browser's database keeps nothing", written.await).is_some()
 }
 
 /// Forgets everything whose key starts with `prefix`, but for `keep`, which

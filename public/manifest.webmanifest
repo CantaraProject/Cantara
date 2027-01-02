@@ -1,0 +1,16 @@
+{
+  "name": "Cantara",
+  "short_name": "Cantara",
+  "description": "Software for Song Presentation in Churches",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2efeb",
+  "theme_color": "#1c3d55",
+  "categories": ["music", "productivity"],
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

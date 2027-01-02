@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "로컬 디렉터리"
   repositories_remote_dir: "원격 디렉터리"
   add_folder: "폴더 추가"
+  folder_not_supported: "이 브라우저에서는 Cantara가 폴더를 읽을 수 없습니다. Chrome과 Edge에서는 보안 연결(HTTPS)을 통해 읽을 수 있습니다."
+  install_app: "Cantara 설치"
+  install_app_description: "Cantara가 자체 창과 아이콘을 갖게 되며 네트워크 없이도 시작됩니다."
   add_remote_repository: "원격 저장소 추가"
   repositories_remote_zip: "원격 ZIP 저장소"
   repositories_github: "GitHub 저장소"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "파일 접근 권한"
   explanation: "Android에서 Cantara는 폴더를 볼 수 있지만 그 안의 노래, PDF, 그 밖의 파일은 볼 수 없습니다. 라이브러리를 읽으려면 모든 파일에 접근할 수 있어야 합니다."
+  browser_explanation: "라이브러리에 이 컴퓨터의 폴더가 포함되어 있습니다. 동의해야 브라우저가 Cantara에서 폴더를 다시 읽도록 허용합니다:"
   how: "버튼을 누르면 Android 설정이 열립니다. 그곳에서 “모든 파일 관리 권한 허용”을 켠 다음 Cantara로 돌아오세요."
   grant: "접근 허용"
   later: "나중에"

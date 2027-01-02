@@ -741,6 +741,9 @@ settings:
   repositories_local_dir: "Локальна папка"
   repositories_remote_dir: "Віддалена папка"
   add_folder: "Додати папку"
+  folder_not_supported: "Цей браузер не дозволяє Cantara читати папки. Chrome і Edge дозволяють — через захищене з'єднання (HTTPS)."
+  install_app: "Установити Cantara"
+  install_app_description: "Тоді Cantara матиме власне вікно та значок і запускатиметься навіть без мережі."
   add_remote_repository: "Додати віддалене сховище"
   repositories_remote_zip: "Віддалене ZIP-сховище"
   repositories_github: "Сховище GitHub"
@@ -1054,6 +1057,7 @@ shipped_designs:
 storage_access:
   title: "Доступ до ваших файлів"
   explanation: "Android дозволяє Cantara бачити ваші папки, але не пісні, PDF та інші файли в них. Щоб прочитати вашу бібліотеку, Cantara потребує доступу до всіх файлів."
+  browser_explanation: "До вашої бібліотеки входять папки на цьому комп'ютері. Браузер дозволить Cantara знову читати їх лише після вашої згоди:"
   how: "Кнопка відкриває налаштування Android. Увімкніть там «Дозволити доступ для керування всіма файлами» і поверніться до Cantara."
   grant: "Дозволити доступ"
   later: "Пізніше"

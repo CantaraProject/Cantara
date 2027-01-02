@@ -141,6 +141,12 @@ pub(crate) fn use_kept_in_step_across_tabs(
             let state = serde_json::from_str::<SyncedState>(&json);
             last_seen = json;
             let Ok(state) = state else { continue };
+            // Files that were added to the presentation come with it. Before
+            // the two states are compared: this takes a moment, in which
+            // somebody may click.
+            if side == Side::Presentation {
+                fetch_synced_files().await;
+            }
 
             // A change made a moment ago may not have been sent yet, and what
             // has arrived must not be mistaken for newer than it.
@@ -150,10 +156,6 @@ pub(crate) fn use_kept_in_step_across_tabs(
             }
             let taken = sync.write().receive(state);
             if let Some(taken) = taken {
-                if side == Side::Presentation {
-                    // Files that were added to the presentation come with it.
-                    restore_synced_files();
-                }
                 local.set(taken);
             }
         }

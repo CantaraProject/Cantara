@@ -11,10 +11,11 @@
 //! When access arrives the library is scanned again — it was scanned at the
 //! start, when every song was still hidden.
 //!
-//! On every other platform there is nothing to ask, and both render nothing.
+//! In a browser the notice asks for the folders the browser wants a click for,
+//! see [`super::web_folders`]. On every other platform there is nothing to ask,
+//! and both render nothing.
 
 use dioxus::prelude::*;
-// The browser build renders the empty notice below, which has nothing to say.
 #[cfg(not(target_arch = "wasm32"))]
 use rust_i18n::t;
 
@@ -130,9 +131,9 @@ pub fn StorageAccessNotice() -> Element {
     }
 }
 
-/// There is no shared storage a browser could ask for.
+/// A browser has folders of its own to ask for.
 #[cfg(target_arch = "wasm32")]
 #[component]
 pub fn StorageAccessNotice() -> Element {
-    rsx! {}
+    rsx! { super::web_folders::FolderAccessNotice {} }
 }

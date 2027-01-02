@@ -8,7 +8,7 @@ Cantara is a powerful song presentation software designed for churches and small
 *Work is currently in progress.* Contributions are welcome!
 
 **Try it out**:
-You can find a [web browser demo version](https://cantaraproject.github.io/Cantara)  with limited features of Cantara.
+You can find a [web browser demo version](https://cantaraproject.github.io/Cantara)  with limited features of Cantara. Chrome and Edge can install it as a program of its own, and let it read a folder of songs on your computer.
 
 A page that embeds it in a frame should add `?presentation=same-tab` to the address. Presentations then stay in the frame, without a presenter console: a browser keeps the storage of a frame apart from that of a tab, so a presentation in a new tab would not learn what was started in the frame.
 

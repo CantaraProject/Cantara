@@ -12,6 +12,10 @@ storage_access:
   explanation:
     en: Android lets Cantara see your folders, but not the songs, PDFs and other files in them. To read your library, Cantara needs access to all files.
     de: Android zeigt Cantara Ihre Ordner, aber nicht die Lieder, PDFs und anderen Dateien darin. Um Ihre Bibliothek zu lesen, braucht Cantara Zugriff auf alle Dateien.
+  # In a browser, which asks anew about the folders of the library.
+  browser_explanation:
+    en: "Your library includes folders on this computer. The browser only lets Cantara read them again once you have agreed:"
+    de: "Zu Ihrer Bibliothek gehören Ordner auf diesem Computer. Der Browser lässt Cantara sie erst wieder lesen, wenn Sie zugestimmt haben:"
   how:
     en: The button opens the Android settings. Switch on “Allow access to manage all files” there, then come back to Cantara.
     de: Die Schaltfläche öffnet die Android-Einstellungen. Schalten Sie dort „Zugriff zum Verwalten aller Dateien erlauben“ ein und kehren Sie dann zu Cantara zurück.
