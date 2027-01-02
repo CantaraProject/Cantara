@@ -1025,12 +1025,17 @@ pub(crate) fn BibleSection() -> Element {
             said.write().clear();
             busy.set(true);
             spawn(async move {
+                let mut any = false;
                 for file in files {
                     let kept = match file.read_bytes().await {
                         Ok(bytes) => keep(&file.name(), &bytes, place.clone()).await,
                         Err(error) => Err(error.to_string()),
                     };
+                    any |= kept.is_ok();
                     arrived((file.name(), kept));
+                }
+                if any && let Place::Server(library) = &place {
+                    library_target::put_to_use(settings, library).await;
                 }
                 refresh.request();
                 busy.set(false);
@@ -1168,6 +1173,7 @@ fn DownloadButton(
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut refresh: LibraryRefresh = use_context();
+        let settings = use_settings();
         rsx! {
             button {
                 id: "bible-download",
@@ -1186,6 +1192,11 @@ fn DownloadButton(
                             }
                             Err(error) => Err(error.to_string()),
                         };
+                        if kept.is_ok()
+                            && let Place::Server(library) = &place
+                        {
+                            library_target::put_to_use(settings, library).await;
+                        }
                         arrived.call((entry.name.to_string(), kept));
                         refresh.request();
                         busy.set(false);

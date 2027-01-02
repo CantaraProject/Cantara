@@ -43,6 +43,12 @@ different file of the same name gets a number, and the same one is not added
 twice. It is stored as `.bible.json`: an archive of USFM files does not say
 what the translation is called.
 
+The administration of a server takes files of every kind. There a translation
+is recognised by what is in the file, because tools call them just `.json`,
+`.xml` or `.zip`, and is stored the same way. Otherwise the server would refuse
+the first two, and unpack an archive into a translation for each book. What was
+uploaded is in the library at once.
+
 A whole Bible is not an element of a running order. So a dropped one is added
 to the library and not to the order, and the search finds none.
 
