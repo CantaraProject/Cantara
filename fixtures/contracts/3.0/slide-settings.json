@@ -1,0 +1,26 @@
+{
+  "created_by": "Cantara 0.3.0",
+  "format": "cantara.slide_settings",
+  "slide_settings": {
+    "chords_over_text": false,
+    "description": "For the small hall",
+    "empty_last_slide": true,
+    "jianpu": true,
+    "language": {
+      "SingleLanguage": null
+    },
+    "max_lines": 4,
+    "meta_syntax": "",
+    "name": "Four lines",
+    "show_chords": true,
+    "show_meta_information": {
+      "all_slides": false,
+      "first_slide": true,
+      "last_slide": true,
+      "title_slide": true
+    },
+    "show_spoiler": true,
+    "title_slide": true
+  },
+  "version": 1
+}

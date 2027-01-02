@@ -197,6 +197,8 @@ pub mod about;
 // What the view for the team shows, and where in the presentation it is.
 pub mod team_view;
 pub mod timer;
+// What a later Cantara wrote and this one does not know: kept, not dropped.
+pub mod unknown;
 
 // Whether the files of a phone's shared storage may be read, and asking for
 // it. Only Android says no; see the module. A browser has no files to ask
@@ -297,6 +299,9 @@ pub mod stress;
 // program does that cannot be undone.
 #[cfg(test)]
 mod settings_migration;
+// The files and messages 3.0 promised, and that they stay readable.
+#[cfg(test)]
+mod compatibility;
 
 // Getting a video file into the page that plays it.
 pub mod video;

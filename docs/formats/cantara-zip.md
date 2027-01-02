@@ -80,7 +80,12 @@ once and referred to twice.
 Every field except `file`, `name` and `items` itself may be absent, and an
 absent field means the default. An archive written by a later Cantara that adds
 a field is therefore still readable by an earlier one, which is why `version`
-goes up only when that stops being true.
+goes up only when that stops being true. It also keeps such a field of an
+element, a design or a slide division, and writes it back when the running
+order is saved again. A design, a division or a field of an element that it
+cannot read is left out, and the rest is opened. What may change in later
+versions, and how, is in
+[`docs/specs/0017-compatibility.md`](../specs/0017-compatibility.md).
 
 `designs` and `slide_settings` are written in the same shape the program's own
 settings use, so that a design survives a round trip exactly. They are part of

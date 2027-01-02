@@ -733,6 +733,7 @@ pub fn monitor_design(layout: MonitorLayout, widgets: Vec<MonitorWidget>) -> Pre
             widgets,
             ..MonitorDesign::default()
         }),
+        unknown: Default::default(),
     }
 }
 

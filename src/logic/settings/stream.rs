@@ -156,6 +156,10 @@ pub struct View {
     /// Where in the service this view is looking.
     #[serde(default)]
     pub focus: ViewFocus,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 /// Where a view is shown.

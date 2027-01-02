@@ -419,6 +419,7 @@ fn a_single_bad_address_does_not_silence_the_others() {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             View {
                 id: uuid::Uuid::from_u128(2),
@@ -430,6 +431,7 @@ fn a_single_bad_address_does_not_silence_the_others() {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             View {
                 id: uuid::Uuid::from_u128(3),
@@ -441,6 +443,7 @@ fn a_single_bad_address_does_not_silence_the_others() {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
         ],
         ..Settings::default()
@@ -471,6 +474,7 @@ fn two_views_at_one_address_do_not_both_claim_it() {
         },
         enabled: true,
         focus: ViewFocus::Follow,
+        unknown: Default::default(),
     };
 
     let settings = Settings {
@@ -502,6 +506,7 @@ fn two_addresses_differing_only_in_case_are_one_address() {
         },
         enabled: true,
         focus: ViewFocus::Follow,
+        unknown: Default::default(),
     };
 
     let settings = Settings {
@@ -627,6 +632,7 @@ fn views_that_exist_are_left_alone() {
         output: ViewOutput::Screen { monitor_name: None },
         enabled: true,
         focus: ViewFocus::Follow,
+        unknown: Default::default(),
     });
 
     settings.ensure_views();
@@ -730,6 +736,7 @@ fn deleting_a_design_moves_the_views_that_named_one() {
             output: ViewOutput::Screen { monitor_name: None },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         },
         View {
             id: uuid::Uuid::new_v4(),
@@ -741,6 +748,7 @@ fn deleting_a_design_moves_the_views_that_named_one() {
             },
             enabled: false,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         },
     ];
 
@@ -932,6 +940,7 @@ fn deleting_a_view_before_the_reference_moves_the_reference() {
             output: ViewOutput::Screen { monitor_name: None },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         },
         View {
             id: uuid::Uuid::new_v4(),
@@ -941,6 +950,7 @@ fn deleting_a_view_before_the_reference_moves_the_reference() {
             output: ViewOutput::Screen { monitor_name: None },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         },
     ]);
     settings.reference_view_index = 1;
@@ -1035,6 +1045,7 @@ fn a_view_naming_a_design_that_is_gone_reads_as_naming_none() {
         output: ViewOutput::Screen { monitor_name: None },
         enabled: true,
         focus: ViewFocus::Follow,
+        unknown: Default::default(),
     };
 
     assert!(settings.design_of_view(&view).is_none());
@@ -1185,6 +1196,7 @@ fn a_monitor_design_round_trips_through_the_settings_file() {
             ],
             ..MonitorDesign::default()
         }),
+        unknown: Default::default(),
     };
 
     let written = serde_json::to_string(&design).expect("serialisable");

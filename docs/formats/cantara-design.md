@@ -119,6 +119,14 @@ a name of its own.
 The web build has no file system: it keeps the design and says how much it had
 to leave out.
 
+## Files of a later Cantara
+
+`version` goes up only for a layout an earlier Cantara could not read, and both
+kinds of file are then refused with a reason. Everything else a later one adds
+is a field of its own: an earlier Cantara ignores it, keeps it with the design
+or the division, and writes it back. See
+[`docs/specs/0017-compatibility.md`](../specs/0017-compatibility.md).
+
 ## Where this lives in the code
 
 | | |

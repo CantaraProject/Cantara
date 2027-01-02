@@ -311,6 +311,10 @@ pub struct Settings {
     /// The view the program opens with.
     #[serde(default)]
     pub start_view: StartView,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 /// The design preview starts docked: seeing the effect of a setting is the
@@ -371,6 +375,7 @@ impl Default for Settings {
             server_instances: Vec::new(),
             language: None,
             start_view: StartView::default(),
+            unknown: Default::default(),
         }
     }
 }
@@ -1120,6 +1125,7 @@ impl Settings {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             View {
                 id: Uuid::new_v4(),
@@ -1131,6 +1137,7 @@ impl Settings {
                 },
                 enabled: false,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
         ];
         self.reference_view_index = 0;
@@ -1239,6 +1246,7 @@ impl Settings {
             },
             enabled: false,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         });
         true
     }
@@ -1262,6 +1270,7 @@ impl Settings {
             output: ViewOutput::Screen { monitor_name: None },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         });
         self.views.len() - 1
     }

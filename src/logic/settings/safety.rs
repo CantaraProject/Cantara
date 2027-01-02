@@ -55,7 +55,8 @@ fn recover(stored: Option<&str>, backup: Option<&str>) -> (Settings, Recovery) {
 /// `base` with everything in it replaced that `stored` says in a way that can
 /// be understood, and the names of what cannot.
 fn salvage(stored: &str, base: &Settings) -> Option<(Settings, Vec<String>)> {
-    use serde_json::Value;
+    use crate::logic::unknown::readable_part;
+    use serde_json::{Map, Value};
 
     let document = serde_json::from_str(&super::migrate_settings_json(stored)).ok()?;
     let Value::Object(document) = document else {
@@ -67,18 +68,14 @@ fn salvage(stored: &str, base: &Settings) -> Option<(Settings, Vec<String>)> {
     let mut lost = Vec::new();
     let mut taken = false;
     for (name, value) in document {
-        // Of a version that knows more than this one. Nothing is lost by it
-        // here, and the original is kept.
-        let Some(before) = settings.get(&name).cloned() else {
-            continue;
-        };
-        settings.insert(name.clone(), value);
-        if serde_json::from_value::<Settings>(Value::Object(settings.clone())).is_ok() {
-            taken = true;
-        } else {
-            settings.insert(name.clone(), before);
-            lost.push(name);
-        }
+        // What this version does not know is taken along, but is no sign that
+        // these are settings at all.
+        let known = settings.contains_key(&name);
+        let one = Map::from_iter([(name, value)]);
+        let (now, not_understood) = readable_part::<Settings>(settings, one);
+        settings = now;
+        taken |= known && not_understood.is_empty();
+        lost.extend(not_understood);
     }
     if !taken {
         return None;
@@ -358,6 +355,7 @@ mod tests {
         assert_eq!(settings.repositories.len(), 1);
         assert!(settings.wizard_completed);
         assert!(!settings.presentation_designs.is_empty());
+        assert_eq!(settings.unknown["from_the_future"], true);
 
         let backup = json(&settings_of_somebody());
         let (settings, recovery) = recover(Some(&stored), Some(&backup));

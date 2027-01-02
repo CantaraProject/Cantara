@@ -638,7 +638,7 @@ impl Copy {
             let mut chapters = theirs.get("presentation").cloned().unwrap_or_default();
             self.wanted = files_to_fetch(&chapters);
             self.names.translate(&mut chapters);
-            match serde_json::from_value(chapters) {
+            match SlideChapter::read_all(chapters) {
                 Ok(chapters) => self.chapters = Some(chapters),
                 Err(error) => return unreadable(&error),
             }

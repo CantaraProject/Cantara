@@ -1,0 +1,173 @@
+{
+  "created_by": "Cantara 0.3.0",
+  "design": {
+    "description": "For the evening",
+    "name": "Stage",
+    "presentation_design_settings": {
+      "Monitor": {
+        "base": {
+          "background_color": {
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "background_image": null,
+          "background_transparency": 0,
+          "balance_lines": false,
+          "content_box": null,
+          "fonts": [
+            {
+              "color": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              },
+              "font_family": null,
+              "font_size": {
+                "Pt": 32.0
+              },
+              "horizontal_alignment": "Centered",
+              "italic": false,
+              "language": null,
+              "line_height": 1.2,
+              "outline": null,
+              "shadow": false,
+              "shadow_style": {
+                "blur": 6.0,
+                "color": {
+                  "a": 180,
+                  "b": 0,
+                  "g": 0,
+                  "r": 0
+                },
+                "offset_x": 2.0,
+                "offset_y": 2.0
+              },
+              "weight": 400
+            },
+            {
+              "color": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              },
+              "font_family": null,
+              "font_size": {
+                "Pt": 22.4
+              },
+              "horizontal_alignment": "Centered",
+              "italic": false,
+              "language": null,
+              "line_height": 1.2,
+              "outline": null,
+              "shadow": false,
+              "shadow_style": {
+                "blur": 6.0,
+                "color": {
+                  "a": 180,
+                  "b": 0,
+                  "g": 0,
+                  "r": 0
+                },
+                "offset_x": 2.0,
+                "offset_y": 2.0
+              },
+              "weight": 400
+            },
+            {
+              "color": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              },
+              "font_family": null,
+              "font_size": {
+                "Pt": 16.0
+              },
+              "horizontal_alignment": "Centered",
+              "italic": false,
+              "language": null,
+              "line_height": 1.2,
+              "outline": null,
+              "shadow": false,
+              "shadow_style": {
+                "blur": 6.0,
+                "color": {
+                  "a": 180,
+                  "b": 0,
+                  "g": 0,
+                  "r": 0
+                },
+                "offset_x": 2.0,
+                "offset_y": 2.0
+              },
+              "weight": 400
+            }
+          ],
+          "headline_index": 0,
+          "main_content_spoiler_content_padding": {
+            "Px": 20.0
+          },
+          "meta_index": 2,
+          "notation": {
+            "font_size": {
+              "Pt": 22.4
+            },
+            "horizontal_alignment": "Centered",
+            "limit_width": false,
+            "scale": 1.0,
+            "staff_line_height": 1.0,
+            "width_percent": 100.0
+          },
+          "padding": {
+            "bottom": {
+              "Px": 20.0
+            },
+            "left": {
+              "Px": 20.0
+            },
+            "right": {
+              "Px": 20.0
+            },
+            "top": {
+              "Px": 20.0
+            }
+          },
+          "spoiler_content_fontsize_factor": 0.6,
+          "spoiler_index": 1,
+          "title_bold": false,
+          "vertical_alignment": "Middle"
+        },
+        "layout": {
+          "SlideList": {
+            "context": 2
+          }
+        },
+        "widgets": [
+          {
+            "kind": {
+              "Clock": {
+                "with_date": true
+              }
+            },
+            "placement": "TopLeft"
+          },
+          {
+            "kind": {
+              "ChapterTimer": {
+                "warn_after_seconds": 1200
+              }
+            },
+            "placement": "BottomRight"
+          }
+        ]
+      }
+    }
+  },
+  "fonts": [],
+  "format": "cantara.design",
+  "version": 1
+}

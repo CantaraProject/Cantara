@@ -2805,6 +2805,7 @@ mod tests {
                         ..crate::logic::settings::MonitorDesign::default()
                     },
                 ),
+            unknown: Default::default(),
         };
         let html =
             stream_render::for_network(&stream_render::render_presentation(&running, Some(design)));

@@ -492,8 +492,8 @@ fn shared_session_web(token: String, view: String) -> Element {
                 }
             }
 
-            // What the server last said the presentation is, as this page
-            // sent it or received it — the base a controller's changes are
+            // What the presentation last was, as this page sent it or
+            // understood what it received — the base a controller's changes are
             // measured against.
             let mut known: Option<serde_json::Value> = None;
             // The presentation last compared with it, so that a round in which
@@ -574,9 +574,13 @@ fn shared_session_web(token: String, view: String) -> Element {
                     for path in fetch_media(&client, link.session, &token, wanted).await {
                         missing.remove(&path);
                     }
-                    if let Ok(presentation) =
-                        serde_json::from_value::<RunningPresentation>(state.clone())
-                    {
+                    // A change made here is measured against what was
+                    // understood of the state and not against all of it: what
+                    // a later Cantara has in there would otherwise look as if
+                    // it had been taken out here, and be taken from the room.
+                    let mut understood = None;
+                    if let Ok(presentation) = RunningPresentation::read_shared(state) {
+                        understood = serde_json::to_value(&presentation).ok();
                         // Whoever controls it is sent the whole of it, and
                         // sends it back.
                         running_presentations.set(vec![match now_access {
@@ -584,7 +588,7 @@ fn shared_session_web(token: String, view: String) -> Element {
                             _ => presentation.seen_in(division),
                         }]);
                     }
-                    known = Some(state);
+                    known = understood;
                     compared = None;
                 } else if now_access == Some(SessionAccess::Control)
                     && compared.as_ref() != running_presentations.peek().first()

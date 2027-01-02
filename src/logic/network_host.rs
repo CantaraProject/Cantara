@@ -1221,6 +1221,7 @@ mod tests {
             presentation_design_settings: PresentationDesignSettings::Monitor(
                 MonitorDesign::default(),
             ),
+            unknown: Default::default(),
         };
         let mut running = crate::logic::presentation::build_presentation(
             &[item],
@@ -1324,6 +1325,7 @@ mod tests {
                 }],
                 ..MonitorDesign::default()
             }),
+            unknown: Default::default(),
         };
 
         let item = crate::logic::states::SelectedItemRepresentation::new_with_sourcefile(

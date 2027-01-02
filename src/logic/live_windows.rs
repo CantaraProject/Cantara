@@ -346,6 +346,7 @@ mod tests {
             },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         }
     }
 

@@ -1457,6 +1457,7 @@ mod tests {
             output,
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         }
     }
 

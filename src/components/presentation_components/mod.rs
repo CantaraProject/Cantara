@@ -459,6 +459,7 @@ fn PresentationView() -> Element {
                             crate::logic::settings::PresentationDesignSettings::Monitor(
                                 monitor_design,
                             ),
+                        unknown: Default::default(),
                     },
                 }
             } else {

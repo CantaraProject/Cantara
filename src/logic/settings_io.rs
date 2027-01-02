@@ -36,7 +36,9 @@
 //! decided.
 
 use crate::logic::fonts;
-use crate::logic::selection_io::{SelectionDocument, SelectionIoError, read_selection};
+use crate::logic::selection_io::{
+    SelectionDocument, SelectionIoError, check_version, read_selection,
+};
 use crate::logic::settings::{PresentationDesign, Settings, SongSlideSettings};
 use crate::logic::sourcefiles::{SourceFile, SourceReadError};
 // Used by `import_design`, which writes pictures to a folder, and by the tests.
@@ -353,7 +355,8 @@ pub fn read_import(bytes: &[u8], file_name: &str) -> Result<ImportedFile, Select
         && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
         && value.get("format").and_then(|format| format.as_str()) == Some(SLIDE_SETTINGS_FORMAT)
     {
-        let file: SlideSettingsFile = serde_json::from_str(&text)
+        check_version(&value, DESIGN_VERSION)?;
+        let file: SlideSettingsFile = serde_json::from_value(value)
             .map_err(|error| SelectionIoError::Malformed(error.to_string()))?;
         return Ok(ImportedFile::SlideSettings(file.slide_settings));
     }
@@ -381,16 +384,12 @@ pub fn read_design(bytes: &[u8]) -> Result<DesignPackage, SelectionIoError> {
         let json = budget
             .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
-        serde_json::from_slice(&json)
+        let document = serde_json::from_slice(&json)
+            .map_err(|error| SelectionIoError::Malformed(error.to_string()))?;
+        check_version(&document, DESIGN_VERSION)?;
+        serde_json::from_value(document)
             .map_err(|error| SelectionIoError::Malformed(error.to_string()))?
     };
-
-    if manifest.version > DESIGN_VERSION {
-        return Err(SelectionIoError::TooNew {
-            found: manifest.version,
-            supported: DESIGN_VERSION,
-        });
-    }
 
     let mut read_entry = |path: &str| -> Result<(String, Vec<u8>), SelectionIoError> {
         let file = archive.by_name(path).map_err(|_| {
@@ -594,6 +593,7 @@ mod tests {
             name: "Dark".to_string(),
             description: "For the evening service".to_string(),
             presentation_design_settings: PresentationDesignSettings::Template(template),
+            unknown: Default::default(),
         }
     }
 
@@ -680,6 +680,7 @@ mod tests {
             name: "Dark".to_string(),
             description: String::new(),
             presentation_design_settings: PresentationDesignSettings::Template(template),
+            unknown: Default::default(),
         };
 
         let (_, bytes) =
@@ -710,6 +711,7 @@ mod tests {
             name: "Dark".to_string(),
             description: String::new(),
             presentation_design_settings: PresentationDesignSettings::Template(template),
+            unknown: Default::default(),
         };
 
         assert!(matches!(

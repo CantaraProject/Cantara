@@ -267,6 +267,7 @@ impl Look {
             name: t!(format!("shipped_designs.{}.name", self.key)).to_string(),
             description: t!(format!("shipped_designs.{}.description", self.key)).to_string(),
             presentation_design_settings: PresentationDesignSettings::Template(self.template()),
+            unknown: Default::default(),
         }
     }
 
