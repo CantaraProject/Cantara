@@ -237,6 +237,13 @@ fn main() {
             if arguments.get(2).map(String::as_str) == Some("remote") {
                 logic::remote_check::run();
             }
+            // With `video` or `video-alone`, a video is played in it — see
+            // [`logic::video_check`].
+            match arguments.get(2).map(String::as_str) {
+                Some("video") => logic::video_check::run(true),
+                Some("video-alone") => logic::video_check::run(false),
+                _ => {}
+            }
             // With `library`, songs are converted and deleted in it — see
             // [`logic::library_check`].
             if arguments.get(2).map(String::as_str) == Some("library") {

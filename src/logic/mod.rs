@@ -279,6 +279,10 @@ pub mod start_check;
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod remote_check;
 
+// Checking, in the whole program, that a video plays in every window alike.
+#[cfg(all(feature = "desktop", feature = "test-harness"))]
+pub mod video_check;
+
 // Checking, in the whole program, what the detail view does to the files.
 #[cfg(all(feature = "desktop", feature = "test-harness"))]
 pub mod library_check;

@@ -42,6 +42,15 @@ pub fn run() -> ! {
 /// Opens the program with settings of its own and the folders of `library`,
 /// inside a component that drives it.
 pub(super) fn launch(library: &[(&str, &std::path::Path)], driven: fn() -> Element) -> ! {
+    launch_with(library, true, driven)
+}
+
+/// The same, with or without a presenter console beside the presentation.
+pub(super) fn launch_with(
+    library: &[(&str, &std::path::Path)],
+    console: bool,
+    driven: fn() -> Element,
+) -> ! {
     crate::logic::window_platform::prepare();
 
     let home = home();
@@ -56,7 +65,7 @@ pub(super) fn launch(library: &[(&str, &std::path::Path)], driven: fn() -> Eleme
     }
     let mut settings = Settings::load();
     settings.wizard_completed = true;
-    settings.show_presenter_console = true;
+    settings.show_presenter_console = console;
     settings.presenter_console_in_main_window = true;
     settings.repositories = library
         .iter()
