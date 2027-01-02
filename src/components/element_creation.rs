@@ -206,8 +206,7 @@ fn NewElementDialog(open: Signal<bool>) -> Element {
     let mut library_refresh = use_context::<LibraryRefresh>();
     // The folders are known; the servers have to be asked, and their
     // libraries are added behind the folders when they answer.
-    let on_servers =
-        use_resource(move || async move { server_libraries(&settings.peek().clone()).await });
+    let on_servers = use_resource(move || async move { server_libraries(settings).await });
     let targets = use_memo(move || {
         let mut targets = folders(&settings.read());
         if let Some(libraries) = on_servers.read().as_ref() {
@@ -552,7 +551,7 @@ pub fn RepositoryPicker(file: SourceFile) -> Element {
     let mut looked = use_signal(|| false);
     let on_servers = use_resource(move || async move {
         match looked() {
-            true => Some(server_libraries(&settings.peek().clone()).await),
+            true => Some(server_libraries(settings).await),
             false => None,
         }
     });

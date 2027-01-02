@@ -76,9 +76,15 @@ pub fn has_server(settings: &Settings) -> bool {
 ///
 /// A server that does not answer has none to offer: nothing could be put
 /// there now.
-pub async fn server_libraries(settings: &Settings) -> Vec<ServerLibrary> {
+///
+/// Takes the signal rather than what is in it: with
+/// `server_libraries(&settings.peek().clone()).await` the settings stay
+/// borrowed until the servers have answered, and writing to them meanwhile
+/// panics.
+pub async fn server_libraries(settings: Signal<Settings>) -> Vec<ServerLibrary> {
+    let instances = settings.peek().server_instances.clone();
     let mut found = Vec::new();
-    for instance in &settings.server_instances {
+    for instance in &instances {
         let (Some(tenant), Some(client)) = (instance.tenant, client_for(instance.uuid)) else {
             continue;
         };

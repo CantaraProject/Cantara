@@ -1011,9 +1011,8 @@ pub(crate) fn BibleSection() -> Element {
     let mut chosen = use_signal(|| Place::ThisDevice);
     let mut entry: Signal<usize> = use_signal(|| 0);
 
-    let libraries = use_resource(move || async move {
-        library_target::server_libraries(&settings.peek().clone()).await
-    });
+    let libraries =
+        use_resource(move || async move { library_target::server_libraries(settings).await });
     let places = places(
         &settings.read(),
         libraries.read().clone().unwrap_or_default(),

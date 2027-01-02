@@ -256,7 +256,8 @@ fn Showing() -> Element {
         println!("  ok    and all the way back");
 
         // What the stream and the export ask for, with nothing on screen.
-        if let Some(place) = place_on_wall(&running.peek()) {
+        let on_wall = place_on_wall(&running.peek());
+        if let Some(place) = on_wall {
             let layer = viewer::layer_picture(&place.path, place.page, 0, 640).await;
             let page = viewer::page_picture(&place.path, place.page, 0, 640).await;
             if [layer, page]
