@@ -22,6 +22,15 @@ const FRAME_STYLE: &str = "container-type: size; width: 100%; height: 100%; disp
 
 const LAYER_STYLE: &str = "position: absolute; left: 0; top: 0; width: 100%; height: 100%;";
 
+/// Everything a step can do to a layer, undone. Comes before what the step
+/// says, which therefore only has to say what is different.
+///
+/// It has to be written out: when a `style` changes, Dioxus keeps whatever the
+/// new one does not mention. A layer that was hidden stayed hidden on the step
+/// that shows it, and one that had come in kept its animation on the way back.
+const UNTOUCHED: &str = "visibility: inherit; opacity: 1; translate: none; rotate: none; \
+     scale: none; transform-origin: 50% 50%; animation: none;";
+
 /// Until all of it has been drawn, a page is not to be seen, and what happens
 /// on it does not begin — nor does the page before it, which comes after it in
 /// the markup, begin to leave.
@@ -191,9 +200,10 @@ impl Painted {
             .iter()
             .zip(page.drawn(shown.place.step, animated, &name))
         {
-            painted
-                .layers
-                .push((layer.index, format!("{LAYER_STYLE} {}", drawn.style)));
+            painted.layers.push((
+                layer.index,
+                format!("{LAYER_STYLE} {UNTOUCHED} {}", drawn.style),
+            ));
             painted.rules.push_str(&drawn.keyframes);
         }
         painted
@@ -532,6 +542,33 @@ mod tests {
         let deck = deck("testfiles/Animated.pptx").expect("the file can be read");
         let painted = Painted::of(&deck.pages[3], &stage.up, "presentation-fade-in");
         assert_eq!((painted.class.as_str(), painted.style.as_str()), ("", ""));
+    }
+
+    /// What one step says and the next does not would stay, see [`UNTOUCHED`].
+    #[test]
+    fn every_step_says_all_that_any_step_does() {
+        let names = |style: &str| -> std::collections::BTreeSet<String> {
+            style
+                .split(';')
+                .filter_map(|part| Some(part.split_once(':')?.0.trim().to_string()))
+                // Only read by the animation that comes with it.
+                .filter(|name| name != "--office-centre")
+                .collect()
+        };
+        for file in ["testfiles/Animated.pptx", "testfiles/Animated.odp"] {
+            let deck = deck(file).expect("the file can be read");
+            let all = names(&format!("{LAYER_STYLE} {UNTOUCHED}"));
+            for (index, page) in deck.pages.iter().enumerate() {
+                for step in 0..=page.last_step() {
+                    let shown = OnStage::new(at(index + 1, step)).up;
+                    for animated in [true, false] {
+                        for (_, style) in Painted::standing(page, &shown, animated).layers {
+                            assert_eq!(names(&style), all, "{style}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The page's element is kept from step to step. Another animation on it

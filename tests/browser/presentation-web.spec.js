@@ -103,6 +103,45 @@ test('every key goes through the effects one by one, wherever it is pressed', as
   await bothAt([2, 0]);
 });
 
+// The page's element stays from step to step, and so did what the step before
+// had said about it: what comes in was hidden until somebody came from behind.
+test('a step looks the same whichever way it was come to', async ({ page, context }) => {
+  await openSelection(page);
+  await takeAnimated(page, 'pptx');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('button', { name: /start presentation/i }).click();
+  const presentation = await opened;
+  const look = () => up(presentation).evaluate(async (shown) => {
+    const layers = [...shown.querySelectorAll('canvas')];
+    await Promise.all(layers.flatMap((layer) => layer.getAnimations()).map((one) => one.finished));
+    return layers.map((layer) => {
+      const { visibility, opacity, translate, rotate, scale } = getComputedStyle(layer);
+      return [visibility, opacity, translate, rotate, scale]
+        .map((value) => value.replace(/^(none|0deg|0%( 0%)?|0px( 0px)?|1( 1)?)$/, '-')).join(' ');
+    });
+  });
+
+  await at(presentation, 1, 0);
+  const steps = [[2, 0], [2, 1], [2, 2], [2, 3]];
+  const forward = [];
+  for (const [number, step] of steps) {
+    await next(presentation);
+    await at(presentation, number, step);
+    forward.push(await look());
+  }
+  const hidden = (layers) => layers.filter((layer) => layer.startsWith('hidden')).length;
+  expect(hidden(forward[0])).toBeGreaterThan(0);
+  expect(hidden(forward[3])).toBeLessThan(hidden(forward[0]));
+
+  await next(presentation);
+  await at(presentation, 3, 0);
+  for (const [index, [number, step]] of [...steps.entries()].reverse()) {
+    await presentation.locator('.presentation').press('ArrowLeft');
+    await at(presentation, number, step);
+    expect(await look(), `page ${number}, step ${step}`).toEqual(forward[index]);
+  }
+});
+
 // A large window takes longer to draw a page than somebody takes to go on.
 // What was up last stays there until something else can be seen: it used to
 // make way for a page that was empty as well, and the screen was black.
