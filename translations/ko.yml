@@ -416,6 +416,8 @@ paper:
   as_slides: "슬라이드와 같은 크기"
   slides_on: "%{paper}, 가로"
 presentation:
+  video_sound: "🔇 탭하여 소리 켜기"
+  video_not_here: "동영상이 아직 도착하지 않았거나 재생할 수 없습니다."
   title: "프레젠테이션"
   monitor_next: "다음"
   monitor_end: "프레젠테이션 끝"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "연결된 제어 기기: %{count}"
   share_connecting: "연결하는 중 …"
   share_connection_lost: "서버에 연결되지 않음: %{reason}"
+  share_left_out: "이 서버에는 너무 커서 다른 기기에서 보이지 않음: %{files}"
   share_no_network: "이 기기는 Wi-Fi나 유선 네트워크에 연결되어 있지 않습니다. 다른 기기가 프레젠테이션에 접속할 수 없습니다."
   share_server_not_logged_in: "서버에 로그인되어 있지 않습니다."
   share_server_switched_off: "서버에서 프레젠테이션 공유가 꺼져 있습니다."

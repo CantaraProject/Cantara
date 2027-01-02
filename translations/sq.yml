@@ -416,6 +416,8 @@ paper:
   as_slides: "Sa diapozitivët"
   slides_on: "%{paper}, horizontal"
 presentation:
+  video_sound: "🔇 Prekni për zë"
+  video_not_here: "Videoja nuk është ende këtu ose nuk mund të luhet."
   title: "Prezantim"
   monitor_next: "Më pas"
   monitor_end: "Fundi i prezantimit"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Pajisje drejtuese të lidhura: %{count}"
   share_connecting: "Po lidhet …"
   share_connection_lost: "Pa lidhje me serverin: %{reason}"
+  share_left_out: "Tepër e madhe për këtë server dhe e padukshme në pajisje të tjera: %{files}"
   share_no_network: "Kjo pajisje nuk është e lidhur me Wi-Fi ose rrjet me kabllo. Pajisjet e tjera nuk arrijnë dot te prezantimi."
   share_server_not_logged_in: "Pa hyrë në ndonjë server."
   share_server_switched_off: "Ndarja e prezantimeve është e fikur në server."

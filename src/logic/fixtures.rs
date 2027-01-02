@@ -301,6 +301,31 @@ pub fn video_service() -> RunningPresentation {
     )
 }
 
+/// A video that exists and can be played: twenty seconds of a moving test
+/// picture with a tone. WebM, because the Chromium of the browser tests plays
+/// nothing that needs a licence.
+pub fn film_path(name: &str) -> String {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures/video")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A service that is about playing: a film that starts by itself, another one
+/// right after it, and the first again, which waits to be started.
+pub fn film_service() -> RunningPresentation {
+    service_of(
+        vec![
+            Slide::new_video_slide(film_path("Clip.webm"), true, false),
+            Slide::new_video_slide(film_path("Other.webm"), true, false),
+            Slide::new_video_slide(film_path("Clip.webm"), false, false),
+        ],
+        "Clip.webm",
+        SourceFileType::Video,
+    )
+}
+
 /// Where a viewer on the network fetches [`picture_path`].
 pub fn picture_address() -> String {
     // Not `media_id`, which a build without the network does not have.

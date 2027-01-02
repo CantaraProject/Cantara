@@ -33,6 +33,9 @@ impl RunningPresentation {
             // number of a slide means nothing among others.
             merged.position = after.position.clone();
             merged.chapter_entered_at = after.chapter_entered_at;
+            // The one that was up before has nothing to say about the video
+            // of the slide that is up now.
+            merged.video = after.video.clone();
         }
         if after.is_black_screen != before.is_black_screen {
             merged.is_black_screen = after.is_black_screen;
@@ -214,6 +217,20 @@ mod tests {
         room.take(0);
         room.settle();
         assert_eq!(room.slides(), [2; 2]);
+    }
+
+    /// Where the last video had got to is not where the next one begins.
+    #[test]
+    fn the_next_slide_takes_its_own_video_along() {
+        let mut running = crate::logic::fixtures::film_service();
+        running.next_slide();
+        running.video.playing = false;
+        running.video.position = 12.0;
+        let before = running.clone();
+        // This one waits to be started, as the one before it does by now.
+        running.next_slide();
+        let merged = before.with_changes(&before, &running);
+        assert_eq!(merged.video, running.video);
     }
 
     /// A window that measures itself still shows the slide before.

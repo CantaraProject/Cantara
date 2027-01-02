@@ -6,6 +6,12 @@
 # stops working.
 _version: 2
 presentation:
+  video_sound:
+    en: "🔇 Tap for sound"
+    de: "🔇 Für Ton tippen"
+  video_not_here:
+    en: "The video is not here yet, or cannot be played."
+    de: "Das Video ist noch nicht da oder kann nicht abgespielt werden."
   title:
     en: Presentation
     de: Präsentation

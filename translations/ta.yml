@@ -416,6 +416,8 @@ paper:
   as_slides: "ஸ்லைடுகளின் அளவில்"
   slides_on: "%{paper}, கிடை"
 presentation:
+  video_sound: "🔇 ஒலிக்கு தட்டவும்"
+  video_not_here: "வீடியோ இன்னும் வரவில்லை, அல்லது இயக்க முடியாது."
   title: "விளக்கக்காட்சி"
   monitor_next: "அடுத்து"
   monitor_end: "விளக்கக்காட்சியின் முடிவு"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "கட்டுப்படுத்த இணைந்த சாதனங்கள்: %{count}"
   share_connecting: "இணைக்கிறது …"
   share_connection_lost: "சேவையகத்துடன் இணைப்பு இல்லை: %{reason}"
+  share_left_out: "இந்தச் சேவையகத்திற்கு மிகப் பெரியது, மற்ற சாதனங்களில் தெரியாது: %{files}"
   share_no_network: "இந்தச் சாதனம் வைஃபை அல்லது கம்பிப் பிணையத்துடன் இணைக்கப்படவில்லை. மற்ற சாதனங்களால் விளக்கக்காட்சியை அடைய முடியாது."
   share_server_not_logged_in: "சேவையகத்தில் உள்நுழையவில்லை."
   share_server_switched_off: "சேவையகத்தில் விளக்கக்காட்சிகளைப் பகிர்வது அணைக்கப்பட்டுள்ளது."

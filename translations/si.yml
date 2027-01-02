@@ -416,6 +416,8 @@ paper:
   as_slides: "කදා තරම් විශාල"
   slides_on: "%{paper}, තිරස්"
 presentation:
+  video_sound: "🔇 හඬ සඳහා තට්ටු කරන්න"
+  video_not_here: "වීඩියෝව තවම මෙහි නැත, නැතහොත් වාදනය කළ නොහැක."
   title: "ඉදිරිපත් කිරීම"
   monitor_next: "ඊළඟට"
   monitor_end: "ඉදිරිපත් කිරීමේ අවසානය"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "සම්බන්ධිත පාලක උපාංග: %{count}"
   share_connecting: "සම්බන්ධ වෙමින් …"
   share_connection_lost: "සේවාදායකයට සම්බන්ධතාවක් නැත: %{reason}"
+  share_left_out: "මෙම සේවාදායකයට විශාල වැඩියි, වෙනත් උපාංගවල නොපෙනේ: %{files}"
   share_no_network: "මෙම උපාංගය Wi-Fi හෝ රැහැන් ජාලයකට සම්බන්ධ වී නැත. වෙනත් උපාංගවලට ඉදිරිපත් කිරීම වෙත ළඟා විය නොහැක."
   share_server_not_logged_in: "සේවාදායකයකට පිවිසී නැත."
   share_server_switched_off: "සේවාදායකයේ ඉදිරිපත් කිරීම් බෙදාගැනීම අක්‍රියයි."

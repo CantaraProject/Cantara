@@ -65,6 +65,7 @@ use super::stream::protocol::{StreamChapter, StreamState};
 use super::stream::server::{
     Attempts, Door, WHOLE_PAGE_JS, constant_time_eq, device_of, too_many_attempts,
 };
+use super::timer::Timestamp;
 
 /// The argument that turns this binary into the console helper.
 #[cfg(feature = "desktop")]
@@ -709,6 +710,8 @@ struct Shown {
     /// Where the video on the current slide has got to. Sent several times a
     /// second while one is playing and not at all otherwise.
     video: Option<(f64, f64, bool)>,
+    /// When programs elsewhere last heard of it.
+    video_told: super::video::LastTold,
     /// The running order as each view shows it, kept until it changes.
     chapters: std::collections::HashMap<uuid::Uuid, Arc<Vec<StreamChapter>>>,
 }
@@ -722,19 +725,22 @@ impl Shown {
                 same_chapters,
             } => {
                 self.rendered = rendered;
+                let slide_before = self.slide();
                 match (*presentation, &mut self.presentation) {
                     (Some(now), Some(held)) if same_chapters => {
                         held.follow(&now);
                         // The console works on the presentation itself; the
                         // viewers are shown what is made of it below.
-                        remote_console::publish(self.presentation.clone(), self.heard.clone());
+                        self.forget_video_of(slide_before);
+                        remote_console::publish(self.with_live_video(), self.heard.clone());
                         self.publish(server);
                         return;
                     }
                     (now, held) => *held = now,
                 }
                 self.chapters.clear();
-                remote_console::publish(self.presentation.clone(), self.heard.clone());
+                self.forget_video_of(slide_before);
+                remote_console::publish(self.with_live_video(), self.heard.clone());
                 // What the console may ask for, from the service it is now
                 // driving. Set here rather than read from `self` in the
                 // handler because the handler is on another task and this is
@@ -747,7 +753,7 @@ impl Shown {
 
             ToChild::Heard(heard) => {
                 self.heard = heard;
-                remote_console::publish(self.presentation.clone(), self.heard.clone());
+                remote_console::publish(self.with_live_video(), self.heard.clone());
             }
 
             ToChild::VideoPosition(position) => {
@@ -756,6 +762,27 @@ impl Shown {
                 }
                 self.video = position;
                 self.publish(server);
+
+                // The consoles drawn by this process ask it where the video
+                // is, like the windows of the program ask theirs.
+                let up = self.presentation.as_ref().and_then(|running| {
+                    let (slide, video) = running.current_video()?;
+                    Some((slide, video.video_path.clone()))
+                });
+                if let (Some((position, duration, playing)), Some((slide, path))) = (position, up) {
+                    super::video::publish_position(super::video::Playback {
+                        slide,
+                        path,
+                        position,
+                        duration,
+                        playing,
+                        at: Timestamp::now(),
+                    });
+                }
+                // The ones in a program elsewhere are told.
+                if self.video_told.is_outdated(position, Timestamp::now()) {
+                    remote_console::publish(self.with_live_video(), self.heard.clone());
+                }
             }
 
             ToChild::Media {
@@ -796,6 +823,35 @@ impl Shown {
                 shared.take_passwords(&offer);
             }
         }
+    }
+
+    /// The number of the slide that is up.
+    fn slide(&self) -> Option<usize> {
+        let position = self.presentation.as_ref()?.position.as_ref()?;
+        Some(position.slide_total())
+    }
+
+    /// Where the last video was says nothing about the slide after it.
+    fn forget_video_of(&mut self, slide_before: Option<usize>) {
+        if self.slide() != slide_before {
+            self.video = None;
+            self.video_told.forget();
+            if let Some(slide) = slide_before {
+                super::video::forget_position(slide);
+            }
+        }
+    }
+
+    /// The presentation with the video where it is, as
+    /// [`StreamState::with_live_video`] has it for the viewers.
+    fn with_live_video(&mut self) -> Option<RunningPresentation> {
+        let mut running = self.presentation.clone()?;
+        if let Some((position, duration, _)) = self.video {
+            running.video.position = position;
+            running.video.duration = duration;
+        }
+        self.video_told.tell(self.video, Timestamp::now());
+        Some(running)
     }
 
     /// Every set of slides this process is serving, by the view they belong

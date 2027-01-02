@@ -47,8 +47,8 @@ use crate::logic::sourcefiles::{SourceFile, SourceFileType};
 use crate::logic::states::{RunningPresentation, SelectedItemRepresentation};
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{
-    SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
-    SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT,
+    SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_MEDIA, SYNC_KEY_POSITION,
+    SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT, SYNC_KEY_VIDEO,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
@@ -802,19 +802,14 @@ fn show_presentation(
                     SYNC_KEY_QUIT,
                     SYNC_KEY_POSITION,
                     SYNC_KEY_POSITION_FROM_CONSOLE,
+                    SYNC_KEY_VIDEO,
                 ]);
             }
 
             // Collect the VFS files the presentation needs — PDFs and the
             // designs' background pictures — and store them in localStorage so
             // the new tab can populate its own VFS.
-            {
-                let files =
-                    crate::logic::presentation::files_for_presentation_tab(&rp.presentation);
-                if !files.is_empty() {
-                    web_storage::write(SYNC_KEY_FILES, &files);
-                }
-            }
+            crate::logic::presentation::hand_over_to_presentation_tab(&rp.presentation);
             // Open the presentation in a new browser tab.
             // This MUST happen before the signal write below — see comment above.
             // Derive the URL from window.location at runtime so that any deployment
@@ -872,6 +867,8 @@ Please open the presentation tab manually.",
             SYNC_KEY_POSITION,
             SYNC_KEY_POSITION_FROM_CONSOLE,
             SYNC_KEY_FILES,
+            SYNC_KEY_MEDIA,
+            SYNC_KEY_VIDEO,
         ]);
 
         running_presentations.write().clear();

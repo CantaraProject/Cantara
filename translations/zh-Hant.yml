@@ -416,6 +416,8 @@ paper:
   as_slides: "與投影片一樣大"
   slides_on: "%{paper}，橫向"
 presentation:
+  video_sound: "🔇 輕觸以開啟聲音"
+  video_not_here: "影片尚未到達，或無法播放。"
   title: "簡報"
   monitor_next: "接下來"
   monitor_end: "簡報結束"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "已連線的控制裝置：%{count}"
   share_connecting: "正在連線 …"
   share_connection_lost: "無法連線到伺服器：%{reason}"
+  share_left_out: "對此伺服器來說太大，在其他裝置上看不到：%{files}"
   share_no_network: "此裝置未連上 Wi-Fi 或有線網路。其他裝置無法存取簡報。"
   share_server_not_logged_in: "未登入伺服器。"
   share_server_switched_off: "伺服器已關閉簡報分享功能。"

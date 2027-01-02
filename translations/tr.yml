@@ -416,6 +416,8 @@ paper:
   as_slides: "Slaytlar kadar"
   slides_on: "%{paper}, yatay"
 presentation:
+  video_sound: "🔇 Ses için dokunun"
+  video_not_here: "Video henüz burada değil veya oynatılamıyor."
   title: "Sunum"
   monitor_next: "Sıradaki"
   monitor_end: "Sunumun sonu"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Denetim için bağlı cihazlar: %{count}"
   share_connecting: "Bağlanıyor …"
   share_connection_lost: "Sunucuya bağlantı yok: %{reason}"
+  share_left_out: "Bu sunucu için çok büyük ve diğer cihazlarda görünmüyor: %{files}"
   share_no_network: "Bu cihaz Wi-Fi'ye veya kablolu ağa bağlı değil. Diğer cihazlar sunuma ulaşamaz."
   share_server_not_logged_in: "Bir sunucuda oturum açılmadı."
   share_server_switched_off: "Sunum paylaşımı sunucuda kapalı."

@@ -416,6 +416,8 @@ paper:
   as_slides: "Slaidide suurune"
   slides_on: "%{paper}, rõhtne"
 presentation:
+  video_sound: "🔇 Puuduta heli jaoks"
+  video_not_here: "Video pole veel kohal või seda ei saa esitada."
   title: "Esitlus"
   monitor_next: "Järgmine"
   monitor_end: "Esitluse lõpp"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Ühendatud juhtimisseadmeid: %{count}"
   share_connecting: "Ühendamine …"
   share_connection_lost: "Serveriga pole ühendust: %{reason}"
+  share_left_out: "Selle serveri jaoks liiga suur ja teistes seadmetes nähtamatu: %{files}"
   share_no_network: "See seade pole ühendatud wifi- ega kaabelvõrguga. Teised seadmed ei pääse esitlusele ligi."
   share_server_not_logged_in: "Pole serverisse sisse logitud."
   share_server_switched_off: "Esitluste jagamine on serveris välja lülitatud."

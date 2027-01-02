@@ -650,10 +650,19 @@ fn shared_session_web(token: String, view: String) -> Element {
     let fresh = media_generation() % 2 == 1;
     let control = access() == Some(SessionAccess::Control);
     match (control, fresh) {
-        (true, false) => rsx! { div { PresenterConsolePage {} } },
-        (true, true) => rsx! { section { PresenterConsolePage {} } },
-        (false, false) => rsx! { div { WatchingOnly { PresentationPage {} } } },
-        (false, true) => rsx! { section { WatchingOnly { PresentationPage {} } } },
+        // The console is silent: a video is heard where it is shown.
+        (true, false) => rsx! {
+            div { VideosOfAnother { audible: false, PresenterConsolePage {} } }
+        },
+        (true, true) => rsx! {
+            section { VideosOfAnother { audible: false, PresenterConsolePage {} } }
+        },
+        (false, false) => rsx! {
+            div { VideosOfAnother { audible: true, WatchingOnly { PresentationPage {} } } }
+        },
+        (false, true) => rsx! {
+            section { VideosOfAnother { audible: true, WatchingOnly { PresentationPage {} } } }
+        },
     }
 }
 
@@ -703,6 +712,16 @@ async fn fetch_media(
 #[component]
 fn WatchingOnly(children: Element) -> Element {
     use_context_provider(|| crate::components::presentation_components::WatchOnly);
+    children
+}
+
+/// Marks the videos inside it as playing on another computer, heard here or
+/// not. Without it a page takes itself for the one the room sees, and plays a
+/// video from where it likes.
+#[cfg(target_arch = "wasm32")]
+#[component]
+fn VideosOfAnother(audible: bool, children: Element) -> Element {
+    use_context_provider(|| crate::components::presentation_components::VideoElsewhere { audible });
     children
 }
 

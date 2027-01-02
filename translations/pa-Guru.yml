@@ -416,6 +416,8 @@ paper:
   as_slides: "ਸਲਾਈਡਾਂ ਜਿੰਨਾ ਵੱਡਾ"
   slides_on: "%{paper}, ਲੇਟਵਾਂ"
 presentation:
+  video_sound: "🔇 ਆਵਾਜ਼ ਲਈ ਟੈਪ ਕਰੋ"
+  video_not_here: "ਵੀਡੀਓ ਅਜੇ ਇੱਥੇ ਨਹੀਂ ਹੈ, ਜਾਂ ਚਲਾਇਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।"
   title: "ਪੇਸ਼ਕਾਰੀ"
   monitor_next: "ਅਗਲਾ"
   monitor_end: "ਪੇਸ਼ਕਾਰੀ ਦਾ ਅੰਤ"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "ਕੰਟਰੋਲ ਲਈ ਜੁੜੇ ਹੋਏ ਡਿਵਾਈਸ: %{count}"
   share_connecting: "ਜੋੜਿਆ ਜਾ ਰਿਹਾ ਹੈ …"
   share_connection_lost: "ਸਰਵਰ ਨਾਲ ਕਨੈਕਸ਼ਨ ਨਹੀਂ ਹੈ: %{reason}"
+  share_left_out: "ਇਸ ਸਰਵਰ ਲਈ ਬਹੁਤ ਵੱਡਾ ਹੈ ਅਤੇ ਦੂਜੇ ਡਿਵਾਈਸਾਂ 'ਤੇ ਨਹੀਂ ਦਿਸਦਾ: %{files}"
   share_no_network: "ਇਹ ਡਿਵਾਈਸ ਵਾਈ-ਫਾਈ ਜਾਂ ਤਾਰ ਵਾਲੇ ਨੈੱਟਵਰਕ ਨਾਲ ਜੁੜਿਆ ਨਹੀਂ ਹੈ। ਹੋਰ ਡਿਵਾਈਸ ਪੇਸ਼ਕਾਰੀ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚ ਸਕਦੇ।"
   share_server_not_logged_in: "ਕਿਸੇ ਸਰਵਰ ਉੱਤੇ ਲੌਗ ਇਨ ਨਹੀਂ ਹੈ।"
   share_server_switched_off: "ਸਰਵਰ ਉੱਤੇ ਪੇਸ਼ਕਾਰੀਆਂ ਸਾਂਝੀਆਂ ਕਰਨਾ ਬੰਦ ਹੈ।"

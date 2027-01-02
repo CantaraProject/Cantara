@@ -416,6 +416,8 @@ paper:
   as_slides: "به اندازهٔ اسلایدها"
   slides_on: "%{paper}، افقی"
 presentation:
+  video_sound: "🔇 برای صدا ضربه بزنید"
+  video_not_here: "ویدیو هنوز نرسیده است یا قابل پخش نیست."
   title: "ارائه"
   monitor_next: "بعدی"
   monitor_end: "پایان ارائه"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "دستگاه‌های کنترل متصل: %{count}"
   share_connecting: "در حال اتصال …"
   share_connection_lost: "ارتباطی با سرور نیست: %{reason}"
+  share_left_out: "برای این سرور بیش از حد بزرگ است و در دستگاه‌های دیگر دیده نمی‌شود: %{files}"
   share_no_network: "این دستگاه به Wi-Fi یا شبکهٔ سیمی وصل نیست. دستگاه‌های دیگر به ارائه دسترسی ندارند."
   share_server_not_logged_in: "وارد سروری نشده‌اید."
   share_server_switched_off: "هم‌رسانی ارائه‌ها در سرور خاموش است."

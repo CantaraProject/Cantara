@@ -416,6 +416,8 @@ paper:
   as_slides: "בגודל השקופיות"
   slides_on: "%{paper}, לרוחב"
 presentation:
+  video_sound: "🔇 הקישו להפעלת הקול"
+  video_not_here: "הסרטון עדיין לא הגיע, או שאי אפשר לנגן אותו."
   title: "מצגת"
   monitor_next: "הבא"
   monitor_end: "סוף המצגת"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "מכשירי שליטה מחוברים: %{count}"
   share_connecting: "בהתחברות …"
   share_connection_lost: "אין חיבור לשרת: %{reason}"
+  share_left_out: "גדול מדי לשרת הזה ואינו נראה במכשירים אחרים: %{files}"
   share_no_network: "המכשיר הזה אינו מחובר ל-Wi-Fi או לרשת קווית. מכשירים אחרים אינם יכולים להגיע למצגת."
   share_server_not_logged_in: "אין כניסה לשרת."
   share_server_switched_off: "שיתוף מצגות כבוי בשרת."

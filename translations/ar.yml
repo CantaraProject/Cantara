@@ -416,6 +416,8 @@ paper:
   as_slides: "بحجم الشرائح"
   slides_on: "%{paper}، عرضي"
 presentation:
+  video_sound: "🔇 اضغط لتشغيل الصوت"
+  video_not_here: "الفيديو لم يصل بعد، أو لا يمكن تشغيله."
   title: "عرض"
   monitor_next: "التالي"
   monitor_end: "نهاية العرض"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "أجهزة التحكم المتصلة: %{count}"
   share_connecting: "جارٍ الاتصال …"
   share_connection_lost: "لا اتصال بالخادم: %{reason}"
+  share_left_out: "أكبر من أن يقبله هذا الخادم، ولا يظهر على الأجهزة الأخرى: %{files}"
   share_no_network: "هذا الجهاز غير متصل بشبكة Wi-Fi أو شبكة سلكية. لا يمكن للأجهزة الأخرى الوصول إلى العرض."
   share_server_not_logged_in: "لم يسجَّل الدخول إلى خادم."
   share_server_switched_off: "مشاركة العروض متوقفة على الخادم."

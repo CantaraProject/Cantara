@@ -416,6 +416,8 @@ paper:
   as_slides: "Like store som lysbildene"
   slides_on: "%{paper}, liggende"
 presentation:
+  video_sound: "🔇 Trykk for lyd"
+  video_not_here: "Videoen er ikke her ennå, eller den kan ikke spilles av."
   title: "Presentasjon"
   monitor_next: "Neste"
   monitor_end: "Slutt på presentasjonen"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Tilkoblede enheter for styring: %{count}"
   share_connecting: "Kobler til …"
   share_connection_lost: "Ingen forbindelse til serveren: %{reason}"
+  share_left_out: "For stor for denne serveren og ikke synlig på andre enheter: %{files}"
   share_no_network: "Denne enheten er ikke koblet til wi-fi eller et kablet nettverk. Andre enheter kan ikke nå presentasjonen."
   share_server_not_logged_in: "Ikke logget på en server."
   share_server_switched_off: "Deling av presentasjoner er slått av på serveren."

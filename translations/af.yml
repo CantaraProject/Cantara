@@ -416,6 +416,8 @@ paper:
   as_slides: "So groot soos die skyfies"
   slides_on: "%{paper}, landskap"
 presentation:
+  video_sound: "🔇 Tik vir klank"
+  video_not_here: "Die video is nog nie hier nie, of kan nie gespeel word nie."
   title: "Aanbieding"
   monitor_next: "Volgende"
   monitor_end: "Einde van die aanbieding"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Gekoppelde toestelle om te beheer: %{count}"
   share_connecting: "Verbind tans …"
   share_connection_lost: "Geen verbinding met die bediener nie: %{reason}"
+  share_left_out: "Te groot vir hierdie bediener en nie op ander toestelle sigbaar nie: %{files}"
   share_no_network: "Hierdie toestel is nie aan 'n wi-fi- of bedrade netwerk gekoppel nie. Ander toestelle kan nie die aanbieding bereik nie."
   share_server_not_logged_in: "Nie by 'n bediener aangemeld nie."
   share_server_switched_off: "Die deel van aanbiedinge is op die bediener afgeskakel."

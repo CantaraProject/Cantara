@@ -416,6 +416,8 @@ paper:
   as_slides: "Слайдтармен бірдей"
   slides_on: "%{paper}, көлденең"
 presentation:
+  video_sound: "🔇 Дыбысты қосу үшін түртіңіз"
+  video_not_here: "Бейне әлі келген жоқ немесе оны ойнату мүмкін емес."
   title: "Көрсетілім"
   monitor_next: "Келесі"
   monitor_end: "Көрсетілім соңы"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Қосылған басқару құрылғылары: %{count}"
   share_connecting: "Қосылуда …"
   share_connection_lost: "Сервермен байланыс жоқ: %{reason}"
+  share_left_out: "Бұл сервер үшін тым үлкен және басқа құрылғыларда көрінбейді: %{files}"
   share_no_network: "Бұл құрылғы Wi-Fi немесе сымды желіге қосылмаған. Басқа құрылғылар көрсетілімге қосыла алмайды."
   share_server_not_logged_in: "Серверге кірілмеген."
   share_server_switched_off: "Серверде көрсетілімдерді бөлісу өшірілген."

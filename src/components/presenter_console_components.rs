@@ -22,8 +22,8 @@ use crate::logic::states::{
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{
-    SYNC_KEY_ACTIVE, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_PRESENTATION,
-    SYNC_KEY_QUIT,
+    SYNC_KEY_ACTIVE, SYNC_KEY_MEDIA, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
+    SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT, SYNC_KEY_VIDEO,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
@@ -250,6 +250,8 @@ fn PresenterConsoleRunning() -> Element {
                 SYNC_KEY_PRESENTATION,
                 SYNC_KEY_POSITION,
                 SYNC_KEY_POSITION_FROM_CONSOLE,
+                SYNC_KEY_MEDIA,
+                SYNC_KEY_VIDEO,
             ]);
         }
         running_presentations.write().clear();

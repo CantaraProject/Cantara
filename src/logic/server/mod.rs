@@ -436,6 +436,25 @@ impl Client {
         }
     }
 
+    /// Shows a file of a library in a shared presentation, which the server
+    /// has already.
+    pub async fn show_from_library(
+        &self,
+        session: Uuid,
+        path: &str,
+        version: Uuid,
+    ) -> Result<(), ClientError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/sessions/{session}/media/from-library"),
+            &cantara_api::SessionMediaFromLibrary {
+                path: path.to_string(),
+                version,
+            },
+        )
+        .await
+    }
+
     /// Whether the server has a picture or document of a shared presentation
     /// yet, without fetching it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

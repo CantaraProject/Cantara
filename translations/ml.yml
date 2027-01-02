@@ -416,6 +416,8 @@ paper:
   as_slides: "സ്ലൈഡുകളുടെ അതേ വലുപ്പം"
   slides_on: "%{paper}, തിരശ്ചീനം"
 presentation:
+  video_sound: "🔇 ശബ്ദത്തിനായി ടാപ്പ് ചെയ്യുക"
+  video_not_here: "വീഡിയോ ഇതുവരെ എത്തിയിട്ടില്ല, അല്ലെങ്കിൽ പ്ലേ ചെയ്യാനാവില്ല."
   title: "അവതരണം"
   monitor_next: "അടുത്തത്"
   monitor_end: "അവതരണത്തിന്റെ അവസാനം"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "നിയന്ത്രിക്കാൻ ബന്ധിപ്പിച്ച ഉപകരണങ്ങൾ: %{count}"
   share_connecting: "ബന്ധിപ്പിക്കുന്നു …"
   share_connection_lost: "സെർവറുമായി ബന്ധമില്ല: %{reason}"
+  share_left_out: "ഈ സെർവറിന് വളരെ വലുതാണ്, മറ്റ് ഉപകരണങ്ങളിൽ കാണില്ല: %{files}"
   share_no_network: "ഈ ഉപകരണം വൈഫൈയോടോ കേബിൾ നെറ്റ്‌വർക്കിനോടോ ബന്ധിപ്പിച്ചിട്ടില്ല. മറ്റ് ഉപകരണങ്ങൾക്ക് അവതരണത്തിൽ എത്താനാവില്ല."
   share_server_not_logged_in: "ഒരു സെർവറിലും ലോഗിൻ ചെയ്തിട്ടില്ല."
   share_server_switched_off: "സെർവറിൽ അവതരണങ്ങൾ പങ്കിടുന്നത് ഓഫാണ്."

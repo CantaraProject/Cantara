@@ -416,6 +416,8 @@ paper:
   as_slides: "Så store som diasene"
   slides_on: "%{paper}, liggende"
 presentation:
+  video_sound: "🔇 Tryk for lyd"
+  video_not_here: "Videoen er her ikke endnu, eller den kan ikke afspilles."
   title: "Præsentation"
   monitor_next: "Næste"
   monitor_end: "Slut på præsentationen"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Tilsluttede enheder til styring: %{count}"
   share_connecting: "Opretter forbindelse …"
   share_connection_lost: "Ingen forbindelse til serveren: %{reason}"
+  share_left_out: "For stort til denne server og ikke synligt på andre enheder: %{files}"
   share_no_network: "Denne enhed er ikke forbundet til wi-fi eller et kablet netværk. Andre enheder kan ikke nå præsentationen."
   share_server_not_logged_in: "Ikke logget ind på en server."
   share_server_switched_off: "Deling af præsentationer er slået fra på serveren."

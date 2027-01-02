@@ -18,8 +18,8 @@ use crate::logic::presentation::{get_markdown_html, get_picture_path};
 use crate::logic::settings::{CssSize, HorizontalAlign, VerticalAlign};
 #[cfg(target_arch = "wasm32")]
 use crate::logic::sync::{
-    SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_POSITION, SYNC_KEY_POSITION_FROM_CONSOLE,
-    SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT,
+    SYNC_KEY_ACTIVE, SYNC_KEY_FILES, SYNC_KEY_MEDIA, SYNC_KEY_POSITION,
+    SYNC_KEY_POSITION_FROM_CONSOLE, SYNC_KEY_PRESENTATION, SYNC_KEY_QUIT, SYNC_KEY_VIDEO,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::logic::web_storage;
@@ -71,6 +71,11 @@ fn restore_synced_files() {
     use crate::logic::settings::RepositoryType;
     use std::collections::HashMap;
 
+    for (path, url) in
+        web_storage::read::<HashMap<String, String>>(SYNC_KEY_MEDIA).unwrap_or_default()
+    {
+        crate::logic::server::register_media_url(&path, url);
+    }
     let Some(files) = web_storage::read::<HashMap<String, String>>(SYNC_KEY_FILES) else {
         return;
     };
@@ -332,6 +337,8 @@ pub fn PresentationPage() -> Element {
                 SYNC_KEY_POSITION,
                 SYNC_KEY_POSITION_FROM_CONSOLE,
                 SYNC_KEY_FILES,
+                SYNC_KEY_MEDIA,
+                SYNC_KEY_VIDEO,
             ]);
         }
         running_presentations.write().clear();

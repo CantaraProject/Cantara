@@ -416,6 +416,8 @@ paper:
   as_slides: "Zo groot als de dia's"
   slides_on: "%{paper}, liggend"
 presentation:
+  video_sound: "🔇 Tik voor geluid"
+  video_not_here: "De video is er nog niet of kan niet worden afgespeeld."
   title: "Presentatie"
   monitor_next: "Volgende"
   monitor_end: "Einde van de presentatie"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Verbonden apparaten om te bedienen: %{count}"
   share_connecting: "Verbinden …"
   share_connection_lost: "Geen verbinding met de server: %{reason}"
+  share_left_out: "Te groot voor deze server en niet zichtbaar op andere apparaten: %{files}"
   share_no_network: "Dit apparaat is niet verbonden met een wifi- of bekabeld netwerk. Andere apparaten kunnen de presentatie niet bereiken."
   share_server_not_logged_in: "Niet aangemeld bij een server."
   share_server_switched_off: "Het delen van presentaties is op de server uitgeschakeld."

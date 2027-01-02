@@ -125,6 +125,9 @@ fn service_named(name: &str) -> Option<RunningPresentation> {
     if name == "team" {
         return Some(fixtures::team_service());
     }
+    if name == "film" {
+        return Some(fixtures::film_service());
+    }
     if let Some((_, running)) = fixtures::crowded_slides()
         .into_iter()
         .chain(fixtures::typeset_slides())
@@ -321,6 +324,7 @@ fn handle(mut stream: TcpStream) -> Instruction {
             Ok("the team view is off".to_string())
         }
         "/previous" => advance(-1).map(|position| format!("at slide {position}")),
+        "/video" => video_stands(&parameters),
         "/server-login" => parameters
             .get("url")
             .ok_or_else(|| "a url is needed".to_string())
@@ -338,6 +342,9 @@ fn handle(mut stream: TcpStream) -> Instruction {
         ),
         "/server-share-next" => server::advance(1),
         "/server-share-previous" => server::advance(-1),
+        "/server-share-video" => {
+            place_of_video(&parameters).and_then(|(at, playing)| server::video_stands(at, playing))
+        }
         "/server-reach" => parameters
             .get("url")
             .ok_or_else(|| "a url is needed".to_string())
@@ -380,6 +387,40 @@ fn show(name: &str, widgets: bool) -> Result<(), String> {
     hand_over_media(&running);
     crate::logic::network_host::publish(Some(&running));
     Ok(())
+}
+
+/// Plays the window that plays the video: says where it is, and that it is
+/// playing or not.
+///
+/// The harness has no window, and a viewer hears of the position from nobody
+/// else.
+fn video_stands(parameters: &std::collections::HashMap<String, String>) -> Result<String, String> {
+    let (at, playing) = place_of_video(parameters)?;
+    if let Ok(mut held) = SHOWING.lock()
+        && let Some(running) = held.as_mut()
+    {
+        running.video.playing = playing;
+        crate::logic::network_host::publish(Some(running));
+    }
+    crate::logic::network_host::publish_video_position(Some((at, FILM_LENGTH, playing)));
+    Ok(format!("the video is at {at}"))
+}
+
+/// The length of the films among the fixtures, in seconds.
+const FILM_LENGTH: f64 = 20.0;
+
+/// `at` so many seconds, and whether it is `playing`.
+fn place_of_video(
+    parameters: &std::collections::HashMap<String, String>,
+) -> Result<(f64, bool), String> {
+    let at = parameters
+        .get("at")
+        .and_then(|at| at.parse().ok())
+        .ok_or("where the video is has to be a number")?;
+    Ok((
+        at,
+        parameters.get("playing").map(String::as_str) == Some("yes"),
+    ))
 }
 
 /// The desktop program as a client of a Cantara server, driven by a test.
@@ -520,6 +561,23 @@ mod server {
             running.previous_slide();
         }
         Ok("moved".to_string())
+    }
+
+    /// Plays the window that plays the video of the shared presentation.
+    pub fn video_stands(at: f64, playing: bool) -> Result<String, String> {
+        let mut shared = SHARED.lock().map_err(|_| "the harness is confused")?;
+        let running = shared.as_mut().ok_or("nothing is shared")?;
+        running.video.playing = playing;
+        let (slide, video) = running.current_video().ok_or("no video is up")?;
+        crate::logic::video::publish_position(crate::logic::video::Playback {
+            slide,
+            path: video.video_path.clone(),
+            position: at,
+            duration: super::FILM_LENGTH,
+            playing,
+            at: crate::logic::timer::Timestamp::now(),
+        });
+        Ok(format!("the video is at {at}"))
     }
 
     /// Shares a service through the server logged in to, and answers with the

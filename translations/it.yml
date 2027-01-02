@@ -416,6 +416,8 @@ paper:
   as_slides: "Grande come le diapositive"
   slides_on: "%{paper}, orizzontale"
 presentation:
+  video_sound: "🔇 Tocca per attivare l’audio"
+  video_not_here: "Il video non è ancora qui o non può essere riprodotto."
   title: "Presentazione"
   monitor_next: "A seguire"
   monitor_end: "Fine della presentazione"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Dispositivi di controllo connessi: %{count}"
   share_connecting: "Connessione …"
   share_connection_lost: "Nessuna connessione al server: %{reason}"
+  share_left_out: "Troppo grande per questo server e non visibile su altri dispositivi: %{files}"
   share_no_network: "Questo dispositivo non è connesso a una rete Wi-Fi o cablata. Gli altri dispositivi non possono raggiungere la presentazione."
   share_server_not_logged_in: "Nessun accesso a un server."
   share_server_switched_off: "La condivisione delle presentazioni è disattivata sul server."

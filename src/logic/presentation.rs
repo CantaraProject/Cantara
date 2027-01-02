@@ -80,7 +80,7 @@ pub fn paths_for_presentation_tab(presentation: &[SlideChapter]) -> Vec<String> 
 /// background reaches the tab both times. The update used to hand over PDFs
 /// only, and a chapter added in another design showed its plain colour.
 #[cfg(target_arch = "wasm32")]
-pub fn files_for_presentation_tab(
+fn files_for_presentation_tab(
     presentation: &[SlideChapter],
 ) -> std::collections::HashMap<String, String> {
     use super::settings::RepositoryType;
@@ -95,6 +95,28 @@ pub fn files_for_presentation_tab(
             ))
         })
         .collect()
+}
+
+/// Hands over to the presentation tab what its slides show: the files
+/// themselves, and the addresses of what is played from a server.
+///
+/// Before the slides, which would otherwise be drawn without them.
+#[cfg(target_arch = "wasm32")]
+pub fn hand_over_to_presentation_tab(presentation: &[SlideChapter]) {
+    use super::sync::{SYNC_KEY_FILES, SYNC_KEY_MEDIA};
+    use super::web_storage;
+
+    let files = files_for_presentation_tab(presentation);
+    if !files.is_empty() {
+        web_storage::write(SYNC_KEY_FILES, &files);
+    }
+    let addresses: std::collections::HashMap<String, String> = serde_json::to_value(presentation)
+        .map(|slides| cantara_api::media_paths(&slides))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|path| Some((path.clone(), super::server::media_url(&path)?)))
+        .collect();
+    web_storage::write(SYNC_KEY_MEDIA, &addresses);
 }
 
 /// Extracts the picture path from a [SimplePictureSlide] using serde,
@@ -1218,7 +1240,9 @@ fn with_new_chapters(
         ch.id = Uuid::new_v4();
     }
 
-    RunningPresentation {
+    let video_before = old_rp.current_video().map(|(_, video)| video.clone());
+
+    let mut updated = RunningPresentation {
         chapter_entered_at: match (stayed_in_chapter, &new_position) {
             // Same chapter, still running: the clock goes on.
             (true, _) => old_rp.chapter_entered_at,
@@ -1236,9 +1260,15 @@ fn with_new_chapters(
         presentation_layout: old_rp.presentation_layout,
         // Rebuilding the slides is not a reason to stop a video that is
         // playing: the running order is updated while the service runs, and
-        // the element that is up may well be untouched by the change.
+        // the element that is up may well be untouched by the change. Where it
+        // is another one now, that is seen to below.
         video: old_rp.video,
+    };
+    let video_now = updated.current_video().map(|(_, video)| video.clone());
+    if video_now != video_before {
+        updated.video_slide_opened();
     }
+    updated
 }
 
 /// Takes the chapters built from the current selection into the presentation
@@ -1266,6 +1296,7 @@ pub fn update_presentation(
         // the clock carries on or starts again — this only has to not throw
         // that answer away.
         first.chapter_entered_at = updated.chapter_entered_at;
+        first.video = updated.video;
         // Keep: is_black_screen, presentation_resolution, markdown_scroll_position
     }
 
@@ -1274,18 +1305,14 @@ pub fn update_presentation(
     // is, so the change is sent from here, as the newest state there is.
     #[cfg(target_arch = "wasm32")]
     {
-        use super::sync::{SYNC_KEY_FILES, SYNC_KEY_POSITION_FROM_CONSOLE, Side, SyncedState};
+        use super::sync::{SYNC_KEY_POSITION_FROM_CONSOLE, Side, SyncedState};
         use super::web_storage;
         use crate::components::presentation_components::newest_synced_state;
 
         if let Some(rp) = running_presentations.peek().first() {
             // The files go first: the synced tab unpacks them when it
-            // sees the new state, and a state that arrived before its
-            // files was drawn without them.
-            let files = files_for_presentation_tab(&rp.presentation);
-            if !files.is_empty() {
-                web_storage::write(SYNC_KEY_FILES, &files);
-            }
+            // sees the new state.
+            hand_over_to_presentation_tab(&rp.presentation);
             let state =
                 SyncedState::after(newest_synced_state().as_ref(), Side::Console, rp.clone());
             web_storage::write(SYNC_KEY_POSITION_FROM_CONSOLE, &state);

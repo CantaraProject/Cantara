@@ -416,6 +416,8 @@ paper:
   as_slides: "Diojen kokoinen"
   slides_on: "%{paper}, vaaka"
 presentation:
+  video_sound: "🔇 Ota ääni käyttöön napauttamalla"
+  video_not_here: "Video ei ole vielä täällä tai sitä ei voi toistaa."
   title: "Esitys"
   monitor_next: "Seuraavaksi"
   monitor_end: "Esityksen loppu"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Yhdistettyjä ohjauslaitteita: %{count}"
   share_connecting: "Yhdistetään …"
   share_connection_lost: "Ei yhteyttä palvelimeen: %{reason}"
+  share_left_out: "Liian suuri tälle palvelimelle eikä näy muilla laitteilla: %{files}"
   share_no_network: "Tätä laitetta ei ole yhdistetty wifi-verkkoon tai kiinteään verkkoon. Muut laitteet eivät tavoita esitystä."
   share_server_not_logged_in: "Ei kirjautunut palvelimelle."
   share_server_switched_off: "Esitysten jakaminen on palvelimella pois käytöstä."

@@ -459,16 +459,22 @@ pub fn use_network_publishing(settings: Signal<Settings>) {
             loop {
                 logic::timer::sleep(std::time::Duration::from_millis(500)).await;
 
-                if !logic::network_host::is_viewer_enabled() {
+                // Also for a console elsewhere, which shows it as well. Said
+                // again from the start when somebody starts sharing anew.
+                if !logic::network_host::is_sharing() {
+                    last = None;
                     continue;
                 }
 
-                let position = logic::video::published_position();
+                let position = running_presentations
+                    .peek()
+                    .first()
+                    .and_then(logic::video::published_for);
 
-                // Tenths of a second: finer than that is below what the page
+                // Hundredths of a second: finer than that is below what the page
                 // acts on, and comparing floats for equality would never find
                 // two the same.
-                let now = position.map(|(at, _, playing)| ((at * 10.0) as u64, playing));
+                let now = position.map(|(at, _, playing)| ((at * 100.0) as u64, playing));
                 if last == now {
                     continue;
                 }

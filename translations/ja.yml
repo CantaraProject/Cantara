@@ -416,6 +416,8 @@ paper:
   as_slides: "スライドと同じ大きさ"
   slides_on: "%{paper}、横"
 presentation:
+  video_sound: "🔇 タップして音声をオン"
+  video_not_here: "動画がまだ届いていないか、再生できません。"
   title: "プレゼンテーション"
   monitor_next: "次"
   monitor_end: "プレゼンテーションの終わり"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "接続中の操作用端末: %{count}"
   share_connecting: "接続中 …"
   share_connection_lost: "サーバーに接続できません: %{reason}"
+  share_left_out: "このサーバーには大きすぎるため、他のデバイスには表示されません: %{files}"
   share_no_network: "この端末は Wi-Fi にも有線ネットワークにも接続されていません。他の端末からプレゼンテーションに接続できません。"
   share_server_not_logged_in: "サーバーにログインしていません。"
   share_server_switched_off: "サーバー側でプレゼンテーションの共有がオフになっています。"

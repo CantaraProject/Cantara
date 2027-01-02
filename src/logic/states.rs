@@ -18,7 +18,7 @@ use super::{
     timer::Timestamp,
 };
 use crate::logic::settings::{AfterLastSlide, SlideSettings};
-use cantara_songlib::slides::Slide;
+use cantara_songlib::slides::{Slide, SlideContent, VideoSlide};
 
 #[derive(Clone)]
 pub struct RuntimeInformation {
@@ -506,7 +506,7 @@ impl RunningPresentation {
     pub fn new(presentation: Vec<SlideChapter>) -> Self {
         let position = RunningPresentationPosition::new(&presentation);
 
-        RunningPresentation {
+        let mut running = RunningPresentation {
             presentation,
             // The first chapter is entered when the presentation starts, so
             // its clock starts here. A presentation with no slides at all has
@@ -518,6 +518,44 @@ impl RunningPresentation {
             markdown_scroll_position: 0.0,
             presentation_layout: None,
             video: VideoPlayback::default(),
+        };
+        running.video_slide_opened();
+        running
+    }
+
+    /// Sets the playback to where it stands when the slide that is up has just
+    /// been opened: at the beginning, and running if the video is to start by
+    /// itself.
+    ///
+    /// Part of changing the slide, and not something the windows do when they
+    /// draw it. Several windows draw the same slide, each in its own time, and
+    /// one that was late took back what had happened to the video meanwhile.
+    ///
+    /// How loud it is was set for the room and stays.
+    pub(crate) fn video_slide_opened(&mut self) {
+        let autostart = self
+            .current_video()
+            .is_some_and(|(_, video)| video.autostart);
+        self.video = VideoPlayback {
+            playing: autostart,
+            muted: self.video.muted,
+            volume: self.video.volume,
+            ..VideoPlayback::default()
+        };
+    }
+
+    /// The video that is up and the number of its slide, if the slide that is
+    /// up is one.
+    pub fn current_video(&self) -> Option<(usize, &VideoSlide)> {
+        let position = self.position.as_ref()?;
+        let slide = self
+            .presentation
+            .get(position.chapter())?
+            .slides
+            .get(position.chapter_slide())?;
+        match &slide.slide_content {
+            SlideContent::Video(video) => Some((position.slide_total(), video)),
+            _ => None,
         }
     }
 
@@ -549,6 +587,7 @@ impl RunningPresentation {
     /// the song has started again.
     fn moved(&mut self, chapter_before: Option<usize>) {
         self.markdown_scroll_position = 0.0;
+        self.video_slide_opened();
 
         if self.chapter_index() != chapter_before {
             self.chapter_entered_at = Some(Timestamp::now());
@@ -584,6 +623,9 @@ impl RunningPresentation {
             let chapter_slides = &self.presentation[chapter].slides;
             if slide < chapter_slides.len() {
                 let chapter_before = self.chapter_index();
+                let is_up_already = self.position.as_ref().is_some_and(|position| {
+                    (position.chapter(), position.chapter_slide()) == (chapter, slide)
+                });
 
                 // The running number of the slide jumped to — the same sum
                 // [`counter_in`](Self::counter_in) reads back out of a
@@ -595,7 +637,13 @@ impl RunningPresentation {
                     chapter_slide: slide,
                     slide_total: total,
                 });
-                self.moved(chapter_before);
+                // A click on the slide that is up opens nothing, and a video
+                // on it goes on.
+                if is_up_already {
+                    self.markdown_scroll_position = 0.0;
+                } else {
+                    self.moved(chapter_before);
+                }
             }
         }
     }
@@ -1545,6 +1593,30 @@ mod tests {
 
         assert_eq!(running.counter_in(Division::Projection), None);
         assert_eq!(running.counter_in(Division::View(phones())), None);
+    }
+
+    /// Which slide is opened says whether its video plays, whoever opens it
+    /// and whichever window is there to show it.
+    #[test]
+    fn opening_a_slide_decides_about_its_video() {
+        let mut running = crate::logic::fixtures::film_service();
+        assert!(running.video.playing, "the first slide starts by itself");
+
+        running.video.apply(VideoCommand::SetVolume(0.5));
+        running.video.seek(12.0);
+        running.video.playing = false;
+        running.jump_to(0, 0);
+        assert!(!running.video.playing, "it was up already");
+        assert_eq!(running.video.position, 12.0);
+
+        running.next_slide();
+        assert!(running.video.playing);
+        assert_eq!(running.video.position, 0.0);
+        assert_eq!(running.video.seek_to, None);
+        assert_eq!(running.video.volume, 0.5, "set for the room, not the video");
+
+        running.next_slide();
+        assert!(!running.video.playing, "this one waits to be started");
     }
 
     /// A seek to the same second twice is two commands. Without the count the

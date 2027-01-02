@@ -416,6 +416,8 @@ paper:
   as_slides: "Kā slaidi"
   slides_on: "%{paper}, guļus"
 presentation:
+  video_sound: "🔇 Pieskarieties, lai ieslēgtu skaņu"
+  video_not_here: "Video vēl nav šeit vai to nevar atskaņot."
   title: "Prezentācija"
   monitor_next: "Nākamais"
   monitor_end: "Prezentācijas beigas"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Pievienotās vadības ierīces: %{count}"
   share_connecting: "Savienojas …"
   share_connection_lost: "Nav savienojuma ar serveri: %{reason}"
+  share_left_out: "Šim serverim pārāk liels un citās ierīcēs nav redzams: %{files}"
   share_no_network: "Šī ierīce nav savienota ar Wi-Fi vai vadu tīklu. Citas ierīces nevar sasniegt prezentāciju."
   share_server_not_logged_in: "Nav pieteikšanās serverī."
   share_server_switched_off: "Prezentāciju kopīgošana serverī ir izslēgta."

@@ -451,7 +451,8 @@ pub fn open_video_request(url_path: &str, range: Option<&str>) -> OpenVideo {
 // behind a JavaScript call. It is kept to two short scripts, generated here
 // where they can be tested, rather than pasted into the components.
 
-/// The script that brings the video element into line with `playback`.
+/// The script that brings the video of the detail view into line with its
+/// playback. The one of a presentation has [`stand_script`].
 ///
 /// Written to be safe to run at any time and as often as anything likes: it
 /// only touches what is already wrong. A `play()` on an element that is already
@@ -480,20 +481,6 @@ pub fn control_script(playing: bool, muted: bool, volume: f64, seek_to: Option<f
             }} else if (!v.paused) {{
                 v.pause();
             }}
-        }})();"
-    )
-}
-
-/// The script that moves the video to `seconds`, and nothing else.
-///
-/// Used to pull a following window back onto the one that is playing. Separate
-/// from [`control_script`] because that one also plays, pauses and sets the
-/// volume, and a drift correction has no business doing any of those.
-pub fn seek_script(seconds: f64) -> String {
-    format!(
-        "(function() {{
-            var v = document.querySelector('.{LIVE_CLASS}');
-            if (v) {{ v.currentTime = {seconds:.3}; }}
         }})();"
     )
 }
@@ -570,9 +557,8 @@ pub fn reload_script() -> String {
 /// The script that asks the element where it has got to.
 ///
 /// Returns `[position, duration, playing]`, or nothing when there is no video
-/// on screen. The window that owns the sound runs this a few times a second so
-/// that the console's scrubber can follow and the network stream knows where
-/// the service is.
+/// on screen. For the detail view, which plays a video by itself; the one of a
+/// presentation is asked by [`stand_script`].
 pub fn report_script() -> String {
     format!(
         "return (function() {{
@@ -580,6 +566,138 @@ pub fn report_script() -> String {
             if (!v) {{ return null; }}
             return [v.currentTime, isFinite(v.duration) ? v.duration : 0, !v.paused];
         }})();"
+    )
+}
+
+/// What a window wants of the video on its slide.
+#[derive(serde::Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Wanted {
+    pub playing: bool,
+    pub muted: bool,
+    pub volume: f64,
+    /// Where it has to be, in seconds, if that is not up to the element.
+    pub at: Option<f64>,
+    /// How far from there it is left alone.
+    pub slack: f64,
+    /// Whether somebody has just asked for it to play. A video that has run to
+    /// its end starts over for them, and for nobody else.
+    pub pressed: bool,
+}
+
+/// How the video on the slide of a window stands.
+#[derive(serde::Deserialize, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Standing {
+    pub position: f64,
+    /// `0.0` until the browser has found out.
+    pub duration: f64,
+    pub playing: bool,
+    pub ended: bool,
+    /// Whether the browser has read enough of the file to go anywhere in it.
+    pub ready: bool,
+    /// Whether the file could not be read. It is asked for again by itself.
+    pub missing: bool,
+    /// Whether the browser plays it without the sound, or not at all, until
+    /// the page has been touched.
+    pub silenced: bool,
+}
+
+/// The script that brings the video on the slide into line with `wanted`, and
+/// says how it stands afterwards: a [`Standing`], or nothing where the window
+/// has no such video.
+///
+/// Meant to be run several times a second, because what it does can fail for
+/// reasons that pass: the element is not there yet, the file has not arrived,
+/// the browser refuses. What is right already is left alone.
+///
+/// A browser plays nothing that makes a sound in a page nobody has touched,
+/// and a page that was opened for somebody — the projection, a shared link —
+/// is one of those. The picture matters more than the sound, so the video then
+/// runs silently, until the first click or key in that page.
+pub fn stand_script(wanted: &Wanted) -> String {
+    let wanted = serde_json::to_string(wanted).unwrap_or_else(|_| "{}".to_string());
+    format!(
+        "return (function(wanted) {{
+            var v = document.querySelector('.{LIVE_CLASS}');
+            if (!v) {{ return null; }}
+
+            function play() {{
+                var asked = v.play();
+                if (!asked) {{ return; }}
+                asked.catch(function(error) {{
+                    if (!error || error.name !== 'NotAllowedError') {{ return; }}
+                    v.dataset.silenced = 'yes';
+                    if (v.muted) {{ return; }}
+                    v.muted = true;
+                    var again = v.play();
+                    if (again) {{ again.catch(function() {{}}); }}
+                }});
+            }}
+
+            if (!window.cantaraSoundAllowed) {{
+                window.cantaraSoundAllowed = function() {{
+                    var held = document.querySelector('.{LIVE_CLASS}');
+                    if (!held || !held.dataset.silenced) {{ return; }}
+                    delete held.dataset.silenced;
+                    held.muted = held.dataset.muted === 'yes';
+                    if (held.dataset.playing === 'yes' && held.paused && !held.ended) {{
+                        var asked = held.play();
+                        if (asked) {{ asked.catch(function() {{}}); }}
+                    }}
+                }};
+                ['click', 'keydown', 'touchend'].forEach(function(name) {{
+                    document.addEventListener(name, window.cantaraSoundAllowed, true);
+                }});
+            }}
+            v.dataset.muted = wanted.muted ? 'yes' : 'no';
+            v.dataset.playing = wanted.playing ? 'yes' : 'no';
+
+            var missing = !!v.error || v.networkState === 3;
+            if (missing) {{
+                var tries = Number(v.dataset.tries || 0);
+                var now = Date.now();
+                if (!v.dataset.next) {{
+                    v.dataset.next = now + 1000;
+                }} else if (now >= Number(v.dataset.next)) {{
+                    v.dataset.tries = tries + 1;
+                    v.dataset.next = now + Math.min(1000 * Math.pow(2, tries), 15000);
+                    var stood = Number(v.dataset.stood || 0);
+                    if (stood > 0) {{
+                        v.addEventListener('loadedmetadata', function() {{
+                            v.currentTime = stood;
+                        }}, {{ once: true }});
+                    }}
+                    v.load();
+                }}
+            }} else if (v.readyState >= 1) {{
+                delete v.dataset.tries;
+                delete v.dataset.next;
+            }}
+
+            var ready = v.readyState >= 1 && !missing;
+            if (ready && wanted.at !== null && Math.abs(v.currentTime - wanted.at) > wanted.slack) {{
+                v.currentTime = wanted.at;
+            }}
+            var muted = wanted.muted || !!v.dataset.silenced;
+            if (v.muted !== muted) {{ v.muted = muted; }}
+            if (v.volume !== wanted.volume) {{ v.volume = wanted.volume; }}
+            if (wanted.playing) {{
+                if (v.paused && !missing && (wanted.pressed || !v.ended)) {{ play(); }}
+            }} else if (!v.paused) {{
+                v.pause();
+            }}
+
+            if (ready) {{ v.dataset.stood = v.currentTime; }}
+            return {{
+                position: v.currentTime,
+                duration: isFinite(v.duration) ? v.duration : 0,
+                playing: !v.paused && !v.ended,
+                ended: v.ended,
+                ready: ready,
+                missing: missing || !!v.dataset.tries,
+                silenced: !!v.dataset.silenced && !wanted.muted,
+            }};
+        }})({wanted});"
     )
 }
 
@@ -682,60 +800,186 @@ pub async fn still_frame(path: &str) -> Option<String> {
 // windows pushing their whole state at one another at that rate. The
 // presentation's own `VideoPlayback` carries the *commands*, which are rare.
 
-/// The published position, in milliseconds, and whether it is running.
-///
-/// Milliseconds in an integer rather than seconds in a float, so it can live in
-/// an atomic without any bit-casting to read wrong.
-static PLAYBACK_MILLIS: AtomicU64 = AtomicU64::new(0);
-static PLAYBACK_DURATION_MILLIS: AtomicU64 = AtomicU64::new(0);
-static PLAYBACK_RUNNING: AtomicU64 = AtomicU64::new(0);
-/// Counts up with every report, so a window can tell a fresh one from silence.
-static PLAYBACK_REPORTS: AtomicU64 = AtomicU64::new(0);
+/// Where the video on a slide is, as the window that plays it says.
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Debug)]
+pub struct Playback {
+    /// The number of the slide the video is on, and its file. Both, because a
+    /// report that is a moment old must not be taken for one about the next
+    /// slide.
+    pub slide: usize,
+    pub path: String,
+    /// In seconds.
+    pub position: f64,
+    /// In seconds; `0.0` while it is not known.
+    pub duration: f64,
+    pub playing: bool,
+    /// When that was.
+    pub at: Timestamp,
+}
+
+impl Playback {
+    /// Where the video is by now. It has gone on since it was last asked — but
+    /// a window that has said nothing for long is not playing any more.
+    fn position_at(&self, now: Timestamp) -> f64 {
+        if !self.playing {
+            return self.position;
+        }
+        let since = self.at.elapsed_at(now).as_secs_f64().min(LONGEST_SILENCE);
+        let position = self.position + since;
+        if self.duration > 0.0 {
+            position.min(self.duration.max(self.position))
+        } else {
+            position
+        }
+    }
+
+    fn stands(&self) -> (f64, f64, bool) {
+        (
+            self.position_at(Timestamp::now()),
+            self.duration,
+            self.playing,
+        )
+    }
+}
+
+/// How long the window that plays is believed without a word, in seconds. A
+/// browser wakes a page in the background once a second.
+const LONGEST_SILENCE: f64 = 3.0;
+
+static PLAYBACK: Mutex<Option<Playback>> = Mutex::new(None);
 
 /// Says where the video is. Called by the window that is playing it.
-pub fn publish_position(seconds: f64, duration: f64, playing: bool) {
-    PLAYBACK_MILLIS.store(to_millis(seconds), Ordering::Relaxed);
-    PLAYBACK_DURATION_MILLIS.store(to_millis(duration), Ordering::Relaxed);
-    PLAYBACK_RUNNING.store(playing as u64, Ordering::Relaxed);
-    PLAYBACK_REPORTS.fetch_add(1, Ordering::Relaxed);
+pub fn publish_position(playback: Playback) {
+    #[cfg(target_arch = "wasm32")]
+    other_tab::say(&playback);
+    if let Ok(mut held) = PLAYBACK.lock() {
+        *held = Some(playback);
+    }
 }
 
-/// Where the video is, as last published: the position and the length in
-/// seconds, and whether it is running.
+/// What was last published, by this program or by the other tab of it.
+fn published() -> Option<Playback> {
+    let here = PLAYBACK.lock().ok()?.clone();
+    #[cfg(target_arch = "wasm32")]
+    if here.is_none() || !owns_audio(AudioOwner::Console) {
+        return other_tab::says().or(here);
+    }
+    here
+}
+
+/// Where the video is by now: the position and the length in seconds, and
+/// whether it is running.
 ///
-/// `None` before anything has been published — a window that asks then has
-/// nothing to correct itself towards and should leave its own playback alone.
+/// `None` while nobody plays one — a window that asks then has nothing to
+/// correct itself towards and should leave its own playback alone.
 pub fn published_position() -> Option<(f64, f64, bool)> {
-    if PLAYBACK_REPORTS.load(Ordering::Relaxed) == 0 {
-        return None;
+    published().map(|playback| playback.stands())
+}
+
+/// The same for the video `running` has up. `None` as well when what was
+/// published is about another slide.
+pub fn published_for(running: &RunningPresentation) -> Option<(f64, f64, bool)> {
+    let (slide, video) = running.current_video()?;
+    published()
+        .filter(|playback| playback.slide == slide && playback.path == video.video_path)
+        .map(|playback| playback.stands())
+}
+
+/// Forgets where the video of `slide` was. Called when the slide is left, by
+/// when the next one may have said something already — which stays.
+pub fn forget_position(slide: usize) {
+    if let Ok(mut held) = PLAYBACK.lock()
+        && held
+            .as_ref()
+            .is_some_and(|playback| playback.slide == slide)
+    {
+        *held = None;
+        #[cfg(target_arch = "wasm32")]
+        other_tab::leave();
     }
-    Some((
-        PLAYBACK_MILLIS.load(Ordering::Relaxed) as f64 / 1000.0,
-        PLAYBACK_DURATION_MILLIS.load(Ordering::Relaxed) as f64 / 1000.0,
-        PLAYBACK_RUNNING.load(Ordering::Relaxed) != 0,
-    ))
 }
 
-/// Forgets it, so that the next slide does not begin against the last one's
-/// clock. Called when a video slide is left.
-pub fn forget_position() {
-    PLAYBACK_REPORTS.store(0, Ordering::Relaxed);
-    PLAYBACK_MILLIS.store(0, Ordering::Relaxed);
-    PLAYBACK_DURATION_MILLIS.store(0, Ordering::Relaxed);
-    PLAYBACK_RUNNING.store(0, Ordering::Relaxed);
+/// The presentation tab and the console tab of the web build, which are two
+/// programs: what is a static here is not one they share.
+#[cfg(target_arch = "wasm32")]
+mod other_tab {
+    use super::{AudioOwner, LONGEST_SILENCE, Playback, Timestamp, owns_audio};
+    use crate::logic::{sync::SYNC_KEY_VIDEO, web_storage};
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Said {
+        /// Whether the console plays it, and with it the sound.
+        console: bool,
+        playback: Playback,
+    }
+
+    pub fn say(playback: &Playback) {
+        web_storage::write(
+            SYNC_KEY_VIDEO,
+            &Said {
+                console: owns_audio(AudioOwner::Console),
+                playback: playback.clone(),
+            },
+        );
+    }
+
+    fn said() -> Option<Said> {
+        web_storage::read::<Said>(SYNC_KEY_VIDEO).filter(|said| {
+            let since = said.playback.at.elapsed_at(Timestamp::now());
+            since.as_secs_f64() < LONGEST_SILENCE
+        })
+    }
+
+    pub fn says() -> Option<Playback> {
+        said().map(|said| said.playback)
+    }
+
+    pub fn console_plays() -> bool {
+        said().is_some_and(|said| said.console)
+    }
+
+    pub fn leave() {
+        web_storage::remove(SYNC_KEY_VIDEO);
+    }
 }
 
-/// Seconds as whole milliseconds, with nonsense read as the beginning.
+/// Decides when somebody far away has to hear again where the video is.
 ///
-/// A browser reports `NaN` for the length of a video it has not worked out yet,
-/// and `NaN as u64` is a silent zero on some targets and a saturating maximum
-/// on others — a length of six hundred million years would put every follower
-/// at the far end of a video that has barely started.
-fn to_millis(seconds: f64) -> u64 {
-    if !seconds.is_finite() || seconds <= 0.0 {
-        return 0;
+/// They play it themselves and need to be told only what they cannot know: that
+/// it was stopped, started or moved. And now and then where it is anyway, as no
+/// two computers play equally fast.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct LastTold(Option<(f64, bool, Timestamp)>);
+
+impl LastTold {
+    const AT_LEAST_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+
+    pub fn is_outdated(&self, live: Option<(f64, f64, bool)>, now: Timestamp) -> bool {
+        let Some((position, _, playing)) = live else {
+            return false;
+        };
+        let Some((told, was_playing, at)) = self.0 else {
+            return true;
+        };
+        let since = at.elapsed_at(now);
+        let expected = if was_playing {
+            told + since.as_secs_f64()
+        } else {
+            told
+        };
+        playing != was_playing
+            || should_correct(expected, position, playing)
+            || (playing && since >= Self::AT_LEAST_EVERY)
     }
-    (seconds * 1000.0) as u64
+
+    pub fn tell(&mut self, live: Option<(f64, f64, bool)>, now: Timestamp) {
+        self.0 = live.map(|(position, _, playing)| (position, playing, now));
+    }
+
+    /// Makes the next answer be yes, for somebody who has just come.
+    pub fn forget(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// How far a window may be from the one that is playing before it is pulled
@@ -747,9 +991,22 @@ fn to_millis(seconds: f64) -> u64 {
 /// and stutter the picture — which is worse than the drift it was fixing.
 pub const DRIFT_TOLERANCE: f64 = 0.5;
 
+/// The same while the video is paused. Nothing moves then, so what is shown is
+/// one picture, and everybody should see the same one.
+const PAUSED_TOLERANCE: f64 = 0.1;
+
+/// How far a window may be from the one that plays.
+pub fn tolerance(playing: bool) -> f64 {
+    if playing {
+        DRIFT_TOLERANCE
+    } else {
+        PAUSED_TOLERANCE
+    }
+}
+
 /// Whether a window at `own` should be pulled onto `published`.
-pub fn should_correct(own: f64, published: f64) -> bool {
-    (own - published).abs() > DRIFT_TOLERANCE
+pub fn should_correct(own: f64, published: f64, playing: bool) -> bool {
+    (own - published).abs() > tolerance(playing)
 }
 
 // ── Which window is allowed to make sound ───────────────────────────────────
@@ -769,7 +1026,11 @@ pub fn should_correct(own: f64, published: f64) -> bool {
 // This is a property of the *machine*, not of a presentation or a slide, which
 // is why it lives in a process-wide value rather than in any component's state.
 
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use super::states::RunningPresentation;
+use super::timer::Timestamp;
 
 /// Which window is playing the sound.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -793,10 +1054,6 @@ impl AudioOwner {
 /// Who currently owns the sound; `0` for nobody.
 static AUDIO_OWNER: AtomicU8 = AtomicU8::new(0);
 
-/// Counts up whenever the answer changes, so a window that is already showing
-/// a video notices that it has gained or lost the sound.
-static AUDIO_GENERATION: AtomicU64 = AtomicU64::new(0);
-
 /// Takes the sound for this kind of window.
 ///
 /// A console takes it from a projection that had it. A projection does *not*
@@ -811,7 +1068,6 @@ pub fn claim_audio(owner: AudioOwner) {
         return;
     }
     AUDIO_OWNER.store(owner.code(), Ordering::SeqCst);
-    AUDIO_GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Gives the sound up, if this kind of window is the one holding it.
@@ -820,22 +1076,16 @@ pub fn claim_audio(owner: AudioOwner) {
 /// claims it on its next look — rather than being handed it here, because the
 /// projection may have closed too.
 pub fn release_audio(owner: AudioOwner) {
-    if AUDIO_OWNER
-        .compare_exchange(owner.code(), 0, Ordering::SeqCst, Ordering::SeqCst)
-        .is_ok()
-    {
-        AUDIO_GENERATION.fetch_add(1, Ordering::Relaxed);
-    }
+    let _ = AUDIO_OWNER.compare_exchange(owner.code(), 0, Ordering::SeqCst, Ordering::SeqCst);
 }
 
 /// Whether this kind of window should be playing the sound.
 pub fn owns_audio(owner: AudioOwner) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if owner == AudioOwner::Projection && other_tab::console_plays() {
+        return false;
+    }
     AUDIO_OWNER.load(Ordering::SeqCst) == owner.code()
-}
-
-/// Counts up when the answer to [`owns_audio`] can have changed.
-pub fn audio_generation() -> u64 {
-    AUDIO_GENERATION.load(Ordering::Relaxed)
 }
 
 /// Forgets who owns the sound.
@@ -846,7 +1096,6 @@ pub fn audio_generation() -> u64 {
 #[cfg(test)]
 pub fn reset_audio_owner() {
     AUDIO_OWNER.store(0, Ordering::SeqCst);
-    AUDIO_GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -1095,69 +1344,131 @@ mod tests {
     /// and that stutters the picture — worse than the drift it was fixing.
     #[test]
     fn test_a_small_difference_is_left_alone() {
-        assert!(!should_correct(30.0, 30.0));
-        assert!(!should_correct(30.2, 30.0));
-        assert!(!should_correct(29.8, 30.0));
+        assert!(!should_correct(30.0, 30.0, true));
+        assert!(!should_correct(30.2, 30.0, true));
+        assert!(!should_correct(29.8, 30.0, true));
     }
 
     /// A real difference is corrected, in either direction — a preview can be
     /// behind the wall as easily as ahead of it.
     #[test]
     fn test_a_real_difference_is_corrected() {
-        assert!(should_correct(31.0, 30.0));
-        assert!(should_correct(29.0, 30.0));
-        assert!(should_correct(0.0, 300.0), "a window that never started");
+        assert!(should_correct(31.0, 30.0, true));
+        assert!(should_correct(29.0, 30.0, true));
+        assert!(
+            should_correct(0.0, 300.0, true),
+            "a window that never started"
+        );
     }
 
-    /// A browser reports `NaN` for the length of a video it has not worked out
-    /// yet. `NaN as u64` is a silent zero on some targets and a saturating
-    /// maximum on others, and the second of those would put every following
-    /// window at the far end of a video that had barely started.
-    #[test]
-    fn test_a_length_that_is_not_a_number_does_not_become_an_enormous_one() {
-        assert_eq!(to_millis(f64::NAN), 0);
-        assert_eq!(to_millis(f64::INFINITY), 0);
-        assert_eq!(to_millis(-1.0), 0);
-        assert_eq!(to_millis(1.5), 1500);
+    fn playback(slide: usize, position: f64, playing: bool) -> Playback {
+        Playback {
+            slide,
+            path: "Clip.webm".to_string(),
+            position,
+            duration: 60.0,
+            playing,
+            at: Timestamp::now(),
+        }
     }
 
     /// Nothing to follow before anything has been published: a window that
     /// asked then would otherwise pull itself to zero and restart the video.
     #[test]
-    fn test_there_is_nothing_to_follow_before_anything_is_published() {
+    fn there_is_something_to_follow_from_publishing_to_forgetting() {
         let _guard = audio_lock();
-        forget_position();
-
+        *PLAYBACK.lock().unwrap() = None;
         assert_eq!(published_position(), None);
 
-        publish_position(12.5, 60.0, true);
-        assert_eq!(published_position(), Some((12.5, 60.0, true)));
-    }
+        publish_position(playback(3, 12.5, false));
+        assert_eq!(published_position(), Some((12.5, 60.0, false)));
 
-    /// Leaving a video slide forgets where it was, so that the next video does
-    /// not begin measured against the last one's clock.
-    #[test]
-    fn test_leaving_a_video_forgets_where_it_was() {
-        let _guard = audio_lock();
-        publish_position(90.0, 120.0, true);
-
-        forget_position();
-
+        // The slide that is left may say so after the next one has begun.
+        forget_position(2);
+        assert!(published_position().is_some());
+        forget_position(3);
         assert_eq!(published_position(), None);
     }
 
-    /// A drift correction moves the video and does nothing else. Playing,
-    /// pausing and the volume are commands from the operator, and a window
-    /// that is merely catching up has no business touching them.
+    /// The last report of a video is not one about the video after it, even
+    /// where that is the same file.
     #[test]
-    fn test_a_drift_correction_only_moves_the_video() {
-        let script = seek_script(42.0);
+    fn a_report_is_about_one_slide() {
+        let _guard = audio_lock();
+        let mut running = crate::logic::fixtures::film_service();
+        let path = running.current_video().unwrap().1.video_path.clone();
+        publish_position(Playback {
+            path,
+            ..playback(0, 12.5, false)
+        });
+        assert!(published_for(&running).is_some());
+        running.jump_to(0, 2);
+        assert_eq!(published_for(&running), None);
+        *PLAYBACK.lock().unwrap() = None;
+    }
 
-        assert!(script.contains("42.000"));
-        assert!(!script.contains("play"));
-        assert!(!script.contains("pause"));
-        assert!(!script.contains("volume"));
-        assert!(!script.contains("muted"));
+    /// A video goes on between two reports, but not for ever without one.
+    #[test]
+    fn a_position_grows_older() {
+        let said = playback(0, 10.0, true);
+        let later = |ms: i64| Timestamp::from_milliseconds(said.at.milliseconds() + ms);
+        assert_eq!(said.position_at(later(500)), 10.5);
+        assert_eq!(said.position_at(later(60_000)), 10.0 + LONGEST_SILENCE);
+
+        let paused = Playback {
+            playing: false,
+            ..said.clone()
+        };
+        assert_eq!(paused.position_at(later(500)), 10.0);
+        let at_the_end = Playback {
+            position: 59.9,
+            ..said.clone()
+        };
+        assert_eq!(at_the_end.position_at(later(500)), 60.0);
+    }
+
+    /// A video that plays on is no news; one that was stopped, started or
+    /// moved is.
+    #[test]
+    fn only_what_nobody_can_know_is_told_far_away() {
+        let at = Timestamp::from_milliseconds;
+        let mut told = LastTold::default();
+        assert!(!told.is_outdated(None, at(0)), "there is no video");
+        assert!(told.is_outdated(Some((0.0, 60.0, true)), at(0)));
+
+        told.tell(Some((0.0, 60.0, true)), at(0));
+        assert!(!told.is_outdated(Some((2.1, 60.0, true)), at(2_000)));
+        assert!(told.is_outdated(Some((2.1, 60.0, false)), at(2_000)));
+        assert!(told.is_outdated(Some((30.0, 60.0, true)), at(2_000)));
+        assert!(told.is_outdated(Some((11.0, 60.0, true)), at(11_000)));
+
+        told.tell(Some((5.0, 60.0, false)), at(0));
+        assert!(!told.is_outdated(Some((5.0, 60.0, false)), at(60_000)));
+        assert!(told.is_outdated(Some((5.3, 60.0, false)), at(60_000)));
+        told.forget();
+        assert!(told.is_outdated(Some((5.0, 60.0, false)), at(60_000)));
+    }
+
+    /// Paused, everybody sees one picture, and it should be the same one.
+    #[test]
+    fn a_paused_video_is_put_right_more_exactly() {
+        assert!(should_correct(30.3, 30.0, false));
+        assert!(!should_correct(30.05, 30.0, false));
+    }
+
+    /// The script reaches the page as text, and what it is told as JSON.
+    #[test]
+    fn what_is_wanted_reaches_the_script() {
+        let script = stand_script(&Wanted {
+            playing: true,
+            muted: false,
+            volume: 0.5,
+            at: None,
+            slack: 0.5,
+            pressed: false,
+        });
+        assert!(script.contains(r#""playing":true,"muted":false,"volume":0.5,"at":null"#));
+        assert!(!script.contains("{{"), "left over from formatting");
     }
 
     /// A serial guard. The owner is process-wide, so these tests are talking
@@ -1238,22 +1549,6 @@ mod tests {
         release_audio(AudioOwner::Projection);
 
         assert!(owns_audio(AudioOwner::Console));
-    }
-
-    /// A window already showing a video has to notice that it has gained or
-    /// lost the sound, and it notices by this counter moving.
-    #[test]
-    fn test_the_counter_moves_when_the_owner_changes_and_not_otherwise() {
-        let _guard = audio_lock();
-        reset_audio_owner();
-        claim_audio(AudioOwner::Projection);
-
-        let before = audio_generation();
-        claim_audio(AudioOwner::Projection);
-        assert_eq!(audio_generation(), before, "claiming twice is not a change");
-
-        claim_audio(AudioOwner::Console);
-        assert_ne!(audio_generation(), before, "the console taking it is");
     }
 
     /// The one property the pair has to have: whatever goes in comes back out.

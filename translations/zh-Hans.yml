@@ -416,6 +416,8 @@ paper:
   as_slides: "与幻灯片一样大"
   slides_on: "%{paper}，横向"
 presentation:
+  video_sound: "🔇 点按以开启声音"
+  video_not_here: "视频尚未到达，或无法播放。"
   title: "演示文稿"
   monitor_next: "接下来"
   monitor_end: "演示结束"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "已连接的控制设备：%{count}"
   share_connecting: "正在连接 …"
   share_connection_lost: "无法连接服务器：%{reason}"
+  share_left_out: "对此服务器来说太大，在其他设备上看不到：%{files}"
   share_no_network: "此设备未连接 Wi-Fi 或有线网络。其他设备无法访问演示。"
   share_server_not_logged_in: "未登录服务器。"
   share_server_switched_off: "服务器已关闭演示分享功能。"

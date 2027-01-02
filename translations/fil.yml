@@ -416,6 +416,8 @@ paper:
   as_slides: "Kasinlaki ng mga slide"
   slides_on: "%{paper}, pahiga"
 presentation:
+  video_sound: "🔇 I-tap para sa tunog"
+  video_not_here: "Wala pa rito ang video, o hindi ito mape-play."
   title: "Presentasyon"
   monitor_next: "Susunod"
   monitor_end: "Katapusan ng presentasyon"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Mga nakakonektang device para sa pagkontrol: %{count}"
   share_connecting: "Kumokonekta …"
   share_connection_lost: "Walang koneksiyon sa server: %{reason}"
+  share_left_out: "Masyadong malaki para sa server na ito at hindi nakikita sa ibang device: %{files}"
   share_no_network: "Hindi nakakonekta ang device na ito sa wi-fi o wired na network. Hindi maaabot ng ibang device ang presentasyon."
   share_server_not_logged_in: "Hindi naka-log in sa server."
   share_server_switched_off: "Naka-off sa server ang pagbabahagi ng mga presentasyon."

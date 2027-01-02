@@ -416,6 +416,8 @@ paper:
   as_slides: "Как слайды"
   slides_on: "%{paper}, альбомная"
 presentation:
+  video_sound: "🔇 Коснитесь, чтобы включить звук"
+  video_not_here: "Видео ещё не загружено, или его нельзя воспроизвести."
   title: "Презентация"
   monitor_next: "Далее"
   monitor_end: "Конец презентации"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Подключённые устройства для управления: %{count}"
   share_connecting: "Соединение …"
   share_connection_lost: "Нет соединения с сервером: %{reason}"
+  share_left_out: "Слишком велико для этого сервера и не видно на других устройствах: %{files}"
   share_no_network: "Это устройство не подключено к Wi-Fi или проводной сети. Другие устройства не могут получить доступ к презентации."
   share_server_not_logged_in: "Вход на сервер не выполнен."
   share_server_switched_off: "Общий доступ к презентациям на сервере выключен."

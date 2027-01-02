@@ -416,6 +416,8 @@ paper:
   as_slides: "Rovnako veľké ako snímky"
   slides_on: "%{paper}, na šírku"
 presentation:
+  video_sound: "🔇 Klepnutím zapnete zvuk"
+  video_not_here: "Video tu ešte nie je alebo sa nedá prehrať."
   title: "Prezentácia"
   monitor_next: "Nasleduje"
   monitor_end: "Koniec prezentácie"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Pripojené ovládacie zariadenia: %{count}"
   share_connecting: "Pripája sa …"
   share_connection_lost: "Bez spojenia so serverom: %{reason}"
+  share_left_out: "Pre tento server príliš veľké a na iných zariadeniach neviditeľné: %{files}"
   share_no_network: "Toto zariadenie nie je pripojené k Wi-Fi ani ku káblovej sieti. Ostatné zariadenia sa k prezentácii nedostanú."
   share_server_not_logged_in: "Bez prihlásenia na server."
   share_server_switched_off: "Zdieľanie prezentácií je na serveri vypnuté."

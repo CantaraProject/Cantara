@@ -416,6 +416,8 @@ paper:
   as_slides: "Lika stora som bilderna"
   slides_on: "%{paper}, liggande"
 presentation:
+  video_sound: "🔇 Tryck för ljud"
+  video_not_here: "Videon är inte här än, eller så kan den inte spelas upp."
   title: "Presentation"
   monitor_next: "Nästa"
   monitor_end: "Slut på presentationen"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Anslutna enheter för styrning: %{count}"
   share_connecting: "Ansluter …"
   share_connection_lost: "Ingen anslutning till servern: %{reason}"
+  share_left_out: "För stor för den här servern och syns inte på andra enheter: %{files}"
   share_no_network: "Enheten är inte ansluten till wifi eller ett trådbundet nätverk. Andra enheter kan inte nå presentationen."
   share_server_not_logged_in: "Inte inloggad på någon server."
   share_server_switched_off: "Delning av presentationer är avstängd på servern."

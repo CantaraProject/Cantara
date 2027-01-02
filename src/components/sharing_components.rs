@@ -729,6 +729,11 @@ fn ServerShareCard() -> Element {
                                 span { aria_busy: "true", { t!("selection.share_connecting").to_string() } }
                             }
                         }
+                        if !current.left_out.is_empty() {
+                            small { role: "alert",
+                                { t!("selection.share_left_out", files = current.left_out.join(", ")).to_string() }
+                            }
+                        }
                     },
                     // Decided before, because the server makes the address
                     // accordingly.

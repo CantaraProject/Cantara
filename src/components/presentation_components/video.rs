@@ -32,6 +32,10 @@ fn position_elsewhere(presentations: Signal<Vec<RunningPresentation>>) -> Option
     Some((video.position, video.playing))
 }
 
+/// How often a window looks after its video. The position the console shows and
+/// the network is told comes from here, so this is also how fine that is.
+const ROUND: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// Plays the video of a video slide.
 ///
 /// The playing is the web view's own: a `<video>` element, fed by the handler
@@ -48,70 +52,23 @@ fn position_elsewhere(presentations: Signal<Vec<RunningPresentation>>) -> Option
 pub(super) fn VideoSlideComponent(
     video_slide: VideoSlide,
     /// Where the playback of this video stands, shared with every other window
-    /// showing the presentation. `None` for a preview that belongs to no
-    /// running service — the design editor's sample slide.
+    /// showing the presentation. `None` for a picture of the slide: in the
+    /// overview, which draws every slide of the service at once, twenty videos
+    /// must not begin to play because somebody opened it.
     running_presentation: Option<Signal<RunningPresentation>>,
 ) -> Element {
-    use crate::logic::video::{AudioOwner, audio_generation, claim_audio, owns_audio};
-
     let source = crate::logic::video::video_source_url(&video_slide.video_path);
     let mime = crate::logic::sourcefiles::mime_type_of_video(&video_slide.video_path);
 
     // What this window is. Anything that did not say — the design selector's
     // preview, a thumbnail — is a follower and never makes a sound.
     let role: PresentationRole = try_consume_context().unwrap_or(PresentationRole::Follower);
-
-    // The projection asks for the sound each time it draws a video. It does not
-    // get it while a console is open; see [`crate::logic::video::claim_audio`],
-    // where that rule lives.
     let elsewhere = use_hook(try_consume_context::<VideoElsewhere>);
     let shared = use_hook(|| {
         try_consume_context::<crate::logic::contexts::SharedPresentations>().map(|shared| shared.0)
     })
     .filter(|_| elsewhere.is_some());
 
-    let mut audio_changed: Signal<u64> = use_signal(audio_generation);
-    use_effect(move || {
-        if elsewhere.is_some() {
-            return;
-        }
-        if role == PresentationRole::Audience {
-            claim_audio(AudioOwner::Projection);
-        }
-        // A console opening or closing changes the answer under a window that
-        // is already showing the video, so it is looked for rather than
-        // assumed. See [`crate::logic::timer`] for why the wait is not a script.
-        spawn(async move {
-            loop {
-                crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
-                let generation = audio_generation();
-                if generation != *audio_changed.peek() {
-                    audio_changed.set(generation);
-                }
-            }
-        });
-    });
-    // Read while rendering: that is what subscribes this element to it.
-    let _ = audio_changed();
-
-    let makes_the_sound = match (elsewhere, role) {
-        (Some(elsewhere), _) => elsewhere.audible,
-        (None, role) => match role {
-            PresentationRole::Audience => owns_audio(AudioOwner::Projection),
-            PresentationRole::Follower => owns_audio(AudioOwner::Console),
-            // A preview running by itself is an illustration of a setting, not the
-            // service. It is never the thing the room hears.
-            PresentationRole::SelfRunning => false,
-        },
-    };
-
-    // Whether this is the slide the service is on, or a picture of one.
-    //
-    // The overview draws every slide of the whole running order at once, each
-    // through `StaticSlideRendererComponent`, which has no running presentation
-    // to hand down — and that is the difference. Without it every video in the
-    // service began playing the moment the overview was opened, twenty of them
-    // at once, none of them the slide anybody was looking at.
     let is_live = running_presentation.is_some();
 
     // …and whether this picture of one is meant to move.
@@ -119,20 +76,16 @@ pub(super) fn VideoSlideComponent(
     // The thumbnail of the slide that is up, in the console's overview: a
     // still of a video that is playing says nothing about what the room is
     // watching, so that one follows the video instead of showing its first
-    // frame. Every other thumbnail is still a still — twenty decoders for
-    // slides nobody is looking at is what the rule above is there to prevent.
-    //
-    // It is not the live element: it takes no commands, makes no sound, and is
-    // not what the console reports the position from. It is pulled onto the
-    // published position a few times a second, exactly as a following *window*
-    // is. See [`crate::logic::video::mirror_script`].
+    // frame. It is not the live element: it takes no commands, makes no sound,
+    // and is not what the console reports the position from. See
+    // [`crate::logic::video::mirror_script`].
     let mirrors = !is_live && try_consume_context::<MirrorsTheVideo>().is_some();
 
     if mirrors {
         use_effect(move || {
             spawn(async move {
                 loop {
-                    crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
+                    crate::logic::timer::sleep(ROUND).await;
                     // Nobody is playing anything, so there is nothing to
                     // follow — the thumbnail keeps the frame it is on.
                     let at = match shared {
@@ -150,54 +103,72 @@ pub(super) fn VideoSlideComponent(
         });
     }
 
-    // The slide says how the video starts; from then on the running
-    // presentation says what it is doing, and every window follows the same
-    // value. See [`crate::logic::states::VideoPlayback`].
-    if let Some(mut running_presentation) = running_presentation {
-        let autostart = video_slide.autostart;
+    let mut missing = use_signal(|| false);
+    let mut silenced = use_signal(|| false);
 
-        // Opening the slide is what starts the video — not the page being
-        // built. The component is created when the presentation reaches this
-        // slide and dropped when it leaves, so those are the two moments.
-        use_hook(move || {
-            // Elsewhere it may have been playing for a while.
-            if elsewhere.is_some() {
-                return;
-            }
-            spawn(async move {
-                let mut state = running_presentation.write();
-                state.video.playing = autostart;
-                state.video.position = 0.0;
-                state.video.duration = 0.0;
-                // A jump belonging to the video that was up before this one
-                // must not be carried out on this one.
-                state.video.seek_to = None;
-            });
+    if let Some(running_presentation) = running_presentation {
+        let path = video_slide.video_path.clone();
+        let mut player = use_hook(|| {
+            CopyValue::new(Player::new(
+                role,
+                elsewhere,
+                shared,
+                path,
+                &running_presentation.peek(),
+            ))
         });
 
-        // Leaving the slide stops it. A video that went on playing behind the
-        // next slide would still be heard in the room, and would still be
-        // holding the file open.
-        use_drop(move || {
-            if elsewhere.is_some() {
-                return;
-            }
-            if let Ok(mut state) = running_presentation.try_write() {
-                state.video.playing = false;
-                state.video.position = 0.0;
-            }
-            // …and the machine forgets where it was, so the next video does not
-            // start measured against this one's clock.
-            crate::logic::video::forget_position();
-        });
-
-        // What has been *asked* of the video, as against where it has got to.
+        // One round of looking after the video: what is asked of it goes to
+        // the element, and how the element stands comes back.
         //
-        // A memo over those four fields on purpose. Reading the running
-        // presentation whole would subscribe this to the position as well, and
-        // the position is written several times a second — so the script below
-        // would be built and run at that rate, assigning volume and calling
-        // `play()` on an element that was already doing both.
+        // The same round for a command as for the passing of time. A command
+        // that could not be carried out — the element not there yet, the file
+        // not arrived, the browser refusing — is then simply carried out a
+        // moment later, where it used to be lost: a video that was to start by
+        // itself stood still until somebody clicked.
+        let round = move || async move {
+            let Some(wanted) = running_presentation
+                .try_peek()
+                .ok()
+                .and_then(|running| player.write().wants(&running))
+            else {
+                return;
+            };
+            let script = crate::logic::video::stand_script(&wanted.wanted);
+            let Ok(answer) = document::eval(&script).await else {
+                return;
+            };
+            let Ok(standing) = serde_json::from_value::<crate::logic::video::Standing>(answer)
+            else {
+                return;
+            };
+            if *missing.peek() != standing.missing {
+                missing.set(standing.missing);
+            }
+            if *silenced.peek() != standing.silenced {
+                silenced.set(standing.silenced);
+            }
+            let Ok(mut now) = running_presentation
+                .try_peek()
+                .map(|running| running.video.clone())
+            else {
+                return;
+            };
+            let before = now.clone();
+            player.write().heard(&wanted, &standing, &mut now);
+            // Only when something is different: a paused video would otherwise
+            // have everything that shows its position drawn again four times a
+            // second.
+            if now != before {
+                let mut running_presentation = running_presentation;
+                if let Ok(mut state) = running_presentation.try_write() {
+                    state.video = now;
+                }
+            }
+        };
+
+        // What has been *asked* of the video, as against where it has got to,
+        // which is written several times a second and must not set this off.
         let commands = use_memo(move || {
             let playback = &running_presentation.read().video;
             (
@@ -207,166 +178,25 @@ pub(super) fn VideoSlideComponent(
                 playback.seek_to,
             )
         });
-
-        // The last jump this window has carried out. A seek is a command that
-        // happens *once*: the value stays in the running presentation after it
-        // has been obeyed, and re-applying it would pull the video back to the
-        // mark every time it played half a second past it — which is a video
-        // that will not leave the spot it was sent to.
-        let mut applied_seek: Signal<u64> = use_signal(|| 0);
-
-        // Bringing the element into line with what has been asked of it.
         use_effect(move || {
-            let (playing, muted, volume, seek_to) = commands();
-
-            let seek = match seek_to {
-                Some((seconds, serial)) if serial > *applied_seek.peek() => {
-                    applied_seek.set(serial);
-                    Some(seconds)
-                }
-                _ => None,
-            };
-
-            let script = crate::logic::video::control_script(
-                playing,
-                // A window that is not the one making the sound is muted
-                // whatever the operator set, so that only one of them is heard.
-                muted || !makes_the_sound,
-                volume,
-                seek,
-            );
+            let _ = commands();
+            spawn(round());
+        });
+        use_hook(move || {
             spawn(async move {
-                let _ = document::eval(&script).await;
+                loop {
+                    crate::logic::timer::sleep(ROUND).await;
+                    round().await;
+                }
             });
         });
 
-        // A window that is not the one playing follows the one that is.
-        //
-        // Two `<video>` elements started at the same moment do not stay
-        // together: two decoders on two clocks, one of them a scaled-down
-        // preview. Left alone they are seconds apart within a few minutes, and
-        // the console showing a different moment than the wall is the one thing
-        // the console must not do.
-        use_effect(move || {
-            if makes_the_sound || elsewhere.is_some() {
-                return;
+        // The machine forgets where this video was, so that nothing starts
+        // against its clock.
+        use_drop(move || {
+            if let Ok(player) = player.try_peek() {
+                player.leave();
             }
-            spawn(async move {
-                loop {
-                    crate::logic::timer::sleep(std::time::Duration::from_millis(500)).await;
-                    let Some((published, _, _)) = crate::logic::video::published_position() else {
-                        // Nobody is playing, so there is nothing to follow.
-                        continue;
-                    };
-                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
-                    else {
-                        continue;
-                    };
-                    let Some(report) = value.as_array() else {
-                        // The slide moved on; this window has no video left.
-                        return;
-                    };
-                    let own = report.first().and_then(|v| v.as_f64()).unwrap_or(0.0);
-
-                    if crate::logic::video::should_correct(own, published) {
-                        let script = crate::logic::video::seek_script(published);
-                        let _ = document::eval(&script).await;
-                    }
-                }
-            });
-        });
-
-        // …and asking it back where it has got to. Only the window that owns
-        // the sound reports: it is the one actually playing, and two windows
-        // writing the position would fight over it several times a second.
-        use_effect(move || {
-            if !makes_the_sound || elsewhere.is_some() {
-                return;
-            }
-            spawn(async move {
-                loop {
-                    crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
-                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
-                    else {
-                        continue;
-                    };
-                    let Some(report) = value.as_array() else {
-                        // No video on screen any more: the slide moved on. The
-                        // published position goes with it, so the next video
-                        // does not start against this one's clock.
-                        crate::logic::video::forget_position();
-                        return;
-                    };
-                    let position = report.first().and_then(|v| v.as_f64()).unwrap_or(0.0);
-                    let duration = report.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                    let playing = report.get(2).and_then(|v| v.as_bool()).unwrap_or(false);
-
-                    // For the other windows, which follow this one. Kept out
-                    // of the running presentation on purpose — see
-                    // [`crate::logic::video::publish_position`].
-                    crate::logic::video::publish_position(position, duration, playing);
-
-                    let mut state = running_presentation.write();
-                    state.video.position = position;
-                    state.video.duration = duration;
-                    // A video that ran to its end has stopped by itself, and
-                    // the button in the console has to say so rather than
-                    // offering to pause something that is not moving.
-                    //
-                    // Only that case: mirroring the element's paused state in
-                    // general would undo a play the operator has just asked
-                    // for, in the quarter second before the element gets round
-                    // to starting.
-                    let ran_out = state.video.playing
-                        && !playing
-                        && duration > 0.0
-                        && position >= duration - 0.25;
-                    if ran_out {
-                        state.video.playing = false;
-                    }
-                }
-            });
-        });
-    }
-
-    // A video elsewhere is heard of only now and then, and a little late. So it
-    // plays on here by itself, and is only put right when there is news that
-    // it is somewhere else.
-    if let (Some(shared), Some(mut running_presentation)) = (shared, running_presentation) {
-        use_effect(move || {
-            spawn(async move {
-                let mut heard = f64::NAN;
-                loop {
-                    crate::logic::timer::sleep(std::time::Duration::from_millis(250)).await;
-                    let Ok(value) = document::eval(&crate::logic::video::report_script()).await
-                    else {
-                        continue;
-                    };
-                    let Some(report) = value.as_array() else {
-                        return;
-                    };
-                    let number = |at: usize| report.get(at).and_then(|v| v.as_f64());
-                    let own = number(0).unwrap_or(0.0);
-                    let duration = number(1).unwrap_or(0.0);
-                    {
-                        let Ok(mut state) = running_presentation.try_write() else {
-                            return;
-                        };
-                        state.video.position = own;
-                        state.video.duration = duration;
-                    }
-                    let Some((theirs, _)) = position_elsewhere(shared) else {
-                        continue;
-                    };
-                    let is_news = theirs != heard;
-                    heard = theirs;
-                    if is_news && duration > 0.0 && crate::logic::video::should_correct(own, theirs)
-                    {
-                        let script = crate::logic::video::seek_script(theirs);
-                        let _ = document::eval(&script).await;
-                    }
-                }
-            });
         });
     }
 
@@ -386,18 +216,11 @@ pub(super) fn VideoSlideComponent(
             } else {
                 "slide-video"
             },
-            // Only where this is the slide the service is on. In the overview
-            // it is a picture of a slide, and a picture does not play — the
-            // one that moves is started by the script that keeps it level with
-            // the video it is a picture of.
-            autoplay: is_live && video_slide.autostart,
             r#loop: is_live && video_slide.looping,
-            // One window per machine makes the sound, and the rest are silent —
-            // two playing the same file tens of milliseconds apart is a
-            // flanging echo rather than a louder video. A mirror is silent
-            // whatever else is true: it is in the same window as the one that
-            // *is* making the sound.
-            muted: mirrors || !makes_the_sound,
+            // Silent, and not playing by itself, until the script says
+            // otherwise. An `autoplay` here starts a video that has been
+            // paused meanwhile, as soon as the browser has loaded it.
+            muted: true,
             // No browser chrome. The presentation is a projection, and a
             // playback bar across the bottom of it belongs to the operator's
             // screen rather than to the room's.
@@ -409,6 +232,257 @@ pub(super) fn VideoSlideComponent(
             // a whole film is what the overview would otherwise cost.
             preload: if is_live || mirrors { "auto" } else { "metadata" },
             source { src: "{source}", r#type: "{mime}" }
+        }
+        // For somebody who watches from elsewhere. Who presents it knows where
+        // the file is, and the room need not read about it.
+        if is_live && missing() && elsewhere.is_some() {
+            p { class: "slide-video-notice", role: "status",
+                { t!("presentation.video_not_here").to_string() }
+            }
+        } else if silenced() {
+            // A click anywhere allows the sound; this is what says so. It must
+            // not be taken for the click that goes to the next slide.
+            button {
+                class: "slide-video-notice",
+                onclick: move |event: MouseEvent| event.stop_propagation(),
+                { t!("presentation.video_sound").to_string() }
+            }
+        }
+    }
+}
+
+/// What one window knows about the video on its slide.
+struct Player {
+    role: PresentationRole,
+    elsewhere: Option<VideoElsewhere>,
+    shared: Option<Signal<Vec<RunningPresentation>>>,
+    path: String,
+    /// The number of the slide. It changes while the slide is up when
+    /// something is put in front of it.
+    slide: usize,
+    /// For how many rounds the number of the slide has been another one.
+    renumbered: u8,
+    /// Whether the video has been put where it was when this window came to
+    /// it. Until then it stands at its beginning, which says nothing.
+    resumed: bool,
+    /// The last jump this window has carried out. A seek is a command that
+    /// happens *once*: the value stays in the running presentation after it
+    /// has been obeyed, and applying it again would pull the video back to the
+    /// mark every time it had played past it.
+    last_seek: u64,
+    /// Whether this was the window that plays when it was last asked.
+    played: bool,
+    was_playing: bool,
+    /// For how many rounds the video has stood at its end.
+    ended: u8,
+    /// Where a presentation elsewhere last said its video is. It says so only
+    /// now and then, and the video plays on here meanwhile.
+    heard: Option<(f64, bool)>,
+}
+
+/// What is asked of the element in one round, and why.
+struct Round {
+    wanted: crate::logic::video::Wanted,
+    seek: Option<u64>,
+    news: Option<(f64, bool)>,
+    /// Whether this is the window that plays, as against one that follows.
+    plays: bool,
+    /// Where the window that is followed has the video, and how long it is.
+    followed: Option<(f64, f64)>,
+}
+
+impl Player {
+    fn new(
+        role: PresentationRole,
+        elsewhere: Option<VideoElsewhere>,
+        shared: Option<Signal<Vec<RunningPresentation>>>,
+        path: String,
+        running: &RunningPresentation,
+    ) -> Self {
+        Player {
+            role,
+            elsewhere,
+            shared,
+            path,
+            slide: running.current_video().map_or(0, |(slide, _)| slide),
+            renumbered: 0,
+            resumed: false,
+            last_seek: running.video.seek_to.map_or(0, |(_, count)| count),
+            played: false,
+            was_playing: false,
+            ended: 0,
+            heard: None,
+        }
+    }
+
+    /// Whether this is the window the video is heard from and whose position
+    /// counts.
+    ///
+    /// Asked anew every time: a console that opens or closes changes the
+    /// answer under a window that is showing the video already.
+    fn plays(&self) -> bool {
+        use crate::logic::video::{AudioOwner, claim_audio, owns_audio};
+
+        match (self.elsewhere, self.role) {
+            (Some(_), _) | (None, PresentationRole::SelfRunning) => false,
+            (None, PresentationRole::Audience) => {
+                // It does not get it while a console is open.
+                claim_audio(AudioOwner::Projection);
+                owns_audio(AudioOwner::Projection)
+            }
+            (None, PresentationRole::Follower) => owns_audio(AudioOwner::Console),
+        }
+    }
+
+    /// Whether the video on the slide that is up is still this one.
+    fn is_up(&mut self, running: &RunningPresentation) -> bool {
+        match running.current_video() {
+            Some((slide, video)) if video.video_path == self.path => {
+                if slide == self.slide {
+                    self.renumbered = 0;
+                    return true;
+                }
+                // Either the slide has another number now, or the same video
+                // is on the next slide too, which has a player of its own and
+                // ends this one within a moment.
+                self.renumbered += 1;
+                if self.renumbered > 3 {
+                    self.slide = slide;
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Where the window that plays has the video, or whoever presents it.
+    fn others(&self, running: &RunningPresentation) -> Option<(f64, f64, bool)> {
+        match (self.shared, self.role) {
+            (Some(shared), _) => {
+                position_elsewhere(shared).map(|(position, playing)| (position, 0.0, playing))
+            }
+            (None, PresentationRole::SelfRunning) => None,
+            (None, _) => crate::logic::video::published_for(running),
+        }
+    }
+
+    fn wants(&mut self, running: &RunningPresentation) -> Option<Round> {
+        if !self.is_up(running) {
+            return None;
+        }
+        let video = &running.video;
+        let plays = self.plays();
+        let audible = self.elsewhere.map_or(plays, |elsewhere| elsewhere.audible);
+        let others = self.others(running);
+
+        let seek = video.seek_to.filter(|(_, count)| *count > self.last_seek);
+        let resuming = !self.resumed;
+        let news = others
+            .map(|(position, _, playing)| (position, playing))
+            .filter(|now| resuming || self.heard != Some(*now));
+        let (at, slack) = if let Some((seconds, _)) = seek {
+            (Some(seconds), 0.0)
+        } else if resuming {
+            let at = others.map_or(video.position, |(position, ..)| position);
+            ((at > 0.0).then_some(at), 0.0)
+        } else if plays {
+            (None, 0.0)
+        } else {
+            // A window next to the one that plays follows it. One far away
+            // hears of it late and seldom, and is only put right by news.
+            let at = news
+                .filter(|_| self.elsewhere.is_some())
+                .map(|(position, _)| position)
+                .or_else(|| {
+                    others
+                        .filter(|_| self.elsewhere.is_none())
+                        .map(|(position, ..)| position)
+                });
+            (at, crate::logic::video::tolerance(video.playing))
+        };
+
+        Some(Round {
+            wanted: crate::logic::video::Wanted {
+                playing: video.playing,
+                muted: video.muted || !audible,
+                volume: video.volume,
+                at,
+                slack,
+                pressed: video.playing && !self.was_playing,
+            },
+            seek: seek.map(|(_, count)| count),
+            news,
+            plays,
+            followed: others
+                .filter(|_| !plays && self.elsewhere.is_none())
+                .map(|(position, duration, _)| (position, duration)),
+        })
+    }
+
+    /// Takes in how the element stands after a round, tells the other windows
+    /// if this is the one that plays, and notes it in `video` for the
+    /// controls.
+    fn heard(
+        &mut self,
+        round: &Round,
+        standing: &crate::logic::video::Standing,
+        video: &mut crate::logic::states::VideoPlayback,
+    ) {
+        self.played = round.plays;
+        if !standing.ready {
+            // Nothing of it has been carried out; it is asked again.
+            return;
+        }
+        self.resumed = true;
+        self.was_playing = round.wanted.playing;
+        if let Some(count) = round.seek {
+            self.last_seek = count;
+        }
+        if round.news.is_some() {
+            self.heard = round.news;
+        }
+        // Somebody has jumped meanwhile, and where the element was before
+        // that is not news any more.
+        if video
+            .seek_to
+            .is_some_and(|(_, count)| count > self.last_seek)
+        {
+            return;
+        }
+
+        if round.plays {
+            crate::logic::video::publish_position(crate::logic::video::Playback {
+                slide: self.slide,
+                path: self.path.clone(),
+                position: standing.position,
+                duration: standing.duration,
+                playing: standing.playing,
+                at: crate::logic::timer::Timestamp::now(),
+            });
+            // A video that ran to its end has stopped by itself, and the
+            // button in the console has to say so rather than offering to
+            // pause something that is not moving. Not at once: whoever has
+            // just pressed play on it has the next round to see it start.
+            self.ended = if standing.ended && video.playing {
+                self.ended + 1
+            } else {
+                0
+            };
+            if self.ended > 1 {
+                video.playing = false;
+                self.ended = 0;
+            }
+        }
+        // The controls are about the video the room sees.
+        (video.position, video.duration) = round
+            .followed
+            .unwrap_or((standing.position, standing.duration));
+    }
+
+    /// The slide is left.
+    fn leave(&self) {
+        if self.played {
+            crate::logic::video::forget_position(self.slide);
         }
     }
 }

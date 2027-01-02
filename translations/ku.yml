@@ -416,6 +416,8 @@ paper:
   as_slides: "Bi qasî slaytan"
   slides_on: "%{paper}, berwarî"
 presentation:
+  video_sound: "🔇 Ji bo deng bitikîne"
+  video_not_here: "Vîdyo hêj ne li vir e, an jî nayê lêdan."
   title: "Pêşkêşî"
   monitor_next: "Ya din"
   monitor_end: "Dawiya pêşkêşiyê"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Amûrên girêdayî ji bo kontrolkirinê: %{count}"
   share_connecting: "Tê girêdan …"
   share_connection_lost: "Girêdana bi serverê re tune ye: %{reason}"
+  share_left_out: "Ji bo vê serverê pir mezin e û li ser amûrên din nayê dîtin: %{files}"
   share_no_network: "Ev amûr bi tora wi-fi an bi kablo ve ne girêdayî ye. Amûrên din nikarin bigihîjin pêşkêşiyê."
   share_server_not_logged_in: "Neketiye tu serverê."
   share_server_switched_off: "Parvekirina pêşkêşiyan li ser serverê girtî ye."

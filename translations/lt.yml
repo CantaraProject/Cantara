@@ -416,6 +416,8 @@ paper:
   as_slides: "Kaip skaidrės"
   slides_on: "%{paper}, gulsčias"
 presentation:
+  video_sound: "🔇 Bakstelėkite, kad įjungtumėte garsą"
+  video_not_here: "Vaizdo įrašo dar nėra arba jo negalima paleisti."
   title: "Pateiktis"
   monitor_next: "Toliau"
   monitor_end: "Pateikties pabaiga"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Prijungti valdymo įrenginiai: %{count}"
   share_connecting: "Jungiamasi …"
   share_connection_lost: "Nėra ryšio su serveriu: %{reason}"
+  share_left_out: "Per didelis šiam serveriui ir nematomas kituose įrenginiuose: %{files}"
   share_no_network: "Šis įrenginys neprijungtas prie „Wi-Fi“ ar laidinio tinklo. Kiti įrenginiai pateikties nepasiekia."
   share_server_not_logged_in: "Neprisijungta prie serverio."
   share_server_switched_off: "Dalijimasis pateiktimis serveryje išjungtas."

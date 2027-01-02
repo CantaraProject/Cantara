@@ -272,8 +272,10 @@ impl Follower {
     /// Takes in where the presentation stands, and what of it is news.
     fn program_says(&mut self, now: &Published) -> Option<SessionServerMessage> {
         let next = if self.page.access() == SessionAccess::Control {
-            self.agreement
-                .program_published(now, self.theirs.as_ref())?
+            match self.agreement.program_published(now, self.theirs.as_ref()) {
+                Some(next) => next,
+                None => self.video_moved(now)?,
+            }
         } else {
             now.presentation
                 .as_ref()
@@ -293,6 +295,21 @@ impl Follower {
             revision: self.revision,
             changes,
         })
+    }
+
+    /// The presentation as the program has it, with its video where it is now.
+    /// Nobody has changed anything when a video plays, so the agreement has
+    /// nothing to say about it.
+    fn video_moved(&self, now: &Published) -> Option<Option<RunningPresentation>> {
+        let (theirs, now) = (self.theirs.as_ref()?, now.presentation.as_ref()?);
+        let same = theirs.eq_ignoring_scroll(now);
+        if !same || theirs.video.position == now.video.position {
+            return None;
+        }
+        let mut moved = theirs.clone();
+        moved.video.position = now.video.position;
+        moved.video.duration = now.video.duration;
+        Some(Some(moved))
     }
 
     /// Takes in what the program sends. Every message has an answer, as the

@@ -688,6 +688,9 @@ selection:
   share_connection_lost:
     en: "No connection to the server: %{reason}"
     de: "Keine Verbindung zum Server: %{reason}"
+  share_left_out:
+    en: "Too large for this server and not visible on other devices: %{files}"
+    de: "Zu groß für diesen Server und auf anderen Geräten nicht sichtbar: %{files}"
   share_no_network:
     en: "This device is not connected to a wi-fi or wired network. Other devices cannot reach the presentation."
     de: "Dieses Gerät ist mit keinem WLAN oder Kabelnetz verbunden. Andere Geräte erreichen die Präsentation nicht."

@@ -20,12 +20,14 @@ use std::sync::Mutex;
 use cantara_api::{
     SessionClientMessage, SessionInfo, SessionServerMessage, apply_patch, diff_top_level,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{Client, ClientError, client_for};
 use crate::logic::sourcefiles::SourceFileType;
 use crate::logic::states::RunningPresentation;
+use crate::logic::timer::Timestamp;
+use crate::logic::video::{self, LastTold};
 
 /// What the settings and the presentation options show about a share.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +38,9 @@ pub struct Sharing {
     pub connected: bool,
     pub viewers: usize,
     pub error: Option<String>,
+    /// The files the others do not get to see, because the server takes none
+    /// of that size.
+    pub left_out: Vec<String>,
 }
 
 struct Shared {
@@ -46,6 +51,8 @@ struct Shared {
     /// times a second whether anything changed, and comparing two
     /// presentations is far cheaper than turning one into JSON to compare that.
     seen: Option<RunningPresentation>,
+    /// When the others last heard where the video on the slide is.
+    video_told: LastTold,
     /// The pictures, documents and videos `published` names.
     media: Vec<String>,
     /// Every file this program itself has put on a slide or behind one since
@@ -110,7 +117,14 @@ fn handle(message: SessionServerMessage) {
             shared.remote = Some(state);
             settle(shared);
         }
-        SessionServerMessage::Viewers { count } => shared.status.viewers = count,
+        SessionServerMessage::Viewers { count } => {
+            // The server tells somebody who comes what it was last told, and
+            // a video has gone on since.
+            if count > shared.status.viewers {
+                shared.video_told.forget();
+            }
+            shared.status.viewers = count;
+        }
         SessionServerMessage::Ended => {
             shared.status.connected = false;
             shared.status.error = Some("ended".to_string());
@@ -157,9 +171,11 @@ pub fn start(instance: Uuid, tenant: Uuid, session: SessionInfo) -> Result<(), S
                 connected: false,
                 viewers: 0,
                 error: None,
+                left_out: Vec::new(),
             },
             published: None,
             seen: None,
+            video_told: LastTold::default(),
             media: Vec::new(),
             ours: Default::default(),
             remote: None,
@@ -203,16 +219,25 @@ pub fn publish(now: Option<&RunningPresentation>) {
 }
 
 fn tell(shared: &mut Shared, now: &RunningPresentation) {
-    if shared.seen.as_ref() == Some(now) {
+    let live = video::published_for(now);
+    let moment = Timestamp::now();
+    if shared.seen.as_ref() == Some(now) && !shared.video_told.is_outdated(live, moment) {
         return;
     }
-    let Ok(value) = serde_json::to_value(now) else {
+    let Ok(mut value) = serde_json::to_value(now) else {
         return;
     };
+    // Where the video is, is not in the presentation: it is a report of the
+    // window that plays it, see [`crate::logic::states::VideoPlayback`].
+    if let Some((position, duration, _)) = live {
+        value["video"]["position"] = json!(position);
+        value["video"]["duration"] = json!(duration);
+    }
     // A change that came from a controller has been through `take_up`, which
     // left nothing in it that was not here already.
     files_named_by(&value, &mut shared.ours);
     if shared.published.as_ref() == Some(&value) {
+        shared.video_told.tell(live, moment);
         shared.seen = Some(now.clone());
         return;
     }
@@ -228,6 +253,7 @@ fn tell(shared: &mut Shared, now: &RunningPresentation) {
         shared.in_flight += 1;
         shared.media = cantara_api::media_paths(&value);
         shared.published = Some(value);
+        shared.video_told.tell(live, moment);
         shared.seen = Some(now.clone());
     }
 }
@@ -275,7 +301,7 @@ async fn document_for_sharing(path: &str) -> Option<Vec<u8>> {
 /// that it does not have yet, so that a viewer on another device sees what the
 /// room sees.
 pub async fn upload_media() {
-    let (client, session, wanted) = {
+    let (client, session, organisation, wanted) = {
         let Ok(mut guard) = SHARED.lock() else { return };
         let Some(shared) = guard.as_mut() else { return };
         let wanted: Vec<String> = shared
@@ -294,12 +320,29 @@ pub async fn upload_media() {
             return;
         };
         shared.uploading.extend(wanted.iter().cloned());
-        (client, shared.status.session.uuid, wanted)
+        let organisation = (shared.status.instance, shared.status.tenant);
+        (client, shared.status.session.uuid, organisation, wanted)
     };
     for path in wanted {
+        // What is in a library there need not go up again, and a browser that
+        // plays a video from there has nothing it could send. An older server
+        // does not know this, and is given the file where there is one.
+        let item = super::item_of(&path)
+            .filter(|item| (item.instance, item.tenant) == organisation)
+            .filter(|_| cantara_api::is_video(&path));
+        let linked = match item {
+            Some(item) => client
+                .show_from_library(session, &path, item.version)
+                .await
+                .inspect_err(|error| log::warn!("{path} is not shown from its library: {error}"))
+                .is_ok(),
+            None => false,
+        };
         // A document goes up rearranged, so that a viewer need not fetch all
         // of it to see a page — see [`crate::logic::pdf_repack`].
-        let result = if let Some(document) = document_for_sharing(&path).await {
+        let result = if linked {
+            Some(Ok(()))
+        } else if let Some(document) = document_for_sharing(&path).await {
             Some(client.put_session_media(session, &path, document).await)
         } else {
             // Outside the browser the file goes up as it is read; a video may be
@@ -316,6 +359,7 @@ pub async fn upload_media() {
                 None => None,
             }
         };
+        let mut left_out = false;
         let sent = match result {
             Some(Ok(())) => true,
             // Too large, or no room for it. Sending it again and again, a video
@@ -326,6 +370,7 @@ pub async fn upload_media() {
                 },
             )) => {
                 log::warn!("{path} cannot be shared: {error}");
+                left_out = true;
                 true
             }
             Some(Err(error)) => {
@@ -339,6 +384,11 @@ pub async fn upload_media() {
             && let Some(shared) = guard.as_mut()
         {
             shared.uploading.remove(&path);
+            if left_out {
+                shared.status.left_out.push(super::display_name(
+                    path.rsplit(['/', '\\']).next().unwrap_or(&path),
+                ));
+            }
             if sent {
                 shared.uploaded.insert(path);
             }
@@ -636,9 +686,11 @@ mod tests {
                 connected: true,
                 viewers: 0,
                 error: None,
+                left_out: Vec::new(),
             },
             published: None,
             seen: None,
+            video_told: LastTold::default(),
             media: Vec::new(),
             ours: Default::default(),
             remote: None,

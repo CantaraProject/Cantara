@@ -416,6 +416,8 @@ paper:
   as_slides: "سلائیڈوں جتنا بڑا"
   slides_on: "%{paper}، افقی"
 presentation:
+  video_sound: "🔇 آواز کے لیے ٹیپ کریں"
+  video_not_here: "ویڈیو ابھی یہاں نہیں ہے، یا چلائی نہیں جا سکتی۔"
   title: "پیشکش"
   monitor_next: "اگلا"
   monitor_end: "پیشکش کا اختتام"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "جڑے ہوئے کنٹرول آلات: %{count}"
   share_connecting: "جوڑا جا رہا ہے …"
   share_connection_lost: "سرور سے رابطہ نہیں: %{reason}"
+  share_left_out: "اس سرور کے لیے بہت بڑی ہے اور دوسرے آلات پر نظر نہیں آتی: %{files}"
   share_no_network: "یہ آلہ Wi-Fi یا تار والے نیٹ ورک سے جڑا ہوا نہیں۔ دوسرے آلات پیشکش تک نہیں پہنچ سکتے۔"
   share_server_not_logged_in: "کسی سرور میں سائن اِن نہیں۔"
   share_server_switched_off: "سرور پر پیشکشوں کا اشتراک بند ہے۔"

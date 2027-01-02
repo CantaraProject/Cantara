@@ -37,6 +37,17 @@ pub const SYNC_KEY_POSITION_FROM_CONSOLE: &str = "cantara-sync-position-from-con
 /// the presentation tab. The value is a JSON map of `{ path: base64_data }`.
 pub const SYNC_KEY_FILES: &str = "cantara-sync-files";
 
+/// localStorage key holding where the videos and documents that are not in the
+/// VFS are fetched from, as a JSON map of `{ path: url }`. They are of a server
+/// library, and only the tab that listed it knows its addresses.
+#[cfg(target_arch = "wasm32")]
+pub const SYNC_KEY_MEDIA: &str = "cantara-sync-media";
+
+/// localStorage key holding where the video on the slide is, as the tab that
+/// plays it says. See [`crate::logic::video`].
+#[cfg(target_arch = "wasm32")]
+pub const SYNC_KEY_VIDEO: &str = "cantara-sync-video";
+
 /// The two tabs that are kept in step.
 ///
 /// The order matters: when both change something at the same moment, the later

@@ -518,15 +518,22 @@
   // wall, and loose enough to leave an untroubled playback alone.
   var VIDEO_DRIFT = 0.5;
 
+  // And while it is paused. Nothing moves then, so it is one picture, and the
+  // same one for everybody.
+  var VIDEO_DRIFT_PAUSED = 0.1;
+
   function applyVideoState() {
     if (!currentVideo || !videoState) { return; }
 
-    if (Math.abs(currentVideo.currentTime - videoState.position) > VIDEO_DRIFT) {
+    var drift = videoState.playing ? VIDEO_DRIFT : VIDEO_DRIFT_PAUSED;
+    if (Math.abs(currentVideo.currentTime - videoState.position) > drift) {
       currentVideo.currentTime = videoState.position;
     }
 
     if (videoState.playing) {
-      if (currentVideo.paused) {
+      // One that has run to its end here a moment before it does on the wall
+      // would begin again if it was told to play.
+      if (currentVideo.paused && !currentVideo.ended) {
         // A browser refuses to play unprompted unless the video is muted, and
         // a video nobody has asked for the sound of is. Where it refuses
         // anyway — some phones want a tap first — the refusal is swallowed
@@ -700,8 +707,11 @@
     // video in — and a browser would not have started it unprompted anyway.
     fresh.muted = !soundWanted;
     fresh.playsInline = true;
+    // Whether it plays is the presentation's to say, and a paused one must not
+    // start by itself once it has been loaded.
+    fresh.autoplay = false;
 
-    if (playing && playing.getAttribute('src') === fresh.getAttribute('src')) {
+    if (playing && addressOf(playing) === addressOf(fresh)) {
       fresh.replaceWith(playing);
       playing.muted = !soundWanted;
       return playing;
@@ -711,7 +721,28 @@
     // not where the service is. This is what puts it back without waiting for
     // the next update to notice.
     fresh.addEventListener('loadedmetadata', applyVideoState);
+    askAgainFor(fresh);
     return fresh;
+  }
+
+  // Where a video comes from. The address is on the `<source>` in it.
+  function addressOf(video) {
+    var source = video.querySelector('source');
+    return video.getAttribute('src') || (source && source.getAttribute('src'));
+  }
+
+  // Loads a video again that could not be loaded: the network of a hall comes
+  // and goes, and a browser asks only once.
+  function askAgainFor(video) {
+    var pause = 1000;
+    (function look() {
+      if (!video.isConnected) return;
+      if (video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+        video.load();
+        pause = Math.min(pause * 2, 15000);
+      }
+      setTimeout(look, pause);
+    })();
   }
 
   // ── Pages of PowerPoint and OpenDocument presentations ───────────────────

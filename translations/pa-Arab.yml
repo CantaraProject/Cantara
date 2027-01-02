@@ -416,6 +416,8 @@ paper:
   as_slides: "سلائیڈاں جنا وڈا"
   slides_on: "%{paper}، لمیواں"
 presentation:
+  video_sound: "🔇 آواز لئی ٹیپ کرو"
+  video_not_here: "ویڈیو ہالے ایتھے نہیں، یا چلائی نہیں جا سکدی۔"
   title: "پیشکاری"
   monitor_next: "اگلا"
   monitor_end: "پیشکاری دا اخیر"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "کنٹرول لئی جڑیاں ہوئیاں ڈیوائساں: %{count}"
   share_connecting: "جوڑیا جا رہیا اے …"
   share_connection_lost: "سرور نال رابطہ نہیں: %{reason}"
+  share_left_out: "ایس سرور لئی بہت وڈی اے تے دوجیاں ڈیوائساں تے نہیں دِسدی: %{files}"
   share_no_network: "ایہ ڈیوائس وائی فائی یا تار والے نیٹ ورک نال جڑی نہیں۔ ہور ڈیوائساں پیشکاری تک نہیں پہنچ سکدیاں۔"
   share_server_not_logged_in: "کسے سرور اُتے لاگ اِن نہیں۔"
   share_server_switched_off: "سرور اُتے پیشکاریاں سانجھیاں کرنا بند اے۔"

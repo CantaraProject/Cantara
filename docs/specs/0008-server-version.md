@@ -662,8 +662,8 @@ server every picture and document its slides name
 fetches them (`GET`, with the watch link) into its in-memory file system under
 the same path, so the existing picture and PDF rendering draws them unchanged.
 A picture that is not there yet is asked for again every second, because the
-presenter hands them over as it gets to them. Videos still play in the room
-only.
+presenter hands them over as it gets to them. Videos are streamed, see "Videos
+when sharing" below.
 
 **Views in shared presentations.** Every view for the network has an address of
 its own, in the local network (`http://…:8420/stage`) as through a server
@@ -747,6 +747,15 @@ the `<video>` plays them straight from the server, with range requests, so
 seeking works (`server::media_url` takes precedence in `video_source_url`).
 The browser build plays videos from server libraries the same way, streamed
 from `/versions/{v}/content` instead of being loaded into memory.
+A video of a library the server has already is not handed over again but named
+(`POST /sessions/{s}/media/from-library`); a browser that presents one has no
+file to hand over. A viewer whose video is not there yet says so and asks for
+it again.
+
+Everybody plays the video themselves, so the presenting program says where it
+is: with every pause and jump, to whoever joins, and every ten seconds
+(`logic::video::LastTold`). A browser refuses to play a sound in a page nobody
+has touched; the video then runs silently, with a button that says so.
 
 **Cleaning up.** Ending a session deletes its media references. Once an hour
 (`crate::gc`), content that nothing refers to any more — no item version, no

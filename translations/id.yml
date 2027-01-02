@@ -416,6 +416,8 @@ paper:
   as_slides: "Sebesar salindia"
   slides_on: "%{paper}, lanskap"
 presentation:
+  video_sound: "🔇 Ketuk untuk suara"
+  video_not_here: "Video belum ada di sini, atau tidak dapat diputar."
   title: "Presentasi"
   monitor_next: "Berikutnya"
   monitor_end: "Akhir presentasi"
@@ -716,6 +718,7 @@ selection:
   share_controlling_devices: "Perangkat pengendali tersambung: %{count}"
   share_connecting: "Menyambungkan …"
   share_connection_lost: "Tidak ada sambungan ke server: %{reason}"
+  share_left_out: "Terlalu besar untuk server ini dan tidak terlihat di perangkat lain: %{files}"
   share_no_network: "Perangkat ini tidak tersambung ke Wi-Fi atau jaringan kabel. Perangkat lain tidak dapat menjangkau presentasi."
   share_server_not_logged_in: "Tidak masuk ke server."
   share_server_switched_off: "Berbagi presentasi dimatikan di server."
