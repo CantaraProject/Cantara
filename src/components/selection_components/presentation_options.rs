@@ -716,6 +716,10 @@ fn ViewListDialog(showing: Signal<bool>) -> Element {
                 // overlay behind it and closes it — including a click on a
                 // dropdown.
                 onclick: move |event: Event<MouseData>| event.stop_propagation(),
+                // And without this the first letter typed into a name or an
+                // address takes the focus to the search field. See the
+                // `onkeydown` on `main` in `selection_components.rs`.
+                onkeydown: move |event: Event<KeyboardData>| event.stop_propagation(),
 
                 h3 { {t!("selection.presentation_options.views.headline").to_string()} }
                 p { {t!("selection.presentation_options.views.description").to_string()} }
