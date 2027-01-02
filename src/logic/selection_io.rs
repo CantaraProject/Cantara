@@ -53,8 +53,10 @@ use crate::logic::settings::{PresentationDesign, SlideTimerSettings, SlideTransi
 use crate::logic::song_options::SongOptions;
 use crate::logic::sourcefiles::{SourceFile, SourceFileType, SourceReadError};
 use crate::logic::states::{SelectedItemRepresentation, VideoSettings};
+use crate::logic::unknown::readable_part;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -305,6 +307,10 @@ pub struct ManifestItem {
     pub lineage: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_version: Option<uuid::Uuid>,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 /// Whether these are the settings a video gets when nothing was said about it.
@@ -354,6 +360,8 @@ pub struct DocumentItem {
     pub song_options: SongOptions,
     /// A passage of the Bible, with its text.
     pub bible: Option<Arc<Passage>>,
+    /// What a later Cantara says about it, to be written back.
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 impl DocumentItem {
@@ -375,6 +383,7 @@ impl DocumentItem {
             video_settings: VideoSettings::default(),
             song_options: SongOptions::default(),
             bible: None,
+            unknown: Default::default(),
         }
     }
 }
@@ -593,6 +602,7 @@ fn build_manifest(
             bible: item.bible.clone(),
             lineage,
             item_version,
+            unknown: item.unknown.clone(),
         });
     }
 
@@ -815,15 +825,17 @@ fn read_cantara_zip(bytes: &[u8]) -> Result<SelectionDocument, SelectionIoError>
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec()))
         .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
 
-    let manifest: SelectionManifest = {
+    let manifest = {
         let file = archive
             .by_name(MANIFEST_NAME)
             .map_err(|_| SelectionIoError::Malformed(format!("no {MANIFEST_NAME}")))?;
         let json = budget
             .read(file)
             .map_err(|error| SelectionIoError::Archive(error.to_string()))?;
-        serde_json::from_slice(&json)
-            .map_err(|error| SelectionIoError::Malformed(error.to_string()))?
+        manifest_of(
+            serde_json::from_slice(&json)
+                .map_err(|error| SelectionIoError::Malformed(error.to_string()))?,
+        )?
     };
 
     document_of_manifest(manifest, &mut |path| {
@@ -843,13 +855,111 @@ fn read_cantara_zip(bytes: &[u8]) -> Result<SelectionDocument, SelectionIoError>
 pub fn read_server_manifest(
     manifest: &serde_json::Value,
 ) -> Result<SelectionDocument, SelectionIoError> {
-    let manifest: SelectionManifest = serde_json::from_value(manifest.clone())
-        .map_err(|error| SelectionIoError::Malformed(error.to_string()))?;
-    document_of_manifest(manifest, &mut |path| {
+    document_of_manifest(manifest_of(manifest.clone())?, &mut |path| {
         Err(SelectionIoError::Malformed(format!(
             "{path} is named but there is no archive"
         )))
     })
+}
+
+/// Refuses a file of a later layout, before anything else of it is looked at:
+/// what is in it may well not be readable, and that is the reason.
+pub fn check_version(document: &Value, supported: u32) -> Result<(), SelectionIoError> {
+    match document.get("version").and_then(Value::as_u64) {
+        Some(found) if found > u64::from(supported) => Err(SelectionIoError::TooNew {
+            found: u32::try_from(found).unwrap_or(u32::MAX),
+            supported,
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// The manifest in a document.
+///
+/// A design, a division or something about an element that cannot be read, of
+/// a kind a later Cantara has maybe, is left out: a running order without it
+/// is better than none on a Sunday morning.
+fn manifest_of(mut document: Value) -> Result<SelectionManifest, SelectionIoError> {
+    check_version(&document, CANTARA_ZIP_VERSION)?;
+    if let Ok(manifest) = SelectionManifest::deserialize(&document) {
+        return Ok(manifest);
+    }
+
+    leave_out_unreadable::<PresentationDesign>(
+        &mut document,
+        "designs",
+        ["design", "stream_design"],
+    );
+    leave_out_unreadable::<SlideSettings>(
+        &mut document,
+        "slide_settings",
+        ["slide_settings", "stream_slide_settings"],
+    );
+    for item in items_in(&mut document) {
+        if ManifestItem::deserialize(&*item).is_ok() {
+            continue;
+        }
+        // An element has to have a name; one without is damaged, not new.
+        let Value::Object(stored) = item else {
+            continue;
+        };
+        let Some(name) = stored.get("name").filter(|name| name.is_string()) else {
+            continue;
+        };
+        let base = serde_json::Map::from_iter([("name".to_string(), name.clone())]);
+        let (part, lost) = readable_part::<ManifestItem>(base, stored.clone());
+        log::warn!("an element of the running order is read without {lost:?}");
+        *item = Value::Object(part);
+    }
+    serde_json::from_value(document).map_err(|error| SelectionIoError::Malformed(error.to_string()))
+}
+
+fn items_in(document: &mut Value) -> impl Iterator<Item = &mut Value> {
+    document
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+}
+
+/// Takes what is no `T` out of the list called `name`, and has the elements,
+/// which refer to its entries by position, refer to the right ones still.
+fn leave_out_unreadable<T: serde::de::DeserializeOwned>(
+    document: &mut Value,
+    name: &str,
+    references: [&str; 2],
+) {
+    let Some(list) = document.get_mut(name).and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut positions: Vec<Option<usize>> = Vec::with_capacity(list.len());
+    let mut kept = 0;
+    list.retain(|entry| {
+        let readable = T::deserialize(entry).is_ok();
+        positions.push(readable.then_some(kept));
+        kept += usize::from(readable);
+        readable
+    });
+    if kept == positions.len() {
+        return;
+    }
+    log::warn!("{} of the {name} cannot be read", positions.len() - kept);
+
+    for item in items_in(document) {
+        let Value::Object(item) = item else { continue };
+        for reference in references {
+            let Some(before) = item.get(reference).and_then(Value::as_u64) else {
+                continue;
+            };
+            let now = usize::try_from(before)
+                .ok()
+                .and_then(|before| positions.get(before).copied().flatten());
+            match now {
+                Some(now) => item.insert(reference.to_string(), now.into()),
+                None => item.remove(reference),
+            };
+        }
+    }
 }
 
 /// The elements a manifest describes, with the files it names read through
@@ -858,13 +968,6 @@ fn document_of_manifest(
     manifest: SelectionManifest,
     open: &mut dyn FnMut(&str) -> Result<Vec<u8>, SelectionIoError>,
 ) -> Result<SelectionDocument, SelectionIoError> {
-    if manifest.version > CANTARA_ZIP_VERSION {
-        return Err(SelectionIoError::TooNew {
-            found: manifest.version,
-            supported: CANTARA_ZIP_VERSION,
-        });
-    }
-
     let mut items = Vec::with_capacity(manifest.items.len());
     for entry in &manifest.items {
         let content = match &entry.file {
@@ -905,6 +1008,7 @@ fn document_of_manifest(
             video_settings: entry.video_settings,
             song_options: entry.song_options.clone(),
             bible: entry.bible.clone(),
+            unknown: entry.unknown.clone(),
         });
     }
 
@@ -1084,6 +1188,7 @@ pub fn selected_item_of(
         video_settings: item.video_settings,
         song_options: item.song_options.clone(),
         bible: item.bible.clone(),
+        unknown: item.unknown.clone(),
     })
 }
 

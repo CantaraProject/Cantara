@@ -44,6 +44,10 @@ operated. See [0012](docs/specs/0012-stress-test.md).
 
 ## Conventions
 
+**Files, settings and the server's API stay compatible** from 3.0 on, in both
+directions. Add optional fields; do not rename any, and do not give a stored
+enum a new value. The rules are in [0017](docs/specs/0017-compatibility.md).
+
 **No `unwrap` or `expect` outside tests.** `main.rs` denies both. A
 presentation in front of a congregation must not end in a panic. Say what
 happens instead: a default, a log line, or an error the caller shows.

@@ -37,6 +37,10 @@ pub struct SlideSettings {
     /// as before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub jianpu: bool,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 impl Default for SlideSettings {
@@ -65,6 +69,7 @@ impl Default for SlideSettings {
             show_chords,
             chords_over_text,
             jianpu: false,
+            unknown: Default::default(),
         }
     }
 }

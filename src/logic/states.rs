@@ -8,16 +8,18 @@ use dioxus::prelude::Signal;
 // What [`LibraryRefresh::request`] needs.
 use dioxus::prelude::{ReadableExt, WritableExt};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::{
     language::{SlideLanguages, StatedLanguages},
     settings::{PresentationDesign, SelectionSidebarType, SlideTimerSettings, SlideTransition},
     song_options::SongOptions,
-    sourcefiles::SourceFile,
+    sourcefiles::{SourceFile, SourceFileType},
     timer::Timestamp,
 };
 use crate::logic::settings::{AfterLastSlide, SlideSettings};
+use crate::logic::unknown::readable_part;
 use cantara_songlib::slides::Slide;
 
 #[derive(Clone)]
@@ -178,6 +180,10 @@ pub struct SelectedItemRepresentation {
     /// The passage of the Bible this element is, with its text. [`None`] for
     /// everything that is not one.
     pub bible: Option<std::sync::Arc<crate::logic::bible::Passage>>,
+
+    /// What a running order written by a later Cantara says about the element
+    /// that this one has no name for, to be written back.
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 /// How a video in the running order is played.
@@ -228,6 +234,7 @@ impl SelectedItemRepresentation {
             video_settings: VideoSettings::default(),
             song_options: SongOptions::default(),
             bible: None,
+            unknown: Default::default(),
         }
     }
 
@@ -1176,6 +1183,27 @@ pub struct SlideChapter {
     pub sung_parts: Vec<Option<usize>>,
 }
 
+impl RunningPresentation {
+    /// The presentation another device shares, which may be a later Cantara's.
+    /// See [`SlideChapter::read_all`].
+    #[cfg_attr(
+        not(any(test, target_arch = "wasm32")),
+        allow(
+            dead_code,
+            reason = "outside a browser the chapters are read apart from the rest"
+        )
+    )]
+    pub fn read_shared(mut state: Value) -> serde_json::Result<RunningPresentation> {
+        let chapters = state
+            .get_mut("presentation")
+            .map(|chapters| std::mem::replace(chapters, Value::Array(Vec::new())))
+            .unwrap_or_default();
+        let mut presentation: RunningPresentation = serde_json::from_value(state)?;
+        presentation.presentation = SlideChapter::read_all(chapters)?;
+        Ok(presentation)
+    }
+}
+
 impl SlideChapter {
     pub fn new(
         slides: Vec<Slide>,
@@ -1197,6 +1225,68 @@ impl SlideChapter {
             song: None,
             sung_parts: Vec::new(),
         }
+    }
+
+    /// The chapters of a presentation another device shows, which may be a
+    /// later Cantara's.
+    ///
+    /// What cannot be read of them is left out, and a slide that cannot is
+    /// empty: the others are still there, and as many as before, so that the
+    /// position means the same one everywhere. An error if it is no list of
+    /// chapters at all.
+    #[cfg_attr(
+        not(any(test, target_arch = "wasm32", feature = "network")),
+        allow(dead_code, reason = "only these show what another device shares")
+    )]
+    pub fn read_all(chapters: Value) -> serde_json::Result<Vec<SlideChapter>> {
+        let chapters: Vec<Value> = match Vec::deserialize(&chapters) {
+            Ok(chapters) => return Ok(chapters),
+            Err(_) => serde_json::from_value(chapters)?,
+        };
+        chapters.into_iter().map(SlideChapter::read_one).collect()
+    }
+
+    #[cfg_attr(
+        not(any(test, target_arch = "wasm32", feature = "network")),
+        allow(dead_code, reason = "only these show what another device shares")
+    )]
+    fn read_one(chapter: Value) -> serde_json::Result<SlideChapter> {
+        if let Ok(chapter) = SlideChapter::deserialize(&chapter) {
+            return Ok(chapter);
+        }
+        let mut stored: serde_json::Map<String, Value> = serde_json::from_value(chapter)?;
+
+        if let Some(Value::Array(slides)) = stored.get_mut("slides") {
+            for slide in slides {
+                if Slide::deserialize(&*slide).is_err() {
+                    log::warn!("a slide is of a kind that is not known here");
+                    *slide = serde_json::to_value(Slide::new_empty_slide(false))?;
+                }
+            }
+        }
+        // The kind of the file decides nothing here, where the slides are
+        // made already; its name is what the chapter is called.
+        if let Some(Value::Object(file)) = stored.get_mut("source_file")
+            && let Some(kind) = file.get_mut("file_type")
+            && SourceFileType::deserialize(&*kind).is_err()
+        {
+            *kind = serde_json::to_value(SourceFileType::Markdown)?;
+        }
+
+        let nothing = SourceFile {
+            name: String::new(),
+            path: std::path::PathBuf::new(),
+            file_type: SourceFileType::Markdown,
+            md5_hash: None,
+            relative_path: None,
+        };
+        let empty = SlideChapter::new(Vec::new(), nothing, None, None);
+        let base = serde_json::from_value(serde_json::to_value(empty)?)?;
+        let (part, lost) = readable_part::<SlideChapter>(base, stored);
+        if !lost.is_empty() {
+            log::warn!("a chapter is shown without {lost:?}");
+        }
+        serde_json::from_value(Value::Object(part))
     }
 
     /// What this view was given of this chapter, if it was given anything.

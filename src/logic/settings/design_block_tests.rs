@@ -325,6 +325,7 @@ fn settings_with_choices_everywhere() -> Settings {
             output: ViewOutput::Screen { monitor_name: None },
             enabled: true,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         })
         .collect();
     settings

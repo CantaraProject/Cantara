@@ -587,6 +587,7 @@ pub fn design_of(config: &LegacyConfig, name: String) -> PresentationDesign {
         name,
         description: String::new(),
         presentation_design_settings: PresentationDesignSettings::Template(template),
+        unknown: Default::default(),
     }
 }
 

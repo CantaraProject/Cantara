@@ -24,6 +24,10 @@ pub struct MonitorDesign {
 
     /// What is shown alongside them.
     pub widgets: Vec<MonitorWidget>,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 impl MonitorDesign {

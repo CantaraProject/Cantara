@@ -928,6 +928,7 @@ mod tests {
                 output: ViewOutput::Screen { monitor_name: None },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             View {
                 id: monitor,
@@ -939,6 +940,7 @@ mod tests {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             View {
                 id: plain,
@@ -950,6 +952,7 @@ mod tests {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
         ];
         settings.reference_view_index = 0;

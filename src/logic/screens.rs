@@ -358,6 +358,7 @@ mod tests {
             },
             enabled,
             focus: ViewFocus::Follow,
+            unknown: Default::default(),
         }
     }
 
@@ -500,6 +501,7 @@ mod tests {
                 },
                 enabled: true,
                 focus: ViewFocus::Follow,
+                unknown: Default::default(),
             },
             screen_view("On", None, true),
         ];

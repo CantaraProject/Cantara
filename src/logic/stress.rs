@@ -186,6 +186,7 @@ fn settings(library: &Path, stream_port: u16, screens: &[String]) -> Settings {
         output,
         enabled: true,
         focus: Default::default(),
+        unknown: Default::default(),
     };
     // Unless it says otherwise, the names the X server of the test gives its
     // outputs. The number is where it is expected among all the screens.

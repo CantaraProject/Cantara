@@ -779,7 +779,7 @@ fn assemble_chapter(
             view_slides.insert(
                 view.id,
                 ViewDivision {
-                    design,
+                    design: design.map(PresentationDesign::without_unknown),
                     slides: slides_of_view.unwrap_or_default(),
                     map,
                 },
@@ -794,8 +794,11 @@ fn assemble_chapter(
         song,
         sung_parts,
         source_file: selected_item.source_file.clone(),
-        presentation_design_option: Some(used_presentation_design),
-        slide_settings_option: Some(used_slide_settings),
+        presentation_design_option: Some(used_presentation_design.without_unknown()),
+        slide_settings_option: Some(SlideSettings {
+            unknown: Default::default(),
+            ..used_slide_settings
+        }),
         view_slides,
         timer_settings_option: selected_item.timer_settings_option.clone(),
         transition_option: selected_item.transition_effect,
@@ -1604,6 +1607,7 @@ parts:
                 SlideElement::Notation,
                 SlideElement::Lyrics("en".to_string()),
             ]),
+            unknown: Default::default(),
         };
 
         let slides =
@@ -1702,6 +1706,7 @@ parts:
             meta_syntax: "{{title}} ({{author}})".to_string(),
             show_meta_information: ShowMetaInformation::title_first_slide_last_slide(),
             language: LanguageConfiguration::SingleLanguage(None),
+            unknown: Default::default(),
         };
 
         let slides =
@@ -1750,6 +1755,7 @@ parts:
             meta_syntax: "{{title}} ({{author}})".to_string(),
             show_meta_information: ShowMetaInformation::all_slides(),
             language: LanguageConfiguration::SingleLanguage(None),
+            unknown: Default::default(),
         };
 
         let slides =
@@ -1781,6 +1787,7 @@ parts:
             meta_syntax: String::new(),
             show_meta_information: ShowMetaInformation::none(),
             language: LanguageConfiguration::SingleLanguage(None),
+            unknown: Default::default(),
         };
 
         let simple =
@@ -2384,6 +2391,7 @@ parts:
             video_settings: Default::default(),
             song_options: Default::default(),
             bible: None,
+            unknown: Default::default(),
         };
 
         let pages_of = |pattern: &str| -> Vec<String> {

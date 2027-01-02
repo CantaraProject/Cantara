@@ -14,6 +14,10 @@ pub struct PresentationDesign {
 
     /// Presentation Design settings for that PresentationDesign
     pub presentation_design_settings: PresentationDesignSettings,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 impl Default for PresentationDesign {
@@ -22,7 +26,27 @@ impl Default for PresentationDesign {
             name: "Default".to_string(),
             description: "".to_string(),
             presentation_design_settings: PresentationDesignSettings::default(),
+            unknown: Default::default(),
         }
+    }
+}
+
+impl PresentationDesign {
+    /// The design without what this version does not know of it.
+    ///
+    /// For a presentation, which is not written back anywhere, but is sent to
+    /// others, with the files it names: nothing the user has never been shown
+    /// belongs in there.
+    pub fn without_unknown(mut self) -> Self {
+        self.unknown.clear();
+        if let Some(template) = self.presentation_design_settings.template_mut() {
+            template.unknown.clear();
+        }
+        if let PresentationDesignSettings::Monitor(monitor) = &mut self.presentation_design_settings
+        {
+            monitor.unknown.clear();
+        }
+        self
     }
 }
 
@@ -319,6 +343,10 @@ pub struct PresentationDesignTemplate {
     /// same length, instead of leaving one word alone on the second.
     #[serde(default)]
     pub balance_lines: bool,
+
+    /// What a later Cantara has to say here. See [`crate::logic::unknown`].
+    #[serde(flatten)]
+    pub unknown: crate::logic::unknown::Unknown,
 }
 
 /// A box behind the words, which keeps them readable on a restless picture
@@ -583,6 +611,7 @@ impl Default for PresentationDesignTemplate {
             content_box: None,
             balance_lines: false,
             title_bold: false,
+            unknown: Default::default(),
         }
     }
 }
