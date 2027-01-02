@@ -24,6 +24,7 @@ use crate::live::{Event, Live};
 use crate::quota;
 use crate::secrets::random_token;
 use crate::state::AppState;
+use crate::store;
 use crate::upload_limits;
 
 type SessionRow = (
@@ -557,15 +558,87 @@ pub async fn put_media(
         .bind(size)
         .execute(&mut *tx)
         .await?;
+    shows(&mut tx, session, &query.path, &sha256, &file_name).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Notes what the file is that the slides of a presentation call `path`.
+async fn shows(
+    tx: &mut sqlx::PgConnection,
+    session: Uuid,
+    path: &str,
+    sha256: &str,
+    file_name: &str,
+) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO session_media (session_uuid, path, sha256, file_name) VALUES ($1, $2, $3, $4)
          ON CONFLICT (session_uuid, path) DO UPDATE SET sha256 = EXCLUDED.sha256, file_name = EXCLUDED.file_name",
     )
     .bind(session)
-    .bind(&query.path)
-    .bind(&sha256)
-    .bind(&file_name)
-    .execute(&mut *tx)
+    .bind(path)
+    .bind(sha256)
+    .bind(file_name)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Shows a file of a library in the presentation, without handing over what
+/// the server has already. A browser that presents a video plays it from the
+/// server and has nothing to hand over.
+///
+/// Only for whoever may read the library: everybody who watches sees the file
+/// from then on. It takes no room, and so does not count towards what a
+/// presentation may hand over.
+#[utoipa::path(post, path = "/sessions/{session}/media/from-library", tag = "sessions",
+    params(("session" = Uuid, Path)),
+    request_body = cantara_api::SessionMediaFromLibrary,
+    responses((status = 204), (status = 403), (status = 404)))]
+pub async fn media_from_library(
+    State(state): State<AppState>,
+    Path(session): Path<Uuid>,
+    headers: HeaderMap,
+    user: CurrentUser,
+    Json(shown): Json<cantara_api::SessionMediaFromLibrary>,
+) -> AppResult<StatusCode> {
+    if shown.path.is_empty() || shown.path.len() > 4096 {
+        return Err(AppError::BadRequest("a path is needed".to_string()));
+    }
+    let tenant: Uuid =
+        sqlx::query_scalar("SELECT tenant_uuid FROM sessions WHERE uuid = $1 AND ended_at IS NULL")
+            .bind(session)
+            .fetch_one(&state.db)
+            .await?;
+    let member = member(&state, &user, tenant).await?;
+    if access_of(&state, session, None, &headers, MaybeUser(Some(user))).await?
+        != SessionAccess::Control
+    {
+        return Err(AppError::Forbidden);
+    }
+    let location = store::locate_version(&state, tenant, shown.version).await?;
+    require(
+        &state,
+        &member,
+        ResourceKind::Library,
+        location.library,
+        Role::Read,
+    )
+    .await?;
+    let mut tx = state.db.begin().await?;
+    // As if it had been handed over just now, so that it is not collected
+    // between the item going and the presentation having it.
+    sqlx::query("UPDATE blobs SET created_at = now() WHERE sha256 = $1")
+        .bind(&location.sha256)
+        .execute(&mut *tx)
+        .await?;
+    shows(
+        &mut tx,
+        session,
+        &shown.path,
+        &location.sha256,
+        &location.file_name,
+    )
     .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

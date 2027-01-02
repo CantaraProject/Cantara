@@ -1590,6 +1590,33 @@ async fn what_a_presentation_showed_goes_when_it_ends() {
     assert_eq!(bytes.len(), 100);
     assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "video/mp4");
 
+    // What is in a library is shown without being handed over.
+    let linked = format!("/sessions/{}/media/from-library", session.uuid);
+    let song = json!({ "path": "/web/Lied.song", "version": stored["item"]["current"]["uuid"] });
+    assert_eq!(
+        server
+            .status("POST", &linked, &As::Nobody, Some(song.clone()))
+            .await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        server.status("POST", &linked, &admin, Some(song)).await,
+        StatusCode::NO_CONTENT
+    );
+    let request = server
+        .request("GET", &media("/web/Lied.song"), &admin)
+        .body(Body::empty())
+        .unwrap();
+    let (status, bytes, _) = server.send(request).await;
+    assert_eq!(status, StatusCode::OK);
+    // The server has written the identity of the song into it.
+    assert!(bytes.ends_with(SONG.as_bytes()));
+    let unknown = json!({ "path": "/web/X.mp4", "version": session.uuid });
+    assert_eq!(
+        server.status("POST", &linked, &admin, Some(unknown)).await,
+        StatusCode::NOT_FOUND
+    );
+
     assert_eq!(
         server
             .status(

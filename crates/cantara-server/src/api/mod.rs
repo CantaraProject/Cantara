@@ -151,6 +151,7 @@ fn router(max_upload_bytes: u64) -> OpenApiRouter<AppState> {
         .routes(routes!(sessions::link_info))
         .routes(routes!(sessions::socket))
         .routes(routes!(sessions::put_media, sessions::get_media))
+        .routes(routes!(sessions::media_from_library))
 }
 
 /// The OpenAPI document, as the server publishes it.

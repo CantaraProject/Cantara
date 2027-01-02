@@ -683,6 +683,42 @@
         }
       }
     },
+    "/sessions/{session}/media/from-library": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Shows a file of a library in the presentation, without handing over what\nthe server has already. A browser that presents a video plays it from the\nserver and has nothing to hand over.",
+        "description": "Only for whoever may read the library: everybody who watches sees the file\nfrom then on. It takes no room, and so does not count towards what a\npresentation may hand over.",
+        "operationId": "media_from_library",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionMediaFromLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {}
+        }
+      }
+    },
     "/sessions/{session}/socket": {
       "get": {
         "tags": [
@@ -4526,6 +4562,25 @@
           "session": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SessionMediaFromLibrary": {
+        "type": "object",
+        "description": "Names a file of a library on the server as one the presentation shows, for\na program that plays it from there and does not have it itself.",
+        "required": [
+          "path",
+          "version"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "What the slides call it."
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Which version of which item it is."
           }
         }
       },

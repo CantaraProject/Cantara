@@ -939,6 +939,17 @@ pub struct SessionMediaQuery {
     pub link: Option<String>,
 }
 
+/// Names a file of a library on the server as one the presentation shows, for
+/// a program that plays it from there and does not have it itself.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SessionMediaFromLibrary {
+    /// What the slides call it.
+    pub path: String,
+    /// Which version of which item it is.
+    pub version: Uuid,
+}
+
 /// The pictures, documents and videos a presentation's state names, by the
 /// paths its slides use. What has to travel with a shared presentation for a viewer on
 /// another device to see what the room sees.
