@@ -49,10 +49,20 @@ struct Shown {
     /// Whether it was turned to on the way forward. That is what the file's own
     /// transitions are made for; the way back has the service's.
     onwards: bool,
+    /// Whether it comes in with a transition. Not if it was still on screen
+    /// when it was turned back to.
+    arrives: bool,
+    /// Whether it can be seen: all of its layers have been drawn.
+    drawn: bool,
 }
 
 /// What is on the stage: the page that is up, and the one it replaces for as
 /// long as that can still be seen.
+///
+/// Somebody may go on faster than a large window can be drawn. The page that
+/// is replaced is therefore the last one that could be *seen*, and not one
+/// that was passed over: with that one under it, there would be nothing on
+/// screen until the page that is up has been drawn.
 #[derive(Clone, PartialEq, Debug)]
 struct OnStage {
     up: Shown,
@@ -65,6 +75,8 @@ impl OnStage {
             up: Shown {
                 animated: place.step == 0,
                 onwards: true,
+                arrives: true,
+                drawn: false,
                 place,
             },
             leaving: None,
@@ -85,12 +97,28 @@ impl OnStage {
             return;
         }
         let onwards = place.page > before.page || place.path != before.path;
-        let up = Shown {
+        let mut up = Shown {
             animated: onwards && place.step == 0,
             onwards,
+            arrives: true,
+            drawn: false,
             place,
         };
-        self.leaving = Some(std::mem::replace(&mut self.up, up));
+        if self.up.drawn || self.leaving.is_none() {
+            self.leaving = Some(std::mem::replace(&mut self.up, up));
+            return;
+        }
+        // The page that was up has not been seen, and the one before it still
+        // is.
+        if self
+            .leaving
+            .as_ref()
+            .is_some_and(|seen| seen.place.same_page(&up.place))
+        {
+            up.arrives = false;
+            up.drawn = self.leaving.take().is_some_and(|seen| seen.drawn);
+        }
+        self.up = up;
     }
 }
 
@@ -121,6 +149,9 @@ impl Painted {
     fn of(page: &Page, shown: &Shown, transition: &str) -> Painted {
         let name = name_of(&shown.place);
         let mut painted = Painted::standing(page, shown, shown.animated);
+        if !shown.arrives {
+            return painted;
+        }
         match page.turn {
             Some(turn) if shown.onwards => {
                 if let Some((arriving, leaving)) = turn.keyframes(&name) {
@@ -167,6 +198,19 @@ impl Painted {
         }
         painted
     }
+}
+
+/// How often a page that could not be drawn is tried again, and after how many
+/// milliseconds. It stays empty otherwise until somebody turns to it again.
+const MORE_TRIES: usize = 5;
+const TRY_AGAIN_AFTER: u64 = 300;
+
+/// Waits, on a clock the page has on every platform.
+async fn pause(milliseconds: u64) {
+    let _ = document::eval(&format!(
+        "await new Promise(r => setTimeout(r, {milliseconds})); return null;"
+    ))
+    .await;
 }
 
 /// Whether what is being drawn is markup for a viewer on the network, which
@@ -277,11 +321,33 @@ fn OfficePages(place: Place, transition: String, live: bool, for_network: bool) 
                 .flatten()
                 .filter_map(layers)
                 .collect();
-                crate::logic::office::viewer::draw(&page_id, &path, &next).await;
+                let is_up = || stage.borrow().up.place.page == page_number;
+                let mut drawn = false;
+                for attempt in 0..=MORE_TRIES {
+                    if attempt > 0 {
+                        pause(TRY_AGAIN_AFTER).await;
+                    }
+                    if !is_up() {
+                        return;
+                    }
+                    drawn = crate::logic::office::viewer::draw(&page_id, &path, &next).await;
+                    if drawn {
+                        break;
+                    }
+                }
+                // What is on screen stays there rather than make way for an
+                // empty page.
+                if !drawn {
+                    return;
+                }
 
                 let arrives_in = {
-                    let stage = stage.borrow();
-                    if stage.up.place.page != page_number || stage.leaving.is_none() {
+                    let mut stage = stage.borrow_mut();
+                    if stage.up.place.page != page_number {
+                        return;
+                    }
+                    stage.up.drawn = true;
+                    if stage.leaving.is_none() {
                         return;
                     }
                     deck.pages
@@ -291,10 +357,7 @@ fn OfficePages(place: Place, transition: String, live: bool, for_network: bool) 
                         })
                 };
                 let milliseconds = (arrives_in * 1000.0) as u64 + 50;
-                let _ = document::eval(&format!(
-                    "await new Promise(r => setTimeout(r, {milliseconds})); return null;"
-                ))
-                .await;
+                pause(milliseconds).await;
                 let mut stage = stage.borrow_mut();
                 if stage.up.place.page == page_number && stage.leaving.take().is_some() {
                     drop(stage);
@@ -432,6 +495,7 @@ mod tests {
     #[test]
     fn the_page_before_stays_until_the_next_is_there() {
         let mut stage = OnStage::new(at(2, 3));
+        stage.up.drawn = true;
         stage.go_to(at(3, 0));
         assert!(stage.up.animated && stage.up.onwards);
         assert_eq!(
@@ -439,9 +503,35 @@ mod tests {
             Some(at(2, 3))
         );
 
+        stage.up.drawn = true;
         stage.go_to(at(2, 3));
         assert!(!stage.up.animated && !stage.up.onwards);
         assert_eq!(stage.leaving.map(|shown| shown.place), Some(at(3, 0)));
+    }
+
+    /// On a large screen a page takes longer to draw than a key to press.
+    #[test]
+    fn what_can_be_seen_stays_while_pages_are_passed_over() {
+        let leaving = |stage: &OnStage| stage.leaving.as_ref().map(|shown| shown.place.clone());
+        let mut stage = OnStage::new(at(1, 0));
+        stage.up.drawn = true;
+        stage.go_to(at(2, 0));
+        stage.go_to(at(2, 1));
+        stage.go_to(at(3, 0));
+        stage.go_to(at(4, 0));
+        assert_eq!(leaving(&stage), Some(at(1, 0)));
+
+        stage.up.drawn = true;
+        stage.go_to(at(3, 3));
+        assert_eq!(leaving(&stage), Some(at(4, 0)));
+
+        // Back to what is still on screen: it is there, and does not fade in
+        // over nothing.
+        stage.go_to(at(4, 0));
+        assert!(stage.up.drawn && stage.leaving.is_none());
+        let deck = deck("testfiles/Animated.pptx").expect("the file can be read");
+        let painted = Painted::of(&deck.pages[3], &stage.up, "presentation-fade-in");
+        assert_eq!((painted.class.as_str(), painted.style.as_str()), ("", ""));
     }
 
     /// The page's element is kept from step to step. Another animation on it

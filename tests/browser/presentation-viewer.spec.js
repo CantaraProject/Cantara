@@ -79,6 +79,17 @@ for (const file of ['Animated.pptx', 'Animated.odp']) {
   });
 }
 
+test('a page that was turned past is not drawn to the end', async ({ page }) => {
+  await serve(page, 'Animated.pptx');
+  await acquire(page, '/deck');
+  const drawn = await page.evaluate(() => {
+    const drawing = window.cantaraOffice.draw('page', []);
+    document.getElementById('page').remove();
+    return drawing;
+  });
+  expect(drawn).toEqual({ drawn: false });
+});
+
 test('however many ask for a presentation, it is read once', async ({ page }) => {
   const asked = await serve(page, 'Animated.pptx');
   const answers = await acquire(page, '/deck', 5);

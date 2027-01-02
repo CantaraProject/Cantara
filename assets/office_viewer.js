@@ -353,11 +353,18 @@
                 var width = widthFor(page, canvases.length);
                 // Anything being drawn ahead has to wait.
                 ahead++;
-                var layers = await Promise.all(canvases.map(function (canvas, position) {
-                    return drawLayer(
-                        key, Number(canvas.getAttribute('data-index')), position === 0, width
-                    );
-                }));
+                // One after the other, and with a look at the page in between:
+                // it may have been turned past meanwhile. Whoever goes on
+                // faster than a large page is drawn would otherwise wait for
+                // every one of those, in front of an empty screen.
+                var layers = [];
+                for (var i = 0; i < canvases.length; i++) {
+                    await new Promise(function (resolve) { setTimeout(resolve, 0); });
+                    if (!page.isConnected) return { drawn: false };
+                    layers.push(await drawLayer(
+                        key, Number(canvases[i].getAttribute('data-index')), i === 0, width
+                    ));
+                }
                 canvases.forEach(function (canvas, position) {
                     canvas.width = layers[position].width;
                     canvas.height = layers[position].height;

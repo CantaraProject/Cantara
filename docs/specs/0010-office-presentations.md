@@ -57,6 +57,12 @@ The library draws still slides. Everything that moves is Cantara's own, in
    (`timeline.rs`). A page that is up keeps its canvases while its steps go by;
    only their styles change.
 
+**The page before stays until the next can be seen.** A page of a large window
+may take longer to draw than a key to press. What is left under the new page is
+therefore the last one that was *drawn*, whatever was passed over in between,
+and the drawing of those is given up. A page that could not be drawn is tried
+again a few times.
+
 **A step is a slide.** Every step of a page is a slide in the running
 presentation, named `service.pptx#page=3&step=2`. Going on to the next effect is
 going on to the next slide. So the remote control, the console, the stream and
