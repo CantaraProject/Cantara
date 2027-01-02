@@ -4,3 +4,11 @@ disallowed-methods = [
     { path = "reqwest::Client::new", reason = "crashes on Android; use `logic::settings::http_client_builder`" },
     { path = "reqwest::get", reason = "crashes on Android; use `logic::settings::http_client_builder`" },
 ]
+
+# What a signal lends out has to be given back before waiting for anything.
+# While a future holds it, writing to that signal anywhere else panics.
+await-holding-invalid-types = [
+    { path = "generational_box::GenerationalRef", reason = "a signal stays borrowed while this waits; clone what is needed in a statement of its own" },
+    { path = "generational_box::GenerationalRefMut", reason = "a signal stays borrowed while this waits; finish writing first" },
+    { path = "dioxus_signals::WriteLock", reason = "a signal stays borrowed while this waits; finish writing first" },
+]

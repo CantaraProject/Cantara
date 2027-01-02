@@ -38,8 +38,7 @@ pub(super) fn ElementImport(
     let mut busy = use_signal(|| false);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
-    let on_servers =
-        use_resource(move || async move { server_libraries(&settings.peek().clone()).await });
+    let on_servers = use_resource(move || async move { server_libraries(settings).await });
     let targets = use_memo(move || {
         let mut targets = folders(&settings.read());
         if let Some(libraries) = on_servers.read().as_ref() {

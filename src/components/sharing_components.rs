@@ -795,12 +795,10 @@ fn ForMembers(
         let orders = client.selections(tenant).await.unwrap_or_default();
         let whom = Whom::of(&client, tenant).await;
         // The permissions of this presentation, or what they would be.
-        let now = match choices
-            .permissions
-            .peek()
-            .clone()
-            .filter(|_| shared.is_none())
-        {
+        // Looked up beforehand, so that they are not borrowed while the
+        // server is being asked.
+        let chosen = choices.permissions.peek().clone();
+        let now = match chosen.filter(|_| shared.is_none()) {
             Some(chosen) => Ok(chosen),
             None => client.session_permissions(tenant, shared).await,
         };
