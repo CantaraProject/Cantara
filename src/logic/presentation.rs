@@ -15,6 +15,7 @@ use super::{
 use crate::logic::language::StatedLanguages;
 use crate::logic::settings::SlideSettings;
 use crate::logic::song_options::SongOptions;
+use crate::logic::staves;
 use crate::logic::sung_parts;
 use crate::logic::tag_mapping::TagMapping;
 use cantara_songlib::exporter::slides::slides_from_song;
@@ -372,11 +373,13 @@ fn read_song(
     let slide_settings = options.apply_to_settings(&song, slide_settings);
     options.apply_to_song(&mut song);
     let mut slides = slides_from_song(&song, &slide_settings.for_songlib());
+    let sung_parts = sung_parts::of_slides(&song, &slide_settings, slides.len());
+    staves::give_each_its_language(&mut slides, &song, &sung_parts, slide_settings.show_chords);
     if slide_settings.jianpu {
         write_as_jianpu(&mut slides, &song);
     }
     Ok(ElementContent {
-        sung_parts: sung_parts::of_slides(&song, &slide_settings, slides.len()),
+        sung_parts,
         slides,
         languages: StatedLanguages::of_song(&song),
         song: Some(Arc::new(options.as_sung(&song, &slide_settings))),

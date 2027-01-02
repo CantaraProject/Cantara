@@ -89,6 +89,8 @@ fn layout_line(language: &LanguageConfiguration) -> SummaryLine {
                 .collect();
 
             match notation {
+                // Which languages it shows is up to the song.
+                true if languages.is_empty() => ("display.row_notation", vec![]),
                 true => (
                     "display.summary.layout_complex",
                     vec![
