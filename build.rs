@@ -25,8 +25,8 @@ type BuildResult<T = ()> = Result<T, Box<dyn Error>>;
 /// Kept in step with `SourceFileType` in `src/logic/sourcefiles.rs`; this list
 /// decides what a bundled repository ships to the web build.
 const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "song", "ccli", "yml", "yaml", "jpg", "jpeg", "png", "pdf", "md", "pptx", "ppsx", "pptm",
-    "ppsm", "potx", "odp", "otp",
+    "song", "ccli", "sng", "yml", "yaml", "jpg", "jpeg", "png", "pdf", "md", "pptx", "ppsx",
+    "pptm", "ppsm", "potx", "odp", "otp",
 ];
 
 /// npm packages whose files are referenced by `asset!()` at compile time.

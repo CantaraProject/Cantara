@@ -20,7 +20,8 @@ when the chord starts is sung on one syllable. Upbeats, ties, slurs, rests and
 
 A song whose melody is not written down gets no chords over its words. Nothing
 in it says where they belong, and a chord over the wrong word is worse than
-none. The view is not offered for it.
+none. The view is not offered for it. Files of SongBeamer say themselves where
+their chords belong, see [0017](0017-songbeamer-chords.md).
 
 A chord that comes while a syllable is held stands after that syllable, with a
 dash if the word goes on: `Frie - dens`.

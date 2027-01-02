@@ -346,7 +346,7 @@ display:
   notes: "樂譜"
   jianpu: "使用中國數字簡譜（Jianpu, 简谱）"
   jianpu_hint: "在投影片上以音階數字顯示樂譜，即中國通用的簡譜。適用於所有附樂譜顯示歌曲的地方。"
-  chords_hint: "對於有和弦與旋律的歌曲，將和弦顯示在彈奏它們的音節上方。"
+  chords_hint: "對於有和弦的歌曲，將和弦顯示在彈奏它們的音節上方。"
   mode: "版面配置"
   mode_single: "一種語言"
   mode_single_hint: "只以一種語言顯示歌詞。"

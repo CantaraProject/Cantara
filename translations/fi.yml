@@ -346,7 +346,7 @@ display:
   notes: "Nuotit"
   jianpu: "Käytä kiinalaista numeronotaatiota (Jianpu, 简谱)"
   jianpu_hint: "Näyttää diojen nuotit asteikon numeroina, kuten niitä luetaan Kiinassa. Koskee kaikkia paikkoja, joissa laulu näytetään nuotteineen."
-  chords_hint: "Näyttää soinnut niiden tavujen yläpuolella, joilla ne soitetaan, lauluissa, joissa on soinnut ja melodia."
+  chords_hint: "Näyttää soinnut niiden tavujen yläpuolella, joilla ne soitetaan, lauluissa, joissa on soinnut."
   mode: "Asettelu"
   mode_single: "Yksi kieli"
   mode_single_hint: "Näytä sanat yhdellä kielellä."

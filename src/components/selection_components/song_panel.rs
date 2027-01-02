@@ -69,10 +69,13 @@ pub(super) fn SongPanel(
     // What was chosen is kept on offer, or the list would show something else
     // than what is set.
     let mut contents = vec![SongContent::Text];
-    if chord_text::has_chords(&song) || options.content == Some(SongContent::TextAndChords) {
+    let has_chords_over_text = chord_text::has_chords(&song);
+    if has_chords_over_text || options.content == Some(SongContent::TextAndChords) {
         contents.push(SongContent::TextAndChords);
     }
-    contents.push(SongContent::Notes);
+    if has_notes || options.content == Some(SongContent::Notes) {
+        contents.push(SongContent::Notes);
+    }
     if has_chords(&song) || options.content == Some(SongContent::NotesAndChords) {
         contents.push(SongContent::NotesAndChords);
     }
@@ -131,7 +134,7 @@ pub(super) fn SongPanel(
                 }
             }
 
-            if has_notes {
+            if has_notes || has_chords_over_text {
                 label { class: "song-options-content",
                     {t!("selection.song_options.content").to_string()}
                     select {

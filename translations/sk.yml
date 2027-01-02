@@ -346,7 +346,7 @@ display:
   notes: "Noty"
   jianpu: "Používať čínsku číselnú notáciu (Jianpu, 简谱)"
   jianpu_hint: "Zobrazuje noty na snímkach ako číslice stupnice, ako sa čítajú v Číne. Platí všade, kde sa pieseň zobrazuje s notami."
-  chords_hint: "Zobrazuje akordy nad slabikami, na ktorých sa hrajú, pri piesňach s akordmi a melódiou."
+  chords_hint: "Zobrazuje akordy nad slabikami, na ktorých sa hrajú, pri piesňach s akordmi."
   mode: "Rozloženie"
   mode_single: "Jeden jazyk"
   mode_single_hint: "Zobrazí text piesne v jednom jazyku."

@@ -125,6 +125,7 @@ mod tests {
             "Sei nicht stolz auf das, was du bist.song.yml",
             "Weiß ich den Weg auch nicht.ccli",
             "Grosser Gott wir loben dich.sng",
+            "Songbeamer with chords.sng",
         ] {
             let (song, _) = song(name);
             for language in languages() {

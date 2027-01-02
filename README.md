@@ -24,7 +24,7 @@ A page that embeds it in a frame should add `?presentation=same-tab` to the addr
 - **Presentation Styling**: Customize the appearance of your presentations
 - **Multi-platform**: Works on Windows, macOS, and Linux as well as the Web. Android and iOS are going to be implemented soon.
 - **Network Streaming**: Cantara natively implements network streaming of the presentation and a presentation console for remote control
-- **Text with Chords**: The chords stand over the syllables they are played on, worked out from the notes of a song: on the slides, in the presenter console, in the team view and in the detail view
+- **Text with Chords**: The chords stand over the syllables they are played on, worked out from the notes of a song or taken from a SongBeamer file: on the slides, in the presenter console, in the team view and in the detail view
 - **Remote Presentations**: type the address of a presentation that runs on another computer or on a Cantara server into the search field, and watch it, control it or open its team view in a window of its own
 - **Team View**: Musicians and singers follow the presentation on their own devices, with notes, texts or slides in the size they need, or page through it by themselves
 - **User-friendly Interface**: Easy to use for both technical and non-technical users
