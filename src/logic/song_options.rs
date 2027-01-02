@@ -243,6 +243,14 @@ impl SongOptions {
     pub fn apply_to_settings(&self, song: &Song, settings: &SlideSettings) -> SlideSettings {
         let mut settings = settings.clone();
         if !self.changes_layout() {
+            // The song library makes no slide without words to divide it by.
+            if let LanguageConfiguration::Complex(rows) = &settings.language
+                && staves_without_language(rows) > 0
+            {
+                let languages = self.shown_languages(song, &settings);
+                settings.language =
+                    LanguageConfiguration::Complex(rows_with(rows.clone(), &languages, true));
+            }
             return settings;
         }
 
@@ -302,7 +310,11 @@ impl SongOptions {
             };
         }
         if shown.is_empty() {
-            shown = available.into_iter().take(1).collect();
+            let count = match &settings.language {
+                LanguageConfiguration::Complex(rows) => staves_without_language(rows).max(1),
+                _ => 1,
+            };
+            shown = available.into_iter().take(count).collect();
         }
         shown
     }
@@ -477,6 +489,16 @@ pub fn first_line_of(song: &Song, part: &SongPart, language: Option<&str>) -> St
                 .map(|line| line.trim().to_string())
         })
         .unwrap_or_default()
+}
+
+/// How many staves there are in a layout that names no language. Each of them
+/// shows one of the song's, in the order the song has them.
+fn staves_without_language(rows: &[SlideElement]) -> usize {
+    if rows.iter().all(|row| *row == SlideElement::Notation) {
+        rows.len()
+    } else {
+        0
+    }
 }
 
 /// The rows of a slide with these languages in them, with or without notes.

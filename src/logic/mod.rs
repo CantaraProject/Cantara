@@ -122,6 +122,8 @@ pub mod song_text;
 
 pub mod song_facts;
 pub mod sung_parts;
+// Several staves on a slide, each in a language of its own.
+pub mod staves;
 // What went wrong, in a file that can be sent to somebody.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logbook;
