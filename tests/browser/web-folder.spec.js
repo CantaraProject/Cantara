@@ -5,11 +5,25 @@
 // is listed, read and kept in the database like any other. What it does not do
 // is ask for permission, so that part is put in front of it.
 
-import { test, expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { WEB } from '../../playwright.config.js';
 import { openSelection } from './library.js';
 
-test.use({ baseURL: WEB, locale: 'en-US' });
+/// A browser with a profile on the disk, as its users have. The contexts
+/// Playwright opens otherwise are private windows, and there Chrome 153 crashes
+/// as a whole when a page reads the handle of a folder back from its database.
+const test = base.extend({
+  context: async ({ playwright, launchOptions }, use, testInfo) => {
+    const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      ...launchOptions,
+      baseURL: WEB,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    await use(context);
+    await context.close();
+  },
+});
 
 const SONG = '#title: Aus dem Ordner\n\nErste Zeile\n';
 

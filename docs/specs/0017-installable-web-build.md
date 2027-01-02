@@ -37,6 +37,10 @@ file system, where the files of every other repository of this build are.
 - **Above 300 MB**, pictures and documents are listed only and read when they
   are used, as with a large library on a server.
 - **Read only.** The page asks for no more than that.
+- **Not in a private window of an older Chrome.** Chrome 153 crashes there when
+  a page reads the handle of a folder back from its database, whatever the page
+  is. Chrome 159 does not, and neither does 153 with an ordinary profile, which
+  is what the tests use.
 
 ## What the presentation tab is given
 
