@@ -136,6 +136,7 @@ bible:
   show_reference: "إظهار الشاهد"
   show_translation: "إظهار اسم الترجمة"
   show_numbers: "إظهار أرقام الآيات"
+  without_brackets: "إزالة الأقواس المربعة من النص"
   most_verses: "أقصى عدد من الآيات في الشريحة"
   title_slide: "العنوان (على شريحة مستقلة)"
   heading: "الترويسة (فوق النص)"

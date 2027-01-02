@@ -136,6 +136,7 @@ bible:
   show_reference: "ਹਵਾਲਾ ਦਿਖਾਓ"
   show_translation: "ਅਨੁਵਾਦ ਦਾ ਨਾਮ ਦਿਖਾਓ"
   show_numbers: "ਆਇਤਾਂ ਦੇ ਨੰਬਰ ਦਿਖਾਓ"
+  without_brackets: "ਪਾਠ ਵਿੱਚੋਂ ਵਰਗਾਕਾਰ ਬਰੈਕਟ ਹਟਾਓ"
   most_verses: "ਪ੍ਰਤੀ ਸਲਾਈਡ ਵੱਧ ਤੋਂ ਵੱਧ ਆਇਤਾਂ"
   title_slide: "ਸਿਰਲੇਖ (ਵੱਖਰੀ ਸਲਾਈਡ ਉੱਤੇ)"
   heading: "ਸੁਰਖੀ (ਪਾਠ ਦੇ ਉੱਪਰ)"

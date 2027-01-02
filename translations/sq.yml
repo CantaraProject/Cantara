@@ -136,6 +136,7 @@ bible:
   show_reference: "Shfaq referencën"
   show_translation: "Shfaq emrin e përkthimit"
   show_numbers: "Shfaq numrat e vargjeve"
+  without_brackets: "Hiq kllapat katrore nga teksti"
   most_verses: "Më së shumti vargje për diapozitiv"
   title_slide: "Titulli (në një diapozitiv më vete)"
   heading: "Kryetitulli (mbi tekst)"

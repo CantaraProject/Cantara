@@ -136,6 +136,7 @@ bible:
   show_reference: "聖書箇所を表示"
   show_translation: "翻訳名を表示"
   show_numbers: "節番号を表示"
+  without_brackets: "本文から角括弧を取り除く"
   most_verses: "スライドごとの最大節数"
   title_slide: "タイトル（独立したスライド）"
   heading: "見出し（本文の上）"

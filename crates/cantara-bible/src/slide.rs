@@ -166,7 +166,7 @@ pub(crate) fn slide_verse(
     };
     SlideVerse {
         label,
-        text: verse.text.clone(),
+        text: passage.display.shown(&verse.text),
         paragraph: verse.paragraph,
         title: verse.verse == 0,
         continued: false,

@@ -91,6 +91,10 @@ the translation, and after the translation has been removed. For a slide, it
 is a text slide whose text is a mark and JSON, like a Markdown slide, because
 the slides of the song library know no columns.
 
+Square brackets, which mark words the translators added, can be left out. They
+are so when the slides are made, not when the passage is added: its text keeps
+them, and they can be shown again in the running order.
+
 ## Fonts, title and heading
 
 The text has the main font of the design. Below each other, the translations

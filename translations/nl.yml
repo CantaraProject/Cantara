@@ -136,6 +136,7 @@ bible:
   show_reference: "Verwijzing tonen"
   show_translation: "Naam van de vertaling tonen"
   show_numbers: "Versnummers tonen"
+  without_brackets: "Vierkante haken uit de tekst verwijderen"
   most_verses: "Maximaal aantal verzen per dia"
   title_slide: "Titel (op een eigen dia)"
   heading: "Kop (boven de tekst)"

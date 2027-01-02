@@ -136,6 +136,7 @@ bible:
   show_reference: "යොමුව පෙන්වන්න"
   show_translation: "පරිවර්තනයේ නම පෙන්වන්න"
   show_numbers: "පද අංක පෙන්වන්න"
+  without_brackets: "පෙළෙන් කොටු වරහන් ඉවත් කරන්න"
   most_verses: "ස්ලයිඩයකට උපරිම පද"
   title_slide: "මාතෘකාව (වෙනම ස්ලයිඩයක)"
   heading: "ශීර්ෂය (පෙළට ඉහළින්)"

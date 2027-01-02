@@ -136,6 +136,7 @@ bible:
   show_reference: "顯示經文出處"
   show_translation: "顯示譯本名稱"
   show_numbers: "顯示節號"
+  without_brackets: "去除經文中的方括號"
   most_verses: "每張投影片最多節數"
   title_slide: "標題（單獨一張投影片）"
   heading: "小標題（經文上方）"

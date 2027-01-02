@@ -136,6 +136,7 @@ bible:
   show_reference: "Rādīt atsauci"
   show_translation: "Rādīt tulkojuma nosaukumu"
   show_numbers: "Rādīt pantu numurus"
+  without_brackets: "Noņemt kvadrātiekavas no teksta"
   most_verses: "Ne vairāk pantu slaidā"
   title_slide: "Nosaukums (atsevišķā slaidā)"
   heading: "Virsraksts (virs teksta)"

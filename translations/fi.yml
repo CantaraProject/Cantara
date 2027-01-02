@@ -136,6 +136,7 @@ bible:
   show_reference: "Näytä raamatunkohdan viite"
   show_translation: "Näytä käännöksen nimi"
   show_numbers: "Näytä jakeiden numerot"
+  without_brackets: "Poista hakasulkeet tekstistä"
   most_verses: "Jakeita diassa enintään"
   title_slide: "Otsikko (omalla dialla)"
   heading: "Yläotsikko (tekstin yläpuolella)"

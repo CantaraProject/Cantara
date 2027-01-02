@@ -136,6 +136,7 @@ bible:
   show_reference: "Ipakita ang sanggunian"
   show_translation: "Ipakita ang pangalan ng salin"
   show_numbers: "Ipakita ang mga bilang ng bersikulo"
+  without_brackets: "Alisin ang mga panaklong na parisukat sa teksto"
   most_verses: "Pinakamaraming bersikulo bawat slide"
   title_slide: "Pamagat (sa sariling slide)"
   heading: "Ulong-teksto (sa itaas ng teksto)"

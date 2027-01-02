@@ -136,6 +136,7 @@ bible:
   show_reference: "הצגת מראה המקום"
   show_translation: "הצגת שם התרגום"
   show_numbers: "הצגת מספרי הפסוקים"
+  without_brackets: "הסרת סוגריים מרובעים מהטקסט"
   most_verses: "לכל היותר פסוקים בשקופית"
   title_slide: "כותרת (בשקופית נפרדת)"
   heading: "כותרת עליונה (מעל הטקסט)"

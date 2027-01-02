@@ -136,6 +136,7 @@ bible:
   show_reference: "حوالہ وکھاؤ"
   show_translation: "ترجمے دا ناں وکھاؤ"
   show_numbers: "آیتاں دے نمبر وکھاؤ"
+  without_brackets: "متن وچوں چورس بریکٹاں ہٹاؤ"
   most_verses: "فی سلائیڈ ودھ توں ودھ آیتاں"
   title_slide: "عنوان (وکھری سلائیڈ اُتے)"
   heading: "سرخی (متن دے اُتے)"

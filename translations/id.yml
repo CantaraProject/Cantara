@@ -136,6 +136,7 @@ bible:
   show_reference: "Tampilkan rujukan"
   show_translation: "Tampilkan nama terjemahan"
   show_numbers: "Tampilkan nomor ayat"
+  without_brackets: "Hapus tanda kurung siku dari teks"
   most_verses: "Ayat per slide paling banyak"
   title_slide: "Judul (pada slide tersendiri)"
   heading: "Kepala teks (di atas teks)"

@@ -136,6 +136,7 @@ bible:
   show_reference: "Visa bibelhänvisningen"
   show_translation: "Visa översättningens namn"
   show_numbers: "Visa versnummer"
+  without_brackets: "Ta bort hakparenteser ur texten"
   most_verses: "Högst antal verser per bild"
   title_slide: "Titel (på en egen bild)"
   heading: "Rubrik (ovanför texten)"
