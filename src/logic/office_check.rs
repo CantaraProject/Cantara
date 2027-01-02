@@ -95,6 +95,12 @@ const LOOK: &str = r#"
         drawn: page.hasAttribute('data-drawn'),
         animated: layers.filter((layer) => layer.getAnimations().length > 0).length,
         empty: empty.length,
+        playing: layers.some((layer) =>
+            layer.getAnimations().some((animation) => animation.playState !== 'finished')),
+        visible: layers.filter(function (layer) {
+            const style = getComputedStyle(layer);
+            return style.visibility === 'visible' && Number(style.opacity) > 0;
+        }).length,
         address: window.cantaraOffice.addressOf(page.dataset.office),
     };
 "#;
@@ -141,6 +147,30 @@ const WATCH: &str = r#"
     })();
     return null;
 "#;
+
+/// Waits until the effects of `place` are over, and looks whether what can be
+/// seen then is what the file says.
+async fn ended_as_it_should(place: &Place) {
+    let expected = crate::logic::office::deck(&place.path)
+        .and_then(|deck| Some(deck.pages.get(place.page - 1)?.standing(place.step).len()));
+    let started = std::time::Instant::now();
+    loop {
+        let seen = look().await;
+        // Asked again rather than believed at once: a web view may say that an
+        // animation is over a moment before the styles do.
+        let visible = seen["visible"].as_u64().map(|count| count as usize);
+        if seen["playing"] == false && visible == expected {
+            return;
+        }
+        if started.elapsed() > PATIENCE {
+            fail(
+                &format!("not the {expected:?} layers there should be"),
+                &seen,
+            );
+        }
+        crate::logic::timer::sleep(Duration::from_millis(50)).await;
+    }
+}
 
 fn place_on_wall(running: &RunningPresentation) -> Option<Place> {
     place_of(&running.get_current_slide()?.slide_content)
@@ -206,6 +236,7 @@ fn Showing() -> Element {
             if same_page && effects_of(&place) && seen["animated"] == 0 {
                 fail("an effect did not play", &seen);
             }
+            ended_as_it_should(&place).await;
             println!("  ok    page {}, step {}", place.page, place.step);
             before = Some(place);
             running.write().next_slide();
@@ -220,6 +251,7 @@ fn Showing() -> Element {
             if seen["animated"] != 0 {
                 fail("an effect played on the way back", &seen);
             }
+            ended_as_it_should(&place).await;
         }
         println!("  ok    and all the way back");
 
