@@ -103,6 +103,48 @@ test('every key goes through the effects one by one, wherever it is pressed', as
   await bothAt([2, 0]);
 });
 
+// A large window takes longer to draw a page than somebody takes to go on.
+// What was up last stays there until something else can be seen: it used to
+// make way for a page that was empty as well, and the screen was black.
+test('the screen is never empty, however late a page is drawn', async ({ page, context }) => {
+  await openSelection(page);
+  await takeAnimated(page, 'pptx');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('button', { name: /start presentation/i }).click();
+  const presentation = await opened;
+  await at(presentation, 1, 0);
+
+  // Every page takes its time from now on, and does not succeed at first.
+  await presentation.evaluate(() => {
+    const draw = window.cantaraOffice.draw;
+    const failed = new Set();
+    window.cantaraOffice.draw = async (id, next) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      if (!failed.has(id)) {
+        failed.add(id);
+        return { drawn: false, error: 'not this time' };
+      }
+      return draw(id, next);
+    };
+    window.emptyFrames = 0;
+    (function look() {
+      if (!document.querySelector('.office-page[data-drawn]')) window.emptyFrames += 1;
+      requestAnimationFrame(look);
+    })();
+  });
+  for (const [number, step] of [[2, 0], [2, 1], [2, 2], [2, 3], [3, 0], [3, 1]]) {
+    await next(presentation);
+    await expect(up(presentation)).toHaveAttribute('data-page', String(number));
+    await expect(up(presentation)).toHaveAttribute('data-step', String(step));
+  }
+  await expect(up(presentation)).not.toHaveAttribute('data-drawn');
+  await expect(presentation.locator('.office-page[data-drawn]')).toHaveAttribute('data-page', '1');
+
+  await at(presentation, 3, 1);
+  await expect(presentation.locator('.office-page')).toHaveCount(1);
+  expect(await presentation.evaluate(() => window.emptyFrames)).toBe(0);
+});
+
 test('a presentation is found by its words and shown in the library', async ({ page }) => {
   await openLibrary(page);
   await search(page, 'thanksgiving');
